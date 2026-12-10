@@ -1,0 +1,34 @@
+# Survie post-apo — prototype
+
+Jeu de survie solo en 2D pixel art, jouable dans le navigateur sur PC et téléphone (paysage).
+On commence seul dans un monde post-apocalyptique généré à l'infini ; à terme, on recueille des survivants
+et on reconstruit une civilisation.
+
+**Jouer :** https://rokenw0lf.github.io/jeu-survie-post-apo/ (après activation de GitHub Pages)
+
+## Version 0.1 (prototype)
+- Monde infini généré à partir d'une graine : relief, climat, forêts, rivières, routes, villes en ruines, cratères contaminés.
+- Déplacement au clic ou au toucher, avec calcul de trajet.
+- Faim, soif, énergie, santé, maladie ; cycle jour/nuit avec éclairage.
+- Fouille des maisons, magasins, voitures, caisses ; récolte de bois, pierres, baies, eau.
+- Sac au poids, objets à consommer, fabrication (bandage, couteau, feu de camp, eau bouillie).
+- Sauvegarde automatique sur l'appareil, export/import de sauvegarde.
+- Installable comme une application (PWA) et jouable hors ligne.
+
+## Commandes
+PC : clic pour se déplacer · F fouiller · E récolter · R dormir · C fabriquer · I sac · 1-6 objets rapides · Échap fermer.
+Téléphone : toucher pour se déplacer, boutons d'action à droite.
+
+## Développement
+```
+npm install
+npm run dev      # serveur local
+npm run build    # version de production dans dist/
+```
+Chaque push sur `main` met le jeu en ligne automatiquement (GitHub Actions → GitHub Pages).
+
+## Structure
+- `src/world` : génération du monde (bruit, biomes, villes, lieux) et rendu texturé des chunks
+- `src/game` : scène principale, objets, état du joueur, sprites, recherche de chemin
+- `src/ui` : interface (HTML/CSS)
+- `src/save` : sauvegarde, migrations, export/import

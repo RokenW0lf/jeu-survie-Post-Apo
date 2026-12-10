@@ -1,0 +1,175 @@
+import './style.css';
+import { ITEMS, ItemId, RECIPES, Recipe } from '../game/items';
+import { bitmap, PORTRAIT } from '../game/sprites';
+import { clock, GameState, has, phase, weight } from '../game/state';
+import { CARRY_MAX } from '../config';
+
+export interface Action { id: string; label: string; key?: string; main?: boolean; disabled?: boolean; }
+export interface HudCallbacks {
+  action(id: string): void;
+  useItem(id: ItemId): void;
+  dropItem(id: ItemId): void;
+  craft(r: Recipe): void;
+  canCraft(r: Recipe): { ok: boolean; why?: string };
+  menu(cmd: 'export' | 'import' | 'new' | 'save'): void;
+}
+
+const $ = (id: string) => document.getElementById(id)!;
+const iconCache = new Map<string, HTMLCanvasElement>();
+function icon(id: ItemId) {
+  if (!iconCache.has(id)) iconCache.set(id, bitmap(ITEMS[id].icon, ITEMS[id].pal, 1));
+  const src = iconCache.get(id)!, c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0);
+  return c;
+}
+
+export class Hud {
+  private toastTimer = 0;
+  private lastActions = '';
+  private lastHotbar = '';
+  modalOpen: '' | 'inv' | 'craft' | 'menu' | 'dead' = '';
+  constructor(private cb: HudCallbacks, private getState: () => GameState) {
+    $('hud').innerHTML = `
+      <div id="status" class="panel"><canvas id="portrait" width="16" height="16"></canvas>
+        ${['Santé', 'Faim', 'Soif', 'Énergie'].map((n, i) => `<div class="stat"><span>${n}</span><div class="bar"><i id="b${i}" style="--c:${['#b04038', '#c48c46', '#4682b0', '#beaa46'][i]}"></i></div></div>`).join('')}
+        <div id="name"><span>Mira</span><span id="effects"></span></div></div>
+      <div id="clock" class="panel"><b id="clk"></b><div class="muted" id="phase"></div></div>
+      <div id="toast" class="panel"></div>
+      <div id="menubtns"><button id="bMenu">☰ Menu</button><button id="bInv">Sac</button><button id="bCraft">Fabriquer</button></div>
+      <div id="mapbox" class="panel"><canvas id="minimap" width="120" height="120"></canvas><div id="place" class="muted"></div></div>
+      <div id="hotbar" class="panel"><div id="weight"></div></div>
+      <div id="actions" class="panel"></div>
+      <div id="tooltip" class="panel"></div>
+      <div id="progress" class="panel"><div id="plabel"></div><div class="bar" style="margin-top:6px"><i id="pbar" style="--c:#e2a852;width:0"></i></div><div class="muted" style="margin-top:4px;font-size:.85em">Toucher ou cliquer ailleurs pour annuler</div></div>
+      <div id="modal" class="panel"></div>`;
+    const pc = $('portrait') as HTMLCanvasElement;
+    pc.getContext('2d')!.drawImage(bitmap(PORTRAIT.rows, PORTRAIT.pal, 1), 0, 0);
+    $('bMenu').onclick = () => this.openMenu();
+    $('bInv').onclick = () => this.toggle('inv');
+    $('bCraft').onclick = () => this.toggle('craft');
+  }
+  toggle(which: 'inv' | 'craft') { if (this.modalOpen === which) this.close(); else which === 'inv' ? this.openInventory() : this.openCraft(); }
+  close() { this.modalOpen = ''; $('modal').style.display = 'none'; }
+
+  update(s: GameState, place: string) {
+    const st = s.stats, vals = [st.health, st.hunger, st.thirst, st.energy];
+    vals.forEach((v, i) => ($(`b${i}`) as HTMLElement).style.width = `${v}%`);
+    const eff: string[] = [];
+    if (st.sick > 0) eff.push('Malade'); if (st.hunger < 15) eff.push('Affamée'); if (st.thirst < 15) eff.push('Assoiffée'); if (st.energy < 15) eff.push('Épuisée');
+    $('effects').textContent = eff.join(' · ');
+    const c = clock(s);
+    $('clk').textContent = c.label; $('phase').textContent = phase(s);
+    $('place').textContent = place;
+    const w = weight(s);
+    $('weight').innerHTML = `Sac ${w.toFixed(1).replace('.', ',')} / ${CARRY_MAX} kg${w > CARRY_MAX ? ' · <span style="color:var(--red)">surchargée</span>' : ''}`;
+    // barre rapide : consommables possédés
+    const quick = (Object.keys(s.inv) as ItemId[]).filter(id => ITEMS[id].use).slice(0, 6);
+    const sig = quick.map(id => id + s.inv[id]).join('|');
+    if (sig !== this.lastHotbar) {
+      this.lastHotbar = sig;
+      const hb = $('hotbar');
+      hb.querySelectorAll('.slot').forEach(e => e.remove());
+      quick.forEach((id, i) => {
+        const b = document.createElement('button'); b.className = 'slot'; b.title = `${ITEMS[id].use!.verb} : ${ITEMS[id].name}`;
+        b.appendChild(icon(id));
+        b.insertAdjacentHTML('beforeend', `<span class="k">${i + 1}</span><span class="n">${s.inv[id]}</span>`);
+        b.onclick = () => this.cb.useItem(id);
+        hb.appendChild(b);
+      });
+      if (!quick.length) hb.insertAdjacentHTML('beforeend', '<div class="slot muted" style="width:auto;padding:0 10px">Rien à consommer</div>');
+    }
+    if (this.modalOpen === 'inv') this.renderInventory();
+  }
+  quickItems(s: GameState) { return (Object.keys(s.inv) as ItemId[]).filter(id => ITEMS[id].use).slice(0, 6); }
+
+  setActions(list: Action[]) {
+    const sig = JSON.stringify(list);
+    if (sig === this.lastActions) return;
+    this.lastActions = sig;
+    const el = $('actions');
+    el.innerHTML = '<div class="title">Actions</div>';
+    for (const a of list) {
+      const b = document.createElement('button');
+      if (a.main) b.className = 'main';
+      b.disabled = !!a.disabled;
+      b.innerHTML = `${a.key ? `<kbd>${a.key}</kbd>` : ''}${a.label}`;
+      b.onclick = () => this.cb.action(a.id);
+      el.appendChild(b);
+    }
+  }
+  toast(msg: string, ms = 2600) {
+    const t = $('toast'); t.innerHTML = msg; t.style.opacity = '1';
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => (t.style.opacity = '0'), ms);
+  }
+  tooltip(html: string | null, x = 0, y = 0) {
+    const t = $('tooltip');
+    if (!html) { t.style.display = 'none'; return; }
+    t.innerHTML = html; t.style.display = 'block';
+    const w = t.offsetWidth, h = t.offsetHeight;
+    t.style.left = `${Math.min(window.innerWidth - w - 8, x + 16)}px`; t.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, y - h - 10))}px`;
+  }
+  progress(label: string | null, p = 0) {
+    const el = $('progress');
+    if (label === null) { el.style.display = 'none'; return; }
+    el.style.display = 'block'; $('plabel').textContent = label; ($('pbar') as HTMLElement).style.width = `${Math.round(p * 100)}%`;
+  }
+  drawMinimap(draw: (ctx: CanvasRenderingContext2D) => void) { draw(($('minimap') as HTMLCanvasElement).getContext('2d')!); }
+
+  openInventory() { this.modalOpen = 'inv'; this.renderInventory(); $('modal').style.display = 'block'; }
+  private renderInventory() {
+    const s = this.getState(), m = $('modal');
+    const ids = Object.keys(s.inv) as ItemId[];
+    m.innerHTML = `<div class="title">Sac · ${weight(s).toFixed(1).replace('.', ',')} / ${CARRY_MAX} kg <span style="float:right;cursor:pointer" id="mclose">✕</span></div>` +
+      (ids.length ? '' : '<div class="muted">Le sac est vide.</div>');
+    for (const id of ids) {
+      const d = ITEMS[id], row = document.createElement('div'); row.className = 'row';
+      row.appendChild(icon(id));
+      row.insertAdjacentHTML('beforeend', `<div class="grow"><b>${d.name}</b> × ${s.inv[id]}<div class="muted" style="font-size:.85em">${d.desc} · ${d.weight.toString().replace('.', ',')} kg</div></div>`);
+      if (d.use) { const b = document.createElement('button'); b.textContent = d.use.verb; b.onclick = () => this.cb.useItem(id); row.appendChild(b); }
+      const dr = document.createElement('button'); dr.textContent = 'Jeter'; dr.onclick = () => this.cb.dropItem(id); row.appendChild(dr);
+      m.appendChild(row);
+    }
+    $('mclose').onclick = () => this.close();
+  }
+  openCraft() {
+    this.modalOpen = 'craft';
+    const s = this.getState(), m = $('modal');
+    m.innerHTML = '<div class="title">Fabriquer <span style="float:right;cursor:pointer" id="mclose">✕</span></div>';
+    for (const r of RECIPES) {
+      const row = document.createElement('div'); row.className = 'row';
+      const req = Object.entries(r.needs).map(([id, n]) => `<span class="req ${has(s, id as ItemId, n!) ? 'ok' : 'no'}">${ITEMS[id as ItemId].name} ×${n}</span>`)
+        .concat((r.tools || []).map(t => `<span class="req ${has(s, t) ? 'ok' : 'no'}">outil : ${ITEMS[t].name}</span>`)).join(' · ');
+      const chk = this.cb.canCraft(r);
+      row.innerHTML = `<div class="grow"><b>${r.name}</b> <span class="muted">· ${r.minutes} min</span><div style="font-size:.85em">${req}</div><div class="muted" style="font-size:.85em">${chk.ok ? r.desc : chk.why}</div></div>`;
+      const b = document.createElement('button'); b.textContent = 'Fabriquer'; b.disabled = !chk.ok;
+      b.onclick = () => { this.cb.craft(r); this.openCraft(); };
+      row.appendChild(b); m.appendChild(row);
+    }
+    m.style.display = 'block';
+    $('mclose').onclick = () => this.close();
+  }
+  openMenu() {
+    this.modalOpen = 'menu';
+    const s = this.getState(), m = $('modal');
+    m.innerHTML = `<div class="title">Menu <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
+      <p class="muted">Partie : graine ${s.seed} · ${clock(s).label}. La partie est sauvegardée automatiquement sur cet appareil.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <button id="mSave">Sauvegarder maintenant</button><button id="mExp">Exporter la sauvegarde</button>
+        <button id="mImp">Importer une sauvegarde</button><button id="mNew">Nouvelle partie</button></div>
+      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller, E récolter, R dormir, C fabriquer, I sac, 1-6 objets rapides, Échap fermer.<br>
+      Téléphone : toucher pour se déplacer, boutons d'action à droite.</p>`;
+    m.style.display = 'block';
+    $('mclose').onclick = () => this.close();
+    $('mSave').onclick = () => this.cb.menu('save'); $('mExp').onclick = () => this.cb.menu('export');
+    $('mImp').onclick = () => this.cb.menu('import');
+    $('mNew').onclick = () => { if (confirm('Commencer une nouvelle partie ? La partie actuelle sera remplacée (exporte-la d\'abord si tu veux la garder).')) this.cb.menu('new'); };
+  }
+  showDeath(s: GameState) {
+    this.modalOpen = 'dead';
+    const m = $('modal');
+    m.innerHTML = `<div class="title">Mira est morte</div><p>Elle a survécu ${clock(s).day} jour(s).</p><button class="main" id="mNew2">Nouvelle partie</button>`;
+    m.style.display = 'block';
+    $('mNew2').onclick = () => this.cb.menu('new');
+  }
+}
