@@ -4,7 +4,7 @@ Jeu de survie solo en 2D pixel art, jouable dans le navigateur sur PC et télép
 On commence seul dans un monde post-apocalyptique généré à l'infini ; à terme, on recueille des survivants
 et on reconstruit une civilisation.
 
-**Jouer :** https://rokenw0lf.github.io/jeu-survie-post-apo/ (après activation de GitHub Pages)
+**Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
 ## Version 0.1 (prototype)
 - Monde infini généré à partir d'une graine : relief, climat, forêts, rivières, routes, villes en ruines, cratères contaminés.
