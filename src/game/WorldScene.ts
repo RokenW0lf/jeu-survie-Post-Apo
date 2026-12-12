@@ -7,7 +7,8 @@ import { CHUNK_PX as CPX } from '../config';
 import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
 import { bitmap, campfireCanvas, CHAR_PAL, charFrames, radial } from './sprites';
-import { add, darkness, GameState, has, overloaded, take, tickNeeds } from './state';
+import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds } from './state';
+import { STRUCTS, StructType, Structure, structCanvas, tickStructures } from './structures';
 import type { Action, Hud } from '../ui/hud';
 import { saveLocal } from '../save/save';
 
@@ -39,6 +40,12 @@ export class WorldScene extends Phaser.Scene {
   private uiTimer = 0; private miniTimer = 0; private saveTimer = 0;
   private toxicWarned = false;
   private targetPoi: Poi | null = null;
+  private structImgs = new Map<string, { img: Phaser.GameObjects.Image; key: string; glow?: Phaser.GameObjects.Image }>();
+  private placing: StructType | null = null;
+  private ghost: Phaser.GameObjects.Image | null = null;
+  private ghostOk = false;
+  private rainGfx!: Phaser.GameObjects.Graphics;
+  private seenTowns = new Set<string>();
 
   constructor() { super('world'); }
 
@@ -65,9 +72,11 @@ export class WorldScene extends Phaser.Scene {
     const pcx = Math.floor(this.s.player.x / CHUNK_PX), pcy = Math.floor(this.s.player.y / CHUNK_PX);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.requestChunk(pcx + i, pcy + j);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onTap(p));
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) this.onHover(p); });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) { if (this.placing) this.moveGhost(p.worldX, p.worldY); else this.onHover(p); } });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => this.onKey(e));
+    this.rainGfx = this.add.graphics().setDepth(1002);
     this.syncFires();
+    this.syncStructures();
     this.refreshActions();
     this.drawMinimap();
   }
@@ -146,18 +155,34 @@ export class WorldScene extends Phaser.Scene {
     return false;
   }
   private nearFire() {
-    return this.s.camps.some(c => c.until > this.s.time && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 56);
+    const s = this.s, near = (x: number, y: number) => Math.hypot(x - this.player.x, y - this.player.y) < 56;
+    return s.camps.some(c => c.until > s.time && near(c.x, c.y)) || s.structures.some(st => st.type === 'foyer' && st.built && (st.fuelUntil || 0) > s.time && near(st.x, st.y));
   }
+  private nearStruct(): Structure | null {
+    let best: Structure | null = null, bd = 26;
+    for (const st of this.s.structures) { const d = Math.hypot(st.x - this.player.x, st.y - this.player.y); if (d < bd) { bd = d; best = st; } }
+    return best;
+  }
+  private sheltered() { return this.s.structures.some(st => st.type === 'abri' && st.built && Math.hypot(st.x - this.player.x, st.y - this.player.y) < 26); }
   placeName() {
     const t = this.playerTile();
-    for (const town of townsNear(t.x, t.y, this.s.seed)) if (Math.hypot(t.x - town.x, t.y - town.y) < town.r + 5) return `${town.name} · ville en ruines`;
+    for (const town of townsNear(t.x, t.y, this.s.seed)) {
+      const d = Math.hypot(t.x - town.x, t.y - town.y);
+      if (d < town.r + 40) this.seenTowns.add(town.id);
+      if (d < town.r + 5) return `${town.name} · ville en ruines`;
+    }
     return BIOME_FR[this.biomeAt(t.x, t.y)];
   }
 
   // ---------------- entrées ----------------
   private onTap(p: Phaser.Input.Pointer) {
-    if (this.hud.modalOpen && this.hud.modalOpen !== 'dead') this.hud.close();
+    if (this.hud.modalOpen && this.hud.modalOpen !== 'dead') { this.hud.close(); return; }
     if (this.s.dead) return;
+    if (this.placing) {
+      this.moveGhost(p.worldX, p.worldY);
+      if (!p.wasTouch && this.ghostOk) this.confirmPlace();
+      return;
+    }
     if (this.task && !this.task.sleeping) { this.task = null; this.hud.progress(null); this.hud.toast('Action interrompue'); }
     else if (this.task) return;
     const tx = Math.floor(p.worldX / TILE), ty = Math.floor(p.worldY / TILE);
@@ -174,8 +199,19 @@ export class WorldScene extends Phaser.Scene {
     this.path = path.slice(1).map(n => ({ x: n.x * TILE + 8, y: n.y * TILE + 12 }));
   }
   private onHover(p: Phaser.Input.Pointer) {
+    const st = this.s.structures.find(x => Math.abs(x.x - p.worldX) < STRUCTS[x.type].w / 2 + 2 && p.worldY < x.y + 2 && p.worldY > x.y - STRUCTS[x.type].h - 2);
+    if (st) { this.hud.tooltip(this.structInfo(st), (p.event as MouseEvent).clientX, (p.event as MouseEvent).clientY); return; }
     const poi = this.poiAt(Math.floor(p.worldX / TILE), Math.floor(p.worldY / TILE));
     this.hud.tooltip(poi ? this.poiInfo(poi) : null, (p.event as MouseEvent).clientX, (p.event as MouseEvent).clientY);
+  }
+  private structInfo(st: Structure) {
+    const d = STRUCTS[st.type], s = this.s;
+    if (!st.built) return `<b>${d.name}</b><br>Chantier : ${Math.round(st.progress)} / ${d.minutes} min`;
+    let extra = d.desc;
+    if (st.type === 'foyer') extra = (st.fuelUntil || 0) > s.time ? `Allumé encore ${Math.round(((st.fuelUntil || 0) - s.time) / 60 * 10) / 10} h` : 'Éteint';
+    if (d.cap) extra = `${Math.floor(st.stock || 0)} / ${d.cap} prêt(s) à récupérer`;
+    if (st.type === 'coffre') extra = `${Object.values(st.store || {}).reduce((a, b) => a + (b || 0), 0)} objet(s)`;
+    return `<b>${d.name}</b><br>${extra}`;
   }
   private poiInfo(p: Poi) {
     const done = this.s.searched.includes(p.id);
@@ -184,11 +220,15 @@ export class WorldScene extends Phaser.Scene {
   }
   private onKey(e: KeyboardEvent) {
     const k = e.key.toLowerCase();
-    if (k === 'escape') { this.hud.close(); return; }
+    if (k === 'escape') { if (this.placing) this.cancelPlace(); this.hud.close(); return; }
     if (k === 'i' || k === 'tab') { e.preventDefault(); this.hud.toggle('inv'); return; }
     if (k === 'c') { this.hud.toggle('craft'); return; }
+    if (k === 'b') { this.hud.toggle('build'); return; }
+    if (k === 'm') { this.hud.toggle('map'); return; }
+    if (k === ' ') { e.preventDefault(); this.setSpeed(this.s.speed === 0 ? 1 : 0); return; }
+    if (this.placing && k === 'enter') { this.confirmPlace(); return; }
     if (this.s.dead || this.task) return;
-    if (k === 'f') this.doAction('search');
+    if (k === 'f') { const a = this.actions().find(x => x.key === 'F' && !x.disabled); if (a) this.doAction(a.id); }
     if (k === 'e') { const a = this.actions().find(x => x.key === 'E'); if (a) this.doAction(a.id); }
     if (k === 'r') this.doAction('sleep');
     if (/^[1-6]$/.test(k)) { const id = this.hud.quickItems(this.s)[Number(k) - 1]; if (id) this.useItem(id); }
@@ -197,8 +237,26 @@ export class WorldScene extends Phaser.Scene {
   // ---------------- actions ----------------
   actions(): Action[] {
     const out: Action[] = [];
-    const t = this.playerTile(), b = this.biomeAt(t.x, t.y);
-    const poi = this.poiAt(t.x, t.y, 1);
+    if (this.placing) {
+      return [{ id: 'place-confirm', label: `Construire ici : ${STRUCTS[this.placing].name}`, main: true, disabled: !this.ghostOk, key: 'Entrée' },
+        { id: 'place-cancel', label: 'Annuler', key: 'Échap' }];
+    }
+    const t = this.playerTile(), b = this.biomeAt(t.x, t.y), s = this.s;
+    const st = this.nearStruct();
+    if (st) {
+      const d = STRUCTS[st.type];
+      if (!st.built) out.push({ id: 'site', label: `Construire : ${d.name} (${Math.round(d.minutes - st.progress)} min)`, key: 'F', main: true });
+      else if (st.type === 'coffre') out.push({ id: 'chest', label: 'Ouvrir le coffre', key: 'F', main: true });
+      else if (st.type === 'foyer') {
+        const lit = (st.fuelUntil || 0) > s.time;
+        out.push(lit ? { id: 'fuel', label: 'Ajouter du bois (+3 h)', key: 'F', main: true, disabled: !has(s, 'bois') }
+          : { id: 'fuel', label: 'Allumer le foyer (1 bois, 1 allumette)', key: 'F', main: true, disabled: !has(s, 'bois') || !has(s, 'allumettes') });
+      } else if (d.cap) {
+        const n = Math.floor(st.stock || 0);
+        out.push({ id: 'collect', label: st.type === 'potager' ? `Récolter (${n} baies)` : `Récupérer l'eau (${n})`, key: 'F', main: n > 0, disabled: n < 1 });
+      }
+    }
+    const poi = st ? null : this.poiAt(t.x, t.y, 1);
     if (poi) {
       const done = this.s.searched.includes(poi.id);
       out.push({ id: 'search', label: done ? `${poi.name} (fouillé)` : `Fouiller : ${poi.name}`, key: 'F', main: !done, disabled: done });
@@ -207,7 +265,7 @@ export class WorldScene extends Phaser.Scene {
     else if (b === 'rock' || b === 'sand' || b === 'dry') out.push({ id: 'stone', label: 'Ramasser des pierres', key: 'E' });
     if (b === 'forest' || b === 'grass' || b === 'swamp') out.push({ id: 'berries', label: 'Chercher des baies' });
     if (this.nearWater()) out.push({ id: 'water', label: 'Puiser de l\'eau' });
-    out.push({ id: 'sleep', label: this.nearFire() ? 'Dormir près du feu' : 'Dormir', key: 'R' });
+    out.push({ id: 'sleep', label: this.sheltered() ? 'Dormir dans l\'abri' : this.nearFire() ? 'Dormir près du feu' : 'Dormir', key: 'R' });
     return out;
   }
   private refreshActions() { this.hud.setActions(this.actions()); }
@@ -216,6 +274,33 @@ export class WorldScene extends Phaser.Scene {
     if (this.s.dead || this.task) return;
     const s = this.s, t = this.playerTile();
     const rng = new RNG((Math.random() * 1e9) | 0);
+    if (id === 'place-confirm') { this.confirmPlace(); return; }
+    if (id === 'place-cancel') { this.cancelPlace(); return; }
+    const near = this.nearStruct();
+    if (id === 'site' && near && !near.built) {
+      const d = STRUCTS[near.type];
+      this.startTask({ label: `Chantier : ${d.name}`, total: d.minutes - near.progress, done: 0, speed: 30, onDone: () => {
+        near.built = true; near.progress = d.minutes; this.syncStructures(); this.hud.toast(`${d.name} terminé !`);
+      } });
+      const tk = this.task!; const base = near.progress;
+      const prev = tk.onDone; tk.onDone = prev;
+      (tk as any).onTick = (done: number) => { near.progress = Math.min(d.minutes, base + done); };
+      return;
+    }
+    if (id === 'chest' && near) { this.hud.openChest(near); return; }
+    if (id === 'fuel' && near) {
+      const lit = (near.fuelUntil || 0) > s.time;
+      if (!take(s, 'bois')) return;
+      if (!lit) { if (!take(s, 'allumettes')) { add(s, 'bois'); return; } near.fuelUntil = s.time; }
+      near.fuelUntil = Math.max(near.fuelUntil || 0, s.time) + 180;
+      this.syncStructures(); this.hud.toast(lit ? 'Bois ajouté (+3 h)' : 'Foyer allumé (3 h)'); this.refreshActions(); return;
+    }
+    if (id === 'collect' && near && near.built) {
+      const d = STRUCTS[near.type], n = Math.floor(near.stock || 0);
+      if (n < 1 || !d.product) return;
+      near.stock = (near.stock || 0) - n; add(s, d.product, n);
+      this.syncStructures(); this.hud.toast(`+${n} ${ITEMS[d.product].name}`); this.refreshActions(); return;
+    }
     if (id === 'search') {
       const poi = this.poiAt(t.x, t.y, 1);
       if (!poi || s.searched.includes(poi.id)) return;
@@ -240,7 +325,7 @@ export class WorldScene extends Phaser.Scene {
       this.startTask({ label: 'Puiser de l\'eau', total: 5, done: 0, speed: 20, onDone: () => { add(s, 'eau_sale', 1); this.hud.toast('+1 Eau non traitée'); } });
     } else if (id === 'sleep') {
       if (s.stats.energy > 92) { this.hud.toast('Pas assez fatiguée pour dormir.'); return; }
-      this.startTask({ label: this.nearFire() ? 'Sommeil près du feu…' : 'Sommeil…', total: 8 * 60, done: 0, speed: 240, sleeping: true, onDone: () => this.hud.toast(`Réveil · énergie ${Math.round(s.stats.energy)} %`) });
+      this.startTask({ label: this.sheltered() ? 'Sommeil dans l\'abri…' : this.nearFire() ? 'Sommeil près du feu…' : 'Sommeil…', total: 8 * 60, done: 0, speed: 240, sleeping: true, onDone: () => this.hud.toast(`Réveil · énergie ${Math.round(s.stats.energy)} %`) });
     }
   }
   useItem(id: ItemId) {
@@ -271,6 +356,104 @@ export class WorldScene extends Phaser.Scene {
       if (r.place === 'campfire') { this.s.camps.push({ x: this.player.x + 10, y: this.player.y + 2, until: this.s.time + 6 * 60 }); this.syncFires(); this.hud.toast('Feu de camp allumé (6 h)'); }
     } });
   }
+  // ---------------- construction ----------------
+  canBuild(t: StructType): { ok: boolean; why?: string } {
+    for (const [id, n] of Object.entries(STRUCTS[t].cost)) if (!has(this.s, id as ItemId, n!)) return { ok: false, why: `Il manque : ${ITEMS[id as ItemId].name} ×${n}` };
+    return { ok: true };
+  }
+  build(t: StructType) {
+    if (!this.canBuild(t).ok || this.task) return;
+    this.placing = t;
+    const key = `ghost:${t}`;
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, structCanvas(t, { built: true, lit: false, stock: 0 }));
+    this.ghost?.destroy();
+    this.ghost = this.add.image(this.player.x + 30, this.player.y, key).setOrigin(0.5, 1).setAlpha(0.7).setDepth(1003);
+    this.moveGhost(this.player.x + 30, this.player.y);
+    this.hud.toast('Touche ou clique l\'endroit où construire', 3000);
+    this.refreshActions();
+  }
+  private moveGhost(x: number, y: number) {
+    if (!this.ghost || !this.placing) return;
+    const d = STRUCTS[this.placing];
+    x = Math.round(x); y = Math.round(y + d.h / 2);
+    this.ghost.setPosition(x, y);
+    const tx = Math.floor(x / TILE), ty = Math.floor((y - 2) / TILE);
+    const b = this.biomeAt(tx, ty);
+    const ok = b !== 'deep' && b !== 'shallow' && b !== 'ash' && !this.poiAt(tx, ty, 0)
+      && !this.s.structures.some(st => Math.abs(st.x - x) < (STRUCTS[st.type].w + d.w) / 2 + 2 && Math.abs(st.y - y) < (STRUCTS[st.type].h + d.h) / 2 + 2)
+      && Math.hypot(x - this.player.x, y - this.player.y) < 260;
+    this.ghostOk = ok;
+    this.ghost.setTint(ok ? 0xb0ffb0 : 0xff7070);
+    this.refreshActions();
+  }
+  private confirmPlace() {
+    if (!this.placing || !this.ghost || !this.ghostOk) return;
+    const t = this.placing, d = STRUCTS[t];
+    if (!this.canBuild(t).ok) { this.cancelPlace(); return; }
+    for (const [id, n] of Object.entries(d.cost)) take(this.s, id as ItemId, n!);
+    const st: Structure = { id: `s${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, type: t, x: this.ghost.x, y: this.ghost.y, built: false, progress: 0 };
+    if (t === 'coffre') st.store = {};
+    this.s.structures.push(st);
+    this.cancelPlace();
+    this.syncStructures();
+    this.goTo(Math.floor(st.x / TILE), Math.floor((st.y + 6) / TILE));
+    this.hud.toast(`Chantier posé : ${d.name}. Approche-toi et lance la construction.`, 3500);
+  }
+  private cancelPlace() { this.placing = null; this.ghost?.destroy(); this.ghost = null; this.refreshActions(); }
+  chestMove(st: Structure, id: ItemId, toChest: boolean, all: boolean) {
+    st.store = st.store || {};
+    const from = toChest ? this.s.inv : st.store, to = toChest ? st.store : this.s.inv;
+    const n = all ? (from[id] || 0) : 1;
+    if ((from[id] || 0) < n || n <= 0) return;
+    from[id] = (from[id] || 0) - n; if (!from[id]) delete from[id];
+    to[id] = (to[id] || 0) + n;
+    this.syncStructures();
+  }
+  setSpeed(n: number) { this.s.speed = n; this.hud.update(this.s, this.placeName()); }
+  private syncStructures() {
+    const s = this.s, seen = new Set<string>();
+    for (const st of s.structures) {
+      seen.add(st.id);
+      const lit = st.type === 'foyer' && (st.fuelUntil || 0) > s.time;
+      const stock = Math.floor(st.stock || 0);
+      const key = `st:${st.type}:${st.built ? 1 : 0}:${lit ? 1 : 0}:${STRUCTS[st.type].cap ? stock : 0}`;
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, structCanvas(st.type, { built: st.built, lit, stock }));
+      let e = this.structImgs.get(st.id);
+      if (!e) { e = { img: this.add.image(st.x, st.y, key).setOrigin(0.5, 1), key }; this.structImgs.set(st.id, e); }
+      if (e.key !== key) { e.img.setTexture(key); e.key = key; }
+      e.img.setPosition(st.x, st.y + 2).setDepth(10 + st.y / 10000);
+      if (lit && !e.glow) e.glow = this.add.image(st.x, st.y - 6, 'glow').setDepth(1001).setBlendMode(Phaser.BlendModes.ADD);
+      if (!lit && e.glow) { e.glow.destroy(); e.glow = undefined; }
+    }
+    for (const [id, e] of this.structImgs) if (!seen.has(id)) { e.img.destroy(); e.glow?.destroy(); this.structImgs.delete(id); }
+  }
+  drawWorldMap(ctx: CanvasRenderingContext2D, W: number, H: number) {
+    const t = this.playerTile();
+    const img = ctx.createImageData(W, H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const tx = t.x - (W >> 1) + i, ty = t.y - (H >> 1) + j;
+      const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
+      const m = this.biomeMaps.get(cx + ',' + cy), k = (j * W + i) * 4;
+      if (!m) { img.data[k] = 10; img.data[k + 1] = 11; img.data[k + 2] = 14; img.data[k + 3] = 255; continue; }
+      const hx = MINI[BIOME_LIST[m[(ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK)]]];
+      img.data[k] = parseInt(hx.slice(1, 3), 16); img.data[k + 1] = parseInt(hx.slice(3, 5), 16); img.data[k + 2] = parseInt(hx.slice(5, 7), 16); img.data[k + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    for (const p of this.pois.values()) {
+      const x = p.x - t.x + (W >> 1), y = p.y - t.y + (H >> 1);
+      ctx.fillStyle = this.s.searched.includes(p.id) ? '#5a5650' : (p.type === 'car' ? '#7a8a9a' : '#b89a6a');
+      ctx.fillRect(x, y, Math.max(1, p.w), Math.max(1, p.h));
+    }
+    for (const st of this.s.structures) { ctx.fillStyle = '#e2a852'; ctx.fillRect(Math.floor(st.x / TILE) - t.x + (W >> 1) - 1, Math.floor(st.y / TILE) - t.y + (H >> 1) - 1, 3, 3); }
+    ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+    for (const town of townsNear(t.x, t.y, this.s.seed).concat(townsNear(t.x + 120, t.y, this.s.seed), townsNear(t.x - 120, t.y, this.s.seed))) {
+      if (!this.seenTowns.has(town.id)) continue;
+      const x = town.x - t.x + (W >> 1), y = town.y - t.y + (H >> 1) - town.r - 3;
+      ctx.fillStyle = '#000'; ctx.fillText(town.name, x + 1, y + 1); ctx.fillStyle = '#e8dcc0'; ctx.fillText(town.name, x, y);
+    }
+    ctx.fillStyle = '#e2a852'; ctx.beginPath(); ctx.arc(W >> 1, H >> 1, 3, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = '#000'; ctx.stroke();
+  }
   private syncFires() {
     const s = this.s;
     s.camps = s.camps.filter(c => c.until > s.time);
@@ -287,14 +470,18 @@ export class WorldScene extends Phaser.Scene {
 
   // ---------------- boucle ----------------
   update(_t: number, delta: number) {
-    const dt = Math.min(0.1, delta / 1000), s = this.s;
+    const rdt = Math.min(0.1, delta / 1000), s = this.s;
+    const dt = rdt * s.speed;
+    const t0 = s.time;
     if (!s.dead) {
       const t = this.playerTile(), b = this.biomeAt(t.x, t.y);
-      const cold = darkness(s) > 0.5 || b === 'snow';
+      const rain = raining(s), shelter = this.sheltered();
+      const cold = !shelter && (darkness(s) > 0.5 || b === 'snow' || rain);
       if (this.task) {
         const adv = dt * this.task.speed;
-        tickNeeds(s, adv, { sleeping: this.task.sleeping, nearFire: this.nearFire(), cold });
+        tickNeeds(s, adv, { sleeping: this.task.sleeping, nearFire: this.nearFire() || (this.task.sleeping && shelter), cold });
         this.task.done += adv;
+        (this.task as any).onTick?.(this.task.done);
         this.hud.progress(this.task.label, this.task.done / this.task.total);
         if (this.task.done >= this.task.total || (this.task.sleeping && s.stats.energy >= 100)) {
           const tk = this.task; this.task = null; this.hud.progress(null); tk.onDone(); this.refreshActions();
@@ -322,13 +509,21 @@ export class WorldScene extends Phaser.Scene {
         if (!this.toxicWarned) { this.hud.toast('Zone contaminée : la santé baisse tant que tu restes ici.', 4000); this.toxicWarned = true; }
       } else this.toxicWarned = false;
       s.player.x = this.player.x; s.player.y = this.player.y;
+      if (s.time > t0) tickStructures(s.structures, s.time - t0, rain);
       if (s.stats.health <= 0) { s.dead = true; this.task = null; this.path = []; this.hud.progress(null); this.hud.showDeath(s); saveLocal(s); }
     }
     this.player.setDepth(10 + this.player.y / 10000);
     this.streamChunks();
     this.drawLight();
-    this.uiTimer += dt; this.miniTimer += dt; this.saveTimer += dt;
-    if (this.uiTimer > 0.15) { this.uiTimer = 0; this.hud.update(s, this.placeName()); if (!this.task) this.refreshActions(); if (s.camps.some(c => c.until <= s.time) ) this.syncFires(); }
+    this.drawRain(rdt);
+    this.uiTimer += rdt; this.miniTimer += rdt; this.saveTimer += rdt;
+    if (this.uiTimer > 0.15) {
+      this.uiTimer = 0; this.hud.update(s, this.placeName());
+      if (!this.task) this.refreshActions();
+      if (s.camps.some(c => c.until <= s.time)) this.syncFires();
+      this.syncStructures();
+      if (this.hud.modalOpen === 'chest') { /* coffre ouvert : rien à rafraîchir automatiquement */ }
+    }
     if (this.miniTimer > 1) { this.miniTimer = 0; this.drawMinimap(); }
     if (this.saveTimer > 15) { this.saveTimer = 0; if (!s.dead) saveLocal(s); }
   }
@@ -339,17 +534,33 @@ export class WorldScene extends Phaser.Scene {
     rt.clear();
     const flick = 1 + Math.sin(this.time.now / 90) * 0.04 + Math.sin(this.time.now / 37) * 0.03;
     for (const f of this.fires.values()) f.glow.setAlpha(0.2 + 0.3 * d).setScale(1.4 * flick);
-    if (d <= 0.01) return;
-    rt.fill(0x05080f, 0.86 * d);
+    for (const e of this.structImgs.values()) e.glow?.setAlpha(0.2 + 0.3 * d).setScale(1.3 * flick);
+    const rain = raining(s);
+    if (d <= 0.01 && !rain) return;
+    rt.fill(0x05080f, Math.min(0.9, 0.86 * d + (rain ? 0.22 : 0)));
     const lamp = has(s, 'lampe');
     const lights: [number, number, number][] = [[this.player.x, this.player.y - 8, lamp ? 95 : 42]];
     for (const c of s.camps) if (c.until > s.time) lights.push([c.x, c.y, 120 * flick]);
+    for (const st of s.structures) if (st.type === 'foyer' && st.built && (st.fuelUntil || 0) > s.time) lights.push([st.x, st.y - 6, 130 * flick]);
     for (const [x, y, r] of lights) {
       this.lightImg.setScale(r / 64);
       rt.erase(this.lightImg, x - rt.x, y - rt.y);
     }
   }
 
+  private drawRain(rdt: number) {
+    const g = this.rainGfx;
+    g.clear();
+    if (!raining(this.s)) return;
+    const v = this.cameras.main.worldView, now = this.time.now / 1000;
+    g.lineStyle(1, 0x9ab4c8, 0.35);
+    const n = Math.floor(v.width * v.height / 900);
+    for (let k = 0; k < n; k++) {
+      const sx = (k * 97.13) % 1, sy = (k * 57.71) % 1;
+      const x = v.x + ((sx * v.width + now * 40) % v.width), y = v.y + ((sy * v.height + now * 260 * (0.8 + (k % 5) * 0.08)) % v.height);
+      g.lineBetween(x, y, x - 2, y + 6);
+    }
+  }
   private drawMinimap() {
     this.hud.drawMinimap(ctx => {
       const t = this.playerTile(), W = 120, half = W / 2;

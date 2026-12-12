@@ -1,5 +1,7 @@
 import { CARRY_MAX, SAVE_VERSION } from '../config';
 import { ITEMS, ItemId } from './items';
+import type { Structure } from './structures';
+import { vnoise } from '../world/noise';
 
 export interface Camp { x: number; y: number; until: number; }
 export interface GameState {
@@ -12,6 +14,8 @@ export interface GameState {
   inv: Partial<Record<ItemId, number>>;
   searched: string[];
   camps: Camp[];
+  structures: Structure[];
+  speed: number;          // 0 pause, 1, 2, 4
   dead: boolean;
   savedAt: number;
 }
@@ -22,7 +26,7 @@ export function newGame(seed: number, spawn: { x: number; y: number }): GameStat
     player: { x: spawn.x, y: spawn.y, dir: 'down' },
     stats: { health: 100, hunger: 80, thirst: 75, energy: 90, sick: 0 },
     inv: { conserve: 1, eau_sale: 1, chiffon: 1, allumettes: 1 },
-    searched: [], camps: [], dead: false, savedAt: Date.now(),
+    searched: [], camps: [], structures: [], speed: 1, dead: false, savedAt: Date.now(),
   };
 }
 
@@ -73,4 +77,10 @@ export function darkness(s: GameState) {
 export function phase(s: GameState) {
   const m = (s.time % 1440) / 60;
   return m < 5 ? 'Nuit' : m < 7 ? 'Aube' : m < 12 ? 'Matin' : m < 18 ? 'Après-midi' : m < 21 ? 'Crépuscule' : 'Nuit';
+}
+
+/** Pluie : épisodes de quelques heures, déterministes selon la graine. */
+export function raining(s: GameState) {
+  const h = s.time / 60;
+  return vnoise(h / 7, 3.3, s.seed + 500) > 0.66;
 }

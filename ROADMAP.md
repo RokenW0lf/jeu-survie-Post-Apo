@@ -1,5 +1,7 @@
 # Feuille de route
 
+Version en ligne : **0.2 — Premier refuge**
+
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
 
@@ -21,7 +23,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Relief, climat, humidité ; 12 biomes
 - [x] Rivières et côtes, routes, villes en ruines, cratères contaminés
 - [x] Arbres, rochers, buissons, arbres morts, roseaux
-- [ ] Brouillard de guerre visible sur la carte (zones non explorées)
+- [x] Brouillard de guerre : seules les zones explorées apparaissent sur la carte
 - [ ] Choix de la graine et réglages à la création du monde (océans, climat, ruines, danger)
 - [ ] Plus de biomes : steppe, jungle, tourbière, falaises, glaciers, désert, canyon, zone industrielle
 - [ ] Transitions soignées entre biomes (autotiling)
@@ -30,14 +32,16 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Vue de zone (intérieur des bâtiments) pour fouiller pièce par pièce
 - [ ] Histoire générée des lieux (journaux, notes, traces)
 - [ ] Ressources naturelles qui repoussent
-- [ ] Saisons et météo (pluie, neige, brouillard, tempêtes)
+- [x] Pluie (épisodes déterministes, particules, assombrissement, froid)
+- [ ] Saisons et autres météos (neige, brouillard, tempêtes)
 - [ ] Note de qualité d'un site d'installation
 
 ## 2. Survivant (§5)
 - [x] Personnage 16 × 22 animé dans 4 directions
 - [x] Santé, faim, soif, énergie, maladie
 - [x] Jour/nuit avec éclairage, sommeil
-- [ ] Température corporelle, froid, vêtements
+- [x] Froid simple (nuit, neige, pluie) annulé par un feu ou un abri
+- [ ] Température corporelle détaillée, vêtements
 - [ ] Radiation (au lieu d'une simple perte de santé en zone contaminée)
 - [ ] Blessures localisées, saignement, fractures
 - [ ] Compétences qui progressent par la pratique
@@ -68,8 +72,10 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Cuisine, chasse, pêche
 
 ## 5. Construction (§8)
-- [ ] Placement d'un plan, chantier, livraison des matériaux
-- [ ] Abri, stockage, puits, potager (premier refuge)
+- [x] Placement avec aperçu (vert/rouge), chantier sur place, avancement conservé si interrompu
+- [ ] Livraison des matériaux par des porteurs (pour l'instant pris au placement)
+- [x] Premier refuge : abri, coffre, foyer en pierre, collecteur d'eau de pluie, potager
+- [ ] Démolir / déplacer une construction
 - [ ] Catalogue de bâtiments (logement, alimentation, eau, production, santé, défense…)
 - [ ] Améliorations par niveaux, entretien, démolition
 - [ ] Routes (terre → pavée), ponts
@@ -107,7 +113,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 
 ## 10. Temps et simulation (§12)
 - [x] Temps de jeu, accéléré pendant les actions et le sommeil
-- [ ] Vitesses (pause, ×1, ×2, ×4)
+- [x] Vitesses (pause, ×1, ×2, ×4), touche Espace
 - [ ] Simulation abstraite des zones éloignées
 - [ ] Monde qui évolue hors ligne (option, vitesse, plafond) + rapport d'absence
 - [ ] Aléatoire à graine partout (déterminisme complet)
@@ -118,7 +124,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Sac, fabrication, menu, écran de mort
 - [ ] Police pixel et icônes d'interface dédiées
 - [ ] Tutoriel par la pratique
-- [ ] Carte du monde plein écran
+- [x] Carte des zones explorées (M), avec noms des villes approchées
 - [ ] Journal (quêtes, découvertes)
 - [ ] Réglages : taille du texte, son, commandes
 - [ ] Tiroirs du mode Colonie sur téléphone

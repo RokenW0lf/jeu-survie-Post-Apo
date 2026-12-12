@@ -34,7 +34,10 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin-right: 6px;
 #effects { color: var(--red); font-weight: 400; font-size: .85em; }
 #clock { left: 50%; top: 12px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
 #clock b { font-size: 1.1em; }
-#toast { left: 50%; top: calc(64px * var(--s)); transform: translateX(-50%); white-space: nowrap; transition: opacity .4s; opacity: 0; pointer-events: none; }
+#speed { display: flex; gap: 3px; justify-content: center; margin-top: 4px; }
+#speed button { padding: 1px 6px; font-size: .75em; min-width: 26px; }
+#speed button.on { border-color: var(--amber); background: #54401e; }
+#toast { left: 50%; top: calc(96px * var(--s)); transform: translateX(-50%); white-space: nowrap; transition: opacity .4s; opacity: 0; pointer-events: none; }
 #mapbox { right: 12px; top: 12px; padding: 6px; }
 #minimap { display: block; width: calc(130px * var(--s)); height: calc(130px * var(--s)); image-rendering: pixelated; }
 #place { font-size: .85em; margin-top: 4px; max-width: calc(130px * var(--s)); }
@@ -69,8 +72,9 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin-right: 6px;
   #actions kbd { display: none; }
   #actions button:first-child { padding: 16px 12px; font-size: 1.15em; }
   #minimap { width: 104px; height: 104px; }
-  #menubtns { right: 132px; }
-  #menubtns button { padding: 10px; }
+  #menubtns { right: 132px; display: grid; grid-template-columns: 1fr 1fr; }
+  #menubtns button { padding: 8px 10px; }
+  #speed button { padding: 5px 8px; }
 }
 @media (max-height: 420px) {
   #hud { font-size: 12px; }

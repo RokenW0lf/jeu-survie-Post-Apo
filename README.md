@@ -6,6 +6,10 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Version 0.2 — Premier refuge
+- Construction : abri, coffre, foyer en pierre, collecteur d'eau de pluie, potager (placement, chantier, production).
+- Vitesse du temps (pause, ×1, ×2, ×4), pluie, carte des zones explorées.
+
 ## Version 0.1 (prototype)
 - Monde infini généré à partir d'une graine : relief, climat, forêts, rivières, routes, villes en ruines, cratères contaminés.
 - Déplacement au clic ou au toucher, avec calcul de trajet.
@@ -16,7 +20,7 @@ et on reconstruit une civilisation.
 - Installable comme une application (PWA) et jouable hors ligne.
 
 ## Commandes
-PC : clic pour se déplacer · F fouiller · E récolter · R dormir · C fabriquer · I sac · 1-6 objets rapides · Échap fermer.
+PC : clic pour se déplacer · F fouiller/interagir · E récolter · R dormir · C fabriquer · B construire · M carte · I sac · Espace pause · 1-6 objets rapides · Échap fermer.
 Téléphone : toucher pour se déplacer, boutons d'action à droite.
 
 ## Développement

@@ -1,7 +1,8 @@
 import './style.css';
 import { ITEMS, ItemId, RECIPES, Recipe } from '../game/items';
 import { bitmap, PORTRAIT } from '../game/sprites';
-import { clock, GameState, has, phase, weight } from '../game/state';
+import { clock, GameState, has, phase, raining, weight } from '../game/state';
+import { STRUCTS, StructType, Structure } from '../game/structures';
 import { CARRY_MAX } from '../config';
 
 export interface Action { id: string; label: string; key?: string; main?: boolean; disabled?: boolean; }
@@ -12,6 +13,11 @@ export interface HudCallbacks {
   craft(r: Recipe): void;
   canCraft(r: Recipe): { ok: boolean; why?: string };
   menu(cmd: 'export' | 'import' | 'new' | 'save'): void;
+  build(t: StructType): void;
+  canBuild(t: StructType): { ok: boolean; why?: string };
+  chestMove(st: Structure, id: ItemId, toChest: boolean, all: boolean): void;
+  setSpeed(n: number): void;
+  drawWorldMap(ctx: CanvasRenderingContext2D, w: number, h: number): void;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -27,15 +33,16 @@ export class Hud {
   private toastTimer = 0;
   private lastActions = '';
   private lastHotbar = '';
-  modalOpen: '' | 'inv' | 'craft' | 'menu' | 'dead' = '';
+  modalOpen: '' | 'inv' | 'craft' | 'menu' | 'dead' | 'build' | 'chest' | 'map' = '';
+  private chestSt: Structure | null = null;
   constructor(private cb: HudCallbacks, private getState: () => GameState) {
     $('hud').innerHTML = `
       <div id="status" class="panel"><canvas id="portrait" width="16" height="16"></canvas>
         ${['Santé', 'Faim', 'Soif', 'Énergie'].map((n, i) => `<div class="stat"><span>${n}</span><div class="bar"><i id="b${i}" style="--c:${['#b04038', '#c48c46', '#4682b0', '#beaa46'][i]}"></i></div></div>`).join('')}
         <div id="name"><span>Mira</span><span id="effects"></span></div></div>
-      <div id="clock" class="panel"><b id="clk"></b><div class="muted" id="phase"></div></div>
+      <div id="clock" class="panel"><b id="clk"></b><div class="muted" id="phase"></div><div id="speed">${[0, 1, 2, 4].map(n => `<button data-sp="${n}" title="${n ? 'Vitesse ×' + n : 'Pause (Espace)'}">${['❚❚', '▶', '▶▶', '▶▶▶'][[0, 1, 2, 4].indexOf(n)]}</button>`).join('')}</div></div>
       <div id="toast" class="panel"></div>
-      <div id="menubtns"><button id="bMenu">☰ Menu</button><button id="bInv">Sac</button><button id="bCraft">Fabriquer</button></div>
+      <div id="menubtns"><button id="bMenu">☰ Menu</button><button id="bInv">Sac</button><button id="bCraft">Fabriquer</button><button id="bBuild">Construire</button><button id="bMap">Carte</button></div>
       <div id="mapbox" class="panel"><canvas id="minimap" width="120" height="120"></canvas><div id="place" class="muted"></div></div>
       <div id="hotbar" class="panel"><div id="weight"></div></div>
       <div id="actions" class="panel"></div>
@@ -47,9 +54,15 @@ export class Hud {
     $('bMenu').onclick = () => this.openMenu();
     $('bInv').onclick = () => this.toggle('inv');
     $('bCraft').onclick = () => this.toggle('craft');
+    $('bBuild').onclick = () => this.toggle('build');
+    $('bMap').onclick = () => this.toggle('map');
+    document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.onclick = () => this.cb.setSpeed(Number(b.dataset.sp)));
   }
-  toggle(which: 'inv' | 'craft') { if (this.modalOpen === which) this.close(); else which === 'inv' ? this.openInventory() : this.openCraft(); }
-  close() { this.modalOpen = ''; $('modal').style.display = 'none'; }
+  toggle(which: 'inv' | 'craft' | 'build' | 'map') {
+    if (this.modalOpen === which) return this.close();
+    ({ inv: () => this.openInventory(), craft: () => this.openCraft(), build: () => this.openBuild(), map: () => this.openMap() })[which]();
+  }
+  close() { this.modalOpen = ''; $('modal').style.display = 'none'; $('modal').style.width = ''; }
 
   update(s: GameState, place: string) {
     const st = s.stats, vals = [st.health, st.hunger, st.thirst, st.energy];
@@ -58,7 +71,8 @@ export class Hud {
     if (st.sick > 0) eff.push('Malade'); if (st.hunger < 15) eff.push('Affamée'); if (st.thirst < 15) eff.push('Assoiffée'); if (st.energy < 15) eff.push('Épuisée');
     $('effects').textContent = eff.join(' · ');
     const c = clock(s);
-    $('clk').textContent = c.label; $('phase').textContent = phase(s);
+    $('clk').textContent = c.label; $('phase').textContent = phase(s) + (raining(s) ? ' · pluie' : '') + (s.speed === 0 ? ' · PAUSE' : '');
+    document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.classList.toggle('on', Number(b.dataset.sp) === s.speed));
     $('place').textContent = place;
     const w = weight(s);
     $('weight').innerHTML = `Sac ${w.toFixed(1).replace('.', ',')} / ${CARRY_MAX} kg${w > CARRY_MAX ? ' · <span style="color:var(--red)">surchargée</span>' : ''}`;
@@ -79,6 +93,7 @@ export class Hud {
       if (!quick.length) hb.insertAdjacentHTML('beforeend', '<div class="slot muted" style="width:auto;padding:0 10px">Rien à consommer</div>');
     }
     if (this.modalOpen === 'inv') this.renderInventory();
+    if (this.modalOpen === 'map' && Math.random() < 0.1) this.renderMap();
   }
   quickItems(s: GameState) { return (Object.keys(s.inv) as ItemId[]).filter(id => ITEMS[id].use).slice(0, 6); }
 
@@ -157,13 +172,66 @@ export class Hud {
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         <button id="mSave">Sauvegarder maintenant</button><button id="mExp">Exporter la sauvegarde</button>
         <button id="mImp">Importer une sauvegarde</button><button id="mNew">Nouvelle partie</button></div>
-      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller, E récolter, R dormir, C fabriquer, I sac, 1-6 objets rapides, Échap fermer.<br>
+      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller / interagir, E récolter, R dormir, C fabriquer, B construire, M carte, I sac, Espace pause, 1-6 objets rapides, Échap fermer.<br>
       Téléphone : toucher pour se déplacer, boutons d'action à droite.</p>`;
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();
     $('mSave').onclick = () => this.cb.menu('save'); $('mExp').onclick = () => this.cb.menu('export');
     $('mImp').onclick = () => this.cb.menu('import');
     $('mNew').onclick = () => { if (confirm('Commencer une nouvelle partie ? La partie actuelle sera remplacée (exporte-la d\'abord si tu veux la garder).')) this.cb.menu('new'); };
+  }
+  openBuild() {
+    this.modalOpen = 'build';
+    const s = this.getState(), m = $('modal');
+    m.innerHTML = '<div class="title">Construire <span style="float:right;cursor:pointer" id="mclose">✕</span></div><p class="muted" style="margin:0 0 6px">Choisis une construction, puis touche ou clique l\'endroit où la placer. Les matériaux sont pris au placement, le chantier se fait sur place.</p>';
+    for (const d of Object.values(STRUCTS)) {
+      const row = document.createElement('div'); row.className = 'row';
+      const req = Object.entries(d.cost).map(([id, n]) => `<span class="req ${has(s, id as ItemId, n!) ? 'ok' : 'no'}">${ITEMS[id as ItemId].name} ×${n}</span>`).join(' · ');
+      const chk = this.cb.canBuild(d.type);
+      row.innerHTML = `<div class="grow"><b>${d.name}</b> <span class="muted">· chantier ${d.minutes} min</span><div style="font-size:.85em">${req}</div><div class="muted" style="font-size:.85em">${chk.ok ? d.desc : chk.why}</div></div>`;
+      const b = document.createElement('button'); b.textContent = 'Placer'; b.disabled = !chk.ok;
+      b.onclick = () => { this.close(); this.cb.build(d.type); };
+      row.appendChild(b); m.appendChild(row);
+    }
+    m.style.display = 'block';
+    $('mclose').onclick = () => this.close();
+  }
+  openChest(st: Structure) { this.modalOpen = 'chest'; this.chestSt = st; this.renderChest(); $('modal').style.display = 'block'; }
+  renderChest() {
+    const s = this.getState(), st = this.chestSt!, m = $('modal');
+    st.store = st.store || {};
+    const list = (inv: Partial<Record<ItemId, number>>, toChest: boolean) => {
+      const box = document.createElement('div');
+      const ids = Object.keys(inv) as ItemId[];
+      if (!ids.length) box.innerHTML = '<div class="muted">Vide</div>';
+      for (const id of ids) {
+        const row = document.createElement('div'); row.className = 'row';
+        row.appendChild(icon(id));
+        row.insertAdjacentHTML('beforeend', `<div class="grow">${ITEMS[id].name} × ${inv[id]}</div>`);
+        const one = document.createElement('button'); one.textContent = toChest ? '→ 1' : '← 1';
+        one.onclick = () => { this.cb.chestMove(st, id, toChest, false); this.renderChest(); };
+        const all = document.createElement('button'); all.textContent = toChest ? 'Tout →' : '← Tout';
+        all.onclick = () => { this.cb.chestMove(st, id, toChest, true); this.renderChest(); };
+        row.append(one, all); box.appendChild(row);
+      }
+      return box;
+    };
+    m.innerHTML = `<div class="title">Coffre <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="muted">Sac · ${weight(s).toFixed(1).replace('.', ',')} / ${CARRY_MAX} kg</div><div id="cSac"></div></div><div><div class="muted">Coffre</div><div id="cBox"></div></div></div>`;
+    $('cSac').appendChild(list(s.inv, true)); $('cBox').appendChild(list(st.store, false));
+    $('mclose').onclick = () => this.close();
+  }
+  openMap() {
+    this.modalOpen = 'map';
+    const m = $('modal');
+    m.innerHTML = `<div class="title">Carte des zones explorées <span style="float:right;cursor:pointer" id="mclose">✕</span></div><canvas id="wmap" width="420" height="260" style="display:block;width:100%;max-height:68vh;object-fit:contain;image-rendering:pixelated;background:#0a0b0e"></canvas><div class="muted" style="font-size:.85em">1 pixel = 1 tuile · ● toi · ■ tes constructions · les noms de villes apparaissent quand tu les approches</div>`;
+    m.style.display = 'block'; m.style.width = 'min(860px, 96vw)';
+    $('mclose').onclick = () => this.close();
+    this.renderMap();
+  }
+  private renderMap() {
+    const c = document.getElementById('wmap') as HTMLCanvasElement | null;
+    if (c) this.cb.drawWorldMap(c.getContext('2d')!, c.width, c.height);
   }
   showDeath(s: GameState) {
     this.modalOpen = 'dead';

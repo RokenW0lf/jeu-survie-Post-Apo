@@ -39,6 +39,11 @@ const hud = new Hud({
   dropItem: id => scene.dropItem(id),
   craft: r => scene.craft(r),
   canCraft: r => scene.canCraft(r),
+  build: t => scene.build(t),
+  canBuild: t => scene.canBuild(t),
+  chestMove: (st, id, toChest, all) => scene.chestMove(st, id, toChest, all),
+  setSpeed: n => scene.setSpeed(n),
+  drawWorldMap: (ctx, w, h) => scene.drawWorldMap(ctx, w, h),
   menu: async cmd => {
     if (cmd === 'save') { saveLocal(state); hud.toast('Partie sauvegardée'); }
     if (cmd === 'export') exportFile(state);
@@ -47,6 +52,7 @@ const hud = new Hud({
   },
 }, () => state);
 scene.s = state; scene.hud = hud;
+(window as any).__state = state; // aide au débogage (console)
 
 new Phaser.Game({
   type: Phaser.AUTO,

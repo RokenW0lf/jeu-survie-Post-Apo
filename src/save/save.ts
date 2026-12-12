@@ -4,7 +4,9 @@ import type { GameState } from '../game/state';
 const KEY = 'survie-post-apo/save';
 
 /** Migrations : chaque entrée transforme une sauvegarde de version n en version n+1. */
-const MIGRATIONS: Record<number, (s: any) => any> = {};
+const MIGRATIONS: Record<number, (s: any) => any> = {
+  1: s => ({ ...s, structures: [], speed: 1 }),
+};
 
 export function migrate(raw: any): GameState {
   let s = raw;
