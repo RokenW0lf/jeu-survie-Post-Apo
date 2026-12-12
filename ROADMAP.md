@@ -8,7 +8,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 ## 0. Fondations techniques (§15)
 - [x] Projet TypeScript + Phaser + Vite
 - [x] Mise en ligne automatique (GitHub Actions → GitHub Pages)
-- [x] PWA installable, jouable hors ligne, bandeau de mise à jour
+- [x] PWA installable, jouable hors ligne
+- [x] Mises à jour automatiques de l'appli installée (vérification régulière, rechargement avec sauvegarde), version affichée dans le menu
 - [x] Génération des chunks dans des Web Workers
 - [x] Sauvegarde locale versionnée + migrations + export/import
 - [ ] Données de jeu (objets, recettes, butin) déplacées dans des fichiers JSON

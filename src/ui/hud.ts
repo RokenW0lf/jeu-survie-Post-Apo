@@ -228,7 +228,7 @@ export class Hud {
     this.modalOpen = 'menu';
     const s = this.getState(), m = $('modal');
     m.innerHTML = `<div class="title">Menu <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
-      <p class="muted">Partie : graine ${s.seed} · ${clock(s).label}. La partie est sauvegardée automatiquement sur cet appareil.</p>
+      <p class="muted">Version ${__APP_VERSION__} · mises à jour automatiques.<br>Partie : graine ${s.seed} · ${clock(s).label}. La partie est sauvegardée automatiquement sur cet appareil.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         <button id="mSave">Sauvegarder maintenant</button><button id="mExp">Exporter la sauvegarde</button>
         <button id="mImp">Importer une sauvegarde</button><button id="mNew">Nouvelle partie</button><button id="mFs">Plein écran</button></div>

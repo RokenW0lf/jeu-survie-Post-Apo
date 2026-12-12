@@ -70,14 +70,23 @@ new Phaser.Game({
 addEventListener('visibilitychange', () => { if (document.hidden && !state.dead) saveLocal(state); });
 addEventListener('pagehide', () => { if (!state.dead) saveLocal(state); });
 
+// Mises à jour automatiques : l'appli installée vérifie régulièrement s'il existe une nouvelle version
+// et se recharge toute seule (la partie est sauvegardée juste avant). Aucune réinstallation nécessaire.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').then(reg => {
-    reg.addEventListener('updatefound', () => {
-      const w = reg.installing;
-      w?.addEventListener('statechange', () => {
-        if (w.state === 'installed' && navigator.serviceWorker.controller) hud.toast('Mise à jour disponible : recharge la page pour en profiter.', 8000);
-      });
-    });
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    if (!state.dead) saveLocal(state);
+    hud.toast('Nouvelle version installée, rechargement…', 2000);
+    setTimeout(() => location.reload(), 600);
+  });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+    const check = () => reg.update().catch(() => {});
+    setInterval(check, 5 * 60 * 1000);
+    addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    addEventListener('online', check);
   }).catch(() => {});
 }
 
