@@ -9,6 +9,7 @@ import { findPath } from './pathfind';
 import { bitmap, campfireCanvas, CHAR_PAL, charFrames, radial } from './sprites';
 import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds } from './state';
 import { STRUCTS, StructType, Structure, structCanvas, tickStructures } from './structures';
+import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance } from './npc';
 import type { Action, Hud } from '../ui/hud';
 import { saveLocal } from '../save/save';
 
@@ -46,6 +47,8 @@ export class WorldScene extends Phaser.Scene {
   private ghostOk = false;
   private rainGfx!: Phaser.GameObjects.Graphics;
   private seenTowns = new Set<string>();
+  private wild = new Map<string, Npc>();
+  private npcSpr = new Map<string, { spr: Phaser.GameObjects.Sprite; tx: number; ty: number; wait: number; walk: number; dir: Dir; hx: number; hy: number }>();
 
   constructor() { super('world'); }
 
@@ -102,6 +105,11 @@ export class WorldScene extends Phaser.Scene {
     this.pending.delete(k);
     this.biomeMaps.set(k, data.biomes);
     for (const p of data.pois) this.pois.set(p.id, p);
+    const w = chunkWanderer(cx, cy, this.s.seed);
+    if (w && !this.wild.has(w.id) && !this.s.npcs.some(n => n.id === w.id) && !this.s.gone.includes(w.id)) {
+      const b = this.biomeAt(w.tx, w.ty);
+      if (b !== 'deep' && b !== 'shallow' && b !== 'ash' && b !== 'toxic') this.wild.set(w.id, makeNpc(w.id, w.tx * TILE + 8, w.ty * TILE + 12));
+    }
     const v = this.cameras.main.worldView;
     if (cx * CPX > v.right + 2 * CPX || (cx + 1) * CPX < v.x - 2 * CPX || cy * CPX > v.bottom + 2 * CPX || (cy + 1) * CPX < v.y - 2 * CPX) return;
     const canvas = document.createElement('canvas');
@@ -162,6 +170,117 @@ export class WorldScene extends Phaser.Scene {
     let best: Structure | null = null, bd = 26;
     for (const st of this.s.structures) { const d = Math.hypot(st.x - this.player.x, st.y - this.player.y); if (d < bd) { bd = d; best = st; } }
     return best;
+  }
+  private allNpcs(): Npc[] { return [...this.wild.values(), ...this.s.npcs]; }
+  private residents() { return this.s.npcs.filter(n => n.status === 'resident'); }
+  private campCenter(): { x: number; y: number } | null {
+    const st = this.s.structures.find(x => x.type === 'abri' && x.built) || this.s.structures.find(x => x.type === 'foyer') || this.s.structures[0];
+    return st ? { x: st.x, y: st.y + 10 } : null;
+  }
+  private nearNpc(): Npc | null {
+    let best: Npc | null = null, bd = 24;
+    for (const [id, e] of this.npcSpr) {
+      const d = Math.hypot(e.spr.x - this.player.x, e.spr.y - this.player.y);
+      if (d < bd) { const n = this.wild.get(id) || this.s.npcs.find(x => x.id === id); if (n) { bd = d; best = n; } }
+    }
+    return best;
+  }
+  private npcTextures(n: Npc) {
+    if (this.textures.exists(`npc:${n.id}:down:0`)) return;
+    const frames = charFrames();
+    (Object.keys(frames) as Dir[]).forEach(d => frames[d].forEach((rows, i) => this.textures.addCanvas(`npc:${n.id}:${d}:${i}`, bitmap(rows, n.pal, 1))));
+  }
+  private updateNpcs(dt: number) {
+    const v = this.cameras.main.worldView, camp = this.campCenter(), night = darkness(this.s) > 0.5;
+    const keep = new Set<string>();
+    for (const n of this.allNpcs()) {
+      const resident = n.status === 'resident';
+      const hx = resident && camp ? camp.x : n.x, hy = resident && camp ? camp.y : n.y;
+      let e = this.npcSpr.get(n.id);
+      const px = e ? e.spr.x : hx, py = e ? e.spr.y : hy;
+      if (px < v.x - 200 || px > v.right + 200 || py < v.y - 200 || py > v.bottom + 200) continue;
+      keep.add(n.id);
+      if (!e) {
+        this.npcTextures(n);
+        const sx = resident && camp ? camp.x + (Math.random() - 0.5) * 50 : n.x, sy = resident && camp ? camp.y + (Math.random() - 0.5) * 30 : n.y;
+        e = { spr: this.add.sprite(sx, sy, `npc:${n.id}:down:0`).setOrigin(0.5, 0.9), tx: sx, ty: sy, wait: Math.random() * 3, walk: 0, dir: 'down', hx, hy };
+        this.npcSpr.set(n.id, e);
+      }
+      e.hx = hx; e.hy = hy;
+      if (e.wait > 0) { e.wait -= dt; e.spr.setTexture(`npc:${n.id}:${e.dir}:0`); }
+      else {
+        const dx = e.tx - e.spr.x, dy = e.ty - e.spr.y, d = Math.hypot(dx, dy);
+        if (d < 1) {
+          const R = resident ? (night ? 26 : 70) : 30;
+          e.tx = e.hx + (Math.random() - 0.5) * 2 * R; e.ty = e.hy + (Math.random() - 0.5) * 1.4 * R;
+          const tb = this.biomeAt(Math.floor(e.tx / TILE), Math.floor(e.ty / TILE));
+          if (tb === 'deep' || tb === 'shallow') { e.tx = e.spr.x; e.ty = e.spr.y; }
+          e.wait = 1 + Math.random() * 4;
+        } else {
+          const step = Math.min(d, 20 * dt);
+          e.spr.x += dx / d * step; e.spr.y += dy / d * step; e.walk += step;
+          e.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+          e.spr.setTexture(`npc:${n.id}:${e.dir}:${Math.floor(e.walk / 6) % 4}`);
+        }
+      }
+      e.spr.setDepth(10 + e.spr.y / 10000);
+      if (resident) { n.x = e.spr.x; n.y = e.spr.y; }
+    }
+    for (const [id, e] of this.npcSpr) if (!keep.has(id)) { e.spr.destroy(); this.npcSpr.delete(id); }
+  }
+  private persistWild(n: Npc) {
+    if (this.wild.has(n.id)) { this.wild.delete(n.id); this.s.npcs.push(n); }
+  }
+  private foodInInv(): ItemId | null { for (const id of ['conserve', 'biscuits', 'baies'] as ItemId[]) if (has(this.s, id)) return id; return null; }
+  private talk(n: Npc) {
+    this.persistWild(n);
+    const resident = n.status === 'resident';
+    const shelter = this.s.structures.some(x => x.type === 'abri' && x.built);
+    const wait = this.s.time - n.lastAsk < 720;
+    this.hud.openTalk(n, resident, {
+      chance: recruitChance(n, shelter, this.residents().length), canAsk: !wait, food: !!this.foodInInv(),
+      why: wait ? 'Tu lui as déjà demandé récemment : reviens dans quelques heures.' : !shelter ? 'Sans abri construit au camp, peu de survivants acceptent de venir.' : undefined,
+    });
+  }
+  npcAction(n: Npc, act: 'recruit' | 'gift' | 'dismiss' | 'job', job?: Job) {
+    const s = this.s;
+    if (act === 'gift') {
+      const f = this.foodInInv(); if (!f || !take(s, f)) return;
+      n.gifts++; n.hunger = Math.min(100, n.hunger + (f === 'conserve' ? 35 : f === 'biscuits' ? 20 : 8)); n.morale = Math.min(100, n.morale + 5);
+      this.hud.toast(`Tu donnes : ${ITEMS[f].name}. ${n.name} te remercie.`); this.talk(n); return;
+    }
+    if (act === 'job' && job) { n.job = job; this.hud.toast(`${n.name} : ${JOBS[job].name}`); return; }
+    if (act === 'dismiss') {
+      s.npcs = s.npcs.filter(x => x.id !== n.id); s.gone.push(n.id);
+      this.npcSpr.get(n.id)?.spr.destroy(); this.npcSpr.delete(n.id);
+      this.hud.close(); this.hud.toast(`${n.name} quitte le camp.`); return;
+    }
+    if (act === 'recruit') {
+      const shelter = s.structures.some(x => x.type === 'abri' && x.built);
+      if (Math.random() < recruitChance(n, shelter, this.residents().length)) {
+        n.status = 'resident'; n.job = 'repos'; n.loyalty = 20;
+        const c = this.campCenter(); if (c) { n.x = c.x; n.y = c.y; }
+        this.npcSpr.get(n.id)?.spr.destroy(); this.npcSpr.delete(n.id);
+        this.hud.close();
+        this.hud.toast(c ? `${n.name} rejoint ton camp ! Donne-lui une tâche dans « Survivants ».` : `${n.name} te suivra dès que tu auras construit un camp.`, 4500);
+      } else {
+        n.lastAsk = s.time;
+        this.hud.toast(`${n.name} refuse pour l'instant.`); this.talk(n);
+      }
+    }
+  }
+  openNpcs() { this.hud.openNpcList(this.residents(), n => this.talk(n)); }
+  private simulateCamp() {
+    const s = this.s, H = Math.floor(s.time / 60);
+    let k = 0;
+    const before = new Set(s.npcs.map(n => n.id));
+    while (s.lastHour < H && k++ < 240) {
+      s.lastHour++;
+      const fire = s.structures.some(x => x.type === 'foyer' && (x.fuelUntil || 0) > s.lastHour * 60);
+      s.npcs = npcHour(s.npcs, s.lastHour % 24, s.structures, fire, { msg: m => this.hud.toast(m, 4500) });
+    }
+    if (s.lastHour < H) s.lastHour = H;
+    for (const id of before) if (!s.npcs.some(n => n.id === id)) { s.gone.push(id); this.npcSpr.get(id)?.spr.destroy(); this.npcSpr.delete(id); }
   }
   private sheltered() { return this.s.structures.some(st => st.type === 'abri' && st.built && Math.hypot(st.x - this.player.x, st.y - this.player.y) < 26); }
   placeName() {
@@ -225,6 +344,7 @@ export class WorldScene extends Phaser.Scene {
     if (k === 'c') { this.hud.toggle('craft'); return; }
     if (k === 'b') { this.hud.toggle('build'); return; }
     if (k === 'm') { this.hud.toggle('map'); return; }
+    if (k === 'p') { this.hud.toggle('npcs'); return; }
     if (k === ' ') { e.preventDefault(); this.setSpeed(this.s.speed === 0 ? 1 : 0); return; }
     if (this.placing && k === 'enter') { this.confirmPlace(); return; }
     if (this.s.dead || this.task) return;
@@ -242,6 +362,8 @@ export class WorldScene extends Phaser.Scene {
         { id: 'place-cancel', label: 'Annuler', key: 'Échap' }];
     }
     const t = this.playerTile(), b = this.biomeAt(t.x, t.y), s = this.s;
+    const npc = this.nearNpc();
+    if (npc) out.push({ id: 'talk', label: `Parler à ${npc.name}${npc.status === 'resident' ? '' : ' (survivant)'}`, key: 'F', main: true });
     const st = this.nearStruct();
     if (st) {
       const d = STRUCTS[st.type];
@@ -288,6 +410,7 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     if (id === 'chest' && near) { this.hud.openChest(near); return; }
+    if (id === 'talk') { const n = this.nearNpc(); if (n) this.talk(n); return; }
     if (id === 'fuel' && near) {
       const lit = (near.fuelUntil || 0) > s.time;
       if (!take(s, 'bois')) return;
@@ -312,6 +435,12 @@ export class WorldScene extends Phaser.Scene {
         const got: string[] = [];
         for (const e of LOOT[poi.type]) if (lr.chance(e.p)) { const n = lr.int(e.n[0], e.n[1]); add(s, e.id, n); got.push(`+${n} ${ITEMS[e.id].name}`); }
         this.hud.toast(got.length ? got.join('   ') : 'Rien d\'utile ici.', 3500);
+        const hid = `h:${poi.id}`;
+        if (poi.type !== 'car' && poi.type !== 'crate' && hashStr(hid + s.seed) % 100 < 10 && !s.gone.includes(hid) && !s.npcs.some(n => n.id === hid)) {
+          const n = makeNpc(hid, this.player.x + 14, this.player.y + 4);
+          this.wild.set(hid, n);
+          setTimeout(() => this.hud.toast(`Quelqu'un se cachait ici : ${n.name}. Parle-lui.`, 4500), 1500);
+        }
       } });
     } else if (id === 'wood') {
       this.startTask({ label: 'Ramasser du bois', total: has(s, 'couteau') || has(s, 'couteau_pierre') ? 14 : 20, done: 0, speed: 30, onDone: () => { const n = rng.int(1, 2); add(s, 'bois', n); this.hud.toast(`+${n} Bois`); } });
@@ -510,9 +639,11 @@ export class WorldScene extends Phaser.Scene {
       } else this.toxicWarned = false;
       s.player.x = this.player.x; s.player.y = this.player.y;
       if (s.time > t0) tickStructures(s.structures, s.time - t0, rain);
+      if (Math.floor(s.time / 60) > s.lastHour) { this.simulateCamp(); this.syncStructures(); }
       if (s.stats.health <= 0) { s.dead = true; this.task = null; this.path = []; this.hud.progress(null); this.hud.showDeath(s); saveLocal(s); }
     }
     this.player.setDepth(10 + this.player.y / 10000);
+    this.updateNpcs(dt);
     this.streamChunks();
     this.drawLight();
     this.drawRain(rdt);
@@ -580,6 +711,10 @@ export class WorldScene extends Phaser.Scene {
         if (x < 0 || y < 0 || x >= W || y >= W) continue;
         ctx.fillStyle = this.s.searched.includes(p.id) ? '#5a5650' : (p.type === 'car' ? '#7a8a9a' : '#b89a6a');
         ctx.fillRect(x, y, Math.max(1, p.w), Math.max(1, p.h));
+      }
+      for (const n of this.allNpcs()) {
+        const x = Math.floor(n.x / TILE) - t.x + half, y = Math.floor(n.y / TILE) - t.y + half;
+        if (x >= 0 && y >= 0 && x < W && y < W) { ctx.fillStyle = n.status === 'resident' ? '#8ab060' : '#f0e8d0'; ctx.fillRect(x, y, 2, 2); }
       }
       ctx.fillStyle = '#e2a852'; ctx.fillRect(half - 1, half - 1, 3, 3);
     });

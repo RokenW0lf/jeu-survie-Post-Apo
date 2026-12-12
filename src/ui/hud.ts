@@ -3,6 +3,8 @@ import { ITEMS, ItemId, RECIPES, Recipe } from '../game/items';
 import { bitmap, PORTRAIT } from '../game/sprites';
 import { clock, GameState, has, phase, raining, weight } from '../game/state';
 import { STRUCTS, StructType, Structure } from '../game/structures';
+import { JOBS, Job, Npc, quote, SKILL_FR, SkillId, TRAITS } from '../game/npc';
+import { CHAR } from '../game/sprites';
 import { CARRY_MAX } from '../config';
 
 export interface Action { id: string; label: string; key?: string; main?: boolean; disabled?: boolean; }
@@ -17,6 +19,8 @@ export interface HudCallbacks {
   canBuild(t: StructType): { ok: boolean; why?: string };
   chestMove(st: Structure, id: ItemId, toChest: boolean, all: boolean): void;
   setSpeed(n: number): void;
+  openNpcs(): void;
+  npcAction(n: Npc, act: 'recruit' | 'gift' | 'dismiss' | 'job', job?: Job): void;
   drawWorldMap(ctx: CanvasRenderingContext2D, w: number, h: number): void;
 }
 
@@ -33,16 +37,16 @@ export class Hud {
   private toastTimer = 0;
   private lastActions = '';
   private lastHotbar = '';
-  modalOpen: '' | 'inv' | 'craft' | 'menu' | 'dead' | 'build' | 'chest' | 'map' = '';
+  modalOpen: '' | 'inv' | 'craft' | 'menu' | 'dead' | 'build' | 'chest' | 'map' | 'more' | 'npcs' | 'talk' = '';
   private chestSt: Structure | null = null;
   constructor(private cb: HudCallbacks, private getState: () => GameState) {
     $('hud').innerHTML = `
       <div id="status" class="panel"><canvas id="portrait" width="16" height="16"></canvas>
-        ${['Santé', 'Faim', 'Soif', 'Énergie'].map((n, i) => `<div class="stat"><span>${n}</span><div class="bar"><i id="b${i}" style="--c:${['#b04038', '#c48c46', '#4682b0', '#beaa46'][i]}"></i></div></div>`).join('')}
+        ${['Santé', 'Faim', 'Soif', 'Énergie'].map((n, i) => `<div class="stat"><span><canvas class="sic" id="si${i}" width="7" height="7"></canvas><span class="lbl">${n}</span></span><div class="bar"><i id="b${i}" style="--c:${['#b04038', '#c48c46', '#4682b0', '#beaa46'][i]}"></i></div></div>`).join('')}
         <div id="name"><span>Mira</span><span id="effects"></span></div></div>
-      <div id="clock" class="panel"><b id="clk"></b><div class="muted" id="phase"></div><div id="speed">${[0, 1, 2, 4].map(n => `<button data-sp="${n}" title="${n ? 'Vitesse ×' + n : 'Pause (Espace)'}">${['❚❚', '▶', '▶▶', '▶▶▶'][[0, 1, 2, 4].indexOf(n)]}</button>`).join('')}</div></div>
+      <div id="clock" class="panel" title="Toucher pour changer la vitesse"><b id="clk"></b><div class="muted" id="phase"></div><div id="speed">${[0, 1, 2, 4].map(n => `<button data-sp="${n}" title="${n ? 'Vitesse ×' + n : 'Pause (Espace)'}">${['❚❚', '▶', '▶▶', '▶▶▶'][[0, 1, 2, 4].indexOf(n)]}</button>`).join('')}</div></div>
       <div id="toast" class="panel"></div>
-      <div id="menubtns"><button id="bMenu">☰ Menu</button><button id="bInv">Sac</button><button id="bCraft">Fabriquer</button><button id="bBuild">Construire</button><button id="bMap">Carte</button></div>
+      <div id="menubtns"><button id="bMenu">☰ Menu</button><button id="bInv">Sac</button><button id="bCraft">Fabriquer</button><button id="bBuild">Construire</button><button id="bMap">Carte</button><button id="bNpc">Survivants</button></div><button id="bMore" class="panelbtn">☰</button>
       <div id="mapbox" class="panel"><canvas id="minimap" width="120" height="120"></canvas><div id="place" class="muted"></div></div>
       <div id="hotbar" class="panel"><div id="weight"></div></div>
       <div id="actions" class="panel"></div>
@@ -56,11 +60,34 @@ export class Hud {
     $('bCraft').onclick = () => this.toggle('craft');
     $('bBuild').onclick = () => this.toggle('build');
     $('bMap').onclick = () => this.toggle('map');
+    $('bNpc').onclick = () => this.toggle('npcs');
+    $('bMore').onclick = () => this.openMore();
+    const SI = [['.HH.HH.', 'HHHHHHH', 'HHHHHHH', '.HHHHH.', '..HHH..', '...H...', '.......'], ['....FF.', '...FFFF', '..FFFF.', '.FFFF..', 'ffFF...', 'ff.....', '.......'],
+      ['...W...', '..WWW..', '.WWWWW.', 'WWWWWWW', 'WWWWWWW', '.WWWWW.', '..WWW..'], ['....YY.', '...YY..', '..YYYY.', '...YY..', '..YY...', '.YY....', '.Y.....']];
+    const SP = { H: '#d04a40', F: '#c98a4a', f: '#e8dcc0', W: '#4a9ad0', Y: '#e0c040' };
+    SI.forEach((rows, i) => ($(`si${i}`) as HTMLCanvasElement).getContext('2d')!.drawImage(bitmap(rows, SP, 1), 0, 0));
+    $('clock').onclick = (e) => {
+      if ((e.target as HTMLElement).tagName === 'BUTTON') return;
+      const s = this.getState(), order = [1, 2, 4, 0];
+      this.cb.setSpeed(order[(order.indexOf(s.speed) + 1) % order.length]);
+    };
     document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.onclick = () => this.cb.setSpeed(Number(b.dataset.sp)));
   }
-  toggle(which: 'inv' | 'craft' | 'build' | 'map') {
+  toggle(which: 'inv' | 'craft' | 'build' | 'map' | 'npcs') {
     if (this.modalOpen === which) return this.close();
-    ({ inv: () => this.openInventory(), craft: () => this.openCraft(), build: () => this.openBuild(), map: () => this.openMap() })[which]();
+    ({ inv: () => this.openInventory(), craft: () => this.openCraft(), build: () => this.openBuild(), map: () => this.openMap(), npcs: () => this.cb.openNpcs() })[which]();
+  }
+  openMore() {
+    this.modalOpen = 'more';
+    const m = $('modal');
+    m.innerHTML = '<div class="title">Menu <span style="float:right;cursor:pointer" id="mclose">✕</span></div><div class="grid2"></div>';
+    const g = m.querySelector('.grid2')!;
+    for (const [lbl, fn] of [['Sac', () => this.openInventory()], ['Fabriquer', () => this.openCraft()], ['Construire', () => this.openBuild()],
+      ['Carte', () => this.openMap()], ['Survivants', () => this.cb.openNpcs()], ['Options et sauvegarde', () => this.openMenu()]] as [string, () => void][]) {
+      const b = document.createElement('button'); b.textContent = lbl; b.onclick = fn; g.appendChild(b);
+    }
+    m.style.display = 'block';
+    $('mclose').onclick = () => this.close();
   }
   close() { this.modalOpen = ''; $('modal').style.display = 'none'; $('modal').style.width = ''; }
 
@@ -71,7 +98,7 @@ export class Hud {
     if (st.sick > 0) eff.push('Malade'); if (st.hunger < 15) eff.push('Affamée'); if (st.thirst < 15) eff.push('Assoiffée'); if (st.energy < 15) eff.push('Épuisée');
     $('effects').textContent = eff.join(' · ');
     const c = clock(s);
-    $('clk').textContent = c.label; $('phase').textContent = phase(s) + (raining(s) ? ' · pluie' : '') + (s.speed === 0 ? ' · PAUSE' : '');
+    $('clk').textContent = c.label; $('phase').textContent = phase(s) + (raining(s) ? ' · pluie' : '') + (s.speed === 0 ? ' · PAUSE' : s.speed > 1 ? ` · ×${s.speed}` : '');
     document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.classList.toggle('on', Number(b.dataset.sp) === s.speed));
     $('place').textContent = place;
     const w = weight(s);
@@ -107,6 +134,7 @@ export class Hud {
       const b = document.createElement('button');
       if (a.main) b.className = 'main';
       b.disabled = !!a.disabled;
+      b.dataset.id = a.id;
       b.innerHTML = `${a.key ? `<kbd>${a.key}</kbd>` : ''}${a.label}`;
       b.onclick = () => this.cb.action(a.id);
       el.appendChild(b);
@@ -172,7 +200,7 @@ export class Hud {
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         <button id="mSave">Sauvegarder maintenant</button><button id="mExp">Exporter la sauvegarde</button>
         <button id="mImp">Importer une sauvegarde</button><button id="mNew">Nouvelle partie</button></div>
-      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller / interagir, E récolter, R dormir, C fabriquer, B construire, M carte, I sac, Espace pause, 1-6 objets rapides, Échap fermer.<br>
+      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller / interagir, E récolter, R dormir, C fabriquer, B construire, M carte, P survivants, I sac, Espace pause, 1-6 objets rapides, Échap fermer.<br>
       Téléphone : toucher pour se déplacer, boutons d'action à droite.</p>`;
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();
@@ -232,6 +260,58 @@ export class Hud {
   private renderMap() {
     const c = document.getElementById('wmap') as HTMLCanvasElement | null;
     if (c) this.cb.drawWorldMap(c.getContext('2d')!, c.width, c.height);
+  }
+  private npcPortrait(n: Npc) { const c = bitmap(CHAR.down.slice(0, 13), n.pal, 1); c.className = 'npcp'; return c; }
+  private npcBars(n: Npc) {
+    return [['Faim', n.hunger, '#c48c46'], ['Soif', n.thirst, '#4682b0'], ['Moral', n.morale, '#8ab060'], ['Loyauté', n.loyalty, '#b08ac0']]
+      .map(([l, v, c]) => `<div class="stat"><span>${l}</span><div class="bar"><i style="--c:${c};width:${Math.round(v as number)}%"></i></div></div>`).join('');
+  }
+  openTalk(n: Npc, resident: boolean, info: { chance: number; canAsk: boolean; why?: string; food: boolean }) {
+    this.modalOpen = 'talk';
+    const m = $('modal');
+    const traits = n.traits.map(t => `<span title="${TRAITS[t].desc}">${TRAITS[t].name}</span>`).join(' · ');
+    const skills = (Object.keys(n.skills) as SkillId[]).map(k => `${SKILL_FR[k]} ${'●'.repeat(n.skills[k])}${'○'.repeat(5 - n.skills[k])}`).join('<br>');
+    m.innerHTML = `<div class="title">${n.name}, ${n.age} ans <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
+      <div style="display:flex;gap:12px;align-items:flex-start"><div id="tp"></div><div class="grow" style="flex:1">
+      <p style="margin:0 0 6px;font-style:italic">« ${quote(n, resident)} »</p>
+      <div style="font-size:.9em">Traits : ${traits}</div><div class="muted" style="font-size:.85em;margin-top:4px">${skills}</div>
+      ${resident ? `<div style="margin-top:6px">${this.npcBars(n)}</div>` : ''}</div></div><div id="tbtns" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>`;
+    $('tp').appendChild(this.npcPortrait(n));
+    const btns = $('tbtns');
+    const mk = (label: string, fn: () => void, main = false, dis = false) => { const b = document.createElement('button'); b.textContent = label; b.className = main ? 'main' : ''; b.disabled = dis; b.onclick = fn; btns.appendChild(b); };
+    if (!resident) {
+      mk(`Proposer de rejoindre le camp (${Math.round(info.chance * 100)} %)`, () => this.cb.npcAction(n, 'recruit'), true, !info.canAsk);
+      mk('Donner à manger', () => this.cb.npcAction(n, 'gift'), false, !info.food);
+      if (info.why) btns.insertAdjacentHTML('beforeend', `<div class="muted" style="width:100%;font-size:.85em">${info.why}</div>`);
+    } else {
+      const sel = document.createElement('select');
+      sel.innerHTML = (Object.keys(JOBS) as Job[]).map(j => `<option value="${j}" ${j === n.job ? 'selected' : ''}>${JOBS[j].name}</option>`).join('');
+      sel.onchange = () => this.cb.npcAction(n, 'job', sel.value as Job);
+      const lab = document.createElement('label'); lab.textContent = 'Tâche : '; lab.appendChild(sel); btns.appendChild(lab);
+      mk('Donner à manger', () => this.cb.npcAction(n, 'gift'), false, !info.food);
+      mk('Renvoyer du camp', () => { if (confirm(`Renvoyer ${n.name} ?`)) this.cb.npcAction(n, 'dismiss'); });
+    }
+    m.style.display = 'block';
+    $('mclose').onclick = () => this.close();
+  }
+  openNpcList(list: Npc[], onTalk: (n: Npc) => void) {
+    this.modalOpen = 'npcs';
+    const m = $('modal');
+    m.innerHTML = `<div class="title">Survivants du camp · ${list.length} <span style="float:right;cursor:pointer" id="mclose">✕</span></div>` +
+      (list.length ? '' : '<p class="muted">Personne pour l\'instant. Les survivants se cachent dans les maisons ou errent dans la nature : approche-toi et parle-leur. Construis un abri et un coffre pour les accueillir.</p>');
+    for (const n of list) {
+      const row = document.createElement('div'); row.className = 'row';
+      row.appendChild(this.npcPortrait(n));
+      row.insertAdjacentHTML('beforeend', `<div class="grow"><b>${n.name}</b> <span class="muted">· ${JOBS[n.job].name} · ${n.traits.map(t => TRAITS[t].name).join(', ')}</span><div style="max-width:320px">${this.npcBars(n)}</div></div>`);
+      const sel = document.createElement('select');
+      sel.innerHTML = (Object.keys(JOBS) as Job[]).map(j => `<option value="${j}" ${j === n.job ? 'selected' : ''}>${JOBS[j].name}</option>`).join('');
+      sel.onchange = () => this.cb.npcAction(n, 'job', sel.value as Job);
+      row.appendChild(sel);
+      m.appendChild(row);
+    }
+    m.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:.85em">Les résidents mangent et boivent dans les coffres, travaillent de 7 h à 19 h et déposent leur récolte dans le premier coffre. Sans abri ni nourriture, leur moral baisse et ils finissent par partir.</p>');
+    m.style.display = 'block';
+    $('mclose').onclick = () => this.close();
   }
   showDeath(s: GameState) {
     this.modalOpen = 'dead';

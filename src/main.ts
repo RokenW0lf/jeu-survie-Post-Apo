@@ -5,6 +5,7 @@ import { newGame, GameState } from './game/state';
 import { exportFile, importFile, loadLocal, saveLocal, clearLocal } from './save/save';
 import { biomeOf, fields, townOf, TOWN_CELL } from './world/gen';
 import { TILE } from './config';
+import { makeNpc } from './game/npc';
 
 function findSpawn(seed: number) {
   // près d'une ville en ruines proche de l'origine, sur un sol praticable
@@ -43,6 +44,8 @@ const hud = new Hud({
   canBuild: t => scene.canBuild(t),
   chestMove: (st, id, toChest, all) => scene.chestMove(st, id, toChest, all),
   setSpeed: n => scene.setSpeed(n),
+  openNpcs: () => scene.openNpcs(),
+  npcAction: (n, act, job) => scene.npcAction(n, act, job),
   drawWorldMap: (ctx, w, h) => scene.drawWorldMap(ctx, w, h),
   menu: async cmd => {
     if (cmd === 'save') { saveLocal(state); hud.toast('Partie sauvegardée'); }
@@ -53,6 +56,7 @@ const hud = new Hud({
 }, () => state);
 scene.s = state; scene.hud = hud;
 (window as any).__state = state; // aide au débogage (console)
+(window as any).__debug = { scene, makeNpc };
 
 new Phaser.Game({
   type: Phaser.AUTO,

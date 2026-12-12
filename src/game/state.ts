@@ -1,6 +1,7 @@
 import { CARRY_MAX, SAVE_VERSION } from '../config';
 import { ITEMS, ItemId } from './items';
 import type { Structure } from './structures';
+import type { Npc } from './npc';
 import { vnoise } from '../world/noise';
 
 export interface Camp { x: number; y: number; until: number; }
@@ -16,6 +17,9 @@ export interface GameState {
   camps: Camp[];
   structures: Structure[];
   speed: number;          // 0 pause, 1, 2, 4
+  npcs: Npc[];            // survivants rencontrés (errants abordés) et résidents du camp
+  gone: string[];         // survivants partis ou morts (ne réapparaissent pas)
+  lastHour: number;       // dernière heure simulée pour le camp
   dead: boolean;
   savedAt: number;
 }
@@ -26,7 +30,7 @@ export function newGame(seed: number, spawn: { x: number; y: number }): GameStat
     player: { x: spawn.x, y: spawn.y, dir: 'down' },
     stats: { health: 100, hunger: 80, thirst: 75, energy: 90, sick: 0 },
     inv: { conserve: 1, eau_sale: 1, chiffon: 1, allumettes: 1 },
-    searched: [], camps: [], structures: [], speed: 1, dead: false, savedAt: Date.now(),
+    searched: [], camps: [], structures: [], speed: 1, npcs: [], gone: [], lastHour: 8, dead: false, savedAt: Date.now(),
   };
 }
 

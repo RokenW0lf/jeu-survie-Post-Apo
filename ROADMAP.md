@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.2 — Premier refuge**
+Version en ligne : **0.3 — Survivants**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -83,9 +83,13 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Réseaux d'eau et d'électricité, zones de service
 
 ## 6. Survivants PNJ (§9)
-- [ ] Rencontre et recrutement (dialogues, conditions)
-- [ ] Fiche : compétences, traits, besoins, relations, loyauté, intérêts
-- [ ] Assignation aux postes, priorités
+- [x] Survivants errants (déterministes) et cachés dans les maisons fouillées
+- [x] Dialogue, cadeaux de nourriture, recrutement avec chance (abri, traits, cadeaux)
+- [x] Fiche : âge, 10 traits, 4 compétences, faim, soif, moral, loyauté, apparence générée
+- [ ] Relations entre survivants, intérêts personnels
+- [x] Tâches : bûcheron, carrier, porteur d'eau, cueilleur, bâtisseur, repos (7 h – 19 h, dépôt au coffre)
+- [x] Besoins pris dans les coffres, moral (abri, feu, faim), départ si moral au plus bas
+- [ ] Priorités automatiques, porteurs, cuisine
 - [ ] Compagnons d'exploration (jusqu'à 3)
 - [ ] Expéditions sans le joueur
 - [ ] Naissances, vieillissement, départs
@@ -119,6 +123,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Aléatoire à graine partout (déterminisme complet)
 
 ## 11. Interface (§13)
+- [x] Interface téléphone allégée : jauges compactes, menus derrière ☰, vitesse au toucher de l'horloge
 - [x] Interface PC : état, horloge, minicarte, objets rapides, actions, info-bulles
 - [x] Interface téléphone en paysage
 - [x] Sac, fabrication, menu, écran de mort
