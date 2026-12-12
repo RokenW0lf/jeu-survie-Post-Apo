@@ -6,6 +6,16 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.4 — Nouveau monde
+
+- **Monde plus réaliste** : continents et océans, grandes chaînes de montagnes, rivières qui naissent en ruisseaux et grossissent jusqu'à la mer, lacs, champs cultivés autour des villages.
+- **Vraies localités** : villages le long des routes, bourgs, villes et grandes villes avec rues, barres d'immeubles, quartier d'usines, hôpital, commissariat, école, église, gare.
+- **Routes** entre les localités (grandes routes, routes, chemins), avec ponts sur les rivières.
+- **22 types de lieux uniques** à découvrir : stations-service, fermes, bases militaires, phares, mines, épaves d'avion…
+- **Grande carte façon Day R** (touche M ou toucher la minicarte) : on choisit une destination, on voit la distance, la durée et ce que le trajet coûtera, puis on voyage.
+- **Nouveau style** : bâtiments en vue 3/4, personnage à chapka, interface en métal brun avec jauges chiffrées. Le personnage passe derrière les bâtiments et les arbres.
+- Les anciennes parties sont conservées : la joueuse et son camp sont replacés sur la terre ferme du nouveau monde.
+
 ## Version 0.3 — Survivants
 - Survivants à rencontrer (errants ou cachés dans les maisons), dialogue, cadeaux, recrutement.
 - Résidents avec traits, compétences et besoins ; tâches au camp (bois, pierre, eau, baies, chantiers).

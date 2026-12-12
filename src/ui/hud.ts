@@ -4,7 +4,7 @@ import { bitmap } from '../game/sprites';
 import { clock, GameState, has, phase, raining, weight } from '../game/state';
 import { STRUCTS, StructType, Structure } from '../game/structures';
 import { JOBS, Job, Npc, quote, SKILL_FR, SkillId, TRAITS } from '../game/npc';
-import { CHAR } from '../game/sprites';
+import { CHAR, npcPal } from '../game/sprites';
 import { CARRY_MAX } from '../config';
 
 export interface Action { id: string; label: string; key?: string; main?: boolean; disabled?: boolean; }
@@ -21,7 +21,7 @@ export interface HudCallbacks {
   setSpeed(n: number): void;
   openNpcs(): void;
   npcAction(n: Npc, act: 'recruit' | 'gift' | 'dismiss' | 'job', job?: Job): void;
-  drawWorldMap(ctx: CanvasRenderingContext2D, w: number, h: number): void;
+  openMap(): void;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -57,8 +57,8 @@ export class Hud {
       <div id="clock" title="Vitesse du temps"><canvas id="wx" width="9" height="9"></canvas><b id="clk"></b><span class="muted" id="phase"></span>
         <span id="speed">${[0, 1, 2, 4].map(n => `<button data-sp="${n}" title="${n ? 'Vitesse ×' + n : 'Pause (Espace)'}">${['❚❚', '▶', '▶▶', '▶▶▶'][[0, 1, 2, 4].indexOf(n)]}</button>`).join('')}</span></div>
       <div id="log"></div>
-      <div id="vitals">${RN.map((n, i) => `<div class="ring" id="r${i}" style="--c:${RC[i]};--v:100" title="${n}"><canvas id="si${i}" width="7" height="7"></canvas></div>`).join('')}<div id="effects"></div></div>
-      <div id="topright"><div id="mapbox"><canvas id="minimap" width="120" height="120"></canvas><span class="north">N</span></div><div id="place"></div>
+      <div id="vitals">${RN.map((n, i) => `<div class="vit" id="r${i}" style="--c:${RC[i]}" title="${n}"><canvas id="si${i}" width="7" height="7"></canvas><div class="vbar"><i></i></div><b>100</b></div>`).join('')}<div id="effects"></div></div>
+      <div id="topright"><div id="mapbox" title="Ouvrir la carte (M)"><canvas id="minimap" width="120" height="120"></canvas><span class="north">N</span><span class="maptag">CARTE</span></div><div id="place"></div>
         <div id="iconbar">${[['bInv', 'Sac', 'I'], ['bCraft', 'Fabriquer', 'C'], ['bBuild', 'Construire', 'B'], ['bMap', 'Carte', 'M'], ['bNpc', 'Survivants', 'P'], ['bMenu', 'Menu', 'Échap']]
           .map(([id, t, k]) => `<button id="${id}" class="ib" title="${t} (${k})"><canvas width="9" height="9"></canvas><kbd>${k.length > 2 ? '' : k}</kbd></button>`).join('')}</div></div>
       <button id="bMore" class="ib" title="Menu">☰</button>
@@ -92,6 +92,7 @@ export class Hud {
     $('bCraft').onclick = () => this.toggle('craft');
     $('bBuild').onclick = () => this.toggle('build');
     $('bMap').onclick = () => this.toggle('map');
+    $('mapbox').onclick = () => this.toggle('map');
     $('bNpc').onclick = () => this.toggle('npcs');
     $('bMore').onclick = () => this.openMore();
     $('clock').onclick = (e) => {
@@ -103,7 +104,8 @@ export class Hud {
   }
   toggle(which: 'inv' | 'craft' | 'build' | 'map' | 'npcs') {
     if (this.modalOpen === which) return this.close();
-    ({ inv: () => this.openInventory(), craft: () => this.openCraft(), build: () => this.openBuild(), map: () => this.openMap(), npcs: () => this.cb.openNpcs() })[which]();
+    if (which === 'map') { this.close(); this.cb.openMap(); return; }
+    ({ inv: () => this.openInventory(), craft: () => this.openCraft(), build: () => this.openBuild(), npcs: () => this.cb.openNpcs() })[which]();
   }
   openMore() {
     this.modalOpen = 'more';
@@ -111,7 +113,7 @@ export class Hud {
     m.innerHTML = '<div class="title">Menu <span style="float:right;cursor:pointer" id="mclose">✕</span></div><div class="grid2"></div>';
     const g = m.querySelector('.grid2')!;
     for (const [lbl, fn] of [['Sac', () => this.openInventory()], ['Fabriquer', () => this.openCraft()], ['Construire', () => this.openBuild()],
-      ['Carte', () => this.openMap()], ['Survivants', () => this.cb.openNpcs()], ['Options et sauvegarde', () => this.openMenu()]] as [string, () => void][]) {
+      ['Carte', () => { this.close(); this.cb.openMap(); }], ['Survivants', () => this.cb.openNpcs()], ['Options et sauvegarde', () => this.openMenu()]] as [string, () => void][]) {
       const b = document.createElement('button'); b.textContent = lbl; b.onclick = fn; g.appendChild(b);
     }
     m.style.display = 'block';
@@ -121,7 +123,7 @@ export class Hud {
 
   update(s: GameState, place: string) {
     const st = s.stats, vals = [st.health, st.hunger, st.thirst, st.energy];
-    vals.forEach((v, i) => { const r = $(`r${i}`); r.style.setProperty('--v', String(Math.round(v))); r.classList.toggle('low', v < 25); });
+    vals.forEach((v, i) => { const r = $(`r${i}`); (r.querySelector('i') as HTMLElement).style.width = `${Math.round(v)}%`; r.querySelector('b')!.textContent = String(Math.round(v)); r.classList.toggle('low', v < 25); });
     const eff: string[] = [];
     if (st.sick > 0) eff.push('Malade'); if (st.hunger < 15) eff.push('Affamée'); if (st.thirst < 15) eff.push('Assoiffée'); if (st.energy < 15) eff.push('Épuisée');
     $('effects').textContent = eff.join(' · ');
@@ -150,7 +152,6 @@ export class Hud {
       if (!quick.length) hb.insertAdjacentHTML('beforeend', '<div class="slot muted" style="width:auto;padding:0 10px">Rien à consommer</div>');
     }
     if (this.modalOpen === 'inv') this.renderInventory();
-    if (this.modalOpen === 'map' && Math.random() < 0.1) this.renderMap();
   }
   quickItems(s: GameState) { return (Object.keys(s.inv) as ItemId[]).filter(id => ITEMS[id].use).slice(0, 6); }
 
@@ -282,19 +283,7 @@ export class Hud {
     $('cSac').appendChild(list(s.inv, true)); $('cBox').appendChild(list(st.store, false));
     $('mclose').onclick = () => this.close();
   }
-  openMap() {
-    this.modalOpen = 'map';
-    const m = $('modal');
-    m.innerHTML = `<div class="title">Carte des zones explorées <span style="float:right;cursor:pointer" id="mclose">✕</span></div><canvas id="wmap" width="420" height="260" style="display:block;width:100%;max-height:68vh;object-fit:contain;image-rendering:pixelated;background:#0a0b0e"></canvas><div class="muted" style="font-size:.85em">1 pixel = 1 tuile · ● toi · ■ tes constructions · les noms de villes apparaissent quand tu les approches</div>`;
-    m.style.display = 'block'; m.style.width = 'min(860px, 96vw)';
-    $('mclose').onclick = () => this.close();
-    this.renderMap();
-  }
-  private renderMap() {
-    const c = document.getElementById('wmap') as HTMLCanvasElement | null;
-    if (c) this.cb.drawWorldMap(c.getContext('2d')!, c.width, c.height);
-  }
-  private npcPortrait(n: Npc) { const c = bitmap(CHAR.down.slice(0, 13), n.pal, 1); c.className = 'npcp'; return c; }
+  private npcPortrait(n: Npc) { const c = bitmap(CHAR.down.slice(0, 14), npcPal(n.pal), 1); c.className = 'npcp'; return c; }
   private npcBars(n: Npc) {
     return [['Faim', n.hunger, '#c48c46'], ['Soif', n.thirst, '#4682b0'], ['Moral', n.morale, '#8ab060'], ['Loyauté', n.loyalty, '#b08ac0']]
       .map(([l, v, c]) => `<div class="stat"><span>${l}</span><div class="bar"><i style="--c:${c};width:${Math.round(v as number)}%"></i></div></div>`).join('');

@@ -7,6 +7,8 @@ const KEY = 'survie-post-apo/save';
 const MIGRATIONS: Record<number, (s: any) => any> = {
   1: s => ({ ...s, structures: [], speed: 1 }),
   2: s => ({ ...s, npcs: [], gone: [], lastHour: Math.floor(s.time / 60) }),
+  // 0.4 : nouveau monde (relief, rivières, villes). La partie est conservée ; la joueuse et son camp sont replacés sur la terre ferme.
+  3: s => ({ ...s, explored: {}, found: [], relocate: true }),
 };
 
 export function migrate(raw: any): GameState {

@@ -1,12 +1,15 @@
 import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
-import { Biome, biomeOf, fields, Poi, townsNear } from '../world/gen';
-import { BIOME_LIST, ChunkData, paintChunk } from '../world/render';
+import { Biome, BIOME_LIST, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
+import { ChunkData, FLAG_BRIDGE, FLAG_ROAD, FLAG_SOLID, paintChunk, Prop, propPixels, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
+import { Fog } from './fog';
+import { Found, WorldMap } from '../ui/worldmap';
+import type { Route } from '../world/route';
 import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
-import { bitmap, campfireCanvas, CHAR_PAL, charFrames, radial } from './sprites';
+import { bitmap, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
 import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds } from './state';
 import { STRUCTS, StructType, Structure, structCanvas, tickStructures } from './structures';
 import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance } from './npc';
@@ -17,9 +20,10 @@ type Dir = 'down' | 'up' | 'left' | 'right';
 interface Task { label: string; total: number; done: number; speed: number; sleeping?: boolean; onDone: () => void; }
 
 const BIOME_FR: Record<Biome, string> = { grass: 'Prairie', forest: 'Forêt', pine: 'Forêt de pins', dry: 'Steppe sèche', swamp: 'Marais', rock: 'Rocaille',
-  snow: 'Toundra enneigée', toxic: 'Zone contaminée', ash: 'Cratère', sand: 'Rivage', shallow: 'Eau peu profonde', deep: 'Eau profonde' };
+  snow: 'Toundra enneigée', toxic: 'Zone contaminée', ash: 'Cratère', sand: 'Rivage', shallow: 'Eau peu profonde', deep: 'Eau profonde',
+  peak: 'Haute montagne', field: 'Champs abandonnés', urban: 'Ruines', tundra: 'Toundra' };
 const MINI: Record<Biome, string> = { grass: '#3a4a2a', forest: '#24341e', pine: '#1e2c22', dry: '#545232', swamp: '#2c3a30', rock: '#55524a', snow: '#a0a8ae',
-  toxic: '#4a3024', ash: '#1a1510', sand: '#7a6c50', shallow: '#24485a', deep: '#10222e' };
+  toxic: '#4a3024', ash: '#1a1510', sand: '#7a6c50', shallow: '#2e5466', deep: '#15303e', peak: '#a8a6a0', field: '#5e5434', urban: '#4e4a44', tundra: '#605e48' };
 
 export class WorldScene extends Phaser.Scene {
   s!: GameState; hud!: Hud;
@@ -33,6 +37,14 @@ export class WorldScene extends Phaser.Scene {
   private gotAny = false;
   private fallbackQueue: [number, number][] = [];
   private biomeMaps = new Map<string, Uint8Array>();
+  private flagMaps = new Map<string, Uint8Array>();
+  private propMaps = new Map<string, Prop[]>();
+  private overlays = new Map<string, Phaser.GameObjects.Image>();
+  private ovTimer = 0; private fogTimer = 0;
+  fog!: Fog;
+  map!: WorldMap;
+  private travel: { route: Route; name: string; t: number; lastHour: number } | null = null;
+  private arriving = false;
   private pois = new Map<string, Poi>();
   private player!: Phaser.GameObjects.Sprite;
   private path: { x: number; y: number }[] = [];
@@ -50,7 +62,6 @@ export class WorldScene extends Phaser.Scene {
   private ghost: Phaser.GameObjects.Image | null = null;
   private ghostOk = false;
   private rainGfx!: Phaser.GameObjects.Graphics;
-  private seenTowns = new Set<string>();
   private wild = new Map<string, Npc>();
   private npcSpr = new Map<string, { spr: Phaser.GameObjects.Sprite; tx: number; ty: number; wait: number; walk: number; dir: Dir; hx: number; hy: number }>();
 
@@ -74,7 +85,7 @@ export class WorldScene extends Phaser.Scene {
     try {
       for (let k = 0; k < nw; k++) {
         const wk = new Worker(new URL('../world/chunkWorker.ts', import.meta.url), { type: 'module' });
-        wk.onmessage = (e: MessageEvent<ChunkData & { cx: number; cy: number }>) => { this.gotAny = true; this.onChunk(e.data); };
+        wk.onmessage = (e: MessageEvent<ChunkData & { cx: number; cy: number; t: string }>) => { this.gotAny = true; if (e.data.t === 'chunk') this.onChunk(e.data); };
         wk.onerror = () => this.useFallback('erreur du worker');
         this.workers.push(wk);
       }
@@ -85,6 +96,13 @@ export class WorldScene extends Phaser.Scene {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) { if (this.placing) this.moveGhost(p.worldX, p.worldY); else this.onHover(p); } });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => this.onKey(e));
     this.rainGfx = this.add.graphics().setDepth(1002);
+    this.fog = new Fog(this.s.explored);
+    this.map = new WorldMap({
+      getState: () => this.s, fog: () => this.fog, playerTile: () => this.playerTile(), placeName: () => this.placeName(),
+      travelInfo: () => this.travel ? { name: this.travel.name, t: this.travel.t, total: this.travel.route.minutes, route: this.travel.route } : null,
+      startTravel: (r, name) => this.startTravel(r, name), stopTravel: () => this.stopTravel('Voyage interrompu.'),
+    });
+    this.revealAround();
     this.syncFires();
     this.syncStructures();
     this.refreshActions();
@@ -129,11 +147,13 @@ export class WorldScene extends Phaser.Scene {
     const { cx, cy } = data, k = this.key(cx, cy);
     this.pending.delete(k);
     this.biomeMaps.set(k, data.biomes);
+    this.flagMaps.set(k, data.flags);
+    this.propMaps.set(k, data.props);
     for (const p of data.pois) this.pois.set(p.id, p);
     const w = chunkWanderer(cx, cy, this.s.seed);
     if (w && !this.wild.has(w.id) && !this.s.npcs.some(n => n.id === w.id) && !this.s.gone.includes(w.id)) {
       const b = this.biomeAt(w.tx, w.ty);
-      if (b !== 'deep' && b !== 'shallow' && b !== 'ash' && b !== 'toxic') this.wild.set(w.id, makeNpc(w.id, w.tx * TILE + 8, w.ty * TILE + 12));
+      if (b !== 'deep' && b !== 'shallow' && b !== 'ash' && b !== 'toxic' && b !== 'peak' && this.walkable(w.tx, w.ty)) this.wild.set(w.id, makeNpc(w.id, w.tx * TILE + 8, w.ty * TILE + 12));
     }
     const v = this.cameras.main.worldView;
     if (cx * CPX > v.right + 2 * CPX || (cx + 1) * CPX < v.x - 2 * CPX || cy * CPX > v.bottom + 2 * CPX || (cy + 1) * CPX < v.y - 2 * CPX) return;
@@ -168,23 +188,65 @@ export class WorldScene extends Phaser.Scene {
       const [cx, cy] = k.split(',').map(Number);
       if (cx < x0 - 2 || cx > x1 + 2 || cy < y0 - 2 || cy > y1 + 2) { c.img.destroy(); this.textures.remove(`ch:${k}`); this.chunks.delete(k); }
     }
+    // les données de terrain des chunks lointains sont libérées aussi
+    if (this.biomeMaps.size > 120) for (const k of [...this.biomeMaps.keys()]) {
+      const [cx, cy] = k.split(',').map(Number);
+      if (cx < x0 - 6 || cx > x1 + 6 || cy < y0 - 6 || cy > y1 + 6) {
+        this.biomeMaps.delete(k); this.flagMaps.delete(k); this.propMaps.delete(k);
+        for (const [id, p] of this.pois) if (Math.floor(p.x / CHUNK) === cx && Math.floor(p.y / CHUNK) === cy) this.pois.delete(id);
+      }
+    }
   }
   biomeAt(tx: number, ty: number): Biome {
     const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
     const m = this.biomeMaps.get(this.key(cx, cy));
     if (m) return BIOME_LIST[m[(ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK)]];
-    return biomeOf(fields(tx + 0.5, ty + 0.5, this.s.seed));
+    return terrainAt(tx, ty, this.s.seed);
   }
-  private walkable = (tx: number, ty: number) => this.biomeAt(tx, ty) !== 'deep';
-  private tileCost = (tx: number, ty: number) => { const b = this.biomeAt(tx, ty); return b === 'shallow' || b === 'swamp' ? 2.2 : b === 'snow' ? 1.4 : 1; };
+  flagAt(tx: number, ty: number): number {
+    const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
+    const m = this.flagMaps.get(this.key(cx, cy));
+    return m ? m[(ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK)] : 0;
+  }
+  private walkable = (tx: number, ty: number) => {
+    const fl = this.flagAt(tx, ty);
+    if (fl & FLAG_SOLID) return false;
+    if (fl & FLAG_BRIDGE) return true;
+    const b = this.biomeAt(tx, ty);
+    return b !== 'deep' && b !== 'peak';
+  };
+  private tileCost = (tx: number, ty: number) => {
+    if (this.flagAt(tx, ty) & FLAG_ROAD) return 0.8;
+    const b = this.biomeAt(tx, ty);
+    return b === 'shallow' ? 2.6 : b === 'swamp' ? 2.2 : b === 'snow' || b === 'rock' ? 1.4 : b === 'forest' || b === 'pine' ? 1.15 : 1;
+  };
   private playerTile() { return { x: Math.floor(this.player.x / TILE), y: Math.floor(this.player.y / TILE) }; }
   private poiAt(tx: number, ty: number, pad = 0): Poi | null {
     for (const p of this.pois.values()) if (tx >= p.x - pad && tx < p.x + p.w + pad && ty >= p.y - pad && ty < p.y + p.h + pad) return p;
     return null;
   }
+  /** Lieu sous un point de l'écran : tient compte du toit et de la façade des bâtiments (vue 3/4). */
+  private poiAtPx(wx: number, wy: number): Poi | null {
+    let best: Poi | null = null;
+    for (const p of this.pois.values()) {
+      const top = p.solid ? p.y * TILE - wallH(p) : p.y * TILE;
+      if (wx >= p.x * TILE && wx < (p.x + p.w) * TILE && wy >= top && wy < (p.y + p.h) * TILE && (!best || p.y + p.h > best.y + best.h)) best = p;
+    }
+    return best;
+  }
+  /** Case où se placer pour fouiller un lieu : devant la porte, sinon la plus proche autour. */
+  private poiGoal(p: Poi): { x: number; y: number } | null {
+    if (!p.solid) return { x: Math.floor(p.x + p.w / 2), y: p.y + p.h - 1 };
+    const door = { x: p.x + Math.floor(p.w / 2), y: p.y + p.h };
+    if (this.walkable(door.x, door.y)) return door;
+    const t = this.playerTile(), c: { x: number; y: number }[] = [];
+    for (let i = p.x - 1; i <= p.x + p.w; i++) c.push({ x: i, y: p.y - 1 }, { x: i, y: p.y + p.h });
+    for (let j = p.y; j < p.y + p.h; j++) c.push({ x: p.x - 1, y: j }, { x: p.x + p.w, y: j });
+    return c.filter(q => this.walkable(q.x, q.y)).sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0] || null;
+  }
   private nearWater() {
     const t = this.playerTile();
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const b = this.biomeAt(t.x + i, t.y + j); if (b === 'shallow' || b === 'deep') return true; }
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const b = this.biomeAt(t.x + i, t.y + j); if ((b === 'shallow' || b === 'deep') && !(this.flagAt(t.x + i, t.y + j) & FLAG_BRIDGE)) return true; }
     return false;
   }
   private nearFire() {
@@ -213,7 +275,7 @@ export class WorldScene extends Phaser.Scene {
   private npcTextures(n: Npc) {
     if (this.textures.exists(`npc:${n.id}:down:0`)) return;
     const frames = charFrames();
-    (Object.keys(frames) as Dir[]).forEach(d => frames[d].forEach((rows, i) => this.textures.addCanvas(`npc:${n.id}:${d}:${i}`, bitmap(rows, n.pal, 1))));
+    (Object.keys(frames) as Dir[]).forEach(d => frames[d].forEach((rows, i) => this.textures.addCanvas(`npc:${n.id}:${d}:${i}`, bitmap(rows, npcPal(n.pal), 1))));
   }
   private updateNpcs(dt: number) {
     const v = this.cameras.main.worldView, camp = this.campCenter(), night = darkness(this.s) > 0.5;
@@ -239,7 +301,7 @@ export class WorldScene extends Phaser.Scene {
           const R = resident ? (night ? 26 : 70) : 30;
           e.tx = e.hx + (Math.random() - 0.5) * 2 * R; e.ty = e.hy + (Math.random() - 0.5) * 1.4 * R;
           const tb = this.biomeAt(Math.floor(e.tx / TILE), Math.floor(e.ty / TILE));
-          if (tb === 'deep' || tb === 'shallow') { e.tx = e.spr.x; e.ty = e.spr.y; }
+          if (tb === 'deep' || tb === 'shallow' || !this.walkable(Math.floor(e.tx / TILE), Math.floor(e.ty / TILE))) { e.tx = e.spr.x; e.ty = e.spr.y; }
           e.wait = 1 + Math.random() * 4;
         } else {
           const step = Math.min(d, 20 * dt);
@@ -308,14 +370,27 @@ export class WorldScene extends Phaser.Scene {
     for (const id of before) if (!s.npcs.some(n => n.id === id)) { s.gone.push(id); this.npcSpr.get(id)?.spr.destroy(); this.npcSpr.delete(id); }
   }
   private sheltered() { return this.s.structures.some(st => st.type === 'abri' && st.built && Math.hypot(st.x - this.player.x, st.y - this.player.y) < 26); }
+  private placeCache = { k: '', v: '' };
   placeName() {
+    const t = this.playerTile(), k = `${t.x >> 2},${t.y >> 2}`;
+    if (this.placeCache.k === k) return this.placeCache.v;
+    let v = BIOME_FR[this.biomeAt(t.x, t.y)];
+    const town = settlementsNear(t.x, t.y, this.s.seed).find(s => Math.hypot(t.x - s.x, t.y - s.y) < s.r + 6);
+    if (town) v = `${town.name} · ${SET_FR[town.kind]}`;
+    else { const site = sitesIn(t.x - 40, t.y - 40, t.x + 40, t.y + 40, this.s.seed).find(s => Math.hypot(t.x - s.x, t.y - s.y) < s.r + 4); if (site) v = site.name; }
+    this.placeCache = { k, v };
+    return v;
+  }
+  /** Révèle la carte autour de la joueuse et découvre les lieux proches. */
+  private revealAround() {
     const t = this.playerTile();
-    for (const town of townsNear(t.x, t.y, this.s.seed)) {
-      const d = Math.hypot(t.x - town.x, t.y - town.y);
-      if (d < town.r + 40) this.seenTowns.add(town.id);
-      if (d < town.r + 5) return `${town.name} · ville en ruines`;
+    this.fog.reveal(t.x, t.y, this.travel ? 48 : 40);
+    const found = this.s.found as Found[];
+    for (const st of sitesIn(t.x - 70, t.y - 70, t.x + 70, t.y + 70, this.s.seed)) {
+      if (found.some(f => f.id === st.id) || Math.hypot(st.x - t.x, st.y - t.y) > st.r + 40) continue;
+      found.push({ id: st.id, kind: st.kind, name: st.name, x: st.x, y: st.y, n: st.buildings.length });
+      this.hud.toast(`Lieu découvert : <b>${st.name}</b> (ajouté à la carte)`, 4000);
     }
-    return BIOME_FR[this.biomeAt(t.x, t.y)];
   }
 
   // ---------------- entrées ----------------
@@ -330,10 +405,11 @@ export class WorldScene extends Phaser.Scene {
     if (this.task && !this.task.sleeping) { this.task = null; this.hud.progress(null); this.hud.toast('Action interrompue'); }
     else if (this.task) return;
     const tx = Math.floor(p.worldX / TILE), ty = Math.floor(p.worldY / TILE);
-    const poi = this.poiAt(tx, ty);
+    const poi = this.poiAtPx(p.worldX, p.worldY);
     this.targetPoi = poi;
     if (poi && p.wasTouch) this.hud.tooltip(this.poiInfo(poi), p.event instanceof MouseEvent || (p.event as any)?.clientX ? (p.event as any).clientX : p.x, (p.event as any)?.clientY ?? p.y);
-    const goal = poi ? { x: Math.floor(poi.x + poi.w / 2), y: poi.y + poi.h - 1 } : { x: tx, y: ty };
+    const goal = poi ? this.poiGoal(poi) : { x: tx, y: ty };
+    if (!goal) { this.hud.toast('Impossible d\'approcher de ce bâtiment'); return; }
     this.goTo(goal.x, goal.y);
   }
   private goTo(gx: number, gy: number) {
@@ -345,7 +421,7 @@ export class WorldScene extends Phaser.Scene {
   private onHover(p: Phaser.Input.Pointer) {
     const st = this.s.structures.find(x => Math.abs(x.x - p.worldX) < STRUCTS[x.type].w / 2 + 2 && p.worldY < x.y + 2 && p.worldY > x.y - STRUCTS[x.type].h - 2);
     if (st) { this.hud.tooltip(this.structInfo(st), (p.event as MouseEvent).clientX, (p.event as MouseEvent).clientY); return; }
-    const poi = this.poiAt(Math.floor(p.worldX / TILE), Math.floor(p.worldY / TILE));
+    const poi = this.poiAtPx(p.worldX, p.worldY);
     this.hud.tooltip(poi ? this.poiInfo(poi) : null, (p.event as MouseEvent).clientX, (p.event as MouseEvent).clientY);
   }
   private structInfo(st: Structure) {
@@ -360,15 +436,16 @@ export class WorldScene extends Phaser.Scene {
   private poiInfo(p: Poi) {
     const done = this.s.searched.includes(p.id);
     const min = Math.round(SEARCH_MIN[p.type] * (has(this.s, 'lampe') ? 0.75 : 1));
-    return `<b>${p.name}</b><br>${done ? '<span class="muted">Déjà fouillé</span>' : `Fouille ~${min} min`}${(p.type === 'house' || p.type === 'shop' || p.type === 'cabin') && darkness(this.s) > 0.6 && !has(this.s, 'lampe') ? '<br><span style="color:var(--red)">Trop sombre sans lampe</span>' : ''}`;
+    return `<b>${p.name}</b><br>${done ? '<span class="muted">Déjà fouillé</span>' : `Fouille ~${min} min`}${p.solid && darkness(this.s) > 0.6 && !has(this.s, 'lampe') ? '<br><span style="color:var(--red)">Trop sombre sans lampe</span>' : ''}`;
   }
   private onKey(e: KeyboardEvent) {
     const k = e.key.toLowerCase();
-    if (k === 'escape') { if (this.placing) this.cancelPlace(); this.hud.close(); return; }
+    if (k === 'escape') { if (this.map.isOpen) { this.map.close(); return; } if (this.placing) this.cancelPlace(); this.hud.close(); return; }
+    if (this.map.isOpen) return;
     if (k === 'i' || k === 'tab') { e.preventDefault(); this.hud.toggle('inv'); return; }
     if (k === 'c') { this.hud.toggle('craft'); return; }
     if (k === 'b') { this.hud.toggle('build'); return; }
-    if (k === 'm') { this.hud.toggle('map'); return; }
+    if (k === 'm') { this.map.toggle(); return; }
     if (k === 'p') { this.hud.toggle('npcs'); return; }
     if (k === ' ') { e.preventDefault(); this.setSpeed(this.s.speed === 0 ? 1 : 0); return; }
     if (this.placing && k === 'enter') { this.confirmPlace(); return; }
@@ -408,9 +485,10 @@ export class WorldScene extends Phaser.Scene {
       const done = this.s.searched.includes(poi.id);
       out.push({ id: 'search', label: done ? `${poi.name} (fouillé)` : `Fouiller : ${poi.name}`, key: 'F', main: !done, disabled: done });
     }
-    if (b === 'forest' || b === 'pine' || b === 'toxic' || (b === 'snow' && !poi)) out.push({ id: 'wood', label: 'Ramasser du bois', key: 'E' });
-    else if (b === 'rock' || b === 'sand' || b === 'dry') out.push({ id: 'stone', label: 'Ramasser des pierres', key: 'E' });
-    if (b === 'forest' || b === 'grass' || b === 'swamp') out.push({ id: 'berries', label: 'Chercher des baies' });
+    if (b === 'forest' || b === 'pine' || b === 'toxic' || b === 'swamp' || (b === 'snow' && !poi)) out.push({ id: 'wood', label: 'Ramasser du bois', key: 'E' });
+    else if (b === 'rock' || b === 'sand' || b === 'dry' || b === 'tundra' || b === 'peak') out.push({ id: 'stone', label: 'Ramasser des pierres', key: 'E' });
+    else if (b === 'urban') out.push({ id: 'scrap', label: 'Récupérer de la ferraille', key: 'E' });
+    if (b === 'forest' || b === 'grass' || b === 'swamp' || b === 'field') out.push({ id: 'berries', label: b === 'field' ? 'Glaner dans les champs' : 'Chercher des baies' });
     if (this.nearWater()) out.push({ id: 'water', label: 'Puiser de l\'eau' });
     out.push({ id: 'sleep', label: this.sheltered() ? 'Dormir dans l\'abri' : this.nearFire() ? 'Dormir près du feu' : 'Dormir', key: 'R' });
     return out;
@@ -452,13 +530,13 @@ export class WorldScene extends Phaser.Scene {
     if (id === 'search') {
       const poi = this.poiAt(t.x, t.y, 1);
       if (!poi || s.searched.includes(poi.id)) return;
-      if ((poi.type === 'house' || poi.type === 'shop' || poi.type === 'cabin') && darkness(s) > 0.6 && !has(s, 'lampe')) { this.hud.toast('Trop sombre pour fouiller à l\'intérieur sans lampe.'); return; }
-      const min = SEARCH_MIN[poi.type] * (has(s, 'lampe') ? 0.75 : 1);
+      if (poi.solid && darkness(s) > 0.6 && !has(s, 'lampe')) { this.hud.toast('Trop sombre pour fouiller à l\'intérieur sans lampe.'); return; }
+      const min = (SEARCH_MIN[poi.type] ?? 40) * (has(s, 'lampe') ? 0.75 : 1) * (poi.floors && poi.floors > 2 ? 1.5 : 1);
       this.startTask({ label: `Fouille : ${poi.name}`, total: min, done: 0, speed: 30, onDone: () => {
         s.searched.push(poi.id);
         const lr = new RNG(hashStr(poi.id) ^ s.seed);
         const got: string[] = [];
-        for (const e of LOOT[poi.type]) if (lr.chance(e.p)) { const n = lr.int(e.n[0], e.n[1]); add(s, e.id, n); got.push(`+${n} ${ITEMS[e.id].name}`); }
+        for (const e of LOOT[poi.type] || LOOT.house) if (lr.chance(e.p)) { const n = lr.int(e.n[0], e.n[1]); add(s, e.id, n); got.push(`+${n} ${ITEMS[e.id].name}`); }
         this.hud.toast(got.length ? got.join('   ') : 'Rien d\'utile ici.', 3500);
         const hid = `h:${poi.id}`;
         if (poi.type !== 'car' && poi.type !== 'crate' && hashStr(hid + s.seed) % 100 < 10 && !s.gone.includes(hid) && !s.npcs.some(n => n.id === hid)) {
@@ -469,6 +547,8 @@ export class WorldScene extends Phaser.Scene {
       } });
     } else if (id === 'wood') {
       this.startTask({ label: 'Ramasser du bois', total: has(s, 'couteau') || has(s, 'couteau_pierre') ? 14 : 20, done: 0, speed: 30, onDone: () => { const n = rng.int(1, 2); add(s, 'bois', n); this.hud.toast(`+${n} Bois`); } });
+    } else if (id === 'scrap') {
+      this.startTask({ label: 'Récupérer de la ferraille', total: 20, done: 0, speed: 30, onDone: () => { if (rng.chance(0.75)) { const n = rng.int(1, 2); add(s, 'ferraille', n); this.hud.toast(`+${n} Ferraille`); } else this.hud.toast('Rien d\'utilisable.'); } });
     } else if (id === 'stone') {
       this.startTask({ label: 'Ramasser des pierres', total: 15, done: 0, speed: 30, onDone: () => { const n = rng.int(1, 2); add(s, 'pierre', n); this.hud.toast(`+${n} Pierre`); } });
     } else if (id === 'berries') {
@@ -533,7 +613,7 @@ export class WorldScene extends Phaser.Scene {
     this.ghost.setPosition(x, y);
     const tx = Math.floor(x / TILE), ty = Math.floor((y - 2) / TILE);
     const b = this.biomeAt(tx, ty);
-    const ok = b !== 'deep' && b !== 'shallow' && b !== 'ash' && !this.poiAt(tx, ty, 0)
+    const ok = b !== 'deep' && b !== 'shallow' && b !== 'ash' && b !== 'peak' && this.walkable(tx, ty) && !(this.flagAt(tx, ty) & FLAG_ROAD) && !this.poiAt(tx, ty, 0)
       && !this.s.structures.some(st => Math.abs(st.x - x) < (STRUCTS[st.type].w + d.w) / 2 + 2 && Math.abs(st.y - y) < (STRUCTS[st.type].h + d.h) / 2 + 2)
       && Math.hypot(x - this.player.x, y - this.player.y) < 260;
     this.ghostOk = ok;
@@ -581,33 +661,6 @@ export class WorldScene extends Phaser.Scene {
     }
     for (const [id, e] of this.structImgs) if (!seen.has(id)) { e.img.destroy(); e.glow?.destroy(); this.structImgs.delete(id); }
   }
-  drawWorldMap(ctx: CanvasRenderingContext2D, W: number, H: number) {
-    const t = this.playerTile();
-    const img = ctx.createImageData(W, H);
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-      const tx = t.x - (W >> 1) + i, ty = t.y - (H >> 1) + j;
-      const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
-      const m = this.biomeMaps.get(cx + ',' + cy), k = (j * W + i) * 4;
-      if (!m) { img.data[k] = 10; img.data[k + 1] = 11; img.data[k + 2] = 14; img.data[k + 3] = 255; continue; }
-      const hx = MINI[BIOME_LIST[m[(ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK)]]];
-      img.data[k] = parseInt(hx.slice(1, 3), 16); img.data[k + 1] = parseInt(hx.slice(3, 5), 16); img.data[k + 2] = parseInt(hx.slice(5, 7), 16); img.data[k + 3] = 255;
-    }
-    ctx.putImageData(img, 0, 0);
-    for (const p of this.pois.values()) {
-      const x = p.x - t.x + (W >> 1), y = p.y - t.y + (H >> 1);
-      ctx.fillStyle = this.s.searched.includes(p.id) ? '#5a5650' : (p.type === 'car' ? '#7a8a9a' : '#b89a6a');
-      ctx.fillRect(x, y, Math.max(1, p.w), Math.max(1, p.h));
-    }
-    for (const st of this.s.structures) { ctx.fillStyle = '#e2a852'; ctx.fillRect(Math.floor(st.x / TILE) - t.x + (W >> 1) - 1, Math.floor(st.y / TILE) - t.y + (H >> 1) - 1, 3, 3); }
-    ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-    for (const town of townsNear(t.x, t.y, this.s.seed).concat(townsNear(t.x + 120, t.y, this.s.seed), townsNear(t.x - 120, t.y, this.s.seed))) {
-      if (!this.seenTowns.has(town.id)) continue;
-      const x = town.x - t.x + (W >> 1), y = town.y - t.y + (H >> 1) - town.r - 3;
-      ctx.fillStyle = '#000'; ctx.fillText(town.name, x + 1, y + 1); ctx.fillStyle = '#e8dcc0'; ctx.fillText(town.name, x, y);
-    }
-    ctx.fillStyle = '#e2a852'; ctx.beginPath(); ctx.arc(W >> 1, H >> 1, 3, 0, 6.3); ctx.fill();
-    ctx.strokeStyle = '#000'; ctx.stroke();
-  }
   private syncFires() {
     const s = this.s;
     s.camps = s.camps.filter(c => c.until > s.time);
@@ -623,9 +676,111 @@ export class WorldScene extends Phaser.Scene {
   }
 
   // ---------------- boucle ----------------
+  // ---------------- voyage sur la carte ----------------
+  startTravel(route: Route, name: string) {
+    if (this.s.dead || this.task) { this.hud.toast('Termine d\'abord ton action en cours.'); return; }
+    this.path = []; this.cancelPlace();
+    this.travel = { route, name, t: 0, lastHour: Math.floor(this.s.time / 60) };
+    if (this.s.speed === 0) this.setSpeed(1);
+  }
+  stopTravel(msg: string) {
+    if (!this.travel) return;
+    this.travel = null;
+    this.hud.toast(msg, 4000);
+    this.arrive();
+  }
+  /** Pose la joueuse sur une case praticable à l'endroit atteint, puis attend que le terrain soit chargé. */
+  private arrive() {
+    const t = this.playerTile();
+    for (let r = 0; r < 14; r++) {
+      let done = false;
+      for (let j = -r; j <= r && !done; j++) for (let i = -r; i <= r && !done; i++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const b = terrainAt(t.x + i, t.y + j, this.s.seed);
+        if (b === 'deep' || b === 'peak' || b === 'shallow') continue;
+        const x = t.x + i, y = t.y + j;
+        if (settlementsNear(x, y, this.s.seed).some(S => layout(S, this.s.seed).buildings.some(B => x >= B.x - 1 && x <= B.x + B.w && y >= B.y - 1 && y <= B.y + B.h))) continue;
+        if (sitesIn(x - 30, y - 30, x + 30, y + 30, this.s.seed).some(S => S.buildings.some(B => x >= B.x - 1 && x <= B.x + B.w && y >= B.y - 1 && y <= B.y + B.h))) continue;
+        this.player.setPosition(x * TILE + 8, y * TILE + 12); done = true;
+      }
+      if (done) break;
+    }
+    this.s.player.x = this.player.x; this.s.player.y = this.player.y;
+    this.cameras.main.centerOn(this.player.x, this.player.y);
+    this.arriving = true;
+    this.map.onArrive();
+    this.revealAround();
+    saveLocal(this.s);
+  }
+  private stepTravel(rdt: number) {
+    const tr = this.travel!, s = this.s, r = tr.route;
+    const step = rdt * 50 * Math.max(1, s.speed);
+    const prev = tr.t;
+    tr.t = Math.min(r.minutes, tr.t + step);
+    const minutes = tr.t - prev;
+    // position le long de l'itinéraire
+    let q = 1;
+    while (q < r.mins.length - 1 && r.mins[q] < tr.t) q++;
+    const m0 = r.mins[q - 1], m1 = r.mins[q], k = m1 > m0 ? (tr.t - m0) / (m1 - m0) : 1;
+    const x = r.pts[(q - 1) * 2] + (r.pts[q * 2] - r.pts[(q - 1) * 2]) * k, y = r.pts[(q - 1) * 2 + 1] + (r.pts[q * 2 + 1] - r.pts[(q - 1) * 2 + 1]) * k;
+    this.player.setPosition(x * TILE + 8, y * TILE + 12);
+    s.player.x = this.player.x; s.player.y = this.player.y;
+    s.player.dir = Math.abs(r.pts[q * 2] - r.pts[(q - 1) * 2]) > Math.abs(r.pts[q * 2 + 1] - r.pts[(q - 1) * 2 + 1]) ? (r.pts[q * 2] > r.pts[(q - 1) * 2] ? 'right' : 'left') : (r.pts[q * 2 + 1] > r.pts[(q - 1) * 2 + 1] ? 'down' : 'up');
+    const t0 = s.time;
+    tickNeeds(s, minutes * 1.15, { cold: raining(s) || darkness(s) > 0.5 });
+    s.time = t0 + minutes;
+    tickStructures(s.structures, minutes, raining(s));
+    if (Math.floor(s.time / 60) > s.lastHour) this.simulateCamp();
+    this.fogTimer += minutes;
+    if (this.fogTimer > 6) { this.fogTimer = 0; this.revealAround(); }
+    this.map.travelTick();
+    if (s.stats.health <= 0) { this.travel = null; return; }
+    if (tr.t >= r.minutes) { this.travel = null; this.hud.toast(`Arrivée : <b>${tr.name}</b>`, 4000); this.arrive(); return; }
+    if (s.stats.health < 15) this.stopTravel('Tu es trop faible pour continuer : repose-toi et soigne-toi.');
+    else if (s.stats.energy <= 1) this.stopTravel('Épuisée, tu dois t\'arrêter pour dormir.');
+  }
+
+  // ---------------- passer derrière les objets ----------------
+  /** Redessine par-dessus les personnages les arbres et bâtiments situés devant eux. */
+  private updateOverlays() {
+    const chars: { x: number; y: number }[] = [{ x: this.player.x, y: this.player.y }];
+    for (const e of this.npcSpr.values()) chars.push({ x: e.spr.x, y: e.spr.y });
+    const need = new Map<string, Prop>();
+    const near = (pr: Prop, c: { x: number; y: number }) => pr.y > c.y && c.x + 7 > pr.bx && c.x - 7 < pr.bx + pr.bw && c.y > pr.by && c.y - 22 < pr.by + pr.bh;
+    const cand: Prop[] = [];
+    const pcx = Math.floor(this.player.x / CHUNK_PX), pcy = Math.floor(this.player.y / CHUNK_PX);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const l = this.propMaps.get(this.key(pcx + i, pcy + j)); if (l) cand.push(...l); }
+    for (const pr of cand) for (const c of chars) if (near(pr, c)) { need.set(pr.id, pr); break; }
+    // les objets encore plus devant qui chevauchent ceux-ci doivent rester devant
+    for (const a of [...need.values()]) for (const pr of cand) if (!need.has(pr.id) && pr.y > a.y && pr.bx < a.bx + a.bw && pr.bx + pr.bw > a.bx && pr.by < a.by + a.bh && pr.by + pr.bh > a.by) need.set(pr.id, pr);
+    for (const [id, img] of this.overlays) if (!need.has(id)) { img.destroy(); this.overlays.delete(id); }
+    for (const [id, pr] of need) {
+      if (this.overlays.has(id)) continue;
+      const key = `ov:${id}`;
+      if (!this.textures.exists(key)) {
+        const c = document.createElement('canvas'); c.width = pr.bw; c.height = pr.bh;
+        c.getContext('2d')!.putImageData(new ImageData(propPixels(pr) as Uint8ClampedArray<ArrayBuffer>, pr.bw, pr.bh), 0, 0);
+        this.textures.addCanvas(key, c);
+      }
+      this.overlays.set(id, this.add.image(pr.bx, pr.by, key).setOrigin(0).setDepth(10 + pr.y / 10000));
+    }
+    if (this.textures.getTextureKeys().length > 900) for (const k of this.textures.getTextureKeys()) if (k.startsWith('ov:') && !this.overlays.has(k.slice(3))) this.textures.remove(k);
+  }
+
   update(_t: number, delta: number) {
     const rdt = Math.min(0.1, delta / 1000), s = this.s;
-    const dt = rdt * s.speed;
+    if (this.travel && !s.dead) {
+      this.stepTravel(rdt);
+      this.uiTimer += rdt;
+      if (this.uiTimer > 0.15) { this.uiTimer = 0; this.hud.update(s, this.placeName()); }
+      if (s.stats.health <= 0) { s.dead = true; this.hud.showDeath(s); saveLocal(s); }
+      return;
+    }
+    if (this.arriving) {
+      const pcx = Math.floor(this.player.x / CPX), pcy = Math.floor(this.player.y / CPX);
+      if (this.chunks.has(this.key(pcx, pcy))) { this.arriving = false; this.map.close(); this.refreshActions(); this.drawMinimap(); }
+    }
+    const dt = rdt * (this.map.isOpen ? 0 : s.speed);
     const t0 = s.time;
     if (!s.dead) {
       const t = this.playerTile(), b = this.biomeAt(t.x, t.y);
@@ -669,6 +824,9 @@ export class WorldScene extends Phaser.Scene {
     }
     this.player.setDepth(10 + this.player.y / 10000);
     this.updateNpcs(dt);
+    this.ovTimer += rdt; this.fogTimer += rdt;
+    if (this.ovTimer > 0.08) { this.ovTimer = 0; this.updateOverlays(); }
+    if (this.fogTimer > 1) { this.fogTimer = 0; this.revealAround(); }
     this.runFallback();
     this.streamChunks();
     this.drawLight();
@@ -725,19 +883,21 @@ export class WorldScene extends Phaser.Scene {
       for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
         const tx = t.x - half + i, ty = t.y - half + j;
         const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
-        const m = this.biomeMaps.get(cx + ',' + cy);
+        const m = this.biomeMaps.get(cx + ',' + cy), fm = this.flagMaps.get(cx + ',' + cy);
         const k = (j * W + i) * 4;
         if (!m) { img.data[k] = 10; img.data[k + 1] = 11; img.data[k + 2] = 14; img.data[k + 3] = 255; continue; }
-        const hx = MINI[BIOME_LIST[m[(ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK)]]];
+        const li = (ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK), fl = fm ? fm[li] : 0;
+        const hx = fl & FLAG_SOLID ? '#2a2420' : fl & FLAG_ROAD ? '#7a6a52' : MINI[BIOME_LIST[m[li]]];
         img.data[k] = parseInt(hx.slice(1, 3), 16); img.data[k + 1] = parseInt(hx.slice(3, 5), 16); img.data[k + 2] = parseInt(hx.slice(5, 7), 16); img.data[k + 3] = 255;
       }
       ctx.putImageData(img, 0, 0);
       for (const p of this.pois.values()) {
         const x = p.x - t.x + half, y = p.y - t.y + half;
-        if (x < 0 || y < 0 || x >= W || y >= W) continue;
-        ctx.fillStyle = this.s.searched.includes(p.id) ? '#5a5650' : (p.type === 'car' ? '#7a8a9a' : '#b89a6a');
+        if (x < -p.w || y < -p.h || x >= W || y >= W) continue;
+        ctx.fillStyle = this.s.searched.includes(p.id) ? '#4a4640' : (p.type === 'car' ? '#7a8a9a' : p.solid ? '#a07a52' : '#c8a86a');
         ctx.fillRect(x, y, Math.max(1, p.w), Math.max(1, p.h));
       }
+      for (const st of this.s.structures) { ctx.fillStyle = '#e2a852'; ctx.fillRect(Math.floor(st.x / TILE) - t.x + half - 1, Math.floor(st.y / TILE) - t.y + half - 1, 3, 3); }
       for (const n of this.allNpcs()) {
         const x = Math.floor(n.x / TILE) - t.x + half, y = Math.floor(n.y / TILE) - t.y + half;
         if (x >= 0 && y >= 0 && x < W && y < W) { ctx.fillStyle = n.status === 'resident' ? '#8ab060' : '#f0e8d0'; ctx.fillRect(x, y, 2, 2); }

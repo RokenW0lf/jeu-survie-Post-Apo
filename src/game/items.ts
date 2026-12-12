@@ -64,8 +64,19 @@ export const LOOT: Record<string, LootEntry[]> = {
   car: [{ id: 'ferraille', p: 0.8, n: [1, 3] }, { id: 'chiffon', p: 0.3, n: [1, 1] }, { id: 'biscuits', p: 0.15, n: [1, 1] }, { id: 'eau_sale', p: 0.15, n: [1, 1] }, { id: 'lampe', p: 0.05, n: [1, 1] }],
   crate: [{ id: 'conserve', p: 0.4, n: [1, 2] }, { id: 'bandage', p: 0.35, n: [1, 2] }, { id: 'allumettes', p: 0.3, n: [1, 1] }, { id: 'medicaments', p: 0.12, n: [1, 1] }, { id: 'eau_propre', p: 0.3, n: [1, 1] }],
   cabin: [{ id: 'bois', p: 0.9, n: [2, 4] }, { id: 'conserve', p: 0.4, n: [1, 2] }, { id: 'couteau', p: 0.15, n: [1, 1] }, { id: 'allumettes', p: 0.4, n: [1, 1] }, { id: 'casserole', p: 0.25, n: [1, 1] }],
+  apart: [{ id: 'conserve', p: 0.4, n: [1, 2] }, { id: 'eau_sale', p: 0.25, n: [1, 1] }, { id: 'chiffon', p: 0.6, n: [1, 3] }, { id: 'medicaments', p: 0.1, n: [1, 1] },
+    { id: 'vodka', p: 0.15, n: [1, 1] }, { id: 'piles', p: 0.15, n: [1, 2] }, { id: 'allumettes', p: 0.2, n: [1, 1] }, { id: 'bandage', p: 0.2, n: [1, 1] }, { id: 'casserole', p: 0.1, n: [1, 1] }],
+  factory: [{ id: 'ferraille', p: 0.9, n: [2, 4] }, { id: 'piles', p: 0.2, n: [1, 2] }, { id: 'lampe', p: 0.08, n: [1, 1] }, { id: 'couteau', p: 0.08, n: [1, 1] }, { id: 'chiffon', p: 0.3, n: [1, 2] }],
+  medical: [{ id: 'medicaments', p: 0.55, n: [1, 2] }, { id: 'bandage', p: 0.7, n: [1, 3] }, { id: 'chiffon', p: 0.4, n: [1, 2] }, { id: 'eau_propre', p: 0.25, n: [1, 1] }],
+  military: [{ id: 'biscuits', p: 0.6, n: [1, 3] }, { id: 'conserve', p: 0.4, n: [1, 2] }, { id: 'bandage', p: 0.4, n: [1, 2] }, { id: 'lampe', p: 0.2, n: [1, 1] },
+    { id: 'couteau', p: 0.25, n: [1, 1] }, { id: 'piles', p: 0.3, n: [1, 2] }, { id: 'allumettes', p: 0.3, n: [1, 1] }, { id: 'eau_propre', p: 0.3, n: [1, 2] }],
+  farm: [{ id: 'bois', p: 0.6, n: [1, 3] }, { id: 'baies', p: 0.3, n: [1, 3] }, { id: 'conserve', p: 0.25, n: [1, 1] }, { id: 'chiffon', p: 0.4, n: [1, 2] }, { id: 'casserole', p: 0.15, n: [1, 1] }, { id: 'couteau', p: 0.1, n: [1, 1] }],
+  church: [{ id: 'chiffon', p: 0.5, n: [1, 2] }, { id: 'allumettes', p: 0.35, n: [1, 1] }, { id: 'vodka', p: 0.2, n: [1, 1] }, { id: 'bandage', p: 0.2, n: [1, 1] }, { id: 'eau_propre', p: 0.2, n: [1, 1] }],
+  wreck: [{ id: 'ferraille', p: 0.9, n: [2, 4] }, { id: 'chiffon', p: 0.4, n: [1, 2] }, { id: 'biscuits', p: 0.25, n: [1, 2] }, { id: 'medicaments', p: 0.1, n: [1, 1] }, { id: 'lampe', p: 0.1, n: [1, 1] }],
+  gas: [{ id: 'biscuits', p: 0.45, n: [1, 2] }, { id: 'conserve', p: 0.35, n: [1, 2] }, { id: 'eau_propre', p: 0.35, n: [1, 2] }, { id: 'allumettes', p: 0.3, n: [1, 1] },
+    { id: 'piles', p: 0.35, n: [1, 2] }, { id: 'lampe', p: 0.15, n: [1, 1] }, { id: 'ferraille', p: 0.4, n: [1, 2] }],
 };
-export const SEARCH_MIN: Record<string, number> = { house: 40, shop: 50, car: 15, crate: 5, cabin: 30 };
+export const SEARCH_MIN: Record<string, number> = { house: 40, shop: 50, car: 15, crate: 5, cabin: 30, apart: 60, factory: 50, medical: 45, military: 50, farm: 35, church: 30, wreck: 30, gas: 35 };
 
 export interface Recipe { id: string; name: string; needs: Partial<Record<ItemId, number>>; tools?: ItemId[]; gives?: { id: ItemId; n: number }; place?: 'campfire'; minutes: number; desc: string; }
 export const RECIPES: Recipe[] = [

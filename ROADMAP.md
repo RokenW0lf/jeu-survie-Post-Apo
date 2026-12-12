@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.3 — Survivants**
+Version en ligne : **0.4 — Nouveau monde**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -11,6 +11,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] PWA installable, jouable hors ligne
 - [x] Mises à jour automatiques de l'appli installée (vérification régulière, rechargement avec sauvegarde), version affichée dans le menu
 - [x] Génération des chunks dans des Web Workers, avec génération de secours si l'appareil ne les supporte pas
+- [x] Tuiles de la grande carte et calcul des itinéraires dans un worker (avec secours)
+- [ ] Garder les tuiles de la carte en cache entre deux sessions (IndexedDB)
 - [x] Écran de chargement : erreurs affichées, bouton de réinitialisation du cache
 - [x] Sauvegarde locale versionnée + migrations + export/import
 - [ ] Données de jeu (objets, recettes, butin) déplacées dans des fichiers JSON
@@ -22,15 +24,22 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 
 ## 1. Monde (§4)
 - [x] Monde infini par graine, chunks 32 × 32 tuiles
-- [x] Relief, climat, humidité ; 12 biomes
-- [x] Rivières et côtes, routes, villes en ruines, cratères contaminés
+- [x] Relief, climat, humidité ; 16 biomes (dont toundra, haute montagne, champs cultivés, ruines urbaines)
+- [x] Continents et vrais océans, grandes chaînes de montagnes (sommets enneigés infranchissables)
+- [x] Réseau hydrographique réaliste : ruisseaux qui se rejoignent en rivières de plus en plus larges jusqu'à la mer, lacs dans les cuvettes
+- [x] Routes entre localités (grandes routes, routes, chemins de terre) avec ponts sur les rivières, jamais à travers la mer
+- [x] Cratères contaminés
 - [x] Arbres, rochers, buissons, arbres morts, roseaux
 - [x] Brouillard de guerre : seules les zones explorées apparaissent sur la carte
 - [ ] Choix de la graine et réglages à la création du monde (océans, climat, ruines, danger)
 - [ ] Plus de biomes : steppe, jungle, tourbière, falaises, glaciers, désert, canyon, zone industrielle
 - [ ] Transitions soignées entre biomes (autotiling)
-- [ ] Lieux uniques : barrage, centrale, base militaire, aéroport, port, prison, hôpital, bunker…
-- [ ] Villes de tailles et d'états variés (hameau à métropole ; pillée, brûlée, inondée…)
+- [x] Lieux uniques (22 types) : station-service, relais routier, barrage militaire, phare, port de pêche, navire échoué, moulin, cabane de pêcheur, cabane de chasseur, tour de guet, campement, scierie, mine, station radio, kolkhoze, épave d'avion, église, poste électrique, base militaire, bunker, station météo, laboratoire
+- [ ] Autres lieux uniques : barrage hydraulique, centrale, aéroport, prison, hôpital isolé, gare de triage
+- [x] Localités de 4 tailles (village, bourg, ville, grande ville) avec rues, immeubles, maisons, quartier d'usines, hôpital, commissariat, école, église, gare
+- [ ] États variés des localités (pillée, brûlée, inondée, occupée)
+- [ ] Voies ferrées abandonnées entre les villes
+- [ ] Noms des rivières, lacs et massifs sur la carte
 - [ ] Vue de zone (intérieur des bâtiments) pour fouiller pièce par pièce
 - [ ] Histoire générée des lieux (journaux, notes, traces)
 - [ ] Ressources naturelles qui repoussent
@@ -39,7 +48,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Note de qualité d'un site d'installation
 
 ## 2. Survivant (§5)
-- [x] Personnage 16 × 22 animé dans 4 directions
+- [x] Personnage 16 × 24 animé dans 4 directions
 - [x] Santé, faim, soif, énergie, maladie
 - [x] Jour/nuit avec éclairage, sommeil
 - [x] Froid simple (nuit, neige, pluie) annulé par un feu ou un abri
@@ -55,7 +64,9 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Déplacement au clic/toucher avec recherche de chemin
 - [x] Fouille des maisons, magasins, voitures, caisses, cabanes (temps + butin)
 - [x] Fouille impossible de nuit sans lampe
-- [ ] Coûts du trajet affichés avant de partir
+- [x] Voyage façon Day R sur la grande carte : destination, itinéraire, coûts (distance, durée, faim, soif, énergie, heure d'arrivée), arrêt possible
+- [x] Coûts du trajet affichés avant de partir
+- [x] Bâtiments infranchissables : on fouille depuis la porte
 - [ ] Événements en route (rencontres, embuscades, survivants)
 - [ ] Animaux et faune (loups, sangliers, ours)
 - [ ] Ennemis (pillards, mutants)
@@ -134,20 +145,30 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Sac, fabrication, menu, écran de mort
 - [ ] Police pixel et icônes d'interface dédiées
 - [ ] Tutoriel par la pratique
-- [x] Carte des zones explorées (M), avec noms des villes approchées
+- [x] Grande carte plein écran (M ou toucher la minicarte) : zoom, déplacement, relief, rivières, routes, localités, lieux découverts, camp, échelle, légende
+- [x] Brouillard d'exploration sur la carte (zones pâles non explorées), lieux ajoutés à la carte quand on les découvre
+- [x] Interface façon Day R : jauges chiffrées, panneaux de métal brun, gros boutons, emplacements beiges
 - [ ] Journal (quêtes, découvertes)
 - [ ] Réglages : taille du texte, son, commandes
 - [ ] Tiroirs du mode Colonie sur téléphone
 
 ## 12. Direction artistique et audio (§14)
 - [x] Textures procédurales, relief, ombres, éclairage dynamique, vignettage
+- [x] Bâtiments en vue 3/4 (isbas, maisons, immeubles, usines, église à bulbe…), toits abîmés selon l'état
+- [x] Le personnage passe derrière les bâtiments, les arbres et les objets hauts (tri en profondeur)
+- [x] Personnage refait façon Day R (chapka, veste matelassée, sac à dos)
 - [ ] Variantes de personnages (villageois, gardes, pillards)
 - [ ] Animations plus riches (marche complète, actions)
 - [ ] Particules : fumée, pluie, neige, feu
 - [ ] Évolution visuelle avec la civilisation (lumières électriques…)
 - [ ] Sons d'ambiance, effets sonores, musique
 
-## 13. Questions ouvertes (§17)
+## 13. À reprendre (découvert en route)
+- [ ] Ancienne partie : vérifier que tout le camp replacé est bien sur la terre ferme (seule la position de la joueuse est contrôlée)
+- [ ] Itinéraires : préférer les cols aux sommets, éviter les zones contaminées
+- [ ] Carte : regrouper les noms quand on dézoome beaucoup
+
+## 14. Questions ouvertes (§17)
 - [ ] Titre du jeu
 - [ ] Cause de la catastrophe
 - [ ] Époque et style

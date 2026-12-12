@@ -1,245 +1,646 @@
+/**
+ * Rendu des chunks (sans DOM : utilisable dans un worker).
+ * Le sol est peint pixel par pixel ; les objets hauts (arbres, bâtiments, pylônes…) sont aussi renvoyés
+ * comme « props » pour que la scène puisse les redessiner par-dessus le personnage quand il passe derrière.
+ */
 import { CHUNK, CHUNK_PX, TILE } from '../config';
 import { hash2, RNG } from '../core/rng';
 import { vnoise } from './noise';
-import { Biome, biomeOf, chunkPois, fields, Fields, isRoad, Poi, SEA, Town, townsNear } from './gen';
+import {
+  Biome, BIOME_LIST, biomeOf, fields, Fields, freshWater, humanGround, lakeR, layout, Poi, riversIn, roadsIn, SEA, settlementsIn, Site, sitesIn,
+} from './gen';
 
+export { BIOME_LIST };
 type C3 = [number, number, number];
 const hex = (h: string): C3 => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const PAL: Record<Biome, [C3, C3]> = {
-  deep: [hex('#0c1c27'), hex('#132a38')], shallow: [hex('#1d3d4c'), hex('#2a5262')], sand: [hex('#6e6248'), hex('#86785a')],
-  grass: [hex('#2f3d25'), hex('#43552f')], dry: [hex('#4a4a2c'), hex('#5e5a36')], forest: [hex('#1e2a19'), hex('#2a3a20')],
-  pine: [hex('#1c2a1e'), hex('#26362a')], swamp: [hex('#26302a'), hex('#344030')], rock: [hex('#45423c'), hex('#625e56')],
-  snow: [hex('#8e989e'), hex('#b2bcc2')], toxic: [hex('#3a2a22'), hex('#4e3428')], ash: [hex('#16120f'), hex('#2a221c')],
+const mul = (c: C3, k: number): C3 => [c[0] * k, c[1] * k, c[2] * k];
+const pm = (v: number, m: number) => ((v % m) + m) % m;
+const mix = (a: C3, b: C3, t: number): C3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+export const PAL: Record<Biome, [C3, C3]> = {
+  deep: [hex('#1b3240'), hex('#22404f')], shallow: [hex('#2c4c58'), hex('#3a5e67')], sand: [hex('#8c8160'), hex('#a09370')],
+  grass: [hex('#4a5932'), hex('#5c6b3b')], dry: [hex('#6a6340'), hex('#7d7448')], forest: [hex('#334229'), hex('#41532f')],
+  pine: [hex('#2e3c2b'), hex('#3a4933')], swamp: [hex('#3a4434'), hex('#4a5340')], rock: [hex('#5c5951'), hex('#767269')],
+  snow: [hex('#a8b1b5'), hex('#c6cdd0')], toxic: [hex('#4d392b'), hex('#5f4533')], ash: [hex('#221c17'), hex('#322a22')],
+  peak: [hex('#8c8a84'), hex('#b4b4b0')], field: [hex('#6a5a3a'), hex('#7a6a44')], urban: [hex('#4b4943'), hex('#5a5750')],
+  tundra: [hex('#6a6951'), hex('#7c795d')],
 };
-const ASPH: C3 = hex('#2e2d29');
+export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4;
 
-export interface ChunkData { pixels: Uint8ClampedArray; pois: Poi[]; biomes: Uint8Array; }
-export const BIOME_LIST: Biome[] = ['deep', 'shallow', 'sand', 'grass', 'dry', 'forest', 'pine', 'swamp', 'rock', 'snow', 'toxic', 'ash'];
+/** Objet haut, redessinable seul (coordonnées en pixels du monde). y = ligne de pied (profondeur). */
+export interface Prop { id: string; k: string; x: number; y: number; r: number; bx: number; by: number; bw: number; bh: number; poi?: Poi; }
+export interface ChunkData { pixels: Uint8ClampedArray; biomes: Uint8Array; flags: Uint8Array; pois: Poi[]; props: Prop[]; }
 
-class Px {
+/** Tampon de pixels RGBA (opaque pour les chunks, transparent pour les props redessinés). */
+export class Px {
   d: Uint8ClampedArray;
-  constructor(public img: { data: Uint8ClampedArray }) { this.d = img.data; }
+  constructor(public w: number, public h: number, data?: Uint8ClampedArray) { this.d = data || new Uint8ClampedArray(w * h * 4); }
   blend(x: number, y: number, c: C3, a = 1) {
     x = x | 0; y = y | 0;
-    if (x < 0 || y < 0 || x >= CHUNK_PX || y >= CHUNK_PX) return;
-    const i = (y * CHUNK_PX + x) * 4, d = this.d;
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    const i = (y * this.w + x) * 4, d = this.d;
+    if (d[i + 3] === 0) { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = a * 255; return; }
     d[i] += (c[0] - d[i]) * a; d[i + 1] += (c[1] - d[i + 1]) * a; d[i + 2] += (c[2] - d[i + 2]) * a;
+    if (d[i + 3] < 255) d[i + 3] = Math.max(d[i + 3], a * 255);
   }
   darken(x: number, y: number, a: number) {
     x = x | 0; y = y | 0;
-    if (x < 0 || y < 0 || x >= CHUNK_PX || y >= CHUNK_PX) return;
-    const i = (y * CHUNK_PX + x) * 4, d = this.d;
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    const i = (y * this.w + x) * 4, d = this.d;
     d[i] *= 1 - a; d[i + 1] *= 1 - a; d[i + 2] *= 1 - a;
   }
-  rect(x: number, y: number, w: number, h: number, c: C3, a = 1) {
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.blend(x + i, y + j, c, a);
-  }
+  rect(x: number, y: number, w: number, h: number, c: C3, a = 1) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.blend(x + i, y + j, c, a); }
   disc(cx: number, cy: number, r: number, c: C3, a = 1) {
     for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++)
       if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) this.blend(x, y, c, a);
   }
-  shadow(cx: number, cy: number, rx: number, ry: number, a = 0.45) {
+  ellipse(cx: number, cy: number, rx: number, ry: number, c: C3, a = 1) {
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++)
+      if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) this.blend(x, y, c, a);
+  }
+  shadow(cx: number, cy: number, rx: number, ry: number, a = 0.42) {
     for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++)
       if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) this.darken(x, y, a);
   }
+  shadeRect(x: number, y: number, w: number, h: number, a: number) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.darken(x + i, y + j, a); }
+  line(x0: number, y0: number, x1: number, y1: number, c: C3, a = 1) {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let s = 0; s <= n; s++) this.blend(x0 + (x1 - x0) * s / n, y0 + (y1 - y0) * s / n, c, a);
+  }
 }
-const mul = (c: C3, k: number): C3 => [c[0] * k, c[1] * k, c[2] * k];
+
+const M = 3;                       // marge (tuiles) autour du chunk pour les objets qui débordent
+const NE = CHUNK + 2 * M, EPX = NE * TILE;
 
 export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
-  const x0 = chx * CHUNK, y0 = chy * CHUNK;
-  const N = CHUNK + 3; // grille de coins avec marge pour le relief
+  const x0 = chx * CHUNK, y0 = chy * CHUNK;          // tuiles
+  const ex0 = x0 - M, ey0 = y0 - M;                  // origine de la zone étendue (tuiles)
+  const X0 = x0 * TILE, Y0 = y0 * TILE;              // pixels monde du chunk
+  // ---------- données du monde autour du chunk ----------
+  const towns = settlementsIn(x0 - 80, y0 - 80, x0 + CHUNK + 80, y0 + CHUNK + 80, seed).map(s => layout(s, seed))
+    .filter(s => Math.abs(s.x - (x0 + CHUNK / 2)) < s.r * 2.7 + CHUNK + 10 && Math.abs(s.y - (y0 + CHUNK / 2)) < s.r * 2.7 + CHUNK + 10);
+  const sites = sitesIn(x0 - 50, y0 - 50, x0 + CHUNK + 50, y0 + CHUNK + 50, seed);
+  const rivers = riversIn(ex0, ey0, ex0 + NE, ey0 + NE, seed);
+  const roads = roadsIn(ex0 - 2, ey0 - 2, ex0 + NE + 2, ey0 + NE + 2, seed);
+  // ---------- tramage eau / routes à l'échelle du pixel (zone étendue) ----------
+  const wN = new Float32Array(EPX * EPX).fill(9), wDeep = new Uint8Array(EPX * EPX);
+  const rN = new Float32Array(EPX * EPX).fill(9), rK = new Uint8Array(EPX * EPX);
+  const polyRaster = (pts: number[], w1: number, onPx: (k: number, v: number, d: number, w: number) => void, w0 = w1) => {
+    const nseg = pts.length / 2 - 1;
+    for (let q = 0; q + 3 < pts.length; q += 2) {
+      const wa = w0 + (w1 - w0) * (q / 2) / nseg, wb = w0 + (w1 - w0) * (q / 2 + 1) / nseg, hw = Math.max(wa, wb) / 2 * TILE;
+      const ax = (pts[q] - ex0) * TILE, ay = (pts[q + 1] - ey0) * TILE, bx = (pts[q + 2] - ex0) * TILE, by = (pts[q + 3] - ey0) * TILE;
+      const mnx = Math.max(0, Math.floor(Math.min(ax, bx) - hw - 2)), mxx = Math.min(EPX - 1, Math.ceil(Math.max(ax, bx) + hw + 2));
+      const mny = Math.max(0, Math.floor(Math.min(ay, by) - hw - 2)), mxy = Math.min(EPX - 1, Math.ceil(Math.max(ay, by) + hw + 2));
+      if (mnx > mxx || mny > mxy) continue;
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+      for (let py = mny; py <= mxy; py++) for (let px = mnx; px <= mxx; px++) {
+        let t = ((px + 0.5 - ax) * dx + (py + 0.5 - ay) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = ax + dx * t - px - 0.5, ey = ay + dy * t - py - 0.5, d = Math.sqrt(ex * ex + ey * ey);
+        const w = wa + (wb - wa) * t;
+        onPx(py * EPX + px, d / (w / 2 * TILE), d / TILE, w);
+      }
+    }
+  };
+  for (const s of rivers) {
+    if (s.lake) {
+      const L = s.lake, rr = L.r * 1.35 * TILE, cx = (L.x - ex0) * TILE, cy = (L.y - ey0) * TILE;
+      for (let py = Math.max(0, Math.floor(cy - rr)); py <= Math.min(EPX - 1, cy + rr); py++)
+        for (let px = Math.max(0, Math.floor(cx - rr)); px <= Math.min(EPX - 1, cx + rr); px++) {
+          const wx = ex0 + px / TILE, wy = ey0 + py / TILE, d = Math.hypot(wx - L.x, wy - L.y), r = lakeR(L, wx, wy, seed), v = d / r, k = py * EPX + px;
+          if (v < wN[k]) { wN[k] = v; wDeep[k] = d < r - 1.6 ? 1 : 0; }
+        }
+    } else polyRaster(s.pts, s.w, (k, v, d, w) => { if (v < wN[k]) { wN[k] = v; wDeep[k] = s.deep && d < w / 2 - 1 ? 1 : 0; } }, s.w0);
+  }
+  for (const r of roads) {
+    const kind = r.kind === 'highway' ? 3 : r.kind === 'dirt' ? 1 : 2;
+    polyRaster(r.pts, r.w, (k, v) => { if (v < rN[k] || (v < 1 && kind > rK[k])) { if (v < rN[k]) rN[k] = v; if (v < 1) rK[k] = Math.max(rK[k], kind); } });
+  }
+  // ---------- champs à l'échelle des tuiles (zone étendue) ----------
+  const tf: Fields[] = new Array(NE * NE);
+  const tb = new Uint8Array(NE * NE), tflag = new Uint8Array(NE * NE), human = new Uint8Array(NE * NE);
+  const block = new Uint8Array(NE * NE); // emprise des bâtiments (+1) : pas d'arbres
+  const allB: Poi[] = [];
+  for (const t of towns) allB.push(...t.buildings);
+  for (const s of sites) allB.push(...s.buildings);
+  for (const b of allB) for (let j = b.y - 1; j <= b.y + b.h; j++) for (let i = b.x - 1; i <= b.x + b.w; i++) {
+    const li = i - ex0, lj = j - ey0;
+    if (li >= 0 && lj >= 0 && li < NE && lj < NE) { block[lj * NE + li] = 1; if (b.solid && i >= b.x && i < b.x + b.w && j >= b.y && j < b.y + b.h) tflag[lj * NE + li] |= FLAG_SOLID; }
+  }
+  for (let j = 0; j < NE; j++) for (let i = 0; i < NE; i++) {
+    const wx = ex0 + i + 0.5, wy = ey0 + j + 0.5, f = fields(wx, wy, seed), k = j * NE + i;
+    tf[k] = f;
+    let b = biomeOf(f);
+    const pk = (j * TILE + 8) * EPX + i * TILE + 8;
+    const fwater = wN[pk] < 1;
+    const road = rN[pk] < 1;
+    if (b !== 'deep' && b !== 'shallow' && fwater) b = wDeep[pk] ? 'deep' : 'shallow';
+    else if (b !== 'deep' && b !== 'shallow' && b !== 'peak' && b !== 'ash' && b !== 'toxic' && b !== 'rock' && b !== 'snow') {
+      const hg = humanGround(wx, wy, seed, towns, sites);
+      if (hg === 'urban') { b = 'urban'; human[k] = 1; }
+      else if (hg === 'field' && (b === 'grass' || b === 'dry')) { b = 'field'; human[k] = 2; }
+    }
+    if (road) { tflag[k] |= FLAG_ROAD; if (b === 'deep' || b === 'shallow') tflag[k] |= FLAG_BRIDGE; }
+    tb[k] = BIOME_LIST.indexOf(b);
+  }
+  // ---------- sol, pixel par pixel ----------
+  const N = CHUNK + 3;
   const G: Fields[] = new Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) G[j * N + i] = fields(x0 + i - 1, y0 + j - 1, seed);
   const g = (i: number, j: number) => G[(j + 1) * N + (i + 1)];
   const SH = new Float32Array((CHUNK + 1) * (CHUNK + 1));
   for (let j = 0; j <= CHUNK; j++) for (let i = 0; i <= CHUNK; i++)
-    SH[j * (CHUNK + 1) + i] = 1 + ((g(i - 1, j).e - g(i + 1, j).e) + (g(i, j - 1).e - g(i, j + 1).e)) * 4.5;
-  const towns = townsNear(x0 + CHUNK / 2, y0 + CHUNK / 2, seed);
-  const img = { data: new Uint8ClampedArray(CHUNK_PX * CHUNK_PX * 4) };
-  const P = new Px(img);
-  const biomes = new Uint8Array(CHUNK * CHUNK);
-  const f: Fields = { e: 0, m: 0, t: 0, tox: 0, rv: 0 };
+    SH[j * (CHUNK + 1) + i] = 1 + ((g(i - 1, j).e - g(i + 1, j).e) + (g(i, j - 1).e - g(i, j + 1).e)) * 5;
+  const P = new Px(CHUNK_PX, CHUNK_PX);
+  const img = P.d;
+  const f: Fields = { e: 0, m: 0, t: 0, tox: 0 };
+  const ASPH = hex('#3b3a36'), HWY = hex('#35342f'), DIRT = hex('#5f4f37'), PLANK = hex('#6a5038'), CONC = hex('#6c6a64');
   for (let py = 0; py < CHUNK_PX; py++) {
     const fy = py / TILE, j = Math.floor(fy), v = fy - j;
     for (let px = 0; px < CHUNK_PX; px++) {
       const fx = px / TILE, i = Math.floor(fx), u = fx - i;
       const a = g(i, j), b = g(i + 1, j), c = g(i, j + 1), d = g(i + 1, j + 1);
-      const L = (k: keyof Fields) => a[k] * (1 - u) * (1 - v) + b[k] * u * (1 - v) + c[k] * (1 - u) * v + d[k] * u * v;
-      f.e = L('e'); f.m = L('m'); f.t = L('t'); f.tox = L('tox'); f.rv = L('rv');
-      const gx = x0 * TILE + px, gy = y0 * TILE + py;
+      const w00 = (1 - u) * (1 - v), w10 = u * (1 - v), w01 = (1 - u) * v, w11 = u * v;
+      f.e = a.e * w00 + b.e * w10 + c.e * w01 + d.e * w11; f.m = a.m * w00 + b.m * w10 + c.m * w01 + d.m * w11;
+      f.t = a.t * w00 + b.t * w10 + c.t * w01 + d.t * w11; f.tox = a.tox * w00 + b.tox * w10 + c.tox * w01 + d.tox * w11;
+      const gx = X0 + px, gy = Y0 + py;
+      const tk = (j + M) * NE + (i + M);
       let bio = biomeOf(f);
-      const [c1, c2] = PAL[bio];
+      const hu = human[tk];
+      if (hu === 1 && bio !== 'deep' && bio !== 'shallow') bio = 'urban';
+      else if (hu === 2 && (bio === 'grass' || bio === 'dry')) bio = 'field';
+      const ek = (py + M * TILE) * EPX + px + M * TILE;
+      const wn = wN[ek], rn = rN[ek];
+      const ocean = f.e < SEA;
+      const fresh = !ocean && wn < 1;
       const n = vnoise(gx / 6, gy / 6, seed + 5), gr = hash2(gx, gy, seed + 9);
-      let col: C3 = [c1[0] + (c2[0] - c1[0]) * n, c1[1] + (c2[1] - c1[1]) * n, c1[2] + (c2[2] - c1[2]) * n];
-      col = mul(col, 0.9 + 0.2 * gr);
-      const water = bio === 'deep' || bio === 'shallow';
-      let street = false;
-      if (!water) {
-        for (const t of towns) {
-          if (Math.hypot(gx / TILE - t.x, gy / TILE - t.y) > t.r + 3) continue;
-          for (const sx of t.streetsX) if (Math.abs(gx - (sx * TILE + 8)) < 10) street = true;
-          for (const sy of t.streetsY) if (Math.abs(gy - (sy * TILE + 8)) < 10) street = true;
+      let col: C3;
+      if (ocean || fresh) {
+        const deep = ocean ? f.e < SEA - 0.03 : wDeep[ek] === 1;
+        const [c1, c2] = PAL[deep ? 'deep' : 'shallow'];
+        col = mix(c1, c2, n);
+        if (ocean) col = mix(col, PAL.deep[0], Math.min(1, (SEA - f.e) * 6));
+        const sh = ocean ? (SEA - f.e) : (1 - wn) * 0.05;
+        if (sh < 0.006) col = mix(col, hex('#5f7c84'), 0.45);
+        if (pm(gy, 5) === 2 && hash2(Math.floor(gx / 6), gy, seed + 3) < 0.22) col = mul(col, 1.28);
+        if (rn < 1) { // pont
+          const k = rK[ek];
+          col = k === 1 ? mul(PLANK, ((gx >> 1) & 1 ? 1 : 0.85) * (0.9 + 0.2 * gr)) : mul(CONC, 0.9 + 0.15 * gr);
+          if (rn > 0.82) col = k === 1 ? hex('#3e2e20') : hex('#8a8880');
+          else if (rn > 0.72) col = mul(col, 0.6);
         }
-      }
-      if (water) {
-        if (gy % 6 === 3 && hash2(Math.floor(gx / 5), gy, seed + 3) < 0.25) col = mul(col, 1.35);
-        if (f.e > SEA - 0.008) col = [col[0] * 0.6 + 93 * 0.4, col[1] * 0.6 + 124 * 0.4, col[2] * 0.6 + 134 * 0.4];
-      } else if (street || isRoad(f)) {
-        col = mul(ASPH, 0.85 + 0.3 * gr);
-        if (hash2(gx >> 1, gy >> 1, seed + 13) < 0.06) col = mul(col, 0.55);
-        if (hash2(gx, gy, seed + 14) < 0.03) col = hex('#34452a');
       } else {
+        const [c1, c2] = PAL[bio];
+        col = mix(c1, c2, n);
+        // grandes taches de teinte : herbe plus verte, plus sèche, plus sombre
+        const n2 = vnoise(gx / 70, gy / 70, seed + 6), n3 = vnoise(gx / 23, gy / 23, seed + 7);
+        if (bio === 'grass' || bio === 'dry' || bio === 'tundra') col = mix(col, n2 > 0.5 ? hex('#5e6a36') : hex('#76693e'), Math.abs(n2 - 0.5) * 0.9);
+        col = mul(col, (0.9 + 0.2 * gr) * (0.93 + 0.14 * n3));
+        if (bio === 'field') {
+          const pc = Math.floor(gx / 112) * 7 + Math.floor(gy / 96) * 13, horiz = hash2(pc, 1, seed) < 0.5;
+          const row = horiz ? pm(gy, 6) : pm(gx, 6), kind = Math.floor(hash2(pc, 2, seed) * 3);
+          const fc = [hex('#5d4c32'), hex('#6c6a3a'), hex('#7a6c40')][kind];
+          col = mul(fc, row < 2 ? 0.82 : 1.0 + 0.08 * gr);
+          if (kind === 1 && row >= 3 && gr > 0.6) col = hex('#6f7a40');
+          if ((horiz ? pm(gx, 112) : pm(gy, 96)) < 2) col = hex('#4a5530');
+        } else if (bio === 'urban') {
+          if (hash2(gx >> 2, gy >> 2, seed + 15) < 0.05) col = hex('#4f5a36');
+          if ((pm(gx, 16) === 0 || pm(gy, 16) === 0) && gr < 0.5) col = mul(col, 0.88);
+        }
+        // berges boueuses
+        if (wn < 1.35) col = mix(col, hex('#5a5038'), (1.35 - wn) / 0.35 * 0.7);
+        else if (f.e < SEA + 0.004) col = mix(col, PAL.sand[1], 0.5);
         // relief : lumière venant du nord-ouest
         const s0 = SH[j * (CHUNK + 1) + i], s1 = SH[j * (CHUNK + 1) + i + 1], s2 = SH[(j + 1) * (CHUNK + 1) + i], s3 = SH[(j + 1) * (CHUNK + 1) + i + 1];
-        const sh = s0 * (1 - u) * (1 - v) + s1 * u * (1 - v) + s2 * (1 - u) * v + s3 * u * v;
-        col = mul(col, Math.min(1.35, Math.max(0.65, sh)));
+        const sh = s0 * w00 + s1 * w10 + s2 * w01 + s3 * w11;
+        col = mul(col, Math.min(1.4, Math.max(0.6, sh)));
+        if (bio === 'peak' && f.e - SEA > 0.47) col = mix(col, hex('#d8dcdc'), 0.75);
         if (bio === 'toxic' && gr > 0.985) col = hex('#8fbf3a');
+        if (rn < 1) { // route
+          const k = rK[ek];
+          if (k === 1) {
+            col = mul(DIRT, 0.88 + 0.22 * gr);
+            if (rn > 0.25 && rn < 0.55) col = mul(col, 0.8);
+            if (rn > 0.85) col = mix(col, PAL.grass[0], 0.4);
+          } else {
+            col = mul(k === 3 ? HWY : ASPH, 0.86 + 0.24 * gr);
+            if (hash2(gx >> 1, gy >> 1, seed + 13) < 0.05) col = mul(col, 0.6);
+            if (hash2(gx >> 2, gy >> 2, seed + 14) < 0.025) col = hex('#3f4c2c');
+            if (k === 3 && rn < 0.07 && pm((gx + gy) >> 3, 2) === 0 && gr > 0.3) col = hex('#8a7c50');
+            if (rn > 0.88) col = mul(col, 0.75);
+          }
+        }
       }
-      const k = (py * CHUNK_PX + px) * 4;
-      img.data[k] = col[0]; img.data[k + 1] = col[1]; img.data[k + 2] = col[2]; img.data[k + 3] = 255;
-      if ((px & 15) === 8 && (py & 15) === 8) biomes[(py >> 4) * CHUNK + (px >> 4)] = BIOME_LIST.indexOf(bio);
+      const o = (py * CHUNK_PX + px) * 4;
+      img[o] = col[0]; img[o + 1] = col[1]; img[o + 2] = col[2]; img[o + 3] = 255;
     }
   }
-  // ---------- décor ----------
+  // ---------- tuiles du chunk ----------
+  const biomes = new Uint8Array(CHUNK * CHUNK), flags = new Uint8Array(CHUNK * CHUNK);
+  for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) { const k = (j + M) * NE + i + M; biomes[j * CHUNK + i] = tb[k]; flags[j * CHUNK + i] = tflag[k]; }
+  // ---------- petit décor au sol ----------
   const rng = new RNG(Math.floor(hash2(chx, chy, seed + 77) * 1e9));
-  const inTown = (tx: number, ty: number) => towns.some(t => Math.hypot(tx - t.x, ty - t.y) < t.r + 2);
-  // touffes d'herbe
-  for (let n = 0; n < 1400; n++) {
-    const x = rng.int(0, CHUNK_PX - 1), y = rng.int(1, CHUNK_PX - 1);
-    const bio = BIOME_LIST[biomes[(y >> 4) * CHUNK + (x >> 4)]];
-    if (bio !== 'grass' && bio !== 'dry' && bio !== 'forest' && bio !== 'swamp') continue;
-    const c = bio === 'dry' ? rng.pick([hex('#6a6438'), hex('#3e3a22')]) : rng.pick([hex('#4a5e34'), hex('#22301c'), hex('#56683a')]);
-    P.blend(x, y, c); P.blend(x, y - 1, mul(c, 1.1));
-    if (bio === 'grass' && rng.chance(0.06)) P.blend(x + 1, y - 1, rng.pick([hex('#b8a24a'), hex('#9a5a6a'), hex('#c8c0a0')]));
+  const tbAt = (px: number, py: number) => BIOME_LIST[tb[((py >> 4) + M) * NE + (px >> 4) + M]];
+  const flAt = (px: number, py: number) => tflag[((py >> 4) + M) * NE + (px >> 4) + M];
+  for (let k = 0; k < 1500; k++) {
+    const x = rng.int(0, CHUNK_PX - 1), y = rng.int(1, CHUNK_PX - 1), bio = tbAt(x, y);
+    if (flAt(x, y) & FLAG_ROAD) continue;
+    if (bio === 'grass' || bio === 'forest' || bio === 'swamp' || bio === 'dry' || bio === 'tundra') {
+      const c = bio === 'dry' || bio === 'tundra' ? rng.pick([hex('#7a7244'), hex('#4a4428')]) : rng.pick([hex('#5a6e3c'), hex('#2a3a22'), hex('#687a42')]);
+      P.blend(x, y, c); P.blend(x, y - 1, mul(c, 1.12));
+      if (bio === 'grass' && rng.chance(0.07)) P.blend(x + 1, y - 1, rng.pick([hex('#c8b04e'), hex('#a86a78'), hex('#d8d0b0')]));
+    } else if (bio === 'urban' && rng.chance(0.35)) {
+      P.blend(x, y, rng.pick([hex('#6a665e'), hex('#33312d'), hex('#7a7468')]));
+    } else if ((bio === 'rock' || bio === 'peak') && rng.chance(0.25)) {
+      P.disc(x, y, rng.range(0.6, 2.2), hex('#5a5750')); P.blend(x - 1, y - 1, hex('#8a867c'));
+    }
   }
-  // lieux
+  // ---------- objets : bâtiments, arbres, accessoires ----------
+  const props: Prop[] = [];
   const pois: Poi[] = [];
-  for (const t of towns) for (const hs of t.houses) if (hs.x + hs.w >= x0 - 1 && hs.x <= x0 + CHUNK && hs.y + hs.h >= y0 - 1 && hs.y <= y0 + CHUNK) pois.push(hs);
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const p of chunkPois(chx + i, chy + j, seed)) {
-    if (p.x + p.w >= x0 - 1 && p.x <= x0 + CHUNK && p.y + p.h >= y0 - 1 && p.y <= y0 + CHUNK) pois.push(p);
+  const inChunk = (tx: number, ty: number) => tx >= x0 && tx < x0 + CHUNK && ty >= y0 && ty < y0 + CHUNK;
+  for (const b of allB) {
+    const pr = buildingProp(b);
+    if (pr.bx + pr.bw < X0 - 2 || pr.bx > X0 + CHUNK_PX + 2 || pr.by + pr.bh < Y0 - 2 || pr.by > Y0 + CHUNK_PX + 2) continue;
+    props.push(pr);
   }
-  const onBuilding = (wx: number, wy: number) => pois.some(p => p.type !== 'crate' && wx >= p.x - 1 && wx <= p.x + p.w && wy >= p.y - 1 && wy <= p.y + p.h);
-  // arbres, rochers, arbres morts (y compris ceux qui débordent des chunks voisins)
-  const deco: { x: number; y: number; kind: string; r: number }[] = [];
-  for (let ty = -1; ty <= CHUNK; ty++) for (let tx = -1; tx <= CHUNK; tx++) {
-    const wx = x0 + tx, wy = y0 + ty;
+  for (const s of sites) for (const sp of s.props) {
+    const pr = siteProp(s, sp);
+    if (pr.bx + pr.bw < X0 || pr.bx > X0 + CHUNK_PX || pr.by + pr.bh < Y0 || pr.by > Y0 + CHUNK_PX) continue;
+    props.push(pr);
+  }
+  for (let j = -1; j < CHUNK + M; j++) for (let i = -M; i < CHUNK + M; i++) {
+    const li = i + M, lj = j + M, k = lj * NE + li;
+    if (block[k] || tflag[k] & FLAG_ROAD) continue;
+    const wx = x0 + i, wy = y0 + j, bio = BIOME_LIST[tb[k]], ff = tf[k];
     const h = hash2(wx, wy, seed + 55);
-    const ff = fields(wx + 0.5, wy + 0.5, seed);
-    const bio = biomeOf(ff);
-    if (isRoad(ff) || onBuilding(wx, wy)) continue;
-    const town = inTown(wx, wy);
-    const px = tx * TILE + 3 + hash2(wx, wy, seed + 56) * 10, py = ty * TILE + 3 + hash2(wx, wy, seed + 57) * 10;
-    if ((bio === 'forest' || bio === 'pine') && h < (town ? 0.08 : 0.62)) deco.push({ x: px, y: py, kind: bio === 'pine' || ff.t < 0.45 ? 'pine' : 'leaf', r: 6 + hash2(wx, wy, seed + 58) * 4 });
-    else if (bio === 'grass' && h < (town ? 0.03 : 0.045)) deco.push({ x: px, y: py, kind: h < 0.015 ? 'leaf' : 'bush', r: h < 0.015 ? 7 : 3.5 });
-    else if (bio === 'rock' && h < 0.18) deco.push({ x: px, y: py, kind: 'rock', r: 2 + hash2(wx, wy, seed + 59) * 3 });
-    else if (bio === 'toxic' && h < 0.12) deco.push({ x: px, y: py, kind: 'dead', r: 6 });
-    else if (bio === 'swamp' && h < 0.2) deco.push({ x: px, y: py, kind: 'reed', r: 1 });
-    else if (bio === 'snow' && ff.m > 0.45 && h < 0.25) deco.push({ x: px, y: py, kind: 'snowpine', r: 6 + hash2(wx, wy, seed + 58) * 3 });
+    const px = wx * TILE + 3 + hash2(wx, wy, seed + 56) * 10, py = wy * TILE + 5 + hash2(wx, wy, seed + 57) * 9;
+    const r1 = hash2(wx, wy, seed + 58);
+    let kind = '', r = 0;
+    if (bio === 'forest' && h < 0.46) { kind = r1 < 0.2 ? 'birch' : ff.t < 0.42 ? 'pine' : 'leaf'; r = kind === 'pine' ? 4.5 + r1 * 2 : 5.5 + r1 * 3; }
+    else if (bio === 'pine' && h < 0.5) { kind = r1 < 0.1 ? 'birch' : 'pine'; r = 4.5 + r1 * 2.5; }
+    else if (bio === 'snow' && ff.m > 0.42 && h < 0.2) { kind = 'snowpine'; r = 4 + r1 * 2; }
+    else if (bio === 'tundra' && h < 0.04) { kind = 'pine'; r = 3.5 + r1; }
+    else if (bio === 'grass' && h < 0.035) { kind = h < 0.014 ? 'leaf' : 'bush'; r = h < 0.014 ? 6 + r1 * 2 : 3.5; }
+    else if (bio === 'dry' && h < 0.012) { kind = 'bush'; r = 3; }
+    else if (bio === 'urban' && h < 0.025) { kind = h < 0.012 ? 'leaf' : 'bush'; r = h < 0.012 ? 5.5 : 3; }
+    else if (bio === 'swamp' && h < 0.14) { kind = h < 0.05 ? 'dead' : h < 0.08 ? 'birch' : 'reed'; r = kind === 'birch' ? 4.5 : 5; }
+    else if (bio === 'toxic' && h < 0.1) { kind = 'dead'; r = 5 + r1 * 2; }
+    else if ((bio === 'rock' || bio === 'peak') && h < 0.1) { kind = 'rock'; r = 2.5 + r1 * 3.5; }
+    else if (bio === 'field' && h < 0.004) { kind = 'leaf'; r = 6; }
+    if (!kind) continue;
+    if (kind === 'reed' || kind === 'rock' || kind === 'bush') { if (inChunk(wx, wy)) drawDeco(P, { k: kind, x: px, y: py, r }, X0, Y0, true); continue; }
+    props.push(treeProp(`t:${wx}:${wy}`, kind, px, py, r));
   }
-  for (const p of pois) if (p.type === 'house' || p.type === 'shop' || p.type === 'cabin') drawBuilding(P, p, x0, y0, seed);
-  deco.sort((a, b) => a.y - b.y);
-  for (const d of deco) drawDeco(P, d, seed);
-  for (const p of pois) if (p.type === 'car') drawCar(P, (p.x - x0) * TILE, (p.y - y0) * TILE + 2, p.roof);
-  for (const p of pois) if (p.type === 'crate') drawCrate(P, (p.x - x0) * TILE + 4, (p.y - y0) * TILE + 4, p.roof);
-  return { pixels: img.data, pois: pois.filter(p => p.x >= x0 && p.x < x0 + CHUNK && p.y >= y0 && p.y < y0 + CHUNK), biomes };
+  // véhicules sur les routes et caisses
+  for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
+    const k = (j + M) * NE + i + M, wx = x0 + i, wy = y0 + j, fl = tflag[k];
+    if (fl & (FLAG_SOLID | FLAG_BRIDGE)) continue;
+    const h = hash2(wx, wy, seed + 401), bio = BIOME_LIST[tb[k]];
+    if (bio === 'deep' || bio === 'shallow' || bio === 'peak') continue;
+    if (fl & FLAG_ROAD && h < (bio === 'urban' ? 0.016 : 0.007) && !(tflag[k + 1] & FLAG_SOLID)) {
+      const rr = hash2(wx, wy, seed + 402);
+      pois.push({ id: `c:${wx}:${wy}`, type: 'car', x: wx, y: wy, w: 2, h: 1, name: rr < 0.4 ? 'Lada rouillée' : rr < 0.7 ? 'Voiture abandonnée' : rr < 0.85 ? 'Épave de camionnette' : 'Bus calciné', roof: rr });
+    } else if (!(fl & FLAG_ROAD) && !block[k] && h > 0.9982) {
+      const rr = hash2(wx, wy, seed + 403);
+      pois.push({ id: `x:${wx}:${wy}`, type: 'crate', x: wx, y: wy, w: 1, h: 1, name: rr < 0.4 ? 'Caisse abandonnée' : rr < 0.7 ? 'Sac de voyageur' : 'Cache de survivant', roof: rr });
+    }
+  }
+  // dessin trié par ligne de pied
+  props.sort((a, b) => a.y - b.y || (a.id < b.id ? -1 : 1));
+  for (const p of pois) if (p.type === 'car') drawCar(P, p.x * TILE - X0, p.y * TILE - Y0 + 3, p.roof);
+  for (const pr of props) drawProp(P, pr, X0, Y0, true);
+  for (const p of pois) if (p.type === 'crate') drawCrate(P, p.x * TILE - X0 + 4, p.y * TILE - Y0 + 5);
+  for (const b of allB) if (inChunk(b.x, b.y)) pois.push(b);
+  const myProps = props.filter(p => p.y >= Y0 && p.y < Y0 + CHUNK_PX && Math.floor(p.x / CHUNK_PX) === chx);
+  return { pixels: img, biomes, flags, pois, props: myProps };
 }
 
-function drawDeco(P: Px, d: { x: number; y: number; kind: string; r: number }, seed: number) {
-  const rng = new RNG(Math.floor((d.x * 7919 + d.y * 104729 + seed) % 1e9) + 7);
-  const { x, y, r } = d;
-  if (d.kind === 'rock') {
-    P.shadow(x + 2, y + 1.5, r * 1.1, r * 0.7);
-    P.disc(x, y, r, hex('#4c4944')); P.disc(x - r * 0.3, y - r * 0.3, r * 0.6, hex('#68645c')); P.blend(x - r * 0.5, y - r * 0.5, hex('#86817a'));
-    return;
-  }
-  if (d.kind === 'reed') {
-    for (let k = 0; k < 3; k++) { const c = hex('#5a6a34'); P.blend(x + k, y, c); P.blend(x + k, y - 1 - (k & 1), hex('#6a7a3a')); }
-    return;
-  }
-  if (d.kind === 'bush') {
-    P.shadow(x + 2, y + 2, r, r * 0.7, 0.4);
-    P.disc(x, y, r, hex('#1e2e1a')); P.disc(x - r * 0.3, y - r * 0.3, r * 0.55, hex('#33482a'), 0.9);
-    if (rng.chance(0.35)) for (let k = 0; k < 3; k++) P.blend(x + rng.int(-2, 2), y + rng.int(-2, 2), hex('#7a2a2a'));
-    return;
-  }
-  if (d.kind === 'dead') {
-    P.shadow(x + 3, y + 3, 4, 2, 0.35);
-    const c = hex('#3a3026');
-    for (let k = 0; k < 6; k++) {
-      const a = k * 1.05 + rng.next(), L = r * (0.6 + rng.next() * 0.5);
-      for (let s = 0; s < L; s++) P.blend(x + Math.cos(a) * s, y + Math.sin(a) * s, c);
-    }
-    P.disc(x, y, 1.5, mul(c, 1.2));
-    return;
-  }
-  P.shadow(x + r * 0.6, y + r * 0.55, r * 1.05, r * 0.75, 0.5);
-  if (d.kind === 'pine' || d.kind === 'snowpine') {
-    for (let k = 0; k < 5; k++) {
-      const rr = r * (1 - k * 0.18);
-      P.disc(x, y, rr, mul(hex('#14241a'), 1 + k * 0.12));
-      P.disc(x - rr * 0.35, y - rr * 0.35, rr * 0.45, mul(hex('#2c4632'), 1 + k * 0.08), 0.7);
-      if (d.kind === 'snowpine') P.disc(x - rr * 0.45, y - rr * 0.45, rr * 0.3, hex('#b8c2c8'), 0.75);
-    }
-    return;
-  }
-  const dark = hex('#1e301e'), mid = hex('#33502a'), hl = hex('#5e8240');
-  for (let k = 0; k < 8; k++) { const a = rng.next() * 6.28, dd = rng.next() * r * 0.55; P.disc(x + Math.cos(a) * dd, y + Math.sin(a) * dd, r * (0.45 + rng.next() * 0.25), dark); }
-  for (let k = 0; k < 7; k++) { const a = rng.next() * 6.28, dd = rng.next() * r * 0.45; P.disc(x + Math.cos(a) * dd - r * 0.12, y + Math.sin(a) * dd - r * 0.12, r * (0.3 + rng.next() * 0.2), mid); }
-  for (let k = 0; k < 5; k++) { const a = rng.next() * 6.28, dd = rng.next() * r * 0.3; P.disc(x + Math.cos(a) * dd - r * 0.3, y + Math.sin(a) * dd - r * 0.3, r * (0.15 + rng.next() * 0.15), hl, 0.85); }
-}
-
-function drawBuilding(P: Px, p: Poi, x0: number, y0: number, seed: number) {
-  const x = (p.x - x0) * TILE, y = (p.y - y0) * TILE, w = p.w * TILE, h = p.h * TILE;
-  const rng = new RNG(Math.floor(p.roof * 1e9));
-  P.shadow(x + w / 2 + 4, y + h / 2 + 4, w / 2 + 2, h / 2 + 2, 0.4);
-  const roofKeep = p.type === 'cabin' ? 1 : p.roof * 0.7;
-  // plancher
-  for (let j = 2; j < h - 2; j++) for (let i = 2; i < w - 2; i++) {
-    const plank = (j / 3) | 0;
-    let c = mul(hex(p.type === 'shop' ? '#4a4844' : '#4a3826'), 0.8 + 0.12 * ((plank * 7 + ((i / 14) | 0)) % 3));
-    if (j % 3 === 0) c = mul(c, 0.7);
-    P.blend(x + i, y + j, c);
-  }
-  for (let k = 0; k < (w * h) / 14; k++) P.blend(x + rng.int(2, w - 3), y + rng.int(2, h - 3), mul(hex('#5a554e'), 0.6 + rng.next() * 0.6));
-  for (let k = 0; k < (w * h) / 40; k++) P.blend(x + rng.int(2, w - 3), y + rng.int(2, h - 3), hex('#33452a'));
-  // meubles
-  P.rect(x + 4, y + 4, 7, 4, hex('#5a4230')); P.rect(x + 4, y + 4, 7, 1, hex('#6e523c'));
-  if (w > 50) { P.rect(x + w - 14, y + h - 11, 9, 5, hex('#4a4a5a')); P.rect(x + w - 14, y + h - 11, 9, 1, hex('#6a6a7a')); }
-  // murs
-  const wc = hex(p.type === 'cabin' ? '#5a4430' : '#6a655d'), wl = hex(p.type === 'cabin' ? '#7a5a40' : '#8a847a');
-  P.rect(x, y, w, 2, wc); P.rect(x, y, w, 1, wl); P.rect(x, y + h - 2, w, 2, wc); P.rect(x, y, 2, h, wc); P.rect(x, y, 1, h, wl); P.rect(x + w - 2, y, 2, h, wc);
-  P.rect(x + (w >> 1) - 3, y + h - 2, 6, 2, hex('#3a2c20'));
-  for (let k = 1; k < 3; k++) P.rect(x + ((k * w) / 3 | 0) - 1, y, 3, 2, hex('#1a2228'));
-  if (p.type !== 'cabin') { const gy = y + 4 + rng.int(0, h >> 1); P.rect(x + w - 2, gy, 2, 8, hex('#4a3826')); for (let k = 0; k < 10; k++) P.blend(x + w - 2 + rng.int(-1, 4), gy + rng.int(-1, 8), mul(hex('#76716a'), 0.7 + 0.4 * rng.next())); }
-  // toit restant
-  const rw = Math.floor(w * roofKeep);
-  if (rw > 4) {
-    const rc = hex(p.type === 'cabin' ? '#4a3a2a' : ['#4b2c24', '#3f3a36', '#55402c', '#36403f'][Math.floor(p.roof * 4) % 4]);
-    for (let j = -1; j <= h; j++) for (let i = -1; i < rw - 1; i++) {
-      let c = mul(rc, j < h / 2 ? 1.25 : 0.8);
-      if ((j + 1) % 3 === 0) c = mul(c, 0.8);
-      if ((i + ((j / 3) | 0) * 2) % 5 === 0) c = mul(c, 0.86);
-      P.blend(x + i, y + j, c);
-    }
-    P.rect(x - 1, y + (h >> 1), rw, 1, mul(rc, 1.5));
+// ====================================================================== props
+const T = TILE;
+export function wallH(b: Poi): number {
+  switch (b.style) {
+    case 'tower': return 34; case 'lighthouse': return 60; case 'silo': return 30; case 'tent': return 9; case 'wreck': return 7; case 'bunker': return 7; case 'booth': return 12;
+    default: return (b.floors || 1) * 9 + 5;
   }
 }
+function buildingProp(b: Poi): Prop {
+  const wh = wallH(b), extra = b.style === 'church' ? 22 : b.style === 'lighthouse' ? 10 : b.style === 'tower' ? 8 : b.style === 'mill' ? 10 : 2;
+  const bx = b.x * T - 3, by = b.y * T - wh - extra, bw = b.w * T + 10, bh = b.h * T + wh + extra + 6;
+  return { id: b.id, k: 'bld', x: b.x * T + b.w * T / 2, y: (b.y + b.h) * T, r: 0, bx, by, bw, bh, poi: b };
+}
+function treeProp(id: string, k: string, x: number, y: number, r: number): Prop {
+  const tall = k === 'pine' || k === 'snowpine' ? 2.9 : k === 'dead' ? 2.4 : 2.2;
+  return { id, k, x, y, r, bx: Math.floor(x - r - 3), by: Math.floor(y - r * tall - 2), bw: Math.ceil(r * 2 + 8), bh: Math.ceil(r * tall + 6) };
+}
+function siteProp(s: Site, sp: { k: string; x: number; y: number }): Prop {
+  const x = sp.x * T, y = sp.y * T, id = `p:${s.id}:${sp.k}:${sp.x}:${sp.y}`;
+  const box: Record<string, [number, number, number, number]> = { // décalage x, hauteur au-dessus du pied, largeur, sous le pied
+    pump: [-1, 14, 8, 3], canopy: [-2, 26, 7 * T + 4, 4], antenna: [-8, 78, 18, 4], pylon: [-10, 58, 22, 4], transformer: [-2, 14, 22, 4], sandbags: [-2, 8, 3 * T, 4],
+    barrier: [-2, 10, 4 * T, 4], boat: [-2, 10, 3 * T, 6], woodpile: [-2, 10, 2 * T, 4], firepit: [-2, 8, 18, 4], minecart: [-2, 12, 20, 4], graves: [-2, 12, 3 * T, 4],
+    fence: [-2, 12, 18 * T + 4, 16 * T], tank: [-2, 18, 3 * T + 6, 6], debris: [-4, 10, 30, 6], car: [-2, 12, 32, 6],
+  };
+  const [ox, hh, w, below] = box[sp.k] || [-2, 12, 20, 4];
+  const yb = sp.k === 'fence' ? y : y + T;
+  return { id, k: sp.k, x: x + w / 2, y: sp.k === 'fence' ? y : yb, r: 0, bx: x + ox, by: yb - hh, bw: w, bh: hh + below };
+}
 
-function drawCar(P: Px, x: number, y: number, r: number) {
-  const body = hex(['#4a5560', '#5a3a2a', '#3a4a3a', '#6a2a22', '#5a5a4a'][Math.floor(r * 5) % 5]);
-  const w = 26, h = 12, rng = new RNG(Math.floor(r * 1e9) + 3);
-  P.shadow(x + w / 2 + 3, y + h / 2 + 3, w / 2 + 1, h / 2 + 1, 0.5);
+/** Dessine un prop dans un tampon dont l'origine est (ox, oy) en pixels monde. */
+export function drawProp(P: Px, pr: Prop, ox: number, oy: number, shadows: boolean) {
+  if (pr.k === 'bld' && pr.poi) drawBuilding(P, pr.poi, ox, oy, shadows);
+  else if (['leaf', 'pine', 'snowpine', 'dead', 'birch'].includes(pr.k)) drawDeco(P, { k: pr.k, x: pr.x, y: pr.y, r: pr.r }, ox, oy, shadows);
+  else drawSiteProp(P, pr, ox, oy, shadows);
+}
+/** Prop seul sur fond transparent (utilisé par la scène pour l'effet « passer derrière »). */
+export function propPixels(pr: Prop): Uint8ClampedArray {
+  const P = new Px(pr.bw, pr.bh);
+  drawProp(P, pr, pr.bx, pr.by, false);
+  return P.d;
+}
+
+function drawDeco(P: Px, d: { k: string; x: number; y: number; r: number }, ox: number, oy: number, shadows: boolean) {
+  const rng = new RNG(Math.floor((d.x * 7919 + d.y * 104729) % 1e9) + 7);
+  const x = d.x - ox, y = d.y - oy, r = d.r;
+  if (d.k === 'rock') {
+    if (shadows) P.shadow(x + 2, y + 1, r * 1.1, r * 0.6);
+    P.ellipse(x, y - r * 0.3, r, r * 0.75, hex('#4e4b45')); P.ellipse(x - r * 0.25, y - r * 0.55, r * 0.6, r * 0.45, hex('#6c685f')); P.blend(x - r * 0.5, y - r * 0.8, hex('#8e8a80'));
+    return;
+  }
+  if (d.k === 'reed') { for (let k = 0; k < 4; k++) { P.line(x + k * 1.5, y, x + k * 1.5 + rng.range(-1, 1), y - 3 - rng.int(0, 2), hex('#6a7a3a')); } return; }
+  if (d.k === 'bush') {
+    if (shadows) P.shadow(x + 2, y + 1, r * 1.1, r * 0.5, 0.4);
+    P.ellipse(x, y - r * 0.6, r * 1.1, r * 0.8, hex('#24341e')); P.ellipse(x - r * 0.3, y - r * 0.9, r * 0.6, r * 0.45, hex('#3b5230'));
+    if (rng.chance(0.35)) for (let k = 0; k < 3; k++) P.blend(x + rng.int(-2, 2), y - r * 0.6 + rng.int(-1, 1), hex('#8a2e2a'));
+    return;
+  }
+  const OL = hex('#121510');
+  if (d.k === 'dead') {
+    if (shadows) P.shadow(x + 3, y + 1, 5, 2, 0.35);
+    const c = hex('#3e3428'), H = r * 2.2;
+    P.rect(x - 1, y - H, 2, H, c); P.rect(x - 1, y - H, 1, H, hex('#56493a'));
+    for (let k = 0; k < 5; k++) { const hy = y - H * (0.35 + k * 0.13), dir = k % 2 ? 1 : -1, L = r * (0.9 - k * 0.12); P.line(x, hy, x + dir * L, hy - L * 0.7, c); }
+    return;
+  }
+  if (shadows) P.shadow(x + r * 0.5, y + 1, r * 1.15, r * 0.45, 0.45);
+  if (d.k === 'pine' || d.k === 'snowpine') {
+    const H = r * 2.8;
+    P.rect(x - 1, y - 3, 2, 3, hex('#3a2a1c'));
+    const tiers = 4;
+    for (let t = 0; t < tiers; t++) {
+      const ty = y - 3 - t * (H - 3) / tiers * 0.85, tw = r * (1.15 - t * 0.22), th = (H - 3) / tiers * 1.25;
+      for (let yy = 0; yy < th; yy++) {
+        const half = tw * (yy / th);
+        const ry = ty - th + yy;
+        P.rect(Math.round(x - half - 1), Math.round(ry), 1, 1, OL, 0.8); P.rect(Math.round(x + half), Math.round(ry), 1, 1, OL, 0.8);
+        for (let xx = -half; xx < half; xx++) {
+          const lit = xx < -half * 0.2;
+          let c = lit ? hex('#36573a') : hex('#1f3524');
+          if (yy > th - 2) c = hex('#16261a');
+          P.blend(x + xx, ry, c);
+        }
+        if (d.k === 'snowpine' && yy < th * 0.55) for (let xx = -half; xx < half * 0.3; xx++) P.blend(x + xx, ry, hex('#c8d2d6'), 0.85);
+      }
+    }
+    return;
+  }
+  // feuillus et bouleaux : tronc + houppier au-dessus du pied
+  const birch = d.k === 'birch';
+  const trunkH = r * 0.9;
+  P.rect(x - 1, y - trunkH, 2, trunkH, birch ? hex('#d8d4c8') : hex('#3e2e1e'));
+  if (birch) for (let k = 0; k < 3; k++) P.blend(x - 1 + (k & 1), y - trunkH + 1 + k * 2, hex('#2a2620'));
+  const cy = y - trunkH - r * 0.75;
+  const dark = birch ? hex('#3c5a2c') : hex('#22361f'), mid = birch ? hex('#5f8040') : hex('#3a5a2c'), hl = birch ? hex('#8aa858') : hex('#62883f');
+  P.disc(x, cy, r + 0.8, OL, 0.85);
+  for (let k = 0; k < 8; k++) { const a = rng.next() * 6.28, dd = rng.next() * r * 0.5; P.disc(x + Math.cos(a) * dd, cy + Math.sin(a) * dd * 0.8, r * (0.45 + rng.next() * 0.25), dark); }
+  for (let k = 0; k < 6; k++) { const a = rng.next() * 6.28, dd = rng.next() * r * 0.4; P.disc(x + Math.cos(a) * dd - r * 0.15, cy + Math.sin(a) * dd - r * 0.15, r * (0.28 + rng.next() * 0.2), mid); }
+  for (let k = 0; k < 4; k++) { const a = rng.next() * 6.28, dd = rng.next() * r * 0.25; P.disc(x + Math.cos(a) * dd - r * 0.35, cy + Math.sin(a) * dd - r * 0.35, r * (0.13 + rng.next() * 0.13), hl, 0.9); }
+}
+
+// ---------------------------------------------------------------------- bâtiments en vue 3/4
+interface BLook { wall: C3; roof: C3; roofKind: 'pitch' | 'flat'; tex: 'log' | 'brick' | 'panel' | 'plaster' | 'metal' | 'wood' | 'concrete'; win: 'small' | 'row' | 'none' | 'wide'; frame: C3; }
+const LOOK: Record<string, BLook> = {
+  izba: { wall: hex('#6a4c32'), roof: hex('#5a5550'), roofKind: 'pitch', tex: 'log', win: 'small', frame: hex('#c8c0a8') },
+  house: { wall: hex('#8a7a60'), roof: hex('#6a3a2c'), roofKind: 'pitch', tex: 'plaster', win: 'small', frame: hex('#d0c8b0') },
+  brick: { wall: hex('#7a4636'), roof: hex('#4e5450'), roofKind: 'pitch', tex: 'brick', win: 'small', frame: hex('#c8c0b0') },
+  panel: { wall: hex('#8a8880'), roof: hex('#5e5c56'), roofKind: 'flat', tex: 'panel', win: 'row', frame: hex('#b8b4aa') },
+  factory: { wall: hex('#6e6a60'), roof: hex('#4c4a46'), roofKind: 'flat', tex: 'brick', win: 'wide', frame: hex('#8a8478') },
+  warehouse: { wall: hex('#6a6e6a'), roof: hex('#5a5e5a'), roofKind: 'pitch', tex: 'metal', win: 'none', frame: hex('#8a8a84') },
+  shop: { wall: hex('#8a8270'), roof: hex('#504e48'), roofKind: 'flat', tex: 'plaster', win: 'wide', frame: hex('#a89a7a') },
+  hospital: { wall: hex('#b4b0a4'), roof: hex('#62605a'), roofKind: 'flat', tex: 'panel', win: 'row', frame: hex('#d8d4c8') },
+  police: { wall: hex('#6c7466'), roof: hex('#4e524c'), roofKind: 'flat', tex: 'concrete', win: 'row', frame: hex('#a0a898') },
+  school: { wall: hex('#a08a5c'), roof: hex('#5a5852'), roofKind: 'flat', tex: 'plaster', win: 'row', frame: hex('#d8ccaa') },
+  church: { wall: hex('#c0b8a8'), roof: hex('#4a6a5a'), roofKind: 'pitch', tex: 'plaster', win: 'small', frame: hex('#e0d8c8') },
+  station: { wall: hex('#9a8a6a'), roof: hex('#5a4a3a'), roofKind: 'pitch', tex: 'plaster', win: 'wide', frame: hex('#d0c4a4') },
+  barn: { wall: hex('#6a4430'), roof: hex('#5e5a54'), roofKind: 'pitch', tex: 'wood', win: 'none', frame: hex('#9a8a6a') },
+  cabin: { wall: hex('#5e4430'), roof: hex('#4a4038'), roofKind: 'pitch', tex: 'log', win: 'small', frame: hex('#9a8a70') },
+  mill: { wall: hex('#6a5038'), roof: hex('#5a4a3a'), roofKind: 'pitch', tex: 'wood', win: 'small', frame: hex('#a89878') },
+  booth: { wall: hex('#5e6658'), roof: hex('#464c42'), roofKind: 'flat', tex: 'concrete', win: 'small', frame: hex('#9aa090') },
+  gas: { wall: hex('#a8a090'), roof: hex('#5a5852'), roofKind: 'flat', tex: 'plaster', win: 'wide', frame: hex('#c8402e') },
+  bunker: { wall: hex('#6a6a62'), roof: hex('#5a6050'), roofKind: 'flat', tex: 'concrete', win: 'none', frame: hex('#222') },
+  lighthouse: { wall: hex('#d0ccc0'), roof: hex('#8a3a2e'), roofKind: 'flat', tex: 'plaster', win: 'small', frame: hex('#e0dcd0') },
+  tower: { wall: hex('#5e4632'), roof: hex('#4a3e34'), roofKind: 'pitch', tex: 'wood', win: 'small', frame: hex('#9a8a70') },
+  silo: { wall: hex('#8a8a84'), roof: hex('#6a6a64'), roofKind: 'flat', tex: 'metal', win: 'none', frame: hex('#9a9a94') },
+};
+const OUT = hex('#15120f');
+function drawBuilding(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
+  const st = b.style || 'house';
+  const X = b.x * T - ox, Y = b.y * T - oy, W = b.w * T, D = b.h * T, WH = wallH(b);
+  const rng = new RNG(Math.floor(b.roof * 1e9) + 11);
+  const ruin = b.ruin ?? 0.5;
+  if (st === 'tent') return drawTent(P, X, Y, W, D, rng, shadows);
+  if (st === 'wreck') return drawWreck(P, X, Y, W, D, rng, shadows);
+  if (st === 'tower') return drawTower(P, X, Y, W, D, shadows);
+  if (st === 'lighthouse') return drawLighthouse(P, X, Y, W, D, shadows);
+  if (st === 'silo') return drawSilo(P, X, Y, W, D, shadows);
+  const L = LOOK[st] || LOOK.house;
+  const roofCols = st === 'house' || st === 'izba' ? [hex('#6a3a2c'), hex('#5a5550'), hex('#4a5a4e'), hex('#7a5034'), hex('#5e4a3a')] : [L.roof];
+  const roof = roofCols[Math.floor(b.roof * roofCols.length) % roofCols.length];
+  const top = Y - WH;               // haut du toit
+  const front = Y + D - WH;         // haut de la façade
+  if (shadows) { P.shadeRect(X + W, top + 5, 6, D + WH - 5, 0.4); P.shadeRect(X + 5, Y + D, W + 1, 4, 0.38); }
+  // façade
+  for (let j = 0; j < WH; j++) for (let i = 0; i < W; i++) {
+    let c = L.wall;
+    const gx = i, gy = j;
+    switch (L.tex) {
+      case 'log': c = mul(c, gy % 3 === 2 ? 0.62 : gy % 3 === 0 ? 1.12 : 1); if (i < 2 || i >= W - 2) c = mul(hex('#8a6a48'), gy % 3 === 1 ? 1.1 : 0.85); break;
+      case 'brick': c = (gy % 3 === 2 || (gx + (Math.floor(gy / 3) % 2) * 3) % 6 === 0) ? mul(c, 0.72) : mul(c, 0.95 + 0.1 * hash2(gx >> 2, gy, 7)); break;
+      case 'panel': c = (gx % 10 === 0 || gy % 9 === 0) ? mul(c, 0.82) : mul(c, 0.97 + 0.06 * hash2(gx >> 3, gy >> 3, 9)); break;
+      case 'metal': c = mul(c, gx % 3 === 0 ? 0.8 : 1.02); break;
+      case 'wood': c = mul(c, gx % 4 === 0 ? 0.7 : 0.95 + 0.08 * hash2(gx >> 2, 1, 5)); break;
+      case 'concrete': c = mul(c, 0.94 + 0.1 * hash2(gx >> 1, gy >> 1, 3)); break;
+      default: c = mul(c, 0.95 + 0.08 * hash2(gx >> 1, gy >> 1, 1));
+    }
+    if (j < 2) c = mul(c, 0.7);                       // ombre du toit
+    if (j > WH - 3) c = mul(c, 0.82);                 // soubassement
+    if (hash2(gx + X, gy + Y, 21) < 0.012 * ruin) c = mul(c, 0.55);
+    P.blend(X + i, front + j, c);
+  }
+  // salissures
+  for (let k = 0; k < W * ruin * 0.3; k++) { const sx = X + rng.int(0, W - 1), sy = front + rng.int(2, WH - 1); P.rect(sx, sy, 1, rng.int(1, 4), hex('#2a2620'), 0.35); }
+  // fenêtres et porte
+  const floors = Math.max(1, Math.round((WH - 5) / 9));
+  const doorX = X + Math.floor(W / 2) - 2 + (st === 'izba' ? 6 : 0);
+  if (L.win !== 'none') {
+    for (let f = 0; f < floors; f++) {
+      const wy = Y + D - (f + 1) * 9 + 1;
+      const step = L.win === 'row' ? 6 : L.win === 'wide' ? 10 : 9, ww = L.win === 'wide' ? 7 : 3, wh = L.win === 'wide' ? 4 : 5;
+      for (let wx = X + 3; wx + ww <= X + W - 2; wx += step) {
+        if (f === 0 && wx + ww > doorX - 1 && wx < doorX + 6) continue;
+        const r = hash2(wx + ox, wy + oy, 31);
+        const broken = r < 0.25 + ruin * 0.3, boarded = !broken && r < 0.38 + ruin * 0.2;
+        P.rect(wx - 1, wy - 1, ww + 2, wh + 2, L.frame, st === 'izba' || st === 'house' || st === 'church' ? 1 : 0.55);
+        P.rect(wx, wy, ww, wh, broken ? hex('#0e0f10') : boarded ? hex('#5e4630') : hex('#2b3a44'));
+        if (!broken && !boarded) { P.blend(wx, wy, hex('#6a8492')); if (ww > 3) P.blend(wx + 1, wy, hex('#5a7482')); }
+        if (boarded) { P.line(wx, wy, wx + ww - 1, wy + wh - 1, hex('#3a2a1c')); P.rect(wx, wy + 2, ww, 1, hex('#7a5e40')); }
+        if (st === 'izba' && f === 0) { P.rect(wx - 1, wy - 2, ww + 2, 1, L.frame); P.blend(wx + 1, wy - 3, L.frame); }
+      }
+    }
+  }
+  if (st !== 'bunker') {
+    const dw = st === 'factory' || st === 'warehouse' || st === 'barn' ? 9 : 4, dh = st === 'factory' || st === 'warehouse' || st === 'barn' ? 9 : 7;
+    const dx = st === 'factory' || st === 'warehouse' || st === 'barn' ? X + Math.floor(W / 2) - 4 : doorX;
+    P.rect(dx - 1, Y + D - dh - 1, dw + 2, dh + 1, mul(L.frame, 0.7));
+    P.rect(dx, Y + D - dh, dw, dh, ruin > 0.7 ? hex('#121212') : st === 'factory' || st === 'warehouse' ? hex('#4a4a46') : hex('#3e2c1e'));
+    if (st === 'factory' || st === 'warehouse' || st === 'barn') for (let k = 1; k < dh; k += 2) P.rect(dx, Y + D - dh + k, dw, 1, hex('#2a2a28'), 0.5);
+  } else P.rect(X + 4, Y + D - 4, W - 8, 2, hex('#0c0c0c'));
+  if (st === 'gas') { P.rect(X + 2, front + 1, W - 4, 3, hex('#b83a2a')); P.rect(X + 2, front + 1, W - 4, 1, hex('#d8604a')); }
+  if (st === 'hospital') { P.rect(X + W / 2 - 3, front + 3, 7, 2, hex('#c83a2e')); P.rect(X + W / 2 - 1, front + 1, 2, 6, hex('#c83a2e')); }
+  if (st === 'shop' || st === 'station') P.rect(X + 3, front + 2, W - 6, 3, hex('#3a4a5a'));
+  // toit (vu de dessus, décalé de la hauteur des murs)
+  const hole = ruin > 0.62 && st !== 'bunker' && st !== 'booth';
+  if (L.roofKind === 'pitch') {
+    const horiz = W >= D;
+    for (let j = 0; j < D; j++) for (let i = -1; i <= W; i++) {
+      let c: C3;
+      if (horiz) { const near = j >= D / 2; c = mul(roof, near ? 1.08 : 0.82); if ((near ? j - D / 2 : j) % 3 === 0) c = mul(c, 0.86); if (Math.abs(j - D / 2) < 1) c = mul(roof, 1.3); }
+      else { const left = i < W / 2; c = mul(roof, left ? 1.1 : 0.8); if ((i + (j >> 2)) % 3 === 0) c = mul(c, 0.9); if (Math.abs(i - W / 2 + 0.5) < 1) c = mul(roof, 1.3); }
+      if (st === 'izba' || st === 'barn' || st === 'cabin' || st === 'mill') c = mul(c, 0.95 + 0.1 * hash2(i >> 1, j, 3));
+      else if ((i + (j % 6 < 3 ? 0 : 2)) % 4 === 0) c = mul(c, 0.9);
+      if (hash2(i + X, j + Y, 23) < 0.03) c = mul(c, 0.7 + 0.2 * hash2(i, j, 4));
+      P.blend(X + i, top + j, c);
+    }
+    P.rect(X - 1, top + D - 1, W + 2, 1, mul(roof, 0.5));
+  } else {
+    for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
+      const edge = i < 2 || j < 2 || i >= W - 2 || j >= D - 2;
+      let c = edge ? mul(roof, 1.25) : mul(roof, 0.92 + 0.12 * vnoise((i + X) / 5, (j + Y) / 5, 17));
+      if (!edge && hash2(i + X, j + Y, 25) < 0.015) c = mul(c, 0.7);
+      P.blend(X + i, top + j, c);
+    }
+    for (let k = 0; k < Math.max(1, (W * D) / 260); k++) { const vx = X + rng.int(3, W - 7), vy = top + rng.int(3, D - 6); P.rect(vx, vy, 4, 3, mul(roof, 1.35)); P.rect(vx, vy + 3, 4, 1, mul(roof, 0.6)); }
+    if (st === 'panel' || st === 'hospital') for (let k = 0; k < 3; k++) { const vx = X + rng.int(3, W - 5); P.rect(vx, top + 3, 2, 2, hex('#2a2826')); }
+  }
+  if (hole) {
+    const hx = X + rng.int(2, Math.max(2, W - 12)), hy = top + rng.int(1, Math.max(1, D - 10)), hw = Math.min(W - 4, rng.int(6, 14)), hh = Math.min(D - 3, rng.int(5, 10));
+    for (let j = 0; j < hh; j++) for (let i = 0; i < hw; i++) {
+      if (((i - hw / 2) / (hw / 2)) ** 2 + ((j - hh / 2) / (hh / 2)) ** 2 > 1 + 0.4 * hash2(i, j, 27)) continue;
+      P.blend(hx + i, hy + j, (i + j) % 5 === 0 ? hex('#4a3624') : hex('#1a1714'));
+    }
+  }
+  if (st === 'church') drawDome(P, X + W / 2, top + D / 2 + 2, rng);
+  if (st === 'mill') drawMillBlades(P, X + W / 2, front - 2);
+  if (st === 'factory') { const cx = X + W - 8; P.rect(cx, top - 14, 5, 16, hex('#6a4a3a')); P.rect(cx, top - 14, 5, 2, hex('#3a2a22')); P.rect(cx, top - 14, 1, 16, hex('#8a6a54')); }
+  // contour et gravats
+  P.rect(X - 1, top, 1, D + WH, OUT, 0.6); P.rect(X + W, top, 1, D + WH, OUT, 0.6); P.rect(X, top - 1, W, 1, OUT, 0.5); P.rect(X, Y + D, W, 1, OUT, 0.6);
+  for (let k = 0; k < W * ruin * 0.25; k++) P.blend(X + rng.int(-2, W + 1), Y + D + rng.int(0, 2), mul(hex('#6e6a62'), 0.6 + rng.next() * 0.5));
+}
+function drawDome(P: Px, cx: number, cy: number, rng: RNG) {
+  const gold = rng.chance(0.5);
+  const c1 = gold ? hex('#b08a3a') : hex('#3e6a58'), c2 = gold ? hex('#e0c060') : hex('#6a9a80');
+  P.rect(cx - 3, cy - 10, 6, 10, hex('#c8c0b0')); P.rect(cx - 3, cy - 10, 1, 10, hex('#e0d8c8'));
+  for (let j = 0; j < 9; j++) { const hw = Math.round(Math.sin((j / 9) * Math.PI) * 5 + (j > 5 ? 0 : 0)); P.rect(cx - hw, cy - 19 + j, hw * 2, 1, j < 4 ? c2 : c1); }
+  P.blend(cx - 2, cy - 16, hex('#fff6d0'));
+  P.rect(cx, cy - 24, 1, 5, hex('#c8b060')); P.rect(cx - 2, cy - 23, 5, 1, hex('#c8b060'));
+}
+function drawMillBlades(P: Px, cx: number, cy: number) {
+  const c = hex('#5a4630');
+  for (let k = -12; k <= 12; k++) { P.blend(cx + k, cy + k * 0.4, c); P.blend(cx - k * 0.4, cy + k, c); }
+  P.disc(cx, cy, 1.5, hex('#2a2018'));
+}
+function drawTent(P: Px, X: number, Y: number, W: number, D: number, rng: RNG, shadows: boolean) {
+  if (shadows) P.shadow(X + W / 2 + 3, Y + D - 2, W / 2 + 2, 4, 0.35);
+  const c = rng.pick([hex('#5a6a40'), hex('#7a6a48'), hex('#4a5a5a')]);
+  for (let j = 0; j < 16; j++) { const hw = (j / 16) * (W / 2); P.rect(X + W / 2 - hw, Y + D - 16 + j, hw, 1, mul(c, 1.1)); P.rect(X + W / 2, Y + D - 16 + j, hw, 1, mul(c, 0.75)); }
+  P.rect(X + W / 2 - 1, Y + D - 7, 3, 7, hex('#1a1a14'));
+}
+function drawWreck(P: Px, X: number, Y: number, W: number, D: number, rng: RNG, shadows: boolean) {
+  if (shadows) P.shadeRect(X + 3, Y + 3, W, D, 0.35);
+  const c = rng.chance(0.5) ? hex('#7a7c78') : hex('#5a4a3e');
+  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
+    const e = Math.abs(j - D / 2) / (D / 2);
+    if (e > 1 - 0.15 * Math.sin(i / W * Math.PI)) continue;
+    let k = 1.15 - e * 0.5;
+    if (hash2(i, j, 41) < 0.08) k *= 0.6;
+    P.blend(X + i, Y + j, mul(c, k));
+  }
+  for (let k = 0; k < 6; k++) P.rect(X + rng.int(4, W - 6), Y + rng.int(2, D - 4), rng.int(2, 5), 2, hex('#1a1a18'));
+  for (let k = 0; k < 30; k++) P.blend(X + rng.int(0, W), Y + rng.int(0, D), hex('#6a3a22'), 0.7);
+}
+function drawTower(P: Px, X: number, Y: number, W: number, D: number, shadows: boolean) {
+  const base = Y + D, H = 34, c = hex('#5e4632');
+  if (shadows) P.shadow(X + W / 2 + 10, base, 12, 3, 0.3);
+  P.line(X + 2, base, X + 7, base - H, c); P.line(X + W - 3, base, X + W - 8, base - H, c);
+  for (let k = 6; k < H; k += 7) P.line(X + 3 + k * 0.12, base - k, X + W - 4 - k * 0.12, base - k, mul(c, 0.8));
+  P.rect(X + 2, base - H - 8, W - 4, 8, hex('#6a5038')); P.rect(X + 5, base - H - 6, W - 10, 3, hex('#1a1612'));
+  P.rect(X, base - H - 12, W, 4, hex('#4a3e34')); P.rect(X, base - H - 12, W, 1, hex('#6a5a4a'));
+}
+function drawLighthouse(P: Px, X: number, Y: number, W: number, D: number, shadows: boolean) {
+  const base = Y + D, H = 60, cx = X + W / 2;
+  if (shadows) P.shadow(cx + 14, base, 16, 4, 0.3);
+  for (let j = 0; j < H; j++) { const hw = 7 - j * 0.04; const band = Math.floor(j / 10) % 2; P.rect(cx - hw, base - j, hw * 2, 1, band ? hex('#b83a2e') : hex('#d8d4c8')); P.rect(cx - hw, base - j, 2, 1, hex('#f0ece0'), 0.6); }
+  P.rect(cx - 6, base - H - 8, 12, 8, hex('#2a3038')); P.rect(cx - 4, base - H - 7, 8, 5, hex('#e8d890'));
+  P.rect(cx - 7, base - H - 10, 14, 3, hex('#3a3a3a'));
+}
+function drawSilo(P: Px, X: number, Y: number, W: number, D: number, shadows: boolean) {
+  const base = Y + D, H = 30, cx = X + W / 2, r = W / 2;
+  if (shadows) P.shadeRect(X + 4, base - 2, W, 4, 0.35);
+  for (let j = 0; j < H; j++) for (let i = -r; i < r; i++) { const k = 1.15 - Math.abs(i + r * 0.3) / r * 0.5; P.blend(cx + i, base - j, mul(hex('#8a8a84'), j % 8 === 0 ? k * 0.8 : k)); }
+  P.ellipse(cx, base - H, r, 4, hex('#a8a8a0')); P.ellipse(cx, base - H, r - 2, 2.5, hex('#7a7a74'));
+}
+
+function drawSiteProp(P: Px, pr: Prop, ox: number, oy: number, shadows: boolean) {
+  const x = pr.bx - ox, y = pr.by - oy, yb = pr.y - oy;
+  const rng = new RNG(Math.floor(pr.bx * 31 + pr.by * 17));
+  switch (pr.k) {
+    case 'pump': if (shadows) P.shadeRect(x + 4, yb - 2, 6, 3, 0.3); P.rect(x + 1, yb - 12, 5, 12, hex('#b84030')); P.rect(x + 2, yb - 10, 3, 3, hex('#e0d8c0')); P.rect(x + 1, yb - 12, 5, 1, hex('#d86a50')); break;
+    case 'canopy': { const w = pr.bw - 4; P.rect(x + 4, yb - 18, 2, 18, hex('#8a8a84')); P.rect(x + w - 4, yb - 18, 2, 18, hex('#8a8a84')); P.rect(x + 2, yb - 26, w, 8, hex('#c8c4b8')); P.rect(x + 2, yb - 20, w, 2, hex('#b83a2a')); P.rect(x + 2, yb - 26, w, 1, hex('#e8e4d8')); break; }
+    case 'antenna': { const cx = x + 9; P.rect(cx, yb - 76, 1, 76, hex('#8a8e92')); for (let k = 8; k < 76; k += 8) { P.line(cx - 4 + k * 0.04, yb - k, cx, yb - k - 6, hex('#7a7e82')); P.line(cx + 4 - k * 0.04, yb - k, cx, yb - k - 6, hex('#7a7e82')); } P.blend(cx, yb - 77, hex('#e83a2a')); if (shadows) P.shadeRect(cx + 2, yb - 1, 26, 2, 0.25); break; }
+    case 'pylon': { const cx = x + 11; P.line(cx - 7, yb, cx - 1, yb - 54, hex('#7a7e80')); P.line(cx + 7, yb, cx + 1, yb - 54, hex('#7a7e80')); for (let k = 8; k < 54; k += 9) P.line(cx - 7 + k * 0.11, yb - k, cx + 7 - k * 0.11, yb - k - 4, hex('#6a6e70')); P.rect(cx - 10, yb - 46, 21, 1, hex('#8a8e90')); break; }
+    case 'transformer': P.rect(x + 2, yb - 12, 18, 12, hex('#6a7064')); P.rect(x + 2, yb - 12, 18, 2, hex('#8a9084')); for (let k = 0; k < 4; k++) P.rect(x + 4 + k * 4, yb - 10, 2, 8, hex('#4a5048')); break;
+    case 'sandbags': for (let k = 0; k < 7; k++) { P.ellipse(x + 4 + k * 6, yb - 3, 3.5, 2.5, hex('#8a7a58')); P.ellipse(x + 7 + k * 6, yb - 6, 3.5, 2.5, hex('#9a8a66')); } break;
+    case 'barrier': P.rect(x + 2, yb - 8, 2, 8, hex('#4a4a46')); P.rect(x + 2, yb - 8, pr.bw - 4, 2, hex('#d8d0c0')); for (let k = 0; k < pr.bw - 4; k += 8) P.rect(x + 2 + k, yb - 8, 4, 2, hex('#c83a2a')); break;
+    case 'boat': P.ellipse(x + 22, yb - 4, 20, 5, hex('#4a3a2a')); P.ellipse(x + 22, yb - 5, 17, 3, hex('#6a5038')); P.rect(x + 20, yb - 8, 1, 4, hex('#3a2a1c')); break;
+    case 'woodpile': for (let k = 0; k < 6; k++) { P.disc(x + 4 + (k % 3) * 6 + (k > 2 ? 3 : 0), yb - 3 - (k > 2 ? 4 : 0), 2.6, hex('#7a5a3a')); P.blend(x + 4 + (k % 3) * 6 + (k > 2 ? 3 : 0), yb - 3 - (k > 2 ? 4 : 0), hex('#c8a070')); } break;
+    case 'firepit': for (let k = 0; k < 8; k++) { const a = k * 0.785; P.rect(x + 8 + Math.cos(a) * 5, yb - 4 + Math.sin(a) * 3, 2, 2, hex('#5a5650')); } P.rect(x + 6, yb - 5, 5, 2, hex('#1a1612')); break;
+    case 'minecart': P.rect(x + 2, yb - 10, 16, 8, hex('#5a5048')); P.rect(x + 2, yb - 10, 16, 2, hex('#7a6a5a')); P.disc(x + 5, yb - 2, 2, hex('#2a2a2a')); P.disc(x + 15, yb - 2, 2, hex('#2a2a2a')); P.rect(x + 3, yb - 9, 14, 2, hex('#2a2a2a')); break;
+    case 'graves': for (let k = 0; k < 5; k++) { const gx = x + 4 + k * 9, gy = yb - 2 - (k % 2) * 6; P.rect(gx, gy - 8, 1, 8, hex('#6a6a64')); P.rect(gx - 2, gy - 6, 5, 1, hex('#6a6a64')); } break;
+    case 'fence': { const w = pr.bw - 4, h = pr.bh - 12; for (let k = 0; k < w; k += 2) { P.blend(x + 2 + k, y + 12, hex('#8a8a84')); P.blend(x + 2 + k, y + 12 + h, hex('#8a8a84')); } for (let k = 0; k < h; k += 2) { P.blend(x + 2, y + 12 + k, hex('#8a8a84')); P.blend(x + 2 + w, y + 12 + k, hex('#8a8a84')); } for (let k = 0; k < w; k += 12) { P.rect(x + 2 + k, y + 6, 1, 6, hex('#6a6a64')); P.rect(x + 2 + k, y + 6 + h, 1, 6, hex('#6a6a64')); } break; }
+    case 'tank': { const c = hex('#4a5236'); if (shadows) P.shadeRect(x + 6, yb - 2, pr.bw - 6, 5, 0.35); P.rect(x + 2, yb - 12, pr.bw - 8, 12, c); P.rect(x + 2, yb - 4, pr.bw - 8, 4, hex('#2a2a24')); P.rect(x + 12, yb - 18, 16, 7, mul(c, 1.15)); P.rect(x + 28, yb - 16, 18, 3, mul(c, 0.9)); break; }
+    case 'debris': for (let k = 0; k < 10; k++) P.rect(x + rng.int(0, 26), yb - rng.int(2, 9), rng.int(2, 5), rng.int(1, 3), rng.pick([hex('#7a7c78'), hex('#4a4a46'), hex('#6a3a22')])); break;
+    case 'car': drawCar(P, x + 2, yb - 10, rng.next()); break;
+  }
+}
+
+export function drawCar(P: Px, x: number, y: number, r: number) {
+  const body = hex(['#5a6570', '#6a4636', '#4a5a46', '#7a3a2e', '#6a6a58', '#3e4e6a'][Math.floor(r * 6) % 6]);
+  const w = 26, h = 11, rng = new RNG(Math.floor(r * 1e9) + 3);
+  P.shadeRect(x + 3, y + h - 1, w, 3, 0.4);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     if ((i === 0 || i === w - 1) && (j === 0 || j === h - 1)) continue;
-    P.blend(x + i, y + j, mul(body, 1.2 - 0.45 * (j / h)));
+    P.blend(x + i, y + j, mul(body, j < 5 ? 1.15 : 0.8));
   }
-  P.rect(x + 7, y + 1, 12, h - 2, mul(body, 0.75)); P.rect(x + 18, y + 2, 3, h - 4, hex('#2a3a44')); P.rect(x + 6, y + 2, 2, h - 4, hex('#22303a'));
-  P.rect(x + 7, y + 2, 11, 1, mul(body, 1.1));
-  for (let k = 0; k < 40; k++) P.blend(x + rng.int(1, w - 2), y + rng.int(1, h - 2), mul(hex('#6a3a22'), 0.7 + rng.next() * 0.5));
+  P.rect(x + 6, y + 1, 13, 4, mul(body, 1.3)); P.rect(x + 5, y + 5, 15, 3, hex('#2a3640')); P.rect(x + 6, y + 5, 2, 1, hex('#6a8090'));
+  P.rect(x + 2, y + 9, 4, 2, hex('#141414')); P.rect(x + w - 6, y + 9, 4, 2, hex('#141414'));
+  for (let k = 0; k < 30; k++) P.blend(x + rng.int(1, w - 2), y + rng.int(1, h - 2), mul(hex('#6a3a22'), 0.7 + rng.next() * 0.5));
+  P.rect(x - 1, y, 1, h, OUT, 0.5); P.rect(x + w, y, 1, h, OUT, 0.5);
 }
-function drawCrate(P: Px, x: number, y: number, r: number) {
-  const s = 7;
-  P.rect(x + 2, y + 2, s, s, [0, 0, 0], 0.45);
-  P.rect(x, y, s, s, hex('#5a4630')); P.rect(x, y, s, 1, hex('#7a6040')); P.rect(x, y, 1, s, hex('#7a6040'));
-  for (let k = 0; k < s; k++) P.blend(x + k, y + k, hex('#3a2c1e'));
+function drawCrate(P: Px, x: number, y: number) {
+  const s = 8;
+  P.shadeRect(x + 2, y + 2, s, s, 0.4);
+  P.rect(x, y, s, s, hex('#6a5236')); P.rect(x, y, s, 2, hex('#8a6c46')); P.rect(x, y, 1, s, hex('#8a6c46'));
+  P.rect(x, y + 4, s, 1, hex('#3a2c1e')); P.rect(x - 1, y - 1, s + 2, 1, OUT, 0.5);
 }
+
+// exposé pour la carte
+export { freshWater };

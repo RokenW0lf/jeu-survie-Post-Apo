@@ -3,28 +3,40 @@ import { WorldScene } from './game/WorldScene';
 import { Hud } from './ui/hud';
 import { newGame, GameState } from './game/state';
 import { exportFile, importFile, loadLocal, saveLocal, clearLocal } from './save/save';
-import { biomeOf, fields, townOf, TOWN_CELL } from './world/gen';
+import { heightAt, layout, SEA, settlementsIn, settlementsNear, sitesIn, terrainAt } from './world/gen';
 import { TILE } from './config';
 import { makeNpc } from './game/npc';
 
+/** Point de départ : à la sortie d'un village ou d'un bourg proche de l'origine, sur un sol praticable. */
 function findSpawn(seed: number) {
-  // près d'une ville en ruines proche de l'origine, sur un sol praticable
-  for (let r = 0; r < 6; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
-    const t = townOf(i, j, seed);
-    if (!t) continue;
-    for (let k = 0; k < 200; k++) {
-      const a = k * 0.7, d = t.r + 6 + (k % 7);
-      const x = Math.round(t.x + Math.cos(a) * d), y = Math.round(t.y + Math.sin(a) * d);
-      const b = biomeOf(fields(x + 0.5, y + 0.5, seed));
-      if (b === 'grass' || b === 'dry' || b === 'forest') return { x: x * TILE + 8, y: y * TILE + 12 };
+  for (let R = 600; R <= 6000; R *= 2) {
+    const towns = settlementsIn(-R, -R, R, R, seed).filter(t => t.kind === 'village' || t.kind === 'town')
+      .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+    for (const t of towns) {
+      // pas de départ sur une île : il faut beaucoup de terre ferme tout autour
+      let land = 0;
+      for (const d of [500, 1200]) for (let k = 0; k < 12; k++) if (heightAt(t.x + Math.cos(k * 0.5236) * d, t.y + Math.sin(k * 0.5236) * d, seed) >= SEA) land++;
+      if (land < 18) continue;
+      const p = safeSpot(t.x + t.r + 4, t.y, seed, 24);
+      if (p) return { x: p.x * TILE + 8, y: p.y * TILE + 12 };
     }
   }
-  for (let k = 0; k < 4000; k++) {
-    const x = (k % 63) * 7 - 220, y = Math.floor(k / 63) * 7 - 220;
-    const b = biomeOf(fields(x + 0.5, y + 0.5, seed));
-    if (b === 'grass') return { x: x * TILE + 8, y: y * TILE + 12 };
+  const p = safeSpot(0, 0, seed, 400);
+  return p ? { x: p.x * TILE + 8, y: p.y * TILE + 12 } : { x: 0, y: 0 };
+}
+/** Case praticable (hors eau, sommets et bâtiments) la plus proche de (x, y). */
+export function safeSpot(x: number, y: number, seed: number, maxR: number): { x: number; y: number } | null {
+  x = Math.round(x); y = Math.round(y);
+  for (let r = 0; r <= maxR; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+    const tx = x + i, ty = y + j, b = terrainAt(tx, ty, seed);
+    if (b === 'deep' || b === 'shallow' || b === 'peak' || b === 'ash' || b === 'toxic') continue;
+    const inB = (B: { x: number; y: number; w: number; h: number }) => tx >= B.x - 1 && tx <= B.x + B.w && ty >= B.y - 1 && ty <= B.y + B.h;
+    if (settlementsNear(tx, ty, seed).some(S => layout(S, seed).buildings.some(inB))) continue;
+    if (sitesIn(tx - 30, ty - 30, tx + 30, ty + 30, seed).some(S => S.buildings.some(inB))) continue;
+    return { x: tx, y: ty };
   }
-  return { x: TOWN_CELL * TILE, y: TOWN_CELL * TILE };
+  return null;
 }
 function freshState(): GameState {
   const seed = Math.floor(Math.random() * 1e6);
@@ -33,6 +45,19 @@ function freshState(): GameState {
 
 let state: GameState = loadLocal() ?? freshState();
 if (state.dead) state = freshState();
+if (state.relocate) {
+  // ancienne partie : le monde a changé, on replace la joueuse (et son camp avec elle) sur la terre ferme
+  const tx = Math.floor(state.player.x / TILE), ty = Math.floor(state.player.y / TILE);
+  const p = safeSpot(tx, ty, state.seed, 200);
+  if (p) {
+    const dx = (p.x - tx) * TILE, dy = (p.y - ty) * TILE;
+    state.player.x += dx; state.player.y += dy;
+    for (const st of state.structures) { st.x += dx; st.y += dy; }
+    for (const c of state.camps) { c.x += dx; c.y += dy; }
+    for (const n of state.npcs) { n.x += dx; n.y += dy; }
+  }
+  delete state.relocate;
+}
 const scene = new WorldScene();
 const hud = new Hud({
   action: id => scene.doAction(id),
@@ -46,7 +71,7 @@ const hud = new Hud({
   setSpeed: n => scene.setSpeed(n),
   openNpcs: () => scene.openNpcs(),
   npcAction: (n, act, job) => scene.npcAction(n, act, job),
-  drawWorldMap: (ctx, w, h) => scene.drawWorldMap(ctx, w, h),
+  openMap: () => scene.map.open(),
   menu: async cmd => {
     if (cmd === 'save') { saveLocal(state); hud.toast('Partie sauvegardée'); }
     if (cmd === 'export') exportFile(state);

@@ -57,8 +57,9 @@ export function makeNpc(id: string, x: number, y: number): Npc {
     traits.push(t);
   }
   const hair = r.pick(HAIR), coat = r.pick(COAT), skin = r.pick(SKIN);
-  const pal = { o: '#141110', h: hair, H: tint(hair, 1.4), s: skin, S: tint(skin, 0.76), e: '#1a1410', r: tint(coat, 0.7), R: tint(coat, 0.9),
-    j: coat, J: tint(coat, 1.3), k: tint(coat, 0.68), g: '#2a2420', b: '#5a4030', B: '#7c5c40', p: r.pick(['#2e3038', '#3a3430', '#2a3428']), P: '#4a4c56', f: '#1e1a16' };
+  const pal = { o: '#17130f', U: tint(hair, 1.25), u: hair, s: skin, S: tint(skin, 0.76), e: '#1a1410', M: tint(coat, 0.75),
+    J: coat, j: tint(coat, 0.7), q: tint(coat, 0.55), B: r.pick(['#74593a', '#5a5a48', '#6a4a3a']), b: '#4e3c26', R: '#8e7e5c', r: '#6a5a40', L: '#2a221a', G: '#2e2a24',
+    P: r.pick(['#45433e', '#3a3e48', '#4a4436']), p: '#2c2a27', K: '#33281c', k: '#1c1610' };
   return {
     id, name: female ? r.pick(F_NAMES) : r.pick(M_NAMES), age: r.int(17, 66), female, traits,
     skills: { recolte: r.int(1, 5), construction: r.int(1, 5), cuisine: r.int(1, 5), garde: r.int(1, 5) },
