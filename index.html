@@ -14,7 +14,25 @@
   <title>Survie post-apo (prototype)</title>
 </head>
 <body>
-  <div id="loading">GÉNÉRATION DU MONDE…</div>
+  <div id="loading"><div style="text-align:center"><div>GÉNÉRATION DU MONDE…</div><div id="lerr" style="color:#d0503e;max-width:80vw;margin-top:10px;font-size:12px;letter-spacing:0"></div>
+    <button id="lreset" style="display:none;margin-top:14px;padding:10px 14px;font:inherit;letter-spacing:0;color:#ddd2b4;background:#2a2620;border:1px solid #5e4c36">Réinitialiser l'appli (la partie est conservée)</button></div></div>
+  <script>
+    // Filet de sécurité : erreurs affichées à l'écran et réinitialisation du cache si le chargement bloque.
+    (function () {
+      function show(m) { var e = document.getElementById('lerr'); if (e) e.textContent = m; var b = document.getElementById('lreset'); if (b) b.style.display = 'inline-block'; }
+      window.addEventListener('error', function (e) { show('Erreur : ' + (e.message || e)); });
+      window.addEventListener('unhandledrejection', function (e) { show('Erreur : ' + (e.reason && e.reason.message || e.reason)); });
+      setTimeout(function () { if (document.getElementById('loading')) show('Le chargement prend plus de temps que prévu.'); }, 12000);
+      document.addEventListener('click', function (e) {
+        if (!e.target || e.target.id !== 'lreset') return;
+        var done = function () { location.reload(); };
+        var p = [];
+        if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); }));
+        if (window.caches) p.push(caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); }));
+        Promise.all(p).then(done, done);
+      });
+    })();
+  </script>
   <div id="game"></div>
   <div id="vignette"></div>
   <div id="hud"></div>

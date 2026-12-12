@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
 import { Biome, biomeOf, fields, Poi, townsNear } from '../world/gen';
-import { BIOME_LIST, ChunkData } from '../world/render';
+import { BIOME_LIST, ChunkData, paintChunk } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
@@ -28,6 +28,10 @@ export class WorldScene extends Phaser.Scene {
   private workers: Worker[] = [];
   private wi = 0;
   private ready = false;
+  private noWorker = false;
+  private firstAsk = 0;
+  private gotAny = false;
+  private fallbackQueue: [number, number][] = [];
   private biomeMaps = new Map<string, Uint8Array>();
   private pois = new Map<string, Poi>();
   private player!: Phaser.GameObjects.Sprite;
@@ -67,11 +71,14 @@ export class WorldScene extends Phaser.Scene {
     this.scale.on('resize', () => this.onResize());
     this.onResize();
     const nw = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
-    for (let k = 0; k < nw; k++) {
-      const wk = new Worker(new URL('../world/chunkWorker.ts', import.meta.url), { type: 'module' });
-      wk.onmessage = (e: MessageEvent<ChunkData & { cx: number; cy: number }>) => this.onChunk(e.data);
-      this.workers.push(wk);
-    }
+    try {
+      for (let k = 0; k < nw; k++) {
+        const wk = new Worker(new URL('../world/chunkWorker.ts', import.meta.url), { type: 'module' });
+        wk.onmessage = (e: MessageEvent<ChunkData & { cx: number; cy: number }>) => { this.gotAny = true; this.onChunk(e.data); };
+        wk.onerror = () => this.useFallback('erreur du worker');
+        this.workers.push(wk);
+      }
+    } catch { this.noWorker = true; }
     const pcx = Math.floor(this.s.player.x / CHUNK_PX), pcy = Math.floor(this.s.player.y / CHUNK_PX);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.requestChunk(pcx + i, pcy + j);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onTap(p));
@@ -98,7 +105,25 @@ export class WorldScene extends Phaser.Scene {
     const k = this.key(cx, cy);
     if (this.chunks.has(k) || this.pending.has(k)) return;
     this.pending.add(k);
+    if (!this.firstAsk) this.firstAsk = performance.now();
+    if (this.noWorker || !this.workers.length) { this.fallbackQueue.push([cx, cy]); return; }
     this.workers[this.wi++ % this.workers.length].postMessage({ cx, cy, seed: this.s.seed });
+  }
+  /** Si les workers ne marchent pas sur cet appareil, on génère le monde dans le fil principal (un chunk par image). */
+  private useFallback(why: string) {
+    if (this.noWorker) return;
+    this.noWorker = true;
+    console.warn('Génération de secours :', why);
+    this.workers.forEach(w => w.terminate()); this.workers = [];
+    for (const k of this.pending) { const [cx, cy] = k.split(',').map(Number); this.fallbackQueue.push([cx, cy]); }
+  }
+  private runFallback() {
+    if (!this.noWorker && !this.gotAny && this.firstAsk && performance.now() - this.firstAsk > 6000) this.useFallback('aucune réponse des workers');
+    if (!this.noWorker || !this.fallbackQueue.length) return;
+    const pcx = this.player.x / CHUNK_PX, pcy = this.player.y / CHUNK_PX;
+    this.fallbackQueue.sort((a, b) => ((a[0] + 0.5 - pcx) ** 2 + (a[1] + 0.5 - pcy) ** 2) - ((b[0] + 0.5 - pcx) ** 2 + (b[1] + 0.5 - pcy) ** 2));
+    const [cx, cy] = this.fallbackQueue.shift()!;
+    this.onChunk({ cx, cy, ...paintChunk(cx, cy, this.s.seed) });
   }
   private onChunk(data: ChunkData & { cx: number; cy: number }) {
     const { cx, cy } = data, k = this.key(cx, cy);
@@ -129,7 +154,7 @@ export class WorldScene extends Phaser.Scene {
     const v = this.cameras.main.worldView;
     const x0 = Math.floor((v.x - 64) / CHUNK_PX), x1 = Math.floor((v.right + 64) / CHUNK_PX);
     const y0 = Math.floor((v.y - 64) / CHUNK_PX), y1 = Math.floor((v.bottom + 64) / CHUNK_PX);
-    if (this.pending.size < this.workers.length * 2) {
+    if (this.pending.size < Math.max(2, this.workers.length * 2)) {
       const want: [number, number, number][] = [];
       const pcx = this.player.x / CHUNK_PX, pcy = this.player.y / CHUNK_PX;
       for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
@@ -644,6 +669,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.player.setDepth(10 + this.player.y / 10000);
     this.updateNpcs(dt);
+    this.runFallback();
     this.streamChunks();
     this.drawLight();
     this.drawRain(rdt);
