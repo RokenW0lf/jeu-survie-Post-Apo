@@ -15,6 +15,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Garder les tuiles de la carte en cache entre deux sessions (IndexedDB)
 - [x] Écran de chargement : erreurs affichées, bouton de réinitialisation du cache
 - [x] Sauvegarde locale versionnée + migrations + export/import
+- [x] Nouvelle partie = nouveau monde (nouvelle graine) ; l'ancienne partie n'est plus réécrite pendant le rechargement
 - [ ] Données de jeu (objets, recettes, butin) déplacées dans des fichiers JSON
 - [ ] Simulation de la colonie dans un Web Worker dédié
 - [ ] Tests automatiques (simulation, migrations de sauvegarde)
@@ -25,7 +26,9 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 ## 1. Monde (§4)
 - [x] Monde infini par graine, chunks 32 × 32 tuiles
 - [x] Relief, climat, humidité ; 16 biomes (dont toundra, haute montagne, champs cultivés, ruines urbaines)
-- [x] Continents et vrais océans, grandes chaînes de montagnes (sommets enneigés infranchissables)
+- [x] Continents et vrais océans, grandes chaînes de montagnes ; seuls les plus hauts sommets (falaises sombres) sont infranchissables
+- [x] Pioche (fabrication ou butin d'usine/ferme) : creuser un passage dans les hauts sommets, aussi pris en compte par les itinéraires de la carte
+- [ ] Bateau pour traverser la mer et les grands lacs
 - [x] Réseau hydrographique réaliste : ruisseaux qui se rejoignent en rivières de plus en plus larges jusqu'à la mer, lacs dans les cuvettes
 - [x] Routes entre localités (grandes routes, routes, chemins de terre) avec ponts sur les rivières, jamais à travers la mer
 - [x] Cratères contaminés
@@ -145,6 +148,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Sac, fabrication, menu, écran de mort
 - [ ] Police pixel et icônes d'interface dédiées
 - [ ] Tutoriel par la pratique
+- [x] Zoom à deux doigts corrigé (plus de saut quand on relève un doigt)
 - [x] Grande carte plein écran (M ou toucher la minicarte) : zoom, déplacement, relief, rivières, routes, localités, lieux découverts, camp, échelle, légende
 - [x] Brouillard d'exploration sur la carte (zones pâles non explorées), lieux ajoutés à la carte quand on les découvre
 - [x] Interface façon Day R : jauges chiffrées, panneaux de métal brun, gros boutons, emplacements beiges

@@ -13,7 +13,7 @@ const hex = (h: string): C3 => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3,
 const MP: Record<Biome, C3> = {
   deep: hex('#3d5866'), shallow: hex('#557380'), sand: hex('#b8a881'), grass: hex('#8a9462'), dry: hex('#a39a6a'), forest: hex('#5f7350'),
   pine: hex('#566a50'), swamp: hex('#738070'), rock: hex('#958d7e'), snow: hex('#d6d8d4'), toxic: hex('#8a6a50'), ash: hex('#4a4038'),
-  peak: hex('#c4c0b8'), field: hex('#a89a68'), urban: hex('#8a8070'), tundra: hex('#a4a084'),
+  peak: hex('#7c766c'), field: hex('#a89a68'), urban: hex('#8a8070'), tundra: hex('#a4a084'),
 };
 
 export function paintMapTile(lvl: number, tx: number, ty: number, seed: number): Uint8ClampedArray {
@@ -35,7 +35,7 @@ export function paintMapTile(lvl: number, tx: number, ty: number, seed: number):
       const e0 = E[(j + 1) * (S + 2) + i], e1 = E[(j + 1) * (S + 2) + i + 2], e2 = E[j * (S + 2) + i + 1], e3 = E[(j + 2) * (S + 2) + i + 1];
       const sh = Math.max(0.62, Math.min(1.32, 1 + ((e0 - e1) + (e2 - e3)) * shadeK));
       c = [c[0] * sh, c[1] * sh, c[2] * sh];
-      if (b === 'peak' && f.e - SEA > 0.47) c = [232, 234, 232];
+      if (b === 'peak') { if (f.e - SEA > 0.55) c = [226, 228, 226]; else if ((i + j) % 3 === 0) c = [c[0] * 0.75, c[1] * 0.75, c[2] * 0.75]; }
       if ((b === 'forest' || b === 'pine') && lvl <= 4 && hash2(Math.floor(wx / 3), Math.floor(wy / 3), seed + 9) < 0.35) c = [c[0] * 0.82, c[1] * 0.86, c[2] * 0.8];
     }
     const g = 0.95 + 0.08 * hash2(i + tx * S, j + ty * S, 77) + 0.04 * (vnoise(wx / (40 * lvl), wy / (40 * lvl), 3) - 0.5);

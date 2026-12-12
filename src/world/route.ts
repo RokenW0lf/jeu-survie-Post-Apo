@@ -8,9 +8,10 @@ import { biomeOf, distPoly, fields, lakeR, riversIn, roadsIn } from './gen';
 export const TRAVEL_TILES_PER_HOUR = 900;   // ~4,5 km/h sur terrain normal (1 tuile ≈ 5 m)
 export interface Route { ok: boolean; why?: string; pts: number[]; mins: number[]; dist: number; minutes: number; }
 
-const COST: Record<string, number> = { grass: 1, dry: 1, field: 1.05, urban: 1.15, sand: 1.15, tundra: 1.15, forest: 1.4, pine: 1.35, swamp: 2.3, rock: 2.1, snow: 1.7, toxic: 1.3, ash: 1.5, peak: 5 };
+const COST: Record<string, number> = { grass: 1, dry: 1, field: 1.05, urban: 1.15, sand: 1.15, tundra: 1.15, forest: 1.4, pine: 1.35, swamp: 2.3, rock: 1.8, snow: 1.6, toxic: 1.3, ash: 1.5 };
 
-export function planRoute(sx: number, sy: number, gx: number, gy: number, seed: number): Route {
+/** dig : la joueuse a une pioche et peut se frayer un passage dans les hauts sommets (très lent). */
+export function planRoute(sx: number, sy: number, gx: number, gy: number, seed: number, dig = false): Route {
   const span = Math.max(Math.abs(gx - sx), Math.abs(gy - sy));
   const cs = Math.max(3, Math.ceil((span + 160) / 380));
   const pad = Math.max(60, span * 0.35);
@@ -19,7 +20,7 @@ export function planRoute(sx: number, sy: number, gx: number, gy: number, seed: 
   const cost = new Float32Array(W * H);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const b = biomeOf(fields(bx0 + (i + 0.5) * cs, by0 + (j + 0.5) * cs, seed));
-    cost[j * W + i] = COST[b] ?? Infinity;
+    cost[j * W + i] = b === 'peak' ? (dig ? 9 : Infinity) : COST[b] ?? Infinity;
   }
   const cellsNear = (pts: number[], w: number, fn: (k: number, d: number) => void) => {
     let mnx = Infinity, mny = Infinity, mxx = -Infinity, mxy = -Infinity;
@@ -51,7 +52,7 @@ export function planRoute(sx: number, sy: number, gx: number, gy: number, seed: 
     let best = -1, bd = Infinity;
     for (let j = Math.max(0, gj - 4); j <= Math.min(H - 1, gj + 4); j++) for (let i = Math.max(0, gi - 4); i <= Math.min(W - 1, gi + 4); i++)
       if (isFinite(cost[j * W + i])) { const d = (i - gi) ** 2 + (j - gj) ** 2; if (d < bd) { bd = d; best = j * W + i; } }
-    if (best < 0) return { ok: false, why: 'Impossible d\'aller là : eau ou montagne infranchissable.', pts: [], mins: [], dist: 0, minutes: 0 };
+    if (best < 0) return { ok: false, why: dig ? 'Impossible d\'aller là : il faudrait traverser la mer (bateau pas encore disponible).' : 'Impossible d\'aller là : mer ou hauts sommets. Avec une pioche, tu pourrais creuser un passage.', pts: [], mins: [], dist: 0, minutes: 0 };
     gi = best % W; gj = Math.floor(best / W);
   }
   // A* avec tas binaire
@@ -89,7 +90,7 @@ export function planRoute(sx: number, sy: number, gx: number, gy: number, seed: 
       if (ng < g[nk]) { g[nk] = ng; from[nk] = k; push(nk, ng + hh(ni, nj)); }
     }
   }
-  if (!found) return { ok: false, why: 'Aucun chemin praticable trouvé (mer, lac ou montagnes).', pts: [], mins: [], dist: 0, minutes: 0 };
+  if (!found) return { ok: false, why: dig ? 'Aucun chemin praticable : la mer ou un lac bloque le passage (bateau pas encore disponible).' : 'Aucun chemin praticable : mer, lac ou hauts sommets. Une pioche permet de creuser à travers la montagne.', pts: [], mins: [], dist: 0, minutes: 0 };
   const cells: number[] = [];
   for (let k = goal; k !== -1; k = from[k]) cells.push(k);
   cells.reverse();

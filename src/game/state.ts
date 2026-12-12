@@ -22,6 +22,7 @@ export interface GameState {
   lastHour: number;       // dernière heure simulée pour le camp
   explored: Record<string, string>; // brouillard de la carte (régions encodées)
   found: { id: string; kind: any; name: string; x: number; y: number; n: number }[]; // lieux découverts
+  dug: string[];          // cases de haute montagne creusées à la pioche ("x,y")
   relocate?: boolean;     // partie venue d'un ancien monde : replacer la joueuse sur la terre ferme
   dead: boolean;
   savedAt: number;
@@ -33,7 +34,7 @@ export function newGame(seed: number, spawn: { x: number; y: number }): GameStat
     player: { x: spawn.x, y: spawn.y, dir: 'down' },
     stats: { health: 100, hunger: 80, thirst: 75, energy: 90, sick: 0 },
     inv: { conserve: 1, eau_sale: 1, chiffon: 1, allumettes: 1 },
-    searched: [], camps: [], structures: [], speed: 1, npcs: [], gone: [], lastHour: 8, explored: {}, found: [], dead: false, savedAt: Date.now(),
+    searched: [], camps: [], structures: [], speed: 1, npcs: [], gone: [], lastHour: 8, explored: {}, found: [], dug: [], dead: false, savedAt: Date.now(),
   };
 }
 

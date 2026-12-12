@@ -43,6 +43,7 @@ function freshState(): GameState {
   return newGame(seed, findSpawn(seed));
 }
 
+let resetting = false; // vrai pendant le rechargement vers une nouvelle partie : on ne sauvegarde plus l'ancienne
 let state: GameState = loadLocal() ?? freshState();
 if (state.dead) state = freshState();
 if (state.relocate) {
@@ -75,8 +76,8 @@ const hud = new Hud({
   menu: async cmd => {
     if (cmd === 'save') { saveLocal(state); hud.toast('Partie sauvegardée'); }
     if (cmd === 'export') exportFile(state);
-    if (cmd === 'import') { try { const s = await importFile(); saveLocal(s); location.reload(); } catch { hud.toast('Fichier de sauvegarde invalide'); } }
-    if (cmd === 'new') { clearLocal(); saveLocal(freshState()); location.reload(); }
+    if (cmd === 'import') { try { const s = await importFile(); resetting = true; saveLocal(s); location.reload(); } catch { hud.toast('Fichier de sauvegarde invalide'); } }
+    if (cmd === 'new') { resetting = true; scene.s.dead = true; clearLocal(); saveLocal(freshState()); location.reload(); }
   },
 }, () => state);
 scene.s = state; scene.hud = hud;
@@ -92,8 +93,8 @@ new Phaser.Game({
   scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
   scene: [scene],
 });
-addEventListener('visibilitychange', () => { if (document.hidden && !state.dead) saveLocal(state); });
-addEventListener('pagehide', () => { if (!state.dead) saveLocal(state); });
+addEventListener('visibilitychange', () => { if (document.hidden && !state.dead && !resetting) saveLocal(state); });
+addEventListener('pagehide', () => { if (!state.dead && !resetting) saveLocal(state); });
 
 // Mises à jour automatiques : l'appli installée vérifie régulièrement s'il existe une nouvelle version
 // et se recharge toute seule (la partie est sauvegardée juste avant). Aucune réinstallation nécessaire.
@@ -103,7 +104,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return;
     reloading = true;
-    if (!state.dead) saveLocal(state);
+    if (!state.dead && !resetting) saveLocal(state);
     hud.toast('Nouvelle version installée, rechargement…', 2000);
     setTimeout(() => location.reload(), 600);
   });

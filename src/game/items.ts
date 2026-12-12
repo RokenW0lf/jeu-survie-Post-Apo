@@ -1,5 +1,5 @@
 export type ItemId = 'conserve' | 'biscuits' | 'baies' | 'eau_sale' | 'eau_propre' | 'chiffon' | 'bandage' | 'medicaments' | 'bois' | 'pierre'
-  | 'ferraille' | 'couteau_pierre' | 'couteau' | 'allumettes' | 'casserole' | 'lampe' | 'piles' | 'vodka';
+  | 'ferraille' | 'pioche' | 'couteau_pierre' | 'couteau' | 'allumettes' | 'casserole' | 'lampe' | 'piles' | 'vodka';
 
 export interface ItemDef {
   id: ItemId; name: string; weight: number; cat: 'vivres' | 'soins' | 'materiaux' | 'outils';
@@ -41,6 +41,8 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     icon: ['........', '...ss...', '..sSSs..', '.sSSSss.', '.ssSSss.', '..ssss..', '........', '........'], pal: { s: '#5e5a54', S: '#8a857c' } },
   ferraille: { id: 'ferraille', name: 'Ferraille', weight: 0.6, cat: 'materiaux', desc: 'Métal tordu, rouillé.',
     icon: ['........', '.mm.....', '.mMm.rr.', '..mMMr..', '..rMMm..', '.rr.mMm.', '.....mm.', '........'], pal: { m: '#5a5a5a', M: '#9a9a9a', r: '#6a3a22' } },
+  pioche: { id: 'pioche', name: 'Pioche', weight: 2.2, cat: 'outils', desc: 'Permet de creuser un passage à travers les hauts sommets.',
+    icon: ['.MMMMM..', 'M..L..M.', '...L....', '...L....', '...L....', '...L....', '...L....', '........'], pal: { M: '#9a9ea2', L: '#6a4428' } },
   couteau_pierre: { id: 'couteau_pierre', name: 'Couteau de pierre', weight: 0.3, cat: 'outils', desc: 'Grossier mais tranchant.',
     icon: ['......ss', '.....sS.', '....sS..', '...sS...', '..LL....', '.LL.....', 'LL......', '........'], pal: { s: '#5e5a54', S: '#9a958c', L: '#6a4428' } },
   couteau: { id: 'couteau', name: 'Couteau', weight: 0.25, cat: 'outils', desc: 'Un vrai couteau en acier.',
@@ -66,11 +68,11 @@ export const LOOT: Record<string, LootEntry[]> = {
   cabin: [{ id: 'bois', p: 0.9, n: [2, 4] }, { id: 'conserve', p: 0.4, n: [1, 2] }, { id: 'couteau', p: 0.15, n: [1, 1] }, { id: 'allumettes', p: 0.4, n: [1, 1] }, { id: 'casserole', p: 0.25, n: [1, 1] }],
   apart: [{ id: 'conserve', p: 0.4, n: [1, 2] }, { id: 'eau_sale', p: 0.25, n: [1, 1] }, { id: 'chiffon', p: 0.6, n: [1, 3] }, { id: 'medicaments', p: 0.1, n: [1, 1] },
     { id: 'vodka', p: 0.15, n: [1, 1] }, { id: 'piles', p: 0.15, n: [1, 2] }, { id: 'allumettes', p: 0.2, n: [1, 1] }, { id: 'bandage', p: 0.2, n: [1, 1] }, { id: 'casserole', p: 0.1, n: [1, 1] }],
-  factory: [{ id: 'ferraille', p: 0.9, n: [2, 4] }, { id: 'piles', p: 0.2, n: [1, 2] }, { id: 'lampe', p: 0.08, n: [1, 1] }, { id: 'couteau', p: 0.08, n: [1, 1] }, { id: 'chiffon', p: 0.3, n: [1, 2] }],
+  factory: [{ id: 'pioche', p: 0.12, n: [1, 1] }, { id: 'ferraille', p: 0.9, n: [2, 4] }, { id: 'piles', p: 0.2, n: [1, 2] }, { id: 'lampe', p: 0.08, n: [1, 1] }, { id: 'couteau', p: 0.08, n: [1, 1] }, { id: 'chiffon', p: 0.3, n: [1, 2] }],
   medical: [{ id: 'medicaments', p: 0.55, n: [1, 2] }, { id: 'bandage', p: 0.7, n: [1, 3] }, { id: 'chiffon', p: 0.4, n: [1, 2] }, { id: 'eau_propre', p: 0.25, n: [1, 1] }],
   military: [{ id: 'biscuits', p: 0.6, n: [1, 3] }, { id: 'conserve', p: 0.4, n: [1, 2] }, { id: 'bandage', p: 0.4, n: [1, 2] }, { id: 'lampe', p: 0.2, n: [1, 1] },
     { id: 'couteau', p: 0.25, n: [1, 1] }, { id: 'piles', p: 0.3, n: [1, 2] }, { id: 'allumettes', p: 0.3, n: [1, 1] }, { id: 'eau_propre', p: 0.3, n: [1, 2] }],
-  farm: [{ id: 'bois', p: 0.6, n: [1, 3] }, { id: 'baies', p: 0.3, n: [1, 3] }, { id: 'conserve', p: 0.25, n: [1, 1] }, { id: 'chiffon', p: 0.4, n: [1, 2] }, { id: 'casserole', p: 0.15, n: [1, 1] }, { id: 'couteau', p: 0.1, n: [1, 1] }],
+  farm: [{ id: 'pioche', p: 0.1, n: [1, 1] }, { id: 'bois', p: 0.6, n: [1, 3] }, { id: 'baies', p: 0.3, n: [1, 3] }, { id: 'conserve', p: 0.25, n: [1, 1] }, { id: 'chiffon', p: 0.4, n: [1, 2] }, { id: 'casserole', p: 0.15, n: [1, 1] }, { id: 'couteau', p: 0.1, n: [1, 1] }],
   church: [{ id: 'chiffon', p: 0.5, n: [1, 2] }, { id: 'allumettes', p: 0.35, n: [1, 1] }, { id: 'vodka', p: 0.2, n: [1, 1] }, { id: 'bandage', p: 0.2, n: [1, 1] }, { id: 'eau_propre', p: 0.2, n: [1, 1] }],
   wreck: [{ id: 'ferraille', p: 0.9, n: [2, 4] }, { id: 'chiffon', p: 0.4, n: [1, 2] }, { id: 'biscuits', p: 0.25, n: [1, 2] }, { id: 'medicaments', p: 0.1, n: [1, 1] }, { id: 'lampe', p: 0.1, n: [1, 1] }],
   gas: [{ id: 'biscuits', p: 0.45, n: [1, 2] }, { id: 'conserve', p: 0.35, n: [1, 2] }, { id: 'eau_propre', p: 0.35, n: [1, 2] }, { id: 'allumettes', p: 0.3, n: [1, 1] },
@@ -81,6 +83,7 @@ export const SEARCH_MIN: Record<string, number> = { house: 40, shop: 50, car: 15
 export interface Recipe { id: string; name: string; needs: Partial<Record<ItemId, number>>; tools?: ItemId[]; gives?: { id: ItemId; n: number }; place?: 'campfire'; minutes: number; desc: string; }
 export const RECIPES: Recipe[] = [
   { id: 'bandage', name: 'Bandage', needs: { chiffon: 2 }, gives: { id: 'bandage', n: 1 }, minutes: 10, desc: 'Deux chiffons propres.' },
+  { id: 'pioche', name: 'Pioche', needs: { bois: 2, pierre: 2, ferraille: 3 }, gives: { id: 'pioche', n: 1 }, minutes: 45, desc: 'Pour creuser un passage dans la roche des hauts sommets.' },
   { id: 'couteau_pierre', name: 'Couteau de pierre', needs: { pierre: 2, bois: 1 }, gives: { id: 'couteau_pierre', n: 1 }, minutes: 30, desc: 'Silex taillé emmanché.' },
   { id: 'feu', name: 'Feu de camp', needs: { bois: 3, allumettes: 1 }, place: 'campfire', minutes: 15, desc: 'Lumière, chaleur, et permet de faire bouillir l\'eau.' },
   { id: 'eau', name: 'Faire bouillir de l\'eau', needs: { eau_sale: 1, bois: 1 }, tools: ['casserole'], gives: { id: 'eau_propre', n: 1 }, minutes: 20, desc: 'Demande une casserole et un feu à proximité.' },

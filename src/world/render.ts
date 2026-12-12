@@ -214,7 +214,14 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
         const s0 = SH[j * (CHUNK + 1) + i], s1 = SH[j * (CHUNK + 1) + i + 1], s2 = SH[(j + 1) * (CHUNK + 1) + i], s3 = SH[(j + 1) * (CHUNK + 1) + i + 1];
         const sh = s0 * w00 + s1 * w10 + s2 * w01 + s3 * w11;
         col = mul(col, Math.min(1.4, Math.max(0.6, sh)));
-        if (bio === 'peak' && f.e - SEA > 0.47) col = mix(col, hex('#d8dcdc'), 0.75);
+        if (bio === 'peak') {
+          // falaises : roche sombre striée, éboulis, neige seulement sur les crêtes
+          const st = vnoise(gx / 3, gy / 9, seed + 31), cr = vnoise(gx / 14, gy / 14, seed + 32);
+          col = mix(hex('#3e3b37'), hex('#7a756c'), st * 0.8 + cr * 0.2);
+          if (pm(gy + Math.floor(st * 6), 7) === 0) col = mul(col, 0.7);
+          col = mul(col, Math.min(1.35, Math.max(0.55, sh)));
+          if (f.e - SEA > 0.55 + 0.04 * cr) col = mix(col, hex('#dfe3e3'), 0.8);
+        }
         if (bio === 'toxic' && gr > 0.985) col = hex('#8fbf3a');
         if (rn < 1) { // route
           const k = rK[ek];

@@ -145,6 +145,10 @@ export class WorldMap {
   private up(e: PointerEvent) {
     const d = this.drag;
     this.pointers.delete(e.pointerId);
+    if (this.pointers.size === 1 && d) {
+      const [rest] = [...this.pointers.values()];
+      this.drag = { x: rest.x, y: rest.y, cx: this.cx, cy: this.cy, moved: true };
+    }
     if (this.pointers.size === 0) {
       this.drag = null;
       if (d && !d.moved) this.pick(e.clientX, e.clientY);
@@ -163,8 +167,8 @@ export class WorldMap {
     this.route = null;
     const p = this.host.playerTile(), id = ++this.routeId, seed = st.seed;
     this.refreshInfo('Calcul de l\'itinéraire…');
-    if (this.worker && this.workerOk) this.worker.postMessage({ t: 'route', sx: p.x, sy: p.y, gx: this.dest.x, gy: this.dest.y, seed, id });
-    else setTimeout(() => this.onWorker({ t: 'route', id, route: planRoute(p.x, p.y, this.dest!.x, this.dest!.y, seed) }), 30);
+    if (this.worker && this.workerOk) this.worker.postMessage({ t: 'route', sx: p.x, sy: p.y, gx: this.dest.x, gy: this.dest.y, seed, id, dig: !!st.inv.pioche });
+    else setTimeout(() => this.onWorker({ t: 'route', id, route: planRoute(p.x, p.y, this.dest!.x, this.dest!.y, seed, !!st.inv.pioche) }), 30);
     this.dirty = true;
   }
   private onWorker(m: any) {

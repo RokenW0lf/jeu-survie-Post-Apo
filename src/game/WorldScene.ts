@@ -45,6 +45,8 @@ export class WorldScene extends Phaser.Scene {
   map!: WorldMap;
   private travel: { route: Route; name: string; t: number; lastHour: number } | null = null;
   private arriving = false;
+  private dugSet = new Set<string>();
+  private dugImgs = new Map<string, Phaser.GameObjects.Image>();
   private pois = new Map<string, Poi>();
   private player!: Phaser.GameObjects.Sprite;
   private path: { x: number; y: number }[] = [];
@@ -97,6 +99,13 @@ export class WorldScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => this.onKey(e));
     this.rainGfx = this.add.graphics().setDepth(1002);
     this.fog = new Fog(this.s.explored);
+    this.s.dug = this.s.dug || [];
+    this.s.dug.forEach(k => this.dugSet.add(k));
+    { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d')!;
+      g.fillStyle = '#4a4540'; g.fillRect(0, 0, 16, 16);
+      for (let k = 0; k < 40; k++) { g.fillStyle = ['#5e5850', '#3a3632', '#6e685e'][k % 3]; g.fillRect((k * 7) % 16, (k * 11) % 16, 2, 1 + (k % 2)); }
+      this.textures.addCanvas('dug', c); }
+    this.syncDug();
     this.map = new WorldMap({
       getState: () => this.s, fog: () => this.fog, playerTile: () => this.playerTile(), placeName: () => this.placeName(),
       travelInfo: () => this.travel ? { name: this.travel.name, t: this.travel.t, total: this.travel.route.minutes, route: this.travel.route } : null,
@@ -211,6 +220,7 @@ export class WorldScene extends Phaser.Scene {
   private walkable = (tx: number, ty: number) => {
     const fl = this.flagAt(tx, ty);
     if (fl & FLAG_SOLID) return false;
+    if (this.dugSet.has(tx + ',' + ty)) return true;
     if (fl & FLAG_BRIDGE) return true;
     const b = this.biomeAt(tx, ty);
     return b !== 'deep' && b !== 'peak';
@@ -490,6 +500,7 @@ export class WorldScene extends Phaser.Scene {
     else if (b === 'urban') out.push({ id: 'scrap', label: 'Récupérer de la ferraille', key: 'E' });
     if (b === 'forest' || b === 'grass' || b === 'swamp' || b === 'field') out.push({ id: 'berries', label: b === 'field' ? 'Glaner dans les champs' : 'Chercher des baies' });
     if (this.nearWater()) out.push({ id: 'water', label: 'Puiser de l\'eau' });
+    if (this.peakNear().length) out.push(has(s, 'pioche') ? { id: 'dig', label: 'Creuser la roche (pioche)', key: 'E' } : { id: 'dig', label: 'Montagne infranchissable : il faut une pioche', disabled: true });
     out.push({ id: 'sleep', label: this.sheltered() ? 'Dormir dans l\'abri' : this.nearFire() ? 'Dormir près du feu' : 'Dormir', key: 'R' });
     return out;
   }
@@ -547,6 +558,14 @@ export class WorldScene extends Phaser.Scene {
       } });
     } else if (id === 'wood') {
       this.startTask({ label: 'Ramasser du bois', total: has(s, 'couteau') || has(s, 'couteau_pierre') ? 14 : 20, done: 0, speed: 30, onDone: () => { const n = rng.int(1, 2); add(s, 'bois', n); this.hud.toast(`+${n} Bois`); } });
+    } else if (id === 'dig') {
+      const cells = this.peakNear();
+      if (!cells.length || !has(s, 'pioche')) return;
+      this.startTask({ label: 'Creuser la roche', total: 50, done: 0, speed: 30, onDone: () => {
+        for (const c of cells) { const k = c.x + ',' + c.y; if (!this.dugSet.has(k)) { this.dugSet.add(k); s.dug.push(k); } }
+        add(s, 'pierre', 2); s.stats.energy = Math.max(0, s.stats.energy - 6);
+        this.syncDug(); this.hud.toast(`Passage creusé (+2 Pierre). Avance et recommence pour traverser la montagne.`, 3500);
+      } });
     } else if (id === 'scrap') {
       this.startTask({ label: 'Récupérer de la ferraille', total: 20, done: 0, speed: 30, onDone: () => { if (rng.chance(0.75)) { const n = rng.int(1, 2); add(s, 'ferraille', n); this.hud.toast(`+${n} Ferraille`); } else this.hud.toast('Rien d\'utilisable.'); } });
     } else if (id === 'stone') {
@@ -676,6 +695,21 @@ export class WorldScene extends Phaser.Scene {
   }
 
   // ---------------- boucle ----------------
+  /** Cases de haute montagne non creusées autour de la joueuse. */
+  private peakNear(): { x: number; y: number }[] {
+    const t = this.playerTile(), out: { x: number; y: number }[] = [];
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const x = t.x + i, y = t.y + j;
+      if (this.biomeAt(x, y) === 'peak' && !this.dugSet.has(x + ',' + y)) out.push({ x, y });
+    }
+    return out;
+  }
+  private syncDug() {
+    for (const k of this.dugSet) if (!this.dugImgs.has(k)) {
+      const [x, y] = k.split(',').map(Number);
+      this.dugImgs.set(k, this.add.image(x * TILE, y * TILE, 'dug').setOrigin(0).setDepth(1));
+    }
+  }
   // ---------------- voyage sur la carte ----------------
   startTravel(route: Route, name: string) {
     if (this.s.dead || this.task) { this.hud.toast('Termine d\'abord ton action en cours.'); return; }

@@ -88,7 +88,7 @@ export function biomeOf(f: Fields): Biome {
   if (a < 0) return 'shallow';
   if (f.tox > 0.62) return 'ash';
   if (f.tox > 0.02) return 'toxic';
-  if (a > 0.42) return 'peak';
+  if (a > 0.47) return 'peak';
   if (a > 0.26) return f.t < 0.32 ? 'snow' : 'rock';
   if (a < 0.011) return 'sand';
   if (f.t < 0.16) return 'snow';

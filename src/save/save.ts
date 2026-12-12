@@ -9,6 +9,7 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
   2: s => ({ ...s, npcs: [], gone: [], lastHour: Math.floor(s.time / 60) }),
   // 0.4 : nouveau monde (relief, rivières, villes). La partie est conservée ; la joueuse et son camp sont replacés sur la terre ferme.
   3: s => ({ ...s, explored: {}, found: [], relocate: true }),
+  4: s => ({ ...s, dug: [] }),
 };
 
 export function migrate(raw: any): GameState {
