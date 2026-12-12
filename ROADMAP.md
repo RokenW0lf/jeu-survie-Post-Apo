@@ -1,0 +1,141 @@
+# Feuille de route
+
+Liste de référence de tout ce qui reste à faire, tirée du document de conception.
+Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
+
+## 0. Fondations techniques (§15)
+- [x] Projet TypeScript + Phaser + Vite
+- [x] Mise en ligne automatique (GitHub Actions → GitHub Pages)
+- [x] PWA installable, jouable hors ligne, bandeau de mise à jour
+- [x] Génération des chunks dans des Web Workers
+- [x] Sauvegarde locale versionnée + migrations + export/import
+- [ ] Données de jeu (objets, recettes, butin) déplacées dans des fichiers JSON
+- [ ] Simulation de la colonie dans un Web Worker dédié
+- [ ] Tests automatiques (simulation, migrations de sauvegarde)
+- [ ] Synchro cloud gratuite (Firebase) : compte, sauvegarde en ligne, conflits
+- [ ] Réglages graphiques (lumière, brume) pour les téléphones modestes
+- [ ] Mesure des performances sur un vrai téléphone
+
+## 1. Monde (§4)
+- [x] Monde infini par graine, chunks 32 × 32 tuiles
+- [x] Relief, climat, humidité ; 12 biomes
+- [x] Rivières et côtes, routes, villes en ruines, cratères contaminés
+- [x] Arbres, rochers, buissons, arbres morts, roseaux
+- [ ] Brouillard de guerre visible sur la carte (zones non explorées)
+- [ ] Choix de la graine et réglages à la création du monde (océans, climat, ruines, danger)
+- [ ] Plus de biomes : steppe, jungle, tourbière, falaises, glaciers, désert, canyon, zone industrielle
+- [ ] Transitions soignées entre biomes (autotiling)
+- [ ] Lieux uniques : barrage, centrale, base militaire, aéroport, port, prison, hôpital, bunker…
+- [ ] Villes de tailles et d'états variés (hameau à métropole ; pillée, brûlée, inondée…)
+- [ ] Vue de zone (intérieur des bâtiments) pour fouiller pièce par pièce
+- [ ] Histoire générée des lieux (journaux, notes, traces)
+- [ ] Ressources naturelles qui repoussent
+- [ ] Saisons et météo (pluie, neige, brouillard, tempêtes)
+- [ ] Note de qualité d'un site d'installation
+
+## 2. Survivant (§5)
+- [x] Personnage 16 × 22 animé dans 4 directions
+- [x] Santé, faim, soif, énergie, maladie
+- [x] Jour/nuit avec éclairage, sommeil
+- [ ] Température corporelle, froid, vêtements
+- [ ] Radiation (au lieu d'une simple perte de santé en zone contaminée)
+- [ ] Blessures localisées, saignement, fractures
+- [ ] Compétences qui progressent par la pratique
+- [ ] Équipement porté (tête, torse, jambes, pieds, sac, armes, lampe)
+- [ ] Création du personnage (nom, apparence, origine)
+- [ ] Moral
+
+## 3. Exploration, fouille, combat (§6)
+- [x] Déplacement au clic/toucher avec recherche de chemin
+- [x] Fouille des maisons, magasins, voitures, caisses, cabanes (temps + butin)
+- [x] Fouille impossible de nuit sans lampe
+- [ ] Coûts du trajet affichés avant de partir
+- [ ] Événements en route (rencontres, embuscades, survivants)
+- [ ] Animaux et faune (loups, sangliers, ours)
+- [ ] Ennemis (pillards, mutants)
+- [ ] Combat au tour par tour sur grille
+- [ ] Armes, munitions, armures
+- [ ] Transports : charrette, vélo, bateau, moto, voiture, camion, train
+
+## 4. Ressources et fabrication (§7)
+- [x] Sac limité au poids, objets consommables
+- [x] Récolte : bois, pierres, baies, eau
+- [x] Fabrication : bandage, couteau de pierre, feu de camp, eau bouillie
+- [ ] Recettes par compétence, plans à trouver
+- [ ] Durabilité et réparation des objets
+- [ ] Démontage d'objets
+- [ ] Péremption de la nourriture
+- [ ] Cuisine, chasse, pêche
+
+## 5. Construction (§8)
+- [ ] Placement d'un plan, chantier, livraison des matériaux
+- [ ] Abri, stockage, puits, potager (premier refuge)
+- [ ] Catalogue de bâtiments (logement, alimentation, eau, production, santé, défense…)
+- [ ] Améliorations par niveaux, entretien, démolition
+- [ ] Routes (terre → pavée), ponts
+- [ ] Chemin de fer, gares, lignes
+- [ ] Réseaux d'eau et d'électricité, zones de service
+
+## 6. Survivants PNJ (§9)
+- [ ] Rencontre et recrutement (dialogues, conditions)
+- [ ] Fiche : compétences, traits, besoins, relations, loyauté, intérêts
+- [ ] Assignation aux postes, priorités
+- [ ] Compagnons d'exploration (jusqu'à 3)
+- [ ] Expéditions sans le joueur
+- [ ] Naissances, vieillissement, départs
+
+## 7. Colonie et économie (§3, §7)
+- [ ] Mode Colonie (interface, calques)
+- [ ] Chaînes de production automatisées, quotas
+- [ ] Entrepôts, porteurs, convois entre colonies
+- [ ] Rapport de la colonie, journal des événements
+
+## 8. Société (§10)
+- [ ] Indicateurs : moral, ordre, confiance, inégalités, corruption, tensions
+- [ ] Responsables nommés
+- [ ] Corruption (détournements, marché noir, favoritisme…) et audits
+- [ ] Lois et politiques
+- [ ] Justice
+- [ ] Factions internes et crises
+
+## 9. Monde vivant (§11)
+- [ ] Groupes (pacifiques, marchands, pillards, seigneurs de guerre, sectes)
+- [ ] Réputation et diplomatie
+- [ ] Commerce et caravanes
+- [ ] Raids, défense, guerre
+- [ ] Catastrophes et épidémies
+
+## 10. Temps et simulation (§12)
+- [x] Temps de jeu, accéléré pendant les actions et le sommeil
+- [ ] Vitesses (pause, ×1, ×2, ×4)
+- [ ] Simulation abstraite des zones éloignées
+- [ ] Monde qui évolue hors ligne (option, vitesse, plafond) + rapport d'absence
+- [ ] Aléatoire à graine partout (déterminisme complet)
+
+## 11. Interface (§13)
+- [x] Interface PC : état, horloge, minicarte, objets rapides, actions, info-bulles
+- [x] Interface téléphone en paysage
+- [x] Sac, fabrication, menu, écran de mort
+- [ ] Police pixel et icônes d'interface dédiées
+- [ ] Tutoriel par la pratique
+- [ ] Carte du monde plein écran
+- [ ] Journal (quêtes, découvertes)
+- [ ] Réglages : taille du texte, son, commandes
+- [ ] Tiroirs du mode Colonie sur téléphone
+
+## 12. Direction artistique et audio (§14)
+- [x] Textures procédurales, relief, ombres, éclairage dynamique, vignettage
+- [ ] Variantes de personnages (villageois, gardes, pillards)
+- [ ] Animations plus riches (marche complète, actions)
+- [ ] Particules : fumée, pluie, neige, feu
+- [ ] Évolution visuelle avec la civilisation (lumières électriques…)
+- [ ] Sons d'ambiance, effets sonores, musique
+
+## 13. Questions ouvertes (§17)
+- [ ] Titre du jeu
+- [ ] Cause de la catastrophe
+- [ ] Époque et style
+- [ ] Mort du joueur : fin ou successeur
+- [ ] Objectif final : bac à sable ou jalons
+- [ ] Ton et difficulté
+- [ ] Limites du contenu sensible
