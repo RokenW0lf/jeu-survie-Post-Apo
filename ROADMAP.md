@@ -123,7 +123,10 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Aléatoire à graine partout (déterminisme complet)
 
 ## 11. Interface (§13)
-- [x] Interface téléphone allégée : jauges compactes, menus derrière ☰, vitesse au toucher de l'horloge
+- [x] Interface refaite (repères : The Long Dark, Project Zomboid, jeux de survie mobiles) : jauges vitales circulaires sans chiffres qui virent au rouge, horloge et météo en pastille, messages empilés en haut, minicarte ronde, barre d'icônes avec raccourcis, action principale en grand, panneaux latéraux
+- [x] Téléphone : menus derrière ☰, vitesse au toucher de l'horloge, zones sûres (encoche)
+- [x] Plein écran de l'appli installée (Android : vrai plein écran + paysage verrouillé ; iPhone : barre d'état translucide)
+- [ ] Indicateurs de tendance (jauge qui monte / descend)
 - [x] Interface PC : état, horloge, minicarte, objets rapides, actions, info-bulles
 - [x] Interface téléphone en paysage
 - [x] Sac, fabrication, menu, écran de mort

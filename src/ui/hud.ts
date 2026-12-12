@@ -1,6 +1,6 @@
 import './style.css';
 import { ITEMS, ItemId, RECIPES, Recipe } from '../game/items';
-import { bitmap, PORTRAIT } from '../game/sprites';
+import { bitmap } from '../game/sprites';
 import { clock, GameState, has, phase, raining, weight } from '../game/state';
 import { STRUCTS, StructType, Structure } from '../game/structures';
 import { JOBS, Job, Npc, quote, SKILL_FR, SkillId, TRAITS } from '../game/npc';
@@ -37,24 +37,56 @@ export class Hud {
   private toastTimer = 0;
   private lastActions = '';
   private lastHotbar = '';
+  private lastWx = '';
+  private drawWeather(k: string) {
+    const rows: Record<string, string[]> = {
+      sd: ['....y....', '.y.yyy.y.', '..yyyyy..', '.yyYYYyy.', 'yyyYYYyyy', '.yyYYYyy.', '..yyyyy..', '.y.yyy.y.', '....y....'],
+      sn: ['...mmm...', '..mm.....', '.mm......', '.mm......', '.mm......', '.mmm.....', '..mmmm...', '...mmmm..', '.........'],
+      rd: ['..ggggg..', '.gGGGGGg.', 'gGGGGGGGg', 'ggggggggg', '.........', '.b..b..b.', 'b..b..b..', '.b..b..b.', '.........'],
+      rn: ['..ggggg..', '.gGGGGGg.', 'gGGGGGGGg', 'ggggggggg', '.........', '.b..b..b.', 'b..b..b..', '.b..b..b.', '.........'],
+    };
+    const c = $('wx') as HTMLCanvasElement, g = c.getContext('2d')!;
+    g.clearRect(0, 0, 9, 9);
+    g.drawImage(bitmap(rows[k], { y: '#e8b040', Y: '#f8e070', m: '#c8d0dc', g: '#6a727c', G: '#8a929c', b: '#5aa8e0' }, 1), 0, 0);
+  }
   modalOpen: '' | 'inv' | 'craft' | 'menu' | 'dead' | 'build' | 'chest' | 'map' | 'more' | 'npcs' | 'talk' = '';
   private chestSt: Structure | null = null;
   constructor(private cb: HudCallbacks, private getState: () => GameState) {
+    const RC = ['#c8443a', '#c98a4a', '#4a8ec4', '#c8b040'], RN = ['Santé', 'Faim', 'Soif', 'Énergie'];
     $('hud').innerHTML = `
-      <div id="status" class="panel"><canvas id="portrait" width="16" height="16"></canvas>
-        ${['Santé', 'Faim', 'Soif', 'Énergie'].map((n, i) => `<div class="stat"><span><canvas class="sic" id="si${i}" width="7" height="7"></canvas><span class="lbl">${n}</span></span><div class="bar"><i id="b${i}" style="--c:${['#b04038', '#c48c46', '#4682b0', '#beaa46'][i]}"></i></div></div>`).join('')}
-        <div id="name"><span>Mira</span><span id="effects"></span></div></div>
-      <div id="clock" class="panel" title="Toucher pour changer la vitesse"><b id="clk"></b><div class="muted" id="phase"></div><div id="speed">${[0, 1, 2, 4].map(n => `<button data-sp="${n}" title="${n ? 'Vitesse ×' + n : 'Pause (Espace)'}">${['❚❚', '▶', '▶▶', '▶▶▶'][[0, 1, 2, 4].indexOf(n)]}</button>`).join('')}</div></div>
-      <div id="toast" class="panel"></div>
-      <div id="menubtns"><button id="bMenu">☰ Menu</button><button id="bInv">Sac</button><button id="bCraft">Fabriquer</button><button id="bBuild">Construire</button><button id="bMap">Carte</button><button id="bNpc">Survivants</button></div><button id="bMore" class="panelbtn">☰</button>
-      <div id="mapbox" class="panel"><canvas id="minimap" width="120" height="120"></canvas><div id="place" class="muted"></div></div>
-      <div id="hotbar" class="panel"><div id="weight"></div></div>
-      <div id="actions" class="panel"></div>
+      <div id="clock" title="Vitesse du temps"><canvas id="wx" width="9" height="9"></canvas><b id="clk"></b><span class="muted" id="phase"></span>
+        <span id="speed">${[0, 1, 2, 4].map(n => `<button data-sp="${n}" title="${n ? 'Vitesse ×' + n : 'Pause (Espace)'}">${['❚❚', '▶', '▶▶', '▶▶▶'][[0, 1, 2, 4].indexOf(n)]}</button>`).join('')}</span></div>
+      <div id="log"></div>
+      <div id="vitals">${RN.map((n, i) => `<div class="ring" id="r${i}" style="--c:${RC[i]};--v:100" title="${n}"><canvas id="si${i}" width="7" height="7"></canvas></div>`).join('')}<div id="effects"></div></div>
+      <div id="topright"><div id="mapbox"><canvas id="minimap" width="120" height="120"></canvas><span class="north">N</span></div><div id="place"></div>
+        <div id="iconbar">${[['bInv', 'Sac', 'I'], ['bCraft', 'Fabriquer', 'C'], ['bBuild', 'Construire', 'B'], ['bMap', 'Carte', 'M'], ['bNpc', 'Survivants', 'P'], ['bMenu', 'Menu', 'Échap']]
+          .map(([id, t, k]) => `<button id="${id}" class="ib" title="${t} (${k})"><canvas width="9" height="9"></canvas><kbd>${k.length > 2 ? '' : k}</kbd></button>`).join('')}</div></div>
+      <button id="bMore" class="ib" title="Menu">☰</button>
+      <div id="hotbar"><div id="weight"></div></div>
+      <div id="actions"></div>
+      <div id="progress"><div id="plabel"></div><div class="bar"><i id="pbar" style="--c:#e2a852;width:0"></i></div></div>
       <div id="tooltip" class="panel"></div>
-      <div id="progress" class="panel"><div id="plabel"></div><div class="bar" style="margin-top:6px"><i id="pbar" style="--c:#e2a852;width:0"></i></div><div class="muted" style="margin-top:4px;font-size:.85em">Toucher ou cliquer ailleurs pour annuler</div></div>
-      <div id="modal" class="panel"></div>`;
-    const pc = $('portrait') as HTMLCanvasElement;
-    pc.getContext('2d')!.drawImage(bitmap(PORTRAIT.rows, PORTRAIT.pal, 1), 0, 0);
+      <div id="modal" class="panel drawer"></div>`;
+    // icônes pixel des jauges et des boutons
+    const SI = [['.HH.HH.', 'HHHHHHH', 'HHHHHHH', '.HHHHH.', '..HHH..', '...H...', '.......'], ['....FF.', '...FFFF', '..FFFF.', '.FFFF..', 'ffFF...', 'ff.....', '.......'],
+      ['...W...', '..WWW..', '.WWWWW.', 'WWWWWWW', 'WWWWWWW', '.WWWWW.', '..WWW..'], ['....YY.', '...YY..', '..YYYY.', '...YY..', '..YY...', '.YY....', '.Y.....']];
+    const SP = { H: '#e8574c', F: '#d89a58', f: '#efe4c8', W: '#5aa8e0', Y: '#ecd050' };
+    SI.forEach((rows, i) => ($(`si${i}`) as HTMLCanvasElement).getContext('2d')!.drawImage(bitmap(rows, SP, 1), 0, 0));
+    const IB: Record<string, string[]> = {
+      bInv: ['..aaaaa..', '.a.....a.', 'bbbbbbbbb', 'bBBBBBBBb', 'bBBccBBBb', 'bBBccBBBb', 'bBBBBBBBb', 'bBBBBBBBb', 'bbbbbbbbb'],
+      bCraft: ['......mm.', '.....mMm.', '....mMm..', '...mMm...', '..LL.....', '.LL......', 'LL.......', 'L........', '.........'],
+      bBuild: ['....r....', '...rrr...', '..rrrrr..', '.rrrrrrr.', 'rrrrrrrrr', '.wwwwwww.', '.wnwwwnw.', '.wwwddww.', '.wwwddww.'],
+      bMap: ['ppp.ppp..', 'pqp.pqp.p', 'ppqpppqpp', 'pqppxpppq', 'ppppxxppp', 'pqpppxppq', 'ppqpppqpp', 'pqp.pqp.p', 'ppp.ppp..'],
+      bNpc: ['..h...h..', '.hhh.hhh.', '.sss.sss.', '..s...s..', '.ccc.jjj.', 'ccccjjjjj', 'ccccjjjjj', '.c.c.j.j.', '.c.c.j.j.'],
+      bMenu: ['.........', 'ggggggggg', 'ggggggggg', '.........', 'ggggggggg', 'ggggggggg', '.........', 'ggggggggg', 'ggggggggg'],
+    };
+    const IP = { a: '#8a6a44', b: '#6a4a2a', B: '#8a6436', c: '#c8a050', m: '#c0c4c8', M: '#e8eaec', L: '#8a5a30', r: '#a84a2e', w: '#c8aa78', n: '#3a5a7a', d: '#4a3020',
+      p: '#b8a47a', q: '#8a7a56', x: '#c84a3a', h: '#4a3020', s: '#d0a478', c2: '#4e5a36', j: '#5a6e8a', g: '#d6caac' } as Record<string, string>;
+    IP['c'] = '#c8a050';
+    for (const [id, rows] of Object.entries(IB)) {
+      const pal = id === 'bNpc' ? { ...IP, c: '#5e6e3e' } : IP;
+      ($(id).querySelector('canvas') as HTMLCanvasElement).getContext('2d')!.drawImage(bitmap(rows, pal, 1), 0, 0);
+    }
     $('bMenu').onclick = () => this.openMenu();
     $('bInv').onclick = () => this.toggle('inv');
     $('bCraft').onclick = () => this.toggle('craft');
@@ -62,10 +94,6 @@ export class Hud {
     $('bMap').onclick = () => this.toggle('map');
     $('bNpc').onclick = () => this.toggle('npcs');
     $('bMore').onclick = () => this.openMore();
-    const SI = [['.HH.HH.', 'HHHHHHH', 'HHHHHHH', '.HHHHH.', '..HHH..', '...H...', '.......'], ['....FF.', '...FFFF', '..FFFF.', '.FFFF..', 'ffFF...', 'ff.....', '.......'],
-      ['...W...', '..WWW..', '.WWWWW.', 'WWWWWWW', 'WWWWWWW', '.WWWWW.', '..WWW..'], ['....YY.', '...YY..', '..YYYY.', '...YY..', '..YY...', '.YY....', '.Y.....']];
-    const SP = { H: '#d04a40', F: '#c98a4a', f: '#e8dcc0', W: '#4a9ad0', Y: '#e0c040' };
-    SI.forEach((rows, i) => ($(`si${i}`) as HTMLCanvasElement).getContext('2d')!.drawImage(bitmap(rows, SP, 1), 0, 0));
     $('clock').onclick = (e) => {
       if ((e.target as HTMLElement).tagName === 'BUTTON') return;
       const s = this.getState(), order = [1, 2, 4, 0];
@@ -93,12 +121,14 @@ export class Hud {
 
   update(s: GameState, place: string) {
     const st = s.stats, vals = [st.health, st.hunger, st.thirst, st.energy];
-    vals.forEach((v, i) => ($(`b${i}`) as HTMLElement).style.width = `${v}%`);
+    vals.forEach((v, i) => { const r = $(`r${i}`); r.style.setProperty('--v', String(Math.round(v))); r.classList.toggle('low', v < 25); });
     const eff: string[] = [];
     if (st.sick > 0) eff.push('Malade'); if (st.hunger < 15) eff.push('Affamée'); if (st.thirst < 15) eff.push('Assoiffée'); if (st.energy < 15) eff.push('Épuisée');
     $('effects').textContent = eff.join(' · ');
     const c = clock(s);
-    $('clk').textContent = c.label; $('phase').textContent = phase(s) + (raining(s) ? ' · pluie' : '') + (s.speed === 0 ? ' · PAUSE' : s.speed > 1 ? ` · ×${s.speed}` : '');
+    $('clk').textContent = c.label.replace('  ·  ', ' · '); $('phase').textContent = phase(s) + (raining(s) ? ' · pluie' : '') + (s.speed === 0 ? ' · PAUSE' : s.speed > 1 ? ` · ×${s.speed}` : '');
+    const wkey = (raining(s) ? 'r' : 's') + (phase(s) === 'Nuit' ? 'n' : 'd');
+    if (wkey !== this.lastWx) { this.lastWx = wkey; this.drawWeather(wkey); }
     document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.classList.toggle('on', Number(b.dataset.sp) === s.speed));
     $('place').textContent = place;
     const w = weight(s);
@@ -129,8 +159,9 @@ export class Hud {
     if (sig === this.lastActions) return;
     this.lastActions = sig;
     const el = $('actions');
-    el.innerHTML = '<div class="title">Actions</div>';
-    for (const a of list) {
+    el.innerHTML = '';
+    const sorted = [...list.filter(a => a.main), ...list.filter(a => !a.main)];
+    for (const a of sorted) {
       const b = document.createElement('button');
       if (a.main) b.className = 'main';
       b.disabled = !!a.disabled;
@@ -140,10 +171,11 @@ export class Hud {
       el.appendChild(b);
     }
   }
-  toast(msg: string, ms = 2600) {
-    const t = $('toast'); t.innerHTML = msg; t.style.opacity = '1';
-    clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (t.style.opacity = '0'), ms);
+  toast(msg: string, ms = 3200) {
+    const log = $('log'), e = document.createElement('div');
+    e.className = 'msg'; e.innerHTML = msg; log.appendChild(e);
+    while (log.children.length > 4) log.firstChild!.remove();
+    setTimeout(() => { e.classList.add('out'); setTimeout(() => e.remove(), 500); }, ms);
   }
   tooltip(html: string | null, x = 0, y = 0) {
     const t = $('tooltip');
@@ -199,13 +231,14 @@ export class Hud {
       <p class="muted">Partie : graine ${s.seed} · ${clock(s).label}. La partie est sauvegardée automatiquement sur cet appareil.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         <button id="mSave">Sauvegarder maintenant</button><button id="mExp">Exporter la sauvegarde</button>
-        <button id="mImp">Importer une sauvegarde</button><button id="mNew">Nouvelle partie</button></div>
+        <button id="mImp">Importer une sauvegarde</button><button id="mNew">Nouvelle partie</button><button id="mFs">Plein écran</button></div>
       <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller / interagir, E récolter, R dormir, C fabriquer, B construire, M carte, P survivants, I sac, Espace pause, 1-6 objets rapides, Échap fermer.<br>
       Téléphone : toucher pour se déplacer, boutons d'action à droite.</p>`;
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();
     $('mSave').onclick = () => this.cb.menu('save'); $('mExp').onclick = () => this.cb.menu('export');
     $('mImp').onclick = () => this.cb.menu('import');
+    $('mFs').onclick = () => (window as any).__fullscreen?.();
     $('mNew').onclick = () => { if (confirm('Commencer une nouvelle partie ? La partie actuelle sera remplacée (exporte-la d\'abord si tu veux la garder).')) this.cb.menu('new'); };
   }
   openBuild() {

@@ -80,3 +80,15 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     });
   }).catch(() => {});
 }
+
+// Plein écran : sur Android (et PC), on passe en vrai plein écran au premier toucher et on verrouille le paysage.
+// Sur iPhone, l'API n'existe pas : l'appli installée utilise la barre d'état translucide (voir index.html).
+export function goFullscreen() {
+  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  if (document.fullscreenElement) return;
+  const p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions) : (el.webkitRequestFullscreen?.(), Promise.resolve());
+  Promise.resolve(p).then(() => (screen.orientation as any)?.lock?.('landscape')).catch(() => {});
+}
+(window as any).__fullscreen = goFullscreen;
+const coarse = matchMedia('(pointer: coarse)').matches;
+if (coarse) addEventListener('pointerdown', () => goFullscreen(), { once: true });
