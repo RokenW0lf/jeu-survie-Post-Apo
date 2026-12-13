@@ -1,6 +1,6 @@
 import type { ItemId } from './items';
 
-export type StructType = 'abri' | 'coffre' | 'foyer' | 'collecteur' | 'potager';
+export type StructType = 'abri' | 'coffre' | 'foyer' | 'collecteur' | 'potager' | 'etabli' | 'champ' | 'clapier' | 'puits' | 'dortoir' | 'palissade' | 'tour' | 'forge' | 'radio';
 export interface Structure {
   id: string; type: StructType; x: number; y: number;   // x, y : pied de la structure, en pixels monde
   built: boolean; progress: number;                       // minutes de chantier déjà faites
@@ -10,7 +10,7 @@ export interface Structure {
 }
 export interface StructDef {
   type: StructType; name: string; cost: Partial<Record<ItemId, number>>; minutes: number;
-  w: number; h: number; desc: string; cap?: number; period?: number; product?: ItemId;
+  w: number; h: number; desc: string; cap?: number; period?: number; product?: ItemId; tech?: string;
 }
 export const STRUCTS: Record<StructType, StructDef> = {
   abri: { type: 'abri', name: 'Abri de fortune', cost: { bois: 6, chiffon: 2 }, minutes: 90, w: 40, h: 28,
@@ -23,6 +23,24 @@ export const STRUCTS: Record<StructType, StructDef> = {
     desc: 'Remplit 1 bouteille d\'eau propre toutes les 8 h, toutes les 2 h sous la pluie (4 max).', cap: 4, period: 480, product: 'eau_propre' },
   potager: { type: 'potager', name: 'Potager', cost: { bois: 2, pierre: 2, baies: 3 }, minutes: 60, w: 30, h: 20,
     desc: 'Des baies replantées : 1 récolte toutes les 12 h (6 max).', cap: 6, period: 720, product: 'baies' },
+  etabli: { type: 'etabli', name: 'Établi', cost: { bois: 6, pierre: 2 }, minutes: 50, w: 26, h: 14,
+    desc: 'Pour étudier les documents trouvés : chacun donne des points de recherche (onglet Recherche).' },
+  champ: { type: 'champ', name: 'Champ de pommes de terre', cost: { bois: 4, pierre: 2 }, minutes: 80, w: 40, h: 24, tech: 'tubercules',
+    desc: '2 pommes de terre toutes les 12 h (8 max).', cap: 8, period: 360, product: 'patate' },
+  clapier: { type: 'clapier', name: 'Clapier', cost: { bois: 6, ferraille: 1, baies: 4 }, minutes: 70, w: 24, h: 14, tech: 'elevage',
+    desc: '1 viande crue toutes les 16 h (3 max).', cap: 3, period: 960, product: 'viande_crue' },
+  puits: { type: 'puits', name: 'Puits', cost: { pierre: 8, bois: 2 }, minutes: 120, w: 18, h: 16, tech: 'puits',
+    desc: '1 bouteille d\'eau propre toutes les 90 min (10 max).', cap: 10, period: 90, product: 'eau_propre' },
+  dortoir: { type: 'dortoir', name: 'Dortoir', cost: { bois: 14, chiffon: 4, pierre: 4 }, minutes: 180, w: 48, h: 30, tech: 'dortoir',
+    desc: 'Loge 4 résidents. Recrutement plus facile, meilleur moral.' },
+  palissade: { type: 'palissade', name: 'Palissade', cost: { bois: 4 }, minutes: 25, w: 32, h: 12, tech: 'palissade',
+    desc: 'Section de mur en rondins pour clore le camp.' },
+  tour: { type: 'tour', name: 'Tour de guet', cost: { bois: 10, pierre: 2 }, minutes: 120, w: 18, h: 18, tech: 'palissade',
+    desc: 'Révèle la carte loin autour du camp.' },
+  forge: { type: 'forge', name: 'Forge', cost: { pierre: 10, ferraille: 4, bois: 4 }, minutes: 150, w: 26, h: 18, tech: 'forge',
+    desc: 'Permet de forger couteaux et cartouches.' },
+  radio: { type: 'radio', name: 'Radio de fortune', cost: { ferraille: 6, piles: 2, bois: 3 }, minutes: 120, w: 18, h: 20, tech: 'radio',
+    desc: 'Chaque jour : révèle des lieux lointains sur la carte et attire parfois un survivant.' },
 };
 
 /** Fait avancer la production des structures de `minutes`. */
@@ -92,16 +110,54 @@ export function structCanvas(type: StructType, opt: { built: boolean; lit?: bool
     px(g, 0, 0, W, 5, '#5e6a3e'); px(g, 0, 0, W, 1, '#7a8650'); px(g, 3, 1, W - 6, 3, '#2a4a5a');
     const lvl = Math.round(Math.min(1, (opt.stock || 0) / 4) * (W - 8));
     if (lvl > 0) px(g, 4, 2, lvl, 1, '#6aa0bf');
-  } else if (type === 'potager') {
+  } else if (type === 'etabli') {
+    shadow(g, W / 2 + 3, H - 2, W / 2, 3, 0.45);
+    px(g, 0, 3, W, 6, '#7a5a38'); px(g, 0, 3, W, 1, '#9a7a50'); px(g, 0, 8, W, 1, '#4a3420');
+    px(g, 1, 9, 2, H - 9, '#4a3420'); px(g, W - 3, 9, 2, H - 9, '#4a3420');
+    px(g, 4, 1, 6, 3, '#d8ccaa'); px(g, 5, 2, 4, 1, '#6a6050'); px(g, 14, 2, 6, 2, '#8a8e92');
+  } else if (type === 'champ' || type === 'potager') {
     shadow(g, W / 2 + 2, H / 2 + 2, W / 2, H / 2.2, 0.3);
     px(g, 0, 0, W, H, '#3a2e22');
     for (let y = 1; y < H; y += 4) { px(g, 1, y, W - 2, 2, '#4a3a2a'); px(g, 1, y + 2, W - 2, 1, '#2a2018'); }
-    const n = Math.min(1, (opt.stock || 0) / 6);
+    const n = Math.min(1, (opt.stock || 0) / (type === 'champ' ? 8 : 6));
     for (let y = 1; y < H - 1; y += 4) for (let x = 2; x < W - 2; x += 4) {
       px(g, x, y, 2, 2, '#3e5a2c'); px(g, x, y, 1, 1, '#5e8240');
-      if (n > ((x * 7 + y * 3) % 10) / 10) px(g, x + 1, y + 1, 1, 1, '#5a5ab0');
+      if (n > ((x * 7 + y * 3) % 10) / 10) px(g, x + 1, y + 1, 1, 1, type === 'champ' ? '#c8a060' : '#5a5ab0');
     }
     px(g, 0, 0, W, 1, '#5a4630'); px(g, 0, H - 1, W, 1, '#2a2018');
+  } else if (type === 'clapier') {
+    shadow(g, W / 2 + 3, H - 2, W / 2, 3, 0.45);
+    px(g, 0, 2, W, H - 2, '#6a4a2a'); px(g, 0, 0, W, 3, '#4a4038'); px(g, 0, 0, W, 1, '#6a5e50');
+    for (let x = 2; x < W - 2; x += 3) px(g, x, 4, 1, H - 6, '#3a2a1a');
+    px(g, 5, 7, 3, 2, '#c8c0b0'); px(g, 14, 8, 3, 2, '#8a7a6a');
+  } else if (type === 'puits') {
+    shadow(g, W / 2 + 3, H - 3, W / 2, 3, 0.45);
+    px(g, 2, 7, W - 4, H - 7, '#6a665e'); for (let x = 2; x < W - 2; x += 4) px(g, x, 7, 1, H - 7, '#4a4640');
+    px(g, 4, 8, W - 8, 3, '#1a2a34');
+    px(g, 2, 0, 2, 8, '#5a4030'); px(g, W - 4, 0, 2, 8, '#5a4030'); px(g, 0, 0, W, 2, '#7a5a38'); px(g, W / 2, 2, 1, 6, '#8a8a84');
+  } else if (type === 'dortoir') {
+    shadow(g, W / 2 + 4, H / 2 + 4, W / 2 + 1, H / 2, 0.45);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) px(g, x, y, 1, 1, y < H / 2 ? ((x >> 1) % 2 ? '#6a5438' : '#5e4a32') : ((x >> 1) % 2 ? '#4a3a26' : '#42341f'));
+    px(g, 0, Math.floor(H / 2), W, 1, '#8a6a48'); px(g, 0, H - 1, W, 1, '#1e160e');
+    px(g, W / 2 - 3, H - 7, 6, 7, '#2a1e14'); px(g, 6, H - 8, 4, 3, '#2b3a44'); px(g, W - 10, H - 8, 4, 3, '#2b3a44');
+  } else if (type === 'palissade') {
+    shadow(g, W / 2 + 3, H - 2, W / 2, 2, 0.4);
+    for (let x = 0; x < W; x += 4) { px(g, x, 0, 4, H, '#6a4a2a'); px(g, x, 0, 1, H, '#8a6a42'); px(g, x + 1, 0, 2, 2, '#3a2a1a'); }
+    px(g, 0, 4, W, 1, '#3a2a1a'); px(g, 0, H - 4, W, 1, '#3a2a1a');
+  } else if (type === 'tour') {
+    shadow(g, W / 2 + 6, H - 2, W / 2 + 2, 3, 0.4);
+    px(g, 2, 6, 2, H - 6, '#5a4030'); px(g, W - 4, 6, 2, H - 6, '#5a4030');
+    for (let y = 8; y < H; y += 4) px(g, 3, y, W - 6, 1, '#4a3424');
+    px(g, 0, 0, W, 7, '#6a5038'); px(g, 2, 2, W - 4, 3, '#1a1612'); px(g, 0, 0, W, 1, '#8a6a48');
+  } else if (type === 'forge') {
+    shadow(g, W / 2 + 3, H - 2, W / 2, 3, 0.45);
+    px(g, 0, 4, W, H - 4, '#5e5a52'); for (let y = 5; y < H; y += 3) px(g, 0, y, W, 1, '#4a4640');
+    px(g, 3, 8, 8, 6, '#1a1210'); px(g, 4, 10, 6, 3, opt.lit === false ? '#3a1a10' : '#ff7a20'); px(g, 5, 11, 4, 1, '#ffd080');
+    px(g, W - 9, 0, 5, 8, '#4a4640'); px(g, 14, 9, 8, 3, '#3a3a3a'); px(g, 15, 8, 6, 1, '#6a6a6a');
+  } else if (type === 'radio') {
+    shadow(g, W / 2 + 3, H - 2, W / 2, 3, 0.45);
+    px(g, 2, H - 9, W - 4, 9, '#5a6058'); px(g, 4, H - 7, 6, 4, '#2a3a2a'); px(g, 5, H - 6, 2, 1, '#8aff8a'); px(g, 12, H - 7, 2, 2, '#c8a040');
+    px(g, W / 2, 0, 1, H - 9, '#8a8e92'); px(g, W / 2 - 3, 2, 7, 1, '#8a8e92'); px(g, W / 2 - 2, 5, 5, 1, '#8a8e92'); px(g, W / 2, 0, 1, 1, '#e83a2a');
   }
   return c;
 }

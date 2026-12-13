@@ -6,6 +6,14 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.6 — Évolution
+
+- **Compétences** qui progressent en pratiquant : Survie, Récolte, Fouille, Combat, Artisanat, Commandement.
+- **Talents** (touche K) : chaque niveau gagné donne un point à dépenser dans 5 branches (Survivante, Pisteuse, Combattante, Artisane, Meneuse). À toi de choisir ta spécialisation.
+- **Recherche** (touche T) : trouve des documents, étudie-les à l'établi, puis choisis ce que ta colonie découvre : agriculture, puits, herboristerie, tannerie, forge, dortoir, fortifications, radio.
+- **Nouveaux bâtiments** : établi, champ de pommes de terre, clapier, puits, dortoir, palissade, tour de guet, forge, radio.
+- **Équipement** : manteau de fourrure contre le froid, armure de cuir en combat.
+
 ## Nouveautés 0.5 — Dangers
 
 - **Faune** : meutes de loups, sangliers et ours selon le biome, plus agressifs la nuit.

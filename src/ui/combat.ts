@@ -9,14 +9,17 @@ import { add, GameState, has, take } from '../game/state';
 import { bitmap, CHAR, CHAR_PAL } from '../game/sprites';
 
 interface Unit { id: number; kind: FoeKind | 'player'; name: string; hp: number; max: number; x: number; y: number; }
-const W = 9, H = 5, AP = 4;
+const W = 9, H = 5, BASE_AP = 4;
+export interface CombatMods { ap: number; acc: number; melee: number; gunAcc: number; gunRange: number; crit: number; armor: number; secondWind: boolean; }
 const $ = (id: string) => document.getElementById(id)!;
 
-export interface CombatEnd { result: 'win' | 'lose' | 'fled'; loot: string[]; }
+export interface CombatEnd { result: 'win' | 'lose' | 'fled'; loot: string[]; hits: number; kills: number; secondWind: boolean; }
 
 export class Combat {
   private units: Unit[] = [];
-  private ap = AP;
+  private ap = BASE_AP;
+  private AP = BASE_AP;
+  private hits = 0; private usedSecondWind = false;
   private mode: 'act' | 'shoot' = 'act';
   private busy = false;
   private over = false; // combat terminé : on n'affiche plus que « Continuer »
@@ -26,7 +29,8 @@ export class Combat {
   private hover: { x: number; y: number } | null = null;
   private flash = new Map<number, string>();
 
-  constructor(private s: GameState, kinds: FoeKind[], private title: string, private onEnd: (e: CombatEnd) => void) {
+  constructor(private s: GameState, kinds: FoeKind[], private title: string, private onEnd: (e: CombatEnd) => void, private md: CombatMods) {
+    this.AP = this.ap = BASE_AP + md.ap;
     this.units.push({ id: 0, kind: 'player', name: s.name, hp: s.stats.health, max: 100, x: 1, y: 2 });
     const rows = [2, 1, 3, 0, 4];
     kinds.forEach((k, i) => this.units.push({ id: i + 1, kind: k, name: FOES[k].name, hp: FOES[k].hp, max: FOES[k].hp, x: 7 + (i % 2), y: rows[i % 5] }));
@@ -63,7 +67,7 @@ export class Combat {
   private refresh() {
     if (this.over) { this.draw(); return; }
     const w = this.weapon();
-    $('cb-ap').innerHTML = `Points d'action : ${'<b class="apdot">●</b>'.repeat(this.ap)}${'<b class="apdot off">●</b>'.repeat(AP - this.ap)}`;
+    $('cb-ap').innerHTML = `Points d'action : ${'<b class="apdot">●</b>'.repeat(this.ap)}${'<b class="apdot off">●</b>'.repeat(Math.max(0, this.AP - this.ap))}`;
     $('cb-wpn').textContent = `Arme : ${w.name}${has(this.s, 'fusil') ? ` · fusil (${this.s.inv.munitions || 0} cartouches)` : ''}`;
     const b = $('cb-btns');
     b.innerHTML = '';
@@ -80,8 +84,8 @@ export class Combat {
     const c = this.cell(e); if (!c) return;
     const u = this.at(c.x, c.y);
     if (this.mode === 'shoot') {
-      if (u && u.kind !== 'player' && this.dist(this.me, u) <= GUN.range!) { this.attack(u, GUN); this.mode = 'act'; }
-      else this.say('Hors de portée : touche un ennemi à 6 cases au plus.');
+      if (u && u.kind !== 'player' && this.dist(this.me, u) <= GUN.range! + this.md.gunRange) { this.attack(u, GUN); this.mode = 'act'; }
+      else this.say(`Hors de portée : touche un ennemi à ${GUN.range! + this.md.gunRange} cases au plus.`);
       this.refresh(); return;
     }
     if (u && u.kind !== 'player') {
@@ -98,12 +102,14 @@ export class Combat {
   private attack(target: Unit, w: Weapon) {
     this.ap -= 2;
     if (w.id === 'fusil') take(this.s, 'munitions');
-    const acc = w.acc - (w.id === 'fusil' ? (this.dist(this.me, target) - 1) * 0.04 : 0);
+    const acc = w.acc + this.md.acc + (w.id === 'fusil' ? this.md.gunAcc - (this.dist(this.me, target) - 1) * 0.04 : 0);
     if (Math.random() < acc) {
-      const dmg = this.roll(w.dmg[0], w.dmg[1]);
+      this.hits++;
+      const crit = Math.random() < this.md.crit;
+      const dmg = (this.roll(w.dmg[0], w.dmg[1]) + (w.id === 'fusil' ? 0 : this.md.melee)) * (crit ? 2 : 1);
       target.hp = Math.max(0, target.hp - dmg);
       this.flash.set(target.id, '#ff3a2a');
-      this.say(`${w.id === 'fusil' ? 'Tu tires' : 'Tu frappes'} : ${target.name} perd ${dmg} PV${target.hp <= 0 ? ' et s\'effondre !' : '.'}`);
+      this.say(`${crit ? '<b>Critique !</b> ' : ''}${w.id === 'fusil' ? 'Tu tires' : 'Tu frappes'} : ${target.name} perd ${dmg} PV${target.hp <= 0 ? ' et s\'effondre !' : '.'}`);
     } else { this.flash.set(target.id, '#ffffff'); this.say(`${w.id === 'fusil' ? 'Ton tir manque' : 'Tu rates'} ${target.name}.`); }
     setTimeout(() => { this.flash.clear(); this.draw(); }, 220);
     if (!this.foes().length) this.finish('win');
@@ -130,7 +136,7 @@ export class Combat {
     let i = 0;
     const step = () => {
       if (this.me.hp <= 0) return;
-      if (i >= foes.length) { this.busy = false; this.ap = AP; this.refresh(); return; }
+      if (i >= foes.length) { this.busy = false; this.ap = this.AP; this.refresh(); return; }
       const f = foes[i++], d = FOES[f.kind as FoeKind];
       if (f.hp <= 0) return step();
       const inRange = d.range ? this.dist(f, this.me) <= d.range : this.dist(f, this.me) <= 1;
@@ -151,8 +157,9 @@ export class Combat {
       const can = d.range ? this.dist(f, this.me) <= d.range : this.dist(f, this.me) <= 1;
       if (can) {
         if (Math.random() < d.acc) {
-          const dmg = this.roll(d.dmg[0], d.dmg[1]);
-          this.me.hp = Math.max(0, this.me.hp - dmg); this.sync(); this.flash.set(0, '#ff3a2a');
+          const dmg = Math.max(1, Math.round(this.roll(d.dmg[0], d.dmg[1]) * this.md.armor));
+          this.me.hp = Math.max(0, this.me.hp - dmg);
+          if (this.me.hp <= 0 && this.md.secondWind && !this.usedSecondWind) { this.usedSecondWind = true; this.me.hp = 15; this.say('<b>Second souffle !</b> Tu te relèves à 15 PV.'); } this.sync(); this.flash.set(0, '#ff3a2a');
           this.say(`${f.name} ${d.range ? 'tire et te touche' : f.kind === 'raider' ? 'te frappe' : 'te mord'} : −${dmg} PV.`);
         } else { this.flash.set(0, '#ffffff'); this.say(`${f.name} ${d.range ? 'tire et te manque' : 'te manque'}.`); }
       }
@@ -172,10 +179,12 @@ export class Combat {
       const n = this.roll(e.n[0], e.n[1]); add(this.s, e.id, n); loot.push(`+${n} ${ITEMS[e.id].name}`);
     }
     const box = $('cb-btns');
-    if (result === 'lose') { $('combat').style.display = 'none'; this.onEnd({ result, loot }); return; }
+    const kills = this.units.filter(u => u.kind !== 'player' && u.hp <= 0).length;
+    const end = { result, loot, hits: this.hits, kills, secondWind: this.usedSecondWind };
+    if (result === 'lose') { $('combat').style.display = 'none'; this.onEnd(end); return; }
     box.innerHTML = `<div style="flex:1">${result === 'win' ? `<b style="color:var(--green)">Victoire !</b> ${loot.join(' · ') || 'Rien à récupérer.'}` : '<b>Tu t\'es échappée.</b>'}</div>`;
     const b = document.createElement('button'); b.className = 'main'; b.textContent = 'Continuer';
-    b.onclick = () => { $('combat').style.display = 'none'; this.onEnd({ result, loot }); };
+    b.onclick = () => { $('combat').style.display = 'none'; this.onEnd(end); };
     box.appendChild(b);
     this.draw();
   }
@@ -191,7 +200,7 @@ export class Combat {
     if (!this.busy) {
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const u = this.at(x, y), d = this.dist(this.me, { x, y });
-        if (this.mode === 'shoot') { if (u && u.kind !== 'player' && d <= GUN.range!) { g.strokeStyle = '#ff6a4a'; g.lineWidth = 2; g.strokeRect(x * C + 2, y * C + 2, C - 4, C - 4); } continue; }
+        if (this.mode === 'shoot') { if (u && u.kind !== 'player' && d <= GUN.range! + this.md.gunRange) { g.strokeStyle = '#ff6a4a'; g.lineWidth = 2; g.strokeRect(x * C + 2, y * C + 2, C - 4, C - 4); } continue; }
         if (!u && d <= this.ap && d > 0) { g.fillStyle = 'rgba(230,200,110,.16)'; g.fillRect(x * C + 1, y * C + 1, C - 2, C - 2); }
         if (u && u.kind !== 'player' && d <= 1 && this.ap >= 2) { g.strokeStyle = '#e8b04e'; g.lineWidth = 2; g.strokeRect(x * C + 2, y * C + 2, C - 4, C - 4); }
       }

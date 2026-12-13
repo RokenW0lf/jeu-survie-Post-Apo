@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.5 — Dangers**
+Version en ligne : **0.6 — Évolution**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -58,8 +58,11 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Température corporelle détaillée, vêtements
 - [ ] Radiation (au lieu d'une simple perte de santé en zone contaminée)
 - [ ] Blessures localisées, saignement, fractures
-- [ ] Compétences qui progressent par la pratique
-- [ ] Équipement porté (tête, torse, jambes, pieds, sac, armes, lampe)
+- [x] 6 compétences qui progressent par la pratique (Survie, Récolte, Fouille, Combat, Artisanat, Commandement), niveaux 0 à 10
+- [x] Arbre de talents à 5 branches (Survivante, Pisteuse, Combattante, Artisane, Meneuse), 20 talents : 1 point par niveau gagné
+- [ ] Plus de talents (tiers 5 et 6), talents croisés entre branches, respécialisation
+- [x] Équipement porté : un emplacement vêtement/armure (manteau de fourrure, armure de cuir)
+- [ ] Équipement complet (tête, torse, jambes, pieds, sac, lampe), sacs plus grands
 - [ ] Création du personnage (nom, apparence, origine)
 - [ ] Moral
 
@@ -85,7 +88,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Sac limité au poids, objets consommables
 - [x] Récolte : bois, pierres, baies, eau
 - [x] Fabrication : bandage, couteau de pierre, feu de camp, eau bouillie
-- [ ] Recettes par compétence, plans à trouver
+- [x] Recherche : documents trouvés en fouillant, étudiés à l'établi → points de recherche ; 9 technologies en 5 branches qui débloquent recettes et bâtiments
+- [ ] Arbre technologique complet (âges : survie → village → industrie → électricité → chemin de fer), plans rares à trouver
 - [ ] Durabilité et réparation des objets
 - [ ] Démontage d'objets
 - [ ] Péremption de la nourriture
@@ -97,7 +101,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Livraison des matériaux par des porteurs (pour l'instant pris au placement)
 - [x] Premier refuge : abri, coffre, foyer en pierre, collecteur d'eau de pluie, potager
 - [ ] Démolir / déplacer une construction
-- [ ] Catalogue de bâtiments (logement, alimentation, eau, production, santé, défense…)
+- [x] Premiers bâtiments débloqués par la recherche : établi, champ de pommes de terre, clapier, puits, dortoir, palissade, tour de guet, forge, radio
+- [ ] Catalogue de bâtiments complet (logement, alimentation, eau, production, santé, défense…)
 - [ ] Améliorations par niveaux, entretien, démolition
 - [ ] Routes (terre → pavée), ponts
 - [ ] Chemin de fer, gares, lignes

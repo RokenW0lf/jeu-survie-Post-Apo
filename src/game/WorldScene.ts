@@ -9,6 +9,7 @@ import { Found, WorldMap } from '../ui/worldmap';
 import type { Route } from '../world/route';
 import { Band, chunkBand, FOES, FoeKind, foeCanvas, travelEncounter } from './fauna';
 import { Combat } from '../ui/combat';
+import { campMods, combatMods, gainXp, level, needsMods, perk, prog, recruitBonus, SKILLS, SkillKey, tech, timeMult } from './progress';
 import { biomeOf, fields, roadDist } from '../world/gen';
 import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
@@ -20,7 +21,8 @@ import type { Action, Hud } from '../ui/hud';
 import { saveLocal } from '../save/save';
 
 type Dir = 'down' | 'up' | 'left' | 'right';
-interface Task { label: string; total: number; done: number; speed: number; sleeping?: boolean; onDone: () => void; }
+interface Task { label: string; total: number; done: number; speed: number; sleeping?: boolean; onDone: () => void;
+  skill?: SkillKey; xp?: number; kind?: 'craft' | 'build'; noScale?: boolean; }
 
 const BIOME_FR: Record<Biome, string> = { grass: 'Prairie', forest: 'Forêt', pine: 'Forêt de pins', dry: 'Steppe sèche', swamp: 'Marais', rock: 'Rocaille',
   snow: 'Toundra enneigée', toxic: 'Zone contaminée', ash: 'Cratère', sand: 'Rivage', shallow: 'Eau peu profonde', deep: 'Eau profonde',
@@ -52,6 +54,7 @@ export class WorldScene extends Phaser.Scene {
   private bands = new Map<string, { band: Band; sprs: Phaser.GameObjects.Image[]; x: number; y: number; tx: number; ty: number; wait: number; cool: number }>();
   private combat: Combat | null = null;
   private evClock = 0;
+  private travelXp = 0;
   private dugImgs = new Map<string, Phaser.GameObjects.Image>();
   private pois = new Map<string, Poi>();
   private player!: Phaser.GameObjects.Sprite;
@@ -283,7 +286,7 @@ export class WorldScene extends Phaser.Scene {
   private allNpcs(): Npc[] { return [...this.wild.values(), ...this.s.npcs]; }
   private residents() { return this.s.npcs.filter(n => n.status === 'resident'); }
   private campCenter(): { x: number; y: number } | null {
-    const st = this.s.structures.find(x => x.type === 'abri' && x.built) || this.s.structures.find(x => x.type === 'foyer') || this.s.structures[0];
+    const st = this.s.structures.find(x => (x.type === 'abri' || x.type === 'dortoir') && x.built) || this.s.structures.find(x => x.type === 'foyer') || this.s.structures[0];
     return st ? { x: st.x, y: st.y + 10 } : null;
   }
   private nearNpc(): Npc | null {
@@ -344,10 +347,10 @@ export class WorldScene extends Phaser.Scene {
   private talk(n: Npc) {
     this.persistWild(n);
     const resident = n.status === 'resident';
-    const shelter = this.s.structures.some(x => x.type === 'abri' && x.built);
+    const shelter = this.s.structures.some(x => (x.type === 'abri' || x.type === 'dortoir') && x.built);
     const wait = this.s.time - n.lastAsk < 720;
     this.hud.openTalk(n, resident, {
-      chance: recruitChance(n, shelter, this.residents().length), canAsk: !wait, food: !!this.foodInInv(),
+      chance: recruitChance(n, shelter, this.residents().length, recruitBonus(this.s)), canAsk: !wait, food: !!this.foodInInv(),
       why: wait ? 'Tu lui as déjà demandé récemment : reviens dans quelques heures.' : !shelter ? 'Sans abri construit au camp, peu de survivants acceptent de venir.' : undefined,
     });
   }
@@ -356,6 +359,7 @@ export class WorldScene extends Phaser.Scene {
     if (act === 'gift') {
       const f = this.foodInInv(); if (!f || !take(s, f)) return;
       n.gifts++; n.hunger = Math.min(100, n.hunger + (f === 'conserve' ? 35 : f === 'biscuits' ? 20 : 8)); n.morale = Math.min(100, n.morale + 5);
+      this.xp('commandement', 4);
       this.hud.toast(`Tu donnes : ${ITEMS[f].name}. ${n.name} te remercie.`); this.talk(n); return;
     }
     if (act === 'job' && job) { n.job = job; this.hud.toast(`${n.name} : ${JOBS[job].name}`); return; }
@@ -365,9 +369,9 @@ export class WorldScene extends Phaser.Scene {
       this.hud.close(); this.hud.toast(`${n.name} quitte le camp.`); return;
     }
     if (act === 'recruit') {
-      const shelter = s.structures.some(x => x.type === 'abri' && x.built);
-      if (Math.random() < recruitChance(n, shelter, this.residents().length)) {
-        n.status = 'resident'; n.job = 'repos'; n.loyalty = 20;
+      const shelter = s.structures.some(x => (x.type === 'abri' || x.type === 'dortoir') && x.built);
+      if (Math.random() < recruitChance(n, shelter, this.residents().length, recruitBonus(this.s))) {
+        n.status = 'resident'; n.job = 'repos'; n.loyalty = 20; this.xp('commandement', 25);
         const c = this.campCenter(); if (c) { n.x = c.x; n.y = c.y; }
         this.npcSpr.get(n.id)?.spr.destroy(); this.npcSpr.delete(n.id);
         this.hud.close();
@@ -386,12 +390,36 @@ export class WorldScene extends Phaser.Scene {
     while (s.lastHour < H && k++ < 240) {
       s.lastHour++;
       const fire = s.structures.some(x => x.type === 'foyer' && (x.fuelUntil || 0) > s.lastHour * 60);
-      s.npcs = npcHour(s.npcs, s.lastHour % 24, s.structures, fire, { msg: m => this.hud.toast(m, 4500) });
+      const cm = campMods(s);
+      s.npcs = npcHour(s.npcs, s.lastHour % 24, s.structures, fire, { msg: m => this.hud.toast(m, 4500), morale: cm.morale, prod: cm.prod, loyal: cm.loyal });
+      if (s.lastHour % 24 === 0) this.newDay();
     }
     if (s.lastHour < H) s.lastHour = H;
     for (const id of before) if (!s.npcs.some(n => n.id === id)) { s.gone.push(id); this.npcSpr.get(id)?.spr.destroy(); this.npcSpr.delete(id); }
   }
-  private sheltered() { return this.s.structures.some(st => st.type === 'abri' && st.built && Math.hypot(st.x - this.player.x, st.y - this.player.y) < 26); }
+  /** Chaque jour : expérience de commandement, radio, tour de guet. */
+  private newDay() {
+    const s = this.s, res = this.residents().length;
+    if (res) this.xp('commandement', 3 * res);
+    if (s.structures.some(x => x.type === 'radio' && x.built)) {
+      const c = this.campCenter()!, found = s.found as Found[];
+      let n = 0;
+      for (const st of sitesIn(c.x / TILE - 1500, c.y / TILE - 1500, c.x / TILE + 1500, c.y / TILE + 1500, s.seed)) {
+        if (n >= 2 || found.some(f => f.id === st.id) || Math.random() > 0.08) continue;
+        found.push({ id: st.id, kind: st.kind, name: st.name, x: st.x, y: st.y, n: st.buildings.length }); n++;
+      }
+      if (n) this.hud.toast(`La radio capte des messages : ${n} lieu${n > 1 ? 'x' : ''} ajouté${n > 1 ? 's' : ''} à la carte.`, 5000);
+      if (Math.random() < 0.3) {
+        const nn = makeNpc(`r:${Math.floor(s.time)}`, c.x + 30, c.y + 20); this.wild.set(nn.id, nn);
+        this.hud.toast(`Un survivant a entendu ton appel radio : ${nn.name} attend au camp.`, 5000);
+      }
+    }
+    for (const t of s.structures) if (t.type === 'tour' && t.built) this.fog.reveal(t.x / TILE, t.y / TILE, 160);
+  }
+  private onBuilt(t: StructType) {
+    if (t === 'tour') { const st = this.s.structures.find(x => x.type === 'tour' && x.built)!; this.fog.reveal(st.x / TILE, st.y / TILE, 160); this.hud.toast('Depuis la tour, tu découvres les environs (carte).', 4000); }
+  }
+  private sheltered() { return this.s.structures.some(st => (st.type === 'abri' || st.type === 'dortoir') && st.built && Math.hypot(st.x - this.player.x, st.y - this.player.y) < 30); }
   private placeCache = { k: '', v: '' };
   placeName() {
     const t = this.playerTile(), k = `${t.x >> 2},${t.y >> 2}`;
@@ -406,10 +434,11 @@ export class WorldScene extends Phaser.Scene {
   /** Révèle la carte autour de la joueuse et découvre les lieux proches. */
   private revealAround() {
     const t = this.playerTile();
-    this.fog.reveal(t.x, t.y, this.travel ? 48 : 40);
+    const eye = perk(this.s, 'oeil') ? 2 : 1;
+    this.fog.reveal(t.x, t.y, (this.travel ? 48 : 40) * eye);
     const found = this.s.found as Found[];
     for (const st of sitesIn(t.x - 70, t.y - 70, t.x + 70, t.y + 70, this.s.seed)) {
-      if (found.some(f => f.id === st.id) || Math.hypot(st.x - t.x, st.y - t.y) > st.r + 40) continue;
+      if (found.some(f => f.id === st.id) || Math.hypot(st.x - t.x, st.y - t.y) > st.r + 40 * eye) continue;
       found.push({ id: st.id, kind: st.kind, name: st.name, x: st.x, y: st.y, n: st.buildings.length });
       this.hud.toast(`Lieu découvert : <b>${st.name}</b> (ajouté à la carte)`, 4000);
     }
@@ -469,6 +498,8 @@ export class WorldScene extends Phaser.Scene {
     if (k === 'b') { this.hud.toggle('build'); return; }
     if (k === 'm') { this.map.toggle(); return; }
     if (k === 'p') { this.hud.toggle('npcs'); return; }
+    if (k === 'k') { this.hud.toggle('perso'); return; }
+    if (k === 't') { this.hud.toggle('tech'); return; }
     if (k === ' ') { e.preventDefault(); this.setSpeed(this.s.speed === 0 ? 1 : 0); return; }
     if (this.placing && k === 'enter') { this.confirmPlace(); return; }
     if (this.s.dead || this.task) return;
@@ -499,7 +530,9 @@ export class WorldScene extends Phaser.Scene {
           : { id: 'fuel', label: 'Allumer le foyer (1 bois, 1 allumette)', key: 'F', main: true, disabled: !has(s, 'bois') || !has(s, 'allumettes') });
       } else if (d.cap) {
         const n = Math.floor(st.stock || 0);
-        out.push({ id: 'collect', label: st.type === 'potager' ? `Récolter (${n} baies)` : `Récupérer l'eau (${n})`, key: 'F', main: n > 0, disabled: n < 1 });
+        out.push({ id: 'collect', label: `Récupérer : ${ITEMS[d.product!].name} (${n})`, key: 'F', main: n > 0, disabled: n < 1 });
+      } else if (st.type === 'etabli') {
+        out.push({ id: 'study', label: has(s, 'notes') ? `Étudier des documents (${s.inv.notes})` : 'Étudier (il faut des documents)', key: 'F', main: has(s, 'notes'), disabled: !has(s, 'notes') });
       }
     }
     const poi = st ? null : this.poiAt(t.x, t.y, 1);
@@ -517,7 +550,21 @@ export class WorldScene extends Phaser.Scene {
     return out;
   }
   private refreshActions() { this.hud.setActions(this.actions()); }
-  private startTask(t: Task) { this.path = []; this.task = t; this.hud.tooltip(null); }
+  private startTask(t: Task) {
+    if (t.skill) {
+      if (!t.noScale) t.total *= timeMult(this.s, t.skill, t.kind);
+      const od = t.onDone, k = t.skill, xp = t.xp || 3;
+      t.onDone = () => { od(); this.xp(k, xp); };
+    }
+    this.path = []; this.task = t; this.hud.tooltip(null);
+  }
+  /** Gagne de l'expérience ; annonce les niveaux gagnés. */
+  xp(k: SkillKey, n: number) {
+    const up = gainXp(this.s, k, n);
+    if (up) this.hud.toast(`<b>${SKILLS[k].name} niveau ${up} !</b> +1 point de talent (onglet Personnage, touche K)`, 5000);
+  }
+  /** Une unité de plus, selon le niveau de récolte. */
+  private bonus(n: number) { return n + (Math.random() < 0.05 * level(this.s, 'recolte') ? 1 : 0); }
   doAction(id: string) {
     if (this.s.dead || this.task) return;
     const s = this.s, t = this.playerTile();
@@ -526,16 +573,24 @@ export class WorldScene extends Phaser.Scene {
     if (id === 'place-cancel') { this.cancelPlace(); return; }
     const near = this.nearStruct();
     if (id === 'site' && near && !near.built) {
-      const d = STRUCTS[near.type];
-      this.startTask({ label: `Chantier : ${d.name}`, total: d.minutes - near.progress, done: 0, speed: 30, onDone: () => {
-        near.built = true; near.progress = d.minutes; this.syncStructures(); this.hud.toast(`${d.name} terminé !`);
+      const d = STRUCTS[near.type], mult = timeMult(s, 'artisanat', 'build');
+      this.startTask({ label: `Chantier : ${d.name}`, total: (d.minutes - near.progress) * mult, done: 0, speed: 30, skill: 'artisanat', xp: 6 + Math.round(d.minutes / 15), noScale: true, onDone: () => {
+        near.built = true; near.progress = d.minutes; this.syncStructures(); this.hud.toast(`${d.name} terminé !`); this.onBuilt(near.type);
       } });
       const tk = this.task!; const base = near.progress;
-      const prev = tk.onDone; tk.onDone = prev;
-      (tk as any).onTick = (done: number) => { near.progress = Math.min(d.minutes, base + done); };
+      (tk as any).onTick = (done: number) => { near.progress = Math.min(d.minutes, base + done / mult); };
       return;
     }
     if (id === 'chest' && near) { this.hud.openChest(near); return; }
+    if (id === 'study' && near) {
+      if (!has(s, 'notes')) return;
+      this.startTask({ label: 'Étude des documents', total: 30, done: 0, speed: 30, skill: 'artisanat', xp: 5, onDone: () => {
+        if (!take(s, 'notes')) return;
+        const rp = Math.round(10 * (perk(s, 'inventive') ? 1.5 : 1));
+        prog(s).rp += rp; this.hud.toast(`+${rp} points de recherche (${prog(s).rp} disponibles, onglet Recherche, touche T)`, 4500); this.refreshActions();
+      } });
+      return;
+    }
     if (id === 'talk') { const n = this.nearNpc(); if (n) this.talk(n); return; }
     if (id === 'fuel' && near) {
       const lit = (near.fuelUntil || 0) > s.time;
@@ -555,11 +610,12 @@ export class WorldScene extends Phaser.Scene {
       if (!poi || s.searched.includes(poi.id)) return;
       if (poi.solid && darkness(s) > 0.6 && !has(s, 'lampe')) { this.hud.toast('Trop sombre pour fouiller à l\'intérieur sans lampe.'); return; }
       const min = (SEARCH_MIN[poi.type] ?? 40) * (has(s, 'lampe') ? 0.75 : 1) * (poi.floors && poi.floors > 2 ? 1.5 : 1);
-      this.startTask({ label: `Fouille : ${poi.name}`, total: min, done: 0, speed: 30, onDone: () => {
+      const fb = 0.03 * level(s, 'fouille');
+      this.startTask({ label: `Fouille : ${poi.name}`, total: min, done: 0, speed: 30, skill: 'fouille', xp: poi.solid ? 8 : 4, onDone: () => {
         s.searched.push(poi.id);
         const lr = new RNG(hashStr(poi.id) ^ s.seed);
         const got: string[] = [];
-        for (const e of LOOT[poi.type] || LOOT.house) if (lr.chance(e.p)) { const n = lr.int(e.n[0], e.n[1]); add(s, e.id, n); got.push(`+${n} ${ITEMS[e.id].name}`); }
+        for (const e of LOOT[poi.type] || LOOT.house) if (lr.chance(Math.min(0.95, e.p + fb))) { const n = lr.int(e.n[0], e.n[1]); add(s, e.id, n); got.push(`+${n} ${ITEMS[e.id].name}`); }
         this.hud.toast(got.length ? got.join('   ') : 'Rien d\'utile ici.', 3500);
         const hid = `h:${poi.id}`;
         if (poi.type !== 'car' && poi.type !== 'crate' && hashStr(hid + s.seed) % 100 < 10 && !s.gone.includes(hid) && !s.npcs.some(n => n.id === hid)) {
@@ -569,28 +625,28 @@ export class WorldScene extends Phaser.Scene {
         }
       } });
     } else if (id === 'wood') {
-      this.startTask({ label: 'Ramasser du bois', total: has(s, 'hache') ? 9 : has(s, 'couteau') || has(s, 'couteau_pierre') ? 14 : 20, done: 0, speed: 30, onDone: () => { const n = rng.int(1, 2); add(s, 'bois', n); this.hud.toast(`+${n} Bois`); } });
+      this.startTask({ label: 'Ramasser du bois', total: has(s, 'hache') ? 9 : has(s, 'couteau') || has(s, 'couteau_pierre') ? 14 : 20, done: 0, speed: 30, skill: 'recolte', xp: 4, onDone: () => { const n = this.bonus(rng.int(1, 2)); add(s, 'bois', n); this.hud.toast(`+${n} Bois`); } });
     } else if (id === 'dig') {
       const cells = this.peakNear();
       if (!cells.length || !has(s, 'pioche')) return;
-      this.startTask({ label: 'Creuser la roche', total: 50, done: 0, speed: 30, onDone: () => {
+      this.startTask({ label: 'Creuser la roche', total: 50, done: 0, speed: 30, skill: 'recolte', xp: 6, onDone: () => {
         for (const c of cells) { const k = c.x + ',' + c.y; if (!this.dugSet.has(k)) { this.dugSet.add(k); s.dug.push(k); } }
         add(s, 'pierre', 2); s.stats.energy = Math.max(0, s.stats.energy - 6);
         this.syncDug(); this.hud.toast(`Passage creusé (+2 Pierre). Avance et recommence pour traverser la montagne.`, 3500);
       } });
     } else if (id === 'scrap') {
-      this.startTask({ label: 'Récupérer de la ferraille', total: 20, done: 0, speed: 30, onDone: () => { if (rng.chance(0.75)) { const n = rng.int(1, 2); add(s, 'ferraille', n); this.hud.toast(`+${n} Ferraille`); } else this.hud.toast('Rien d\'utilisable.'); } });
+      this.startTask({ label: 'Récupérer de la ferraille', total: 20, done: 0, speed: 30, skill: 'recolte', xp: 4, onDone: () => { if (rng.chance(0.75)) { const n = this.bonus(rng.int(1, 2)); add(s, 'ferraille', n); this.hud.toast(`+${n} Ferraille`); } else this.hud.toast('Rien d\'utilisable.'); } });
     } else if (id === 'stone') {
-      this.startTask({ label: 'Ramasser des pierres', total: 15, done: 0, speed: 30, onDone: () => { const n = rng.int(1, 2); add(s, 'pierre', n); this.hud.toast(`+${n} Pierre`); } });
+      this.startTask({ label: 'Ramasser des pierres', total: 15, done: 0, speed: 30, skill: 'recolte', xp: 3, onDone: () => { const n = this.bonus(rng.int(1, 2)); add(s, 'pierre', n); this.hud.toast(`+${n} Pierre`); } });
     } else if (id === 'berries') {
-      this.startTask({ label: 'Chercher des baies', total: 25, done: 0, speed: 30, onDone: () => {
-        if (rng.chance(0.45)) { const n = rng.int(1, 3); add(s, 'baies', n); this.hud.toast(`+${n} Baies sauvages`); } else this.hud.toast('Rien trouvé.');
+      this.startTask({ label: 'Chercher des baies', total: 25, done: 0, speed: 30, skill: 'recolte', xp: 4, onDone: () => {
+        if (rng.chance(0.45 + 0.02 * level(s, 'recolte'))) { const n = this.bonus(rng.int(1, 3)); add(s, 'baies', n); this.hud.toast(`+${n} Baies sauvages`); } else this.hud.toast('Rien trouvé.');
       } });
     } else if (id === 'water') {
-      this.startTask({ label: 'Puiser de l\'eau', total: 5, done: 0, speed: 20, onDone: () => { add(s, 'eau_sale', 1); this.hud.toast('+1 Eau non traitée'); } });
+      this.startTask({ label: 'Puiser de l\'eau', total: 5, done: 0, speed: 20, skill: 'recolte', xp: 1, onDone: () => { add(s, 'eau_sale', 1); this.hud.toast('+1 Eau non traitée'); } });
     } else if (id === 'sleep') {
       if (s.stats.energy > 92) { this.hud.toast('Pas assez fatiguée pour dormir.'); return; }
-      this.startTask({ label: this.sheltered() ? 'Sommeil dans l\'abri…' : this.nearFire() ? 'Sommeil près du feu…' : 'Sommeil…', total: 8 * 60, done: 0, speed: 240, sleeping: true, onDone: () => this.hud.toast(`Réveil · énergie ${Math.round(s.stats.energy)} %`) });
+      this.startTask({ label: this.sheltered() ? 'Sommeil dans l\'abri…' : this.nearFire() ? 'Sommeil près du feu…' : 'Sommeil…', total: 8 * 60, done: 0, speed: 240, sleeping: true, skill: 'survie', xp: 4, noScale: true, onDone: () => this.hud.toast(`Réveil · énergie ${Math.round(s.stats.energy)} %`) });
     }
   }
   useItem(id: ItemId) {
@@ -601,28 +657,39 @@ export class WorldScene extends Phaser.Scene {
     if (u.thirst) st.thirst = Math.min(100, Math.max(0, st.thirst + u.thirst));
     if (u.health) st.health = Math.min(100, st.health + u.health);
     if (u.energy) st.energy = Math.min(100, Math.max(0, st.energy + u.energy));
-    if (id === 'medicaments') st.sick = 0;
-    if (u.sickChance && Math.random() < u.sickChance) { st.sick = 10; this.hud.toast('Cette eau était contaminée… Mira est malade.', 3500); }
+    if (id === 'medicaments' || u.cure) st.sick = 0;
+    if (u.hunger && u.hunger > 0) this.xp('survie', 1);
+    if (u.sickChance && Math.random() < u.sickChance * (perk(s, 'estomac') ? 0.25 : 1)) { st.sick = 10; this.hud.toast(`Ça ne passe pas… ${s.name} tombe malade.`, 3500); }
     else this.hud.toast(`${u.verb} : ${d.name}`);
+  }
+  /** Porter / retirer un vêtement ou une armure. */
+  wear(id: ItemId | null) {
+    const p = prog(this.s);
+    if (p.wear) { add(this.s, p.wear); this.hud.toast(`Tu retires : ${ITEMS[p.wear].name}`); p.wear = undefined; }
+    if (id && take(this.s, id)) { p.wear = id; this.hud.toast(`Tu portes : ${ITEMS[id].name}`); }
   }
   dropItem(id: ItemId) { take(this.s, id, this.s.inv[id] || 0); this.hud.toast(`${ITEMS[id].name} jeté`); }
   canCraft(r: Recipe): { ok: boolean; why?: string } {
     for (const [id, n] of Object.entries(r.needs)) if (!has(this.s, id as ItemId, n!)) return { ok: false, why: `Il manque : ${ITEMS[id as ItemId].name}` };
     for (const t of r.tools || []) if (!has(this.s, t)) return { ok: false, why: `Outil requis : ${ITEMS[t].name}` };
-    if ((r.id === 'eau' || r.id === 'viande') && !this.nearFire()) return { ok: false, why: 'Il faut un feu de camp allumé à proximité.' };
+    if (!tech(this.s, r.tech)) return { ok: false, why: 'Technologie à découvrir dans l\'onglet Recherche.' };
+    if ((r.id === 'eau' || r.id === 'viande' || r.fire) && !this.nearFire()) return { ok: false, why: 'Il faut un feu de camp allumé à proximité.' };
+    if (r.at === 'forge' && !this.s.structures.some(x => x.type === 'forge' && x.built && Math.hypot(x.x - this.player.x, x.y - this.player.y) < 60)) return { ok: false, why: 'À faire près de la forge.' };
     return { ok: true };
   }
   craft(r: Recipe) {
     if (!this.canCraft(r).ok || this.task) return;
     this.hud.close();
-    this.startTask({ label: `Fabrication : ${r.name}`, total: r.minutes, done: 0, speed: 30, onDone: () => {
+    this.startTask({ label: `Fabrication : ${r.name}`, total: r.minutes, done: 0, speed: 30, skill: 'artisanat', kind: 'craft', xp: 3 + Math.round(r.minutes / 8), onDone: () => {
       for (const [id, n] of Object.entries(r.needs)) take(this.s, id as ItemId, n!);
+      if (perk(this.s, 'econome') && Math.random() < 0.3) { const ids = Object.keys(r.needs) as ItemId[]; const back = ids[Math.floor(Math.random() * ids.length)]; add(this.s, back); this.hud.toast(`Économe : ${ITEMS[back].name} récupéré`); }
       if (r.gives) { add(this.s, r.gives.id, r.gives.n); this.hud.toast(`+${r.gives.n} ${ITEMS[r.gives.id].name}`); }
       if (r.place === 'campfire') { this.s.camps.push({ x: this.player.x + 10, y: this.player.y + 2, until: this.s.time + 6 * 60 }); this.syncFires(); this.hud.toast('Feu de camp allumé (6 h)'); }
     } });
   }
   // ---------------- construction ----------------
   canBuild(t: StructType): { ok: boolean; why?: string } {
+    if (!tech(this.s, STRUCTS[t].tech)) return { ok: false, why: 'Technologie à découvrir dans l\'onglet Recherche.' };
     for (const [id, n] of Object.entries(STRUCTS[t].cost)) if (!has(this.s, id as ItemId, n!)) return { ok: false, why: `Il manque : ${ITEMS[id as ItemId].name} ×${n}` };
     return { ok: true };
   }
@@ -726,6 +793,7 @@ export class WorldScene extends Phaser.Scene {
   startTravel(route: Route, name: string) {
     if (this.s.dead || this.task) { this.hud.toast('Termine d\'abord ton action en cours.'); return; }
     this.path = []; this.cancelPlace();
+    if (perk(this.s, 'marcheur')) route = { ...route, minutes: route.minutes * 0.8, mins: route.mins.map(m => m * 0.8) };
     this.travel = { route, name, t: 0, lastHour: Math.floor(this.s.time / 60) };
     if (this.s.speed === 0) this.setSpeed(1);
   }
@@ -773,19 +841,21 @@ export class WorldScene extends Phaser.Scene {
     s.player.x = this.player.x; s.player.y = this.player.y;
     s.player.dir = Math.abs(r.pts[q * 2] - r.pts[(q - 1) * 2]) > Math.abs(r.pts[q * 2 + 1] - r.pts[(q - 1) * 2 + 1]) ? (r.pts[q * 2] > r.pts[(q - 1) * 2] ? 'right' : 'left') : (r.pts[q * 2 + 1] > r.pts[(q - 1) * 2 + 1] ? 'down' : 'up');
     const t0 = s.time;
-    tickNeeds(s, minutes * 1.15, { cold: raining(s) || darkness(s) > 0.5 });
+    tickNeeds(s, minutes * 1.15, { cold: raining(s) || darkness(s) > 0.5, mods: needsMods(s) });
     s.time = t0 + minutes;
     tickStructures(s.structures, minutes, raining(s));
     if (Math.floor(s.time / 60) > s.lastHour) this.simulateCamp();
     this.fogTimer += minutes;
     if (this.fogTimer > 6) { this.fogTimer = 0; this.revealAround(); }
     this.evClock += minutes;
+    this.travelXp = (this.travelXp || 0) + minutes;
+    if (this.travelXp > 60) { this.travelXp = 0; this.xp('survie', 3); }
     if (this.evClock > 45 && tr.t > 20 && tr.t < r.minutes - 10) {
       this.evClock = 0;
       const b = biomeOf(fields(x, y, s.seed));
       const near = settlementsNear(x, y, s.seed, 30).length > 0 || roadDist(x, y, s.seed).d < 15;
       const ev = travelEncounter(b, near, Math.random);
-      if (ev) { this.travelEvent(ev, tr.name); return; }
+      if (ev && !(ev.foes && perk(s, 'eclaireuse') && Math.random() < 0.5)) { this.travelEvent(ev, tr.name); return; }
     }
     this.map.travelTick();
     if (s.stats.health <= 0) { this.travel = null; return; }
@@ -819,6 +889,8 @@ export class WorldScene extends Phaser.Scene {
     this.path = []; this.task = null; this.hud.progress(null); this.hud.close();
     this.combat = new Combat(this.s, kinds, title, e => {
       this.combat = null;
+      if (e.secondWind) prog(this.s).secondWindDay = Math.floor(this.s.time / 1440);
+      if (e.result !== 'lose') this.xp('combat', e.hits * 3 + e.kills * 12);
       this.s.time += 10;
       const bd = bandId ? this.bands.get(bandId) : null;
       if (e.result === 'win') {
@@ -831,7 +903,7 @@ export class WorldScene extends Phaser.Scene {
         this.s.dead = true; this.hud.showDeath(this.s); saveLocal(this.s);
       }
       this.refreshActions();
-    });
+    }, combatMods(this.s));
   }
   /** Bandes d'animaux et de pillards : errent autour de leur repaire, poursuivent la joueuse si elle s'approche. */
   private updateBands(dt: number) {
@@ -840,7 +912,7 @@ export class WorldScene extends Phaser.Scene {
       const far = e.x < v.x - 600 || e.x > v.right + 600 || e.y < v.y - 600 || e.y > v.bottom + 600;
       if (far) { if (Math.hypot(e.x - px, e.y - py) > 4000) { e.sprs.forEach(x => x.destroy()); this.bands.delete(id); } continue; }
       const lead = FOES[e.band.kinds[0]];
-      const aggro = Math.max(...e.band.kinds.map(k => FOES[k].aggro)) * TILE * (darkness(this.s) > 0.5 ? 1.3 : 1);
+      const aggro = Math.max(...e.band.kinds.map(k => FOES[k].aggro)) * TILE * (darkness(this.s) > 0.5 ? 1.3 : 1) * (perk(this.s, 'pas_leger') ? 0.65 : 1);
       const d = Math.hypot(px - e.x, py - e.y);
       e.cool = Math.max(0, e.cool - dt);
       let speed = 14;
@@ -915,7 +987,7 @@ export class WorldScene extends Phaser.Scene {
       const cold = !shelter && (darkness(s) > 0.5 || b === 'snow' || rain);
       if (this.task) {
         const adv = dt * this.task.speed;
-        tickNeeds(s, adv, { sleeping: this.task.sleeping, nearFire: this.nearFire() || (this.task.sleeping && shelter), cold });
+        tickNeeds(s, adv, { sleeping: this.task.sleeping, nearFire: this.nearFire() || (this.task.sleeping && shelter), cold, mods: needsMods(s) });
         this.task.done += adv;
         (this.task as any).onTick?.(this.task.done);
         this.hud.progress(this.task.label, this.task.done / this.task.total);
@@ -938,7 +1010,7 @@ export class WorldScene extends Phaser.Scene {
           this.player.setTexture(`pl-${s.player.dir}-${frame}`);
           if (!this.path.length) { this.player.setTexture(`pl-${s.player.dir}-0`); this.refreshActions(); }
         }
-        tickNeeds(s, minutes, { nearFire: this.nearFire(), cold });
+        tickNeeds(s, minutes, { nearFire: this.nearFire(), cold, mods: needsMods(s) });
       }
       if (b === 'toxic' || b === 'ash') {
         s.stats.health = Math.max(0, s.stats.health - dt * GAME_MIN_PER_SEC * (this.task ? this.task.speed : 1) / 60 * 4);

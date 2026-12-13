@@ -24,6 +24,7 @@ export interface GameState {
   found: { id: string; kind: any; name: string; x: number; y: number; n: number }[]; // lieux découverts
   dug: string[];          // cases de haute montagne creusées à la pioche ("x,y")
   cleared: Record<string, number>; // bandes vaincues -> moment de la victoire (elles reviennent après quelques jours)
+  prog?: import('./progress').Prog; // compétences, talents, technologies, équipement
   relocate?: boolean;     // partie venue d'un ancien monde : replacer la joueuse sur la terre ferme
   dead: boolean;
   savedAt: number;
@@ -56,17 +57,18 @@ export function take(s: GameState, id: ItemId, n = 1): boolean {
 export const has = (s: GameState, id: ItemId, n = 1) => (s.inv[id] || 0) >= n;
 
 /** Fait avancer les besoins de `minutes` minutes de jeu. sleeping: récupération d'énergie. */
-export function tickNeeds(s: GameState, minutes: number, opts: { sleeping?: boolean; nearFire?: boolean; cold?: boolean } = {}) {
-  const h = minutes / 60, st = s.stats;
-  st.hunger = clamp(st.hunger - h * (opts.sleeping ? 1.5 : 3.2));
-  st.thirst = clamp(st.thirst - h * (opts.sleeping ? 2 : 4.5));
-  st.energy = clamp(st.energy + h * (opts.sleeping ? (opts.nearFire ? 14 : 9) : -3.2));
+export interface NeedMods { food: number; energy: number; cold: number; regen: number; }
+export function tickNeeds(s: GameState, minutes: number, opts: { sleeping?: boolean; nearFire?: boolean; cold?: boolean; mods?: NeedMods } = {}) {
+  const h = minutes / 60, st = s.stats, md = opts.mods || { food: 1, energy: 1, cold: 1, regen: 1 };
+  st.hunger = clamp(st.hunger - h * (opts.sleeping ? 1.5 : 3.2) * md.food);
+  st.thirst = clamp(st.thirst - h * (opts.sleeping ? 2 : 4.5) * md.food);
+  st.energy = clamp(st.energy + h * (opts.sleeping ? (opts.nearFire ? 14 : 9) : -3.2 * md.energy));
   let dmg = 0;
   if (st.hunger <= 0) dmg += 4; if (st.thirst <= 0) dmg += 7; if (st.energy <= 0) dmg += 2;
   if (st.sick > 0) { dmg += 2.5; st.sick = Math.max(0, st.sick - h); }
-  if (opts.cold && !opts.nearFire) dmg += 1;
+  if (opts.cold && !opts.nearFire) dmg += md.cold;
   if (dmg > 0) st.health = clamp(st.health - dmg * h);
-  else if (st.hunger > 30 && st.thirst > 30) st.health = clamp(st.health + h * (opts.sleeping ? 3 : 1));
+  else if (st.hunger > 30 && st.thirst > 30) st.health = clamp(st.health + h * (opts.sleeping ? 3 : 1) * md.regen);
   s.time += minutes;
   if (st.health <= 0) s.dead = true;
 }

@@ -91,8 +91,8 @@ export function quote(n: Npc, resident: boolean): string {
 }
 
 /** Chance d'accepter de rejoindre le camp. */
-export function recruitChance(n: Npc, hasShelter: boolean, campSize: number) {
-  let p = 0.3 + (hasShelter ? 0.25 : 0) + Math.min(2, n.gifts) * 0.15;
+export function recruitChance(n: Npc, hasShelter: boolean, campSize: number, bonus = 0) {
+  let p = 0.3 + bonus + (hasShelter ? 0.25 : 0) + Math.min(2, n.gifts) * 0.15;
   if (n.traits.includes('mefiant')) p -= 0.2;
   if (n.traits.includes('optimiste')) p += 0.1;
   if (n.traits.includes('solitaire') && campSize >= 4) p -= 0.2;
@@ -101,11 +101,11 @@ export function recruitChance(n: Npc, hasShelter: boolean, campSize: number) {
 
 const FOODS: [ItemId, number][] = [['conserve', 35], ['biscuits', 20], ['baies', 8]];
 
-export interface CampEvents { msg: (s: string) => void; }
+export interface CampEvents { msg: (s: string) => void; morale?: number; prod?: number; loyal?: boolean; }
 /** Simulation d'une heure de jeu pour les résidents. */
 export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[], fireLit: boolean, ev: CampEvents): Npc[] {
   const chests = structures.filter(s => s.type === 'coffre' && s.built);
-  const shelters = structures.filter(s => s.type === 'abri' && s.built).length;
+  const shelters = structures.filter(s => (s.type === 'abri' || s.type === 'dortoir') && s.built).reduce((a, s) => a + (s.type === 'dortoir' ? 2 : 1), 0);
   const take = (id: ItemId) => { for (const c of chests) if ((c.store?.[id] || 0) > 0) { c.store![id]! -= 1; if (!c.store![id]) delete c.store![id]; return true; } return false; };
   const put = (id: ItemId, n: number) => { const c = chests[0]; if (!c) return false; c.store = c.store || {}; c.store[id] = (c.store[id] || 0) + n; return true; };
   const residents = list.filter(n => n.status === 'resident');
@@ -124,7 +124,7 @@ export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[],
     const working = hourOfDay >= 7 && hourOfDay < 19 && n.job !== 'repos' && n.hunger > 12 && n.thirst > 12;
     if (working) {
       const skill = n.skills[JOBS[n.job].skill];
-      let eff = (0.6 + skill * 0.1) * (0.6 + n.morale / 125);
+      let eff = (0.6 + skill * 0.1) * (0.6 + n.morale / 125) * (ev.prod || 1);
       if (n.traits.includes('travailleur')) eff *= 1.25;
       if (n.traits.includes('paresseux')) eff *= 0.75;
       if (n.job === 'chantier') {
@@ -143,15 +143,15 @@ export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[],
       }
     }
     // moral et loyauté
-    let target = 50 + (shelters * 2 >= residents.length ? 12 : -15) + (fireLit ? 6 : 0) + (n.job === 'repos' ? 8 : 0);
+    let target = 50 + (ev.morale || 0) + (structures.some(s => s.type === 'dortoir' && s.built) ? 5 : 0) + (shelters * 2 >= residents.length ? 12 : -15) + (fireLit ? 6 : 0) + (n.job === 'repos' ? 8 : 0);
     if (n.hunger < 20) target -= 20; if (n.thirst < 20) target -= 25;
     if (n.traits.includes('optimiste')) target += 10; if (n.traits.includes('pessimiste')) target -= 10;
     if (n.traits.includes('solitaire') && residents.length > 4) target -= 12;
     n.morale += (target - n.morale) * 0.06;
     n.morale = Math.max(0, Math.min(100, n.morale));
-    n.loyalty = Math.max(0, Math.min(100, n.loyalty + (n.morale - 45) / 400 * (n.traits.includes('loyal') ? 2 : 1)));
+    n.loyalty = Math.max(0, Math.min(100, n.loyalty + (n.morale - 45) / 400 * (n.traits.includes('loyal') ? 2 : 1) + (ev.loyal ? 0.05 : 0)));
     n.lowMoraleH = n.morale < 12 ? n.lowMoraleH + 1 : 0;
-    if (n.lowMoraleH >= 24 && n.loyalty < 60) { ev.msg(`${n.name} a quitté le camp.`); continue; }
+    if (n.lowMoraleH >= 24 && n.loyalty < 60 && !ev.loyal) { ev.msg(`${n.name} a quitté le camp.`); continue; }
     if (n.hunger <= 0 && n.thirst <= 0 && Math.random() < 0.05) { ev.msg(`${n.name} est mort(e) de faim et de soif.`); continue; }
     stay.push(n);
   }

@@ -6,6 +6,7 @@ import { STRUCTS, StructType, Structure } from '../game/structures';
 import { JOBS, Job, Npc, quote, SKILL_FR, SkillId, TRAITS } from '../game/npc';
 import { CHAR, npcPal } from '../game/sprites';
 import { CARRY_MAX } from '../config';
+import { BRANCHES, canLearn, canResearch, level, MAX_LVL, Perk, PERKS, prog, SKILL_KEYS, SKILLS, Tech, TECH_BRANCHES, TECHS, xpFor } from '../game/progress';
 
 export interface Action { id: string; label: string; key?: string; main?: boolean; disabled?: boolean; }
 export interface HudCallbacks {
@@ -22,6 +23,9 @@ export interface HudCallbacks {
   openNpcs(): void;
   npcAction(n: Npc, act: 'recruit' | 'gift' | 'dismiss' | 'job', job?: Job): void;
   openMap(): void;
+  learn(p: Perk): void;
+  research(t: Tech): void;
+  wear(id: ItemId | null): void;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -49,7 +53,7 @@ export class Hud {
     g.clearRect(0, 0, 9, 9);
     g.drawImage(bitmap(rows[k], { y: '#e8b040', Y: '#f8e070', m: '#c8d0dc', g: '#6a727c', G: '#8a929c', b: '#5aa8e0' }, 1), 0, 0);
   }
-  modalOpen: '' | 'inv' | 'craft' | 'menu' | 'dead' | 'build' | 'chest' | 'map' | 'more' | 'npcs' | 'talk' = '';
+  modalOpen: '' | 'inv' | 'craft' | 'menu' | 'dead' | 'build' | 'chest' | 'map' | 'more' | 'npcs' | 'talk' | 'perso' | 'tech' = '';
   private chestSt: Structure | null = null;
   constructor(private cb: HudCallbacks, private getState: () => GameState) {
     const RC = ['#c8443a', '#c98a4a', '#4a8ec4', '#c8b040'], RN = ['Santé', 'Faim', 'Soif', 'Énergie'];
@@ -59,7 +63,7 @@ export class Hud {
       <div id="log"></div>
       <div id="vitals">${RN.map((n, i) => `<div class="vit" id="r${i}" style="--c:${RC[i]}" title="${n}"><canvas id="si${i}" width="7" height="7"></canvas><div class="vbar"><i></i></div><b>100</b></div>`).join('')}<div id="effects"></div></div>
       <div id="topright"><div id="mapbox" title="Ouvrir la carte (M)"><canvas id="minimap" width="120" height="120"></canvas><span class="north">N</span><span class="maptag">CARTE</span></div><div id="place"></div>
-        <div id="iconbar">${[['bInv', 'Sac', 'I'], ['bCraft', 'Fabriquer', 'C'], ['bBuild', 'Construire', 'B'], ['bMap', 'Carte', 'M'], ['bNpc', 'Survivants', 'P'], ['bMenu', 'Menu', 'Échap']]
+        <div id="iconbar">${[['bInv', 'Sac', 'I'], ['bPerso', 'Personnage', 'K'], ['bCraft', 'Fabriquer', 'C'], ['bBuild', 'Construire', 'B'], ['bTech', 'Recherche', 'T'], ['bMap', 'Carte', 'M'], ['bNpc', 'Survivants', 'P'], ['bMenu', 'Menu', 'Échap']]
           .map(([id, t, k]) => `<button id="${id}" class="ib" title="${t} (${k})"><canvas width="9" height="9"></canvas><kbd>${k.length > 2 ? '' : k}</kbd></button>`).join('')}</div></div>
       <button id="bMore" class="ib" title="Menu">☰</button>
       <div id="hotbar"><div id="weight"></div></div>
@@ -78,6 +82,8 @@ export class Hud {
       bBuild: ['....r....', '...rrr...', '..rrrrr..', '.rrrrrrr.', 'rrrrrrrrr', '.wwwwwww.', '.wnwwwnw.', '.wwwddww.', '.wwwddww.'],
       bMap: ['ppp.ppp..', 'pqp.pqp.p', 'ppqpppqpp', 'pqppxpppq', 'ppppxxppp', 'pqpppxppq', 'ppqpppqpp', 'pqp.pqp.p', 'ppp.ppp..'],
       bNpc: ['..h...h..', '.hhh.hhh.', '.sss.sss.', '..s...s..', '.ccc.jjj.', 'ccccjjjjj', 'ccccjjjjj', '.c.c.j.j.', '.c.c.j.j.'],
+      bPerso: ['...hhh...', '..hsssh..', '..sssss..', '...sss...', '.ccccccc.', 'cc.ccc.cc', 'c..ccc..c', '...c.c...', '..cc.cc..'],
+      bTech: ['...ggg...', '..g...g..', '..g...g..', '...g.g...', '...ggg...', '...xxx...', '...g.g...', '..ggggg..', '.........'],
       bMenu: ['.........', 'ggggggggg', 'ggggggggg', '.........', 'ggggggggg', 'ggggggggg', '.........', 'ggggggggg', 'ggggggggg'],
     };
     const IP = { a: '#8a6a44', b: '#6a4a2a', B: '#8a6436', c: '#c8a050', m: '#c0c4c8', M: '#e8eaec', L: '#8a5a30', r: '#a84a2e', w: '#c8aa78', n: '#3a5a7a', d: '#4a3020',
@@ -94,6 +100,8 @@ export class Hud {
     $('bMap').onclick = () => this.toggle('map');
     $('mapbox').onclick = () => this.toggle('map');
     $('bNpc').onclick = () => this.toggle('npcs');
+    $('bPerso').onclick = () => this.toggle('perso');
+    $('bTech').onclick = () => this.toggle('tech');
     $('bMore').onclick = () => this.openMore();
     $('clock').onclick = (e) => {
       if ((e.target as HTMLElement).tagName === 'BUTTON') return;
@@ -102,17 +110,17 @@ export class Hud {
     };
     document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.onclick = () => this.cb.setSpeed(Number(b.dataset.sp)));
   }
-  toggle(which: 'inv' | 'craft' | 'build' | 'map' | 'npcs') {
+  toggle(which: 'inv' | 'craft' | 'build' | 'map' | 'npcs' | 'perso' | 'tech') {
     if (this.modalOpen === which) return this.close();
     if (which === 'map') { this.close(); this.cb.openMap(); return; }
-    ({ inv: () => this.openInventory(), craft: () => this.openCraft(), build: () => this.openBuild(), npcs: () => this.cb.openNpcs() })[which]();
+    ({ inv: () => this.openInventory(), craft: () => this.openCraft(), build: () => this.openBuild(), npcs: () => this.cb.openNpcs(), perso: () => this.openPerso(), tech: () => this.openTech() })[which]();
   }
   openMore() {
     this.modalOpen = 'more';
     const m = $('modal');
     m.innerHTML = '<div class="title">Menu <span style="float:right;cursor:pointer" id="mclose">✕</span></div><div class="grid2"></div>';
     const g = m.querySelector('.grid2')!;
-    for (const [lbl, fn] of [['Sac', () => this.openInventory()], ['Fabriquer', () => this.openCraft()], ['Construire', () => this.openBuild()],
+    for (const [lbl, fn] of [['Sac', () => this.openInventory()], ['Personnage', () => this.openPerso()], ['Recherche', () => this.openTech()], ['Fabriquer', () => this.openCraft()], ['Construire', () => this.openBuild()],
       ['Carte', () => { this.close(); this.cb.openMap(); }], ['Survivants', () => this.cb.openNpcs()], ['Options et sauvegarde', () => this.openMenu()]] as [string, () => void][]) {
       const b = document.createElement('button'); b.textContent = lbl; b.onclick = fn; g.appendChild(b);
     }
@@ -197,23 +205,28 @@ export class Hud {
     const s = this.getState(), m = $('modal');
     const ids = Object.keys(s.inv) as ItemId[];
     m.innerHTML = `<div class="title">Sac · ${weight(s).toFixed(1).replace('.', ',')} / ${CARRY_MAX} kg <span style="float:right;cursor:pointer" id="mclose">✕</span></div>` +
+      (prog(s).wear ? `<div class="row"><div class="grow">Porté : <b>${ITEMS[prog(s).wear!].name}</b> <span class="muted">· ${ITEMS[prog(s).wear!].desc}</span></div><button id="unwear">Retirer</button></div>` : '') +
       (ids.length ? '' : '<div class="muted">Le sac est vide.</div>');
     for (const id of ids) {
       const d = ITEMS[id], row = document.createElement('div'); row.className = 'row';
       row.appendChild(icon(id));
       row.insertAdjacentHTML('beforeend', `<div class="grow"><b>${d.name}</b> × ${s.inv[id]}<div class="muted" style="font-size:.85em">${d.desc} · ${d.weight.toString().replace('.', ',')} kg</div></div>`);
       if (d.use) { const b = document.createElement('button'); b.textContent = d.use.verb; b.onclick = () => this.cb.useItem(id); row.appendChild(b); }
+      if (d.wear) { const b = document.createElement('button'); b.textContent = 'Porter'; b.onclick = () => { this.cb.wear(id); this.renderInventory(); }; row.appendChild(b); }
       const dr = document.createElement('button'); dr.textContent = 'Jeter'; dr.onclick = () => this.cb.dropItem(id); row.appendChild(dr);
       m.appendChild(row);
     }
     $('mclose').onclick = () => this.close();
+    const uw = document.getElementById('unwear'); if (uw) uw.onclick = () => { this.cb.wear(null); this.renderInventory(); };
   }
   openCraft() {
     this.modalOpen = 'craft';
     const s = this.getState(), m = $('modal');
     m.innerHTML = '<div class="title">Fabriquer <span style="float:right;cursor:pointer" id="mclose">✕</span></div>';
-    for (const r of RECIPES) {
+    const known = (t?: string) => !t || prog(s).techs.includes(t);
+    for (const r of [...RECIPES].sort((a, b) => Number(!known(a.tech)) - Number(!known(b.tech)))) {
       const row = document.createElement('div'); row.className = 'row';
+      if (!known(r.tech)) row.style.opacity = '.5';
       const req = Object.entries(r.needs).map(([id, n]) => `<span class="req ${has(s, id as ItemId, n!) ? 'ok' : 'no'}">${ITEMS[id as ItemId].name} ×${n}</span>`)
         .concat((r.tools || []).map(t => `<span class="req ${has(s, t) ? 'ok' : 'no'}">outil : ${ITEMS[t].name}</span>`)).join(' · ');
       const chk = this.cb.canCraft(r);
@@ -233,7 +246,7 @@ export class Hud {
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         <button id="mSave">Sauvegarder maintenant</button><button id="mExp">Exporter la sauvegarde</button>
         <button id="mImp">Importer une sauvegarde</button><button id="mNew">Nouvelle partie</button><button id="mFs">Plein écran</button></div>
-      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller / interagir, E récolter, R dormir, C fabriquer, B construire, M carte, P survivants, I sac, Espace pause, 1-6 objets rapides, Échap fermer.<br>
+      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller / interagir, E récolter, R dormir, C fabriquer, B construire, K personnage, T recherche, M carte, P survivants, I sac, Espace pause, 1-6 objets rapides, Échap fermer.<br>
       Téléphone : toucher pour se déplacer, boutons d'action à droite.</p>`;
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();
@@ -246,14 +259,75 @@ export class Hud {
     this.modalOpen = 'build';
     const s = this.getState(), m = $('modal');
     m.innerHTML = '<div class="title">Construire <span style="float:right;cursor:pointer" id="mclose">✕</span></div><p class="muted" style="margin:0 0 6px">Choisis une construction, puis touche ou clique l\'endroit où la placer. Les matériaux sont pris au placement, le chantier se fait sur place.</p>';
-    for (const d of Object.values(STRUCTS)) {
+    const known = (t?: string) => !t || prog(s).techs.includes(t);
+    for (const d of Object.values(STRUCTS).sort((a, b) => Number(!known(a.tech)) - Number(!known(b.tech)))) {
       const row = document.createElement('div'); row.className = 'row';
+      if (!known(d.tech)) row.style.opacity = '.5';
       const req = Object.entries(d.cost).map(([id, n]) => `<span class="req ${has(s, id as ItemId, n!) ? 'ok' : 'no'}">${ITEMS[id as ItemId].name} ×${n}</span>`).join(' · ');
       const chk = this.cb.canBuild(d.type);
       row.innerHTML = `<div class="grow"><b>${d.name}</b> <span class="muted">· chantier ${d.minutes} min</span><div style="font-size:.85em">${req}</div><div class="muted" style="font-size:.85em">${chk.ok ? d.desc : chk.why}</div></div>`;
       const b = document.createElement('button'); b.textContent = 'Placer'; b.disabled = !chk.ok;
       b.onclick = () => { this.close(); this.cb.build(d.type); };
       row.appendChild(b); m.appendChild(row);
+    }
+    m.style.display = 'block';
+    $('mclose').onclick = () => this.close();
+  }
+  /** Personnage : compétences (par la pratique), talents (choix d'évolution), équipement. */
+  openPerso() {
+    this.modalOpen = 'perso';
+    const s = this.getState(), p = prog(s), m = $('modal');
+    m.style.width = 'min(640px, 96vw)';
+    const skills = SKILL_KEYS.map(k => {
+      const l = level(s, k), x = p.xp[k], a = xpFor(l), b = xpFor(l + 1), pct = l >= MAX_LVL ? 100 : Math.round((x - a) / (b - a) * 100);
+      return `<div class="skill" title="${SKILLS[k].desc}"><span><b>${SKILLS[k].name}</b> <span class="muted">niv. ${l}</span></span><div class="bar"><i style="--c:var(--amber);width:${pct}%"></i></div><span class="muted" style="font-size:.8em">${SKILLS[k].desc}</span></div>`;
+    }).join('');
+    m.innerHTML = `<div class="title">${s.name} · Personnage <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
+      <div class="muted" style="font-size:.85em;margin-bottom:6px">Les compétences progressent en pratiquant. Chaque niveau donne 1 point de talent : choisis ta spécialisation.</div>
+      <div class="skills">${skills}</div>
+      <div class="title" style="margin-top:10px">Talents · <span style="color:var(--ink)">${p.points} point${p.points > 1 ? 's' : ''} à dépenser</span></div>
+      <div class="perks" id="perks"></div>
+      <div class="title" style="margin-top:10px">Équipement</div>
+      <div>${p.wear ? `Porté : <b>${ITEMS[p.wear].name}</b> · ${ITEMS[p.wear].desc}` : '<span class="muted">Rien. Les vêtements et armures se fabriquent après la recherche « Tannerie », puis se portent depuis le sac.</span>'}</div>`;
+    const box = $('perks');
+    for (const br of BRANCHES) {
+      const col = document.createElement('div'); col.className = 'pcol';
+      col.innerHTML = `<div class="pbr">${br}</div>`;
+      for (const pk of PERKS.filter(q => q.branch === br).sort((a, b) => a.tier - b.tier)) {
+        const owned = p.perks.includes(pk.id), chk = canLearn(s, pk);
+        const b = document.createElement('button');
+        b.className = 'perk' + (owned ? ' owned' : chk.ok ? ' ready' : '');
+        b.innerHTML = `<b>${pk.name}</b><span>${pk.desc}</span><em>${owned ? 'Acquis' : `${pk.cost} pt${pk.cost > 1 ? 's' : ''}`}</em>`;
+        b.title = chk.why || pk.desc;
+        b.onclick = () => { if (chk.ok) { this.cb.learn(pk); this.openPerso(); } else this.toast(chk.why || ''); };
+        col.appendChild(b);
+      }
+      box.appendChild(col);
+    }
+    m.style.display = 'block';
+    $('mclose').onclick = () => this.close();
+  }
+  /** Recherche : technologies à débloquer avec les points gagnés en étudiant des documents à l'établi. */
+  openTech() {
+    this.modalOpen = 'tech';
+    const s = this.getState(), p = prog(s), m = $('modal');
+    m.style.width = 'min(640px, 96vw)';
+    m.innerHTML = `<div class="title">Recherche · <span style="color:var(--ink)">${p.rp} point${p.rp > 1 ? 's' : ''}</span> <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
+      <div class="muted" style="font-size:.85em;margin-bottom:6px">Trouve des <b>documents</b> en fouillant (écoles, hôpitaux, bases militaires, églises, usines…), puis étudie-les à un <b>établi</b> (menu Construire) : chacun rapporte des points. Choisis ensuite ce que ta colonie apprend.</div>
+      <div id="techs"></div>`;
+    const box = $('techs');
+    for (const br of TECH_BRANCHES) {
+      const list = TECHS.filter(t => t.branch === br && t.cost > 0);
+      if (!list.length) continue;
+      box.insertAdjacentHTML('beforeend', `<div class="pbr" style="margin-top:8px">${br}</div>`);
+      for (const t of list) {
+        const owned = p.techs.includes(t.id), chk = canResearch(s, t);
+        const row = document.createElement('div'); row.className = 'row';
+        if (!owned && !chk.ok && chk.why?.startsWith('Il faut')) row.style.opacity = '.55';
+        row.innerHTML = `<div class="grow"><b>${t.name}</b> ${owned ? '<span style="color:var(--green)">· connu</span>' : `<span class="muted">· ${t.cost} points</span>`}<div class="muted" style="font-size:.85em">${t.desc}${!owned && chk.why ? ` <span class="warn">${chk.why}</span>` : ''}</div></div>`;
+        if (!owned) { const b = document.createElement('button'); b.textContent = 'Découvrir'; b.disabled = !chk.ok; b.className = chk.ok ? 'main' : ''; b.onclick = () => { this.cb.research(t); this.openTech(); }; row.appendChild(b); }
+        box.appendChild(row);
+      }
     }
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();

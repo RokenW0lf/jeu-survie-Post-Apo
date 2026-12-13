@@ -1,3 +1,4 @@
+import { learn, research } from './game/progress';
 import Phaser from 'phaser';
 import { WorldScene } from './game/WorldScene';
 import { Hud } from './ui/hud';
@@ -73,6 +74,9 @@ const hud = new Hud({
   openNpcs: () => scene.openNpcs(),
   npcAction: (n, act, job) => scene.npcAction(n, act, job),
   openMap: () => scene.map.open(),
+  learn: p => { if (learn(state, p)) hud.toast(`Talent acquis : <b>${p.name}</b>`); },
+  research: t => { if (research(state, t)) hud.toast(`Découverte : <b>${t.name}</b>. ${t.desc}`, 5500); },
+  wear: id => scene.wear(id),
   menu: async cmd => {
     if (cmd === 'save') { saveLocal(state); hud.toast('Partie sauvegardée'); }
     if (cmd === 'export') exportFile(state);
