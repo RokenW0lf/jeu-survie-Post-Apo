@@ -6,6 +6,14 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.8 — Bâtiments orientés
+
+- **Bâtiments tournés le long des rues**, à n'importe quel angle : on voit leurs côtés, leur arrière, leurs pignons ; la porte donne sur la rue.
+- **Hautes herbes** où l'on disparaît jusqu'aux genoux (et où l'on est moins repérée), **eau peu profonde** où l'on est à moitié immergée.
+- **Constructions solides** : on ne traverse plus son abri.
+- **Carte** : repères personnels, noms masquables, trajet interrompu repris plus tard ; la carte reste ouverte pendant un voyage.
+- **Embouchures** en estuaire.
+
 ## Nouveautés 0.7 — Monde vivant
 
 - **Relief et biomes plus organiques**, en s'inspirant de Minecraft (plusieurs cartes de bruit combinées) et de No Man's Sky (déformation de l'espace).

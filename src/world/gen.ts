@@ -193,7 +193,8 @@ function segOf(i: number, j: number): RiverSeg | null {
         const off = amp * (Math.sin(Math.PI * t) * h1 * 1.6 + Math.sin(2 * Math.PI * t) * h2 * 0.9 + Math.sin(3 * Math.PI * t) * h3 * 0.5);
         pts.push(n.x + dx * t + nx * off, n.y + dy * t + ny * off);
       }
-      const w = riverWidth(a);
+      // embouchure : la rivière s'évase en estuaire en arrivant à la mer
+      const w = m.h < SEA ? riverWidth(a) * 2.6 + 2 : riverWidth(a);
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (let q = 0; q < pts.length; q += 2) { minX = Math.min(minX, pts[q]); maxX = Math.max(maxX, pts[q]); minY = Math.min(minY, pts[q + 1]); maxY = Math.max(maxY, pts[q + 1]); }
       // largeur de départ : celle du cours d'eau qui arrive, ou un filet d'eau à la source
@@ -272,7 +273,31 @@ export type PoiType = 'house' | 'shop' | 'apart' | 'factory' | 'medical' | 'mili
 export type BStyle = 'izba' | 'house' | 'brick' | 'panel' | 'factory' | 'shop' | 'hospital' | 'police' | 'school' | 'church' | 'station' | 'barn'
   | 'booth' | 'tower' | 'lighthouse' | 'tent' | 'wreck' | 'cabin' | 'bunker' | 'silo' | 'gas' | 'warehouse' | 'mill';
 /** Bâtiment ou objet fouillable. x, y, w, h = emprise au sol en tuiles. */
-export interface Poi { id: string; type: PoiType; x: number; y: number; w: number; h: number; name: string; roof: number; style?: BStyle; floors?: number; ruin?: number; solid?: boolean; }
+export interface Poi { id: string; type: PoiType; x: number; y: number; w: number; h: number; name: string; roof: number; style?: BStyle; floors?: number; ruin?: number; solid?: boolean;
+  /** Bâtiment orienté : centre (tuiles), longueur le long de la rue, profondeur, angle de la façade, côté de la porte (+1/-1 selon l'axe de profondeur). x, y, w, h = boîte englobante. */
+  ob?: { cx: number; cy: number; len: number; dep: number; ang: number; front: number }; }
+/** Coins d'un bâtiment orienté (en tuiles), avec une marge. */
+export function obCorners(o: NonNullable<Poi['ob']>, m = 0): number[] {
+  const ux = Math.cos(o.ang), uy = Math.sin(o.ang), vx = -uy, vy = ux, L = o.len / 2 + m, D = o.dep / 2 + m;
+  return [o.cx - ux * L - vx * D, o.cy - uy * L - vy * D, o.cx + ux * L - vx * D, o.cy + uy * L - vy * D, o.cx + ux * L + vx * D, o.cy + uy * L + vy * D, o.cx - ux * L + vx * D, o.cy - uy * L + vy * D];
+}
+/** Point dans un bâtiment (orienté ou non), avec une marge en tuiles. */
+export function inBuilding(b: Poi, x: number, y: number, m = 0): boolean {
+  if (!b.ob) return x >= b.x - m && x < b.x + b.w + m && y >= b.y - m && y < b.y + b.h + m;
+  const o = b.ob, dx = x - o.cx, dy = y - o.cy, u = dx * Math.cos(o.ang) + dy * Math.sin(o.ang), v = -dx * Math.sin(o.ang) + dy * Math.cos(o.ang);
+  return Math.abs(u) <= o.len / 2 + m && Math.abs(v) <= o.dep / 2 + m;
+}
+/** Deux rectangles orientés se chevauchent-ils (axes séparateurs) ? */
+function obbHit(a: number[], b: number[]): boolean {
+  for (const P of [a, b]) for (let i = 0; i < 4; i++) {
+    const x1 = P[i * 2], y1 = P[i * 2 + 1], x2 = P[((i + 1) % 4) * 2], y2 = P[((i + 1) % 4) * 2 + 1], nx = y1 - y2, ny = x2 - x1;
+    let amin = Infinity, amax = -Infinity, bmin = Infinity, bmax = -Infinity;
+    for (let k = 0; k < 4; k++) { const pa = a[k * 2] * nx + a[k * 2 + 1] * ny, pb = b[k * 2] * nx + b[k * 2 + 1] * ny; amin = Math.min(amin, pa); amax = Math.max(amax, pa); bmin = Math.min(bmin, pb); bmax = Math.max(bmax, pb); }
+    if (amax < bmin || bmax < amin) return false;
+  }
+  return true;
+}
+const polyOf = (b: Poi, m: number) => b.ob ? obCorners(b.ob, m) : [b.x - m, b.y - m, b.x + b.w + m, b.y - m, b.x + b.w + m, b.y + b.h + m, b.x - m, b.y + b.h + m];
 
 // ====================================================================== localités
 export type SetKind = 'village' | 'town' | 'city' | 'metro';
@@ -520,16 +545,20 @@ const isWet = (x: number, y: number, seed: number) => heightAt(x, y, seed) < SEA
 class Occ {
   private g = new Map<number, Poi[]>();
   private key(i: number, j: number) { return (i + 30000) * 60000 + (j + 30000); }
-  hits(x: number, y: number, w: number, h: number) {
-    for (let j = Math.floor((y - 1) / 8); j <= Math.floor((y + h + 1) / 8); j++) for (let i = Math.floor((x - 1) / 8); i <= Math.floor((x + w + 1) / 8); i++)
-      for (const b of this.g.get(this.key(i, j)) || []) if (x < b.x + b.w + 1 && x + w + 1 > b.x && y < b.y + b.h + 1 && y + h + 1 > b.y) return true;
+  hits(c: Poi) {
+    const pc = polyOf(c, 0.5);
+    for (let j = Math.floor((c.y - 1) / 8); j <= Math.floor((c.y + c.h + 1) / 8); j++) for (let i = Math.floor((c.x - 1) / 8); i <= Math.floor((c.x + c.w + 1) / 8); i++)
+      for (const b of this.g.get(this.key(i, j)) || []) if (c.x < b.x + b.w + 1 && c.x + c.w + 1 > b.x && c.y < b.y + b.h + 1 && c.y + c.h + 1 > b.y && obbHit(pc, polyOf(b, 0.5))) return true;
     return false;
   }
   add(b: Poi) { for (let j = Math.floor(b.y / 8); j <= Math.floor((b.y + b.h) / 8); j++) for (let i = Math.floor(b.x / 8); i <= Math.floor((b.x + b.w) / 8); i++) { const k = this.key(i, j); (this.g.get(k) || this.g.set(k, []).get(k)!).push(b); } }
 }
-function rectFree(x: number, y: number, w: number, h: number, seed: number, roads: Road[], occ: Occ) {
-  if (occ.hits(x, y, w, h)) return false;
-  for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [x + w / 2, y + h / 2]]) if (isWet(px, py, seed)) return false;
+function rectFree(c: Poi, seed: number, roads: Road[], occ: Occ) {
+  const { x, y, w, h } = c;
+  if (occ.hits(c)) return false;
+  const pc = polyOf(c, 0);
+  for (let k = 0; k < 4; k++) if (isWet(pc[k * 2], pc[k * 2 + 1], seed)) return false;
+  if (isWet(x + w / 2, y + h / 2, seed)) return false;
   for (const r of roads) {
     const m = r.w / 2 + 0.4, ax = x - m, ay = y - m, bx = x + w + m, by = y + h + m;
     if (r.maxX < ax || r.minX > bx || r.maxY < ay || r.minY > by) continue;
@@ -537,7 +566,7 @@ function rectFree(x: number, y: number, w: number, h: number, seed: number, road
       const sx = r.pts[q], sy = r.pts[q + 1], dx = r.pts[q + 2] - sx, dy = r.pts[q + 3] - sy;
       if (Math.max(sx, sx + dx) < ax || Math.min(sx, sx + dx) > bx || Math.max(sy, sy + dy) < ay || Math.min(sy, sy + dy) > by) continue;
       const n = Math.ceil(Math.hypot(dx, dy) * 2);
-      for (let s = 0; s <= n; s++) { const px = sx + dx * s / n, py = sy + dy * s / n; if (px > ax && px < bx && py > ay && py < by) return false; }
+      for (let s = 0; s <= n; s++) { const px = sx + dx * s / n, py = sy + dy * s / n; if (px > ax && px < bx && py > ay && py < by && inBuilding(c, px, py, m)) return false; }
     }
   }
   return true;
@@ -603,10 +632,16 @@ export function layout(S: Settlement, seed: number): Settlement {
   const axes = entries.map(e => e.ang);
   if (!axes.length) axes.push(rng.next() * Math.PI * 2);
   const street = (pts: number[], w: number, kind: Road['kind'], id: string) => { for (const run of splitDry(pts, seed)) streets.push(withBox({ id: `${id}:${streets.length}`, pts: run, w, kind, minX: 0, minY: 0, maxX: 0, maxY: 0 })); };
-  const place = (style: BStyle, x: number, y: number, w: number, h: number, floors?: number) => {
-    x = Math.round(x); y = Math.round(y);
-    if (!rectFree(x, y, w, h, seed, roads.concat(streets), occ)) return false;
-    const b = mkBuilding(`b:${S.id}:${B.length}`, style, x, y, w, h, rng, floors);
+  const place = (style: BStyle, x: number, y: number, w: number, h: number, floors?: number, ob?: Poi['ob']) => {
+    let b: Poi;
+    if (ob) {
+      const pc = obCorners(ob);
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let k = 0; k < 4; k++) { x0 = Math.min(x0, pc[k * 2]); x1 = Math.max(x1, pc[k * 2]); y0 = Math.min(y0, pc[k * 2 + 1]); y1 = Math.max(y1, pc[k * 2 + 1]); }
+      b = mkBuilding(`b:${S.id}:${B.length}`, style, Math.floor(x0), Math.floor(y0), Math.ceil(x1) - Math.floor(x0), Math.ceil(y1) - Math.floor(y0), rng, floors);
+      b.ob = ob;
+    } else b = mkBuilding(`b:${S.id}:${B.length}`, style, Math.round(x), Math.round(y), w, h, rng, floors);
+    if (!rectFree(b, seed, roads.concat(streets), occ)) return false;
     B.push(b); occ.add(b); return true;
   };
   /** Bâtiments le long d'une rue, des deux côtés. */
@@ -614,20 +649,22 @@ export function layout(S: Settlement, seed: number): Settlement {
     for (let q = 0; q + 3 < r.pts.length; q += 2) {
       const ax = r.pts[q], ay = r.pts[q + 1], dx = r.pts[q + 2] - ax, dy = r.pts[q + 3] - ay, L = Math.hypot(dx, dy);
       if (L < 1) continue;
-      const ux = dx / L, uy = dy / L, horiz = Math.abs(ux) >= Math.abs(uy);
+      const ux = dx / L, uy = dy / L;
+      // angle de la rue (presque droit -> parfaitement droit, pour des pixels nets)
+      let ang = Math.atan2(uy, ux);
+      const snap = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
+      if (Math.abs(ang - snap) < 0.09) ang = snap;
       for (let t = 1; t < L - 1;) {
-        const px = ax + ux * t, py = ay + uy * t, o = pick(px, py);
+        const px = ax + ux * t + ux * 0.5, py = ay + uy * t, o = pick(px, py);
         if (!o) { t += 4; continue; }
         for (const side of [-1, 1]) {
           if (!rng.chance(o.p)) continue;
-          const bw = horiz ? o.len : o.depth, bh = horiz ? o.depth : o.len;
-          // recul exact : un rectangle aligné sur la grille doit dégager une rue en biais
-          const off = r.w / 2 + 0.9 + Math.abs(uy) * bw / 2 + Math.abs(ux) * bh / 2;
-          if (!place(o.style, px - uy * off * side - bw / 2, py + ux * off * side - bh / 2, bw, bh, o.floors) && o.len > 4) {
-            // second essai : plus petit
-            const l2 = Math.max(3, o.len - 3), bw2 = horiz ? l2 : o.depth, bh2 = horiz ? o.depth : l2, off2 = r.w / 2 + 0.9 + Math.abs(uy) * bw2 / 2 + Math.abs(ux) * bh2 / 2;
-            place(o.style === 'panel' ? 'brick' : o.style, px - uy * off2 * side - bw2 / 2, py + ux * off2 * side - bh2 / 2, bw2, bh2, o.style === 'panel' ? 3 : o.floors);
-          }
+          // bâtiment aligné sur la rue, porte tournée vers elle
+          const mk = (len: number, style: BStyle, floors?: number) => {
+            const off = r.w / 2 + 0.9 + o.depth / 2, cx = px + ux * len / 2 - uy * off * side, cy = py + uy * len / 2 + ux * off * side;
+            return place(style, 0, 0, 0, 0, floors, { cx, cy, len, dep: o.depth, ang, front: -side });
+          };
+          if (!mk(o.len, o.style, o.floors) && o.len > 4) mk(Math.max(3, o.len - 3), o.style === 'panel' ? 'brick' : o.style, o.style === 'panel' ? 3 : o.floors);
         }
         t += o.len + o.gap;
       }

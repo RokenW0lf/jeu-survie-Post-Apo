@@ -19,6 +19,7 @@ export interface MapHost {
   startTravel(r: Route, name: string): void;
   stopTravel(): void;
   placeName(): string;
+  toast(msg: string): void;
 }
 
 const LVLS = [1, 2, 4, 8, 16, 32];
@@ -45,13 +46,15 @@ export class WorldMap {
   private routeId = 0;
   private follow = true;
   private lastDragAt = 0;
+  private markMode = false;
+  private selMark: string | null = null;
 
   constructor(private host: MapHost) {
     const root = document.createElement('div');
     root.id = 'wmap';
     root.innerHTML = `<canvas id="wmc"></canvas>
       <div class="wm-top"><div class="wm-title"><b>CARTE</b> <span id="wm-place"></span></div>
-        <div class="wm-btns"><button id="wm-zin" title="Zoom +">+</button><button id="wm-zout" title="Zoom −">−</button><button id="wm-me" title="Me centrer">◎</button><button id="wm-leg" title="Légende">?</button><button id="wm-close" title="Fermer (M)">✕</button></div></div>
+        <div class="wm-btns"><button id="wm-zin" title="Zoom +">+</button><button id="wm-zout" title="Zoom −">−</button><button id="wm-me" title="Me centrer">◎</button><button id="wm-mark" title="Poser un repère">⚑</button><button id="wm-names" title="Afficher / masquer les noms">Aa</button><button id="wm-leg" title="Légende">?</button><button id="wm-close" title="Fermer (M)">✕</button></div></div>
       <div class="wm-info panel" id="wm-info"></div>
       <div class="wm-legend panel" id="wm-legend"></div>`;
     document.body.appendChild(root);
@@ -61,6 +64,8 @@ export class WorldMap {
     $('wm-zin').onclick = () => this.zoomAt(1.6, innerWidth / 2, innerHeight / 2);
     $('wm-zout').onclick = () => this.zoomAt(1 / 1.6, innerWidth / 2, innerHeight / 2);
     $('wm-me').onclick = () => { this.follow = true; this.center(); };
+    $('wm-mark').onclick = () => { this.markMode = !this.markMode; $('wm-mark').classList.toggle('on', this.markMode); this.refreshInfo(this.markMode ? 'Touche la carte pour poser un repère.' : undefined); };
+    $('wm-names').onclick = () => { const s = this.host.getState(); s.mapNames = s.mapNames === false; $('wm-names').classList.toggle('on', s.mapNames === false); this.dirty = true; };
     $('wm-leg').onclick = () => { const l = $('wm-legend'); l.style.display = l.style.display === 'block' ? 'none' : 'block'; };
     $('wm-legend').innerHTML = this.legendHtml();
     this.cv.addEventListener('pointerdown', e => this.down(e));
@@ -83,12 +88,18 @@ export class WorldMap {
     this.resize();
     this.follow = true;
     this.center();
+    // voyage interrompu : on retrouve la destination et on recalcule l'itinéraire depuis ici
+    const st = this.host.getState();
+    if (!this.host.travelInfo() && !this.dest && st.tripDest) { this.dest = { ...st.tripDest }; this.route = null; this.requestRoute(); }
+    $('wm-names').classList.toggle('on', st.mapNames === false);
     this.refreshInfo();
     cancelAnimationFrame(this.raf);
     const loop = () => { if (!this.isOpen) return; this.frame(); this.raf = requestAnimationFrame(loop); };
     this.raf = requestAnimationFrame(loop);
   }
   close() {
+    // pendant un voyage, la carte reste ouverte : le monde ne peut pas s'afficher à cette vitesse
+    if (this.host.travelInfo()) { this.host.toast('Voyage en cours : arrête-toi (« Arrêter ici ») pour fermer la carte.'); return; }
     this.isOpen = false;
     $('wmap').style.display = 'none';
     $('wm-legend').style.display = 'none';
@@ -156,6 +167,17 @@ export class WorldMap {
   }
   private pick(sx: number, sy: number) {
     if (this.host.travelInfo()) return;
+    const st0 = this.host.getState();
+    st0.marks = st0.marks || [];
+    const w0 = this.toWorld(sx, sy);
+    if (this.markMode) {
+      const name = (prompt('Nom du repère :', 'Repère') || '').trim();
+      if (name) st0.marks.push({ id: `m${Date.now().toString(36)}`, x: Math.round(w0.x), y: Math.round(w0.y), name: name.slice(0, 40) });
+      this.markMode = false; $('wm-mark').classList.remove('on'); this.dirty = true; this.refreshInfo(); return;
+    }
+    // un de mes repères ?
+    const mk = st0.marks.find(m => { const p = this.toScreen(m.x, m.y); return Math.hypot(p.x - sx, p.y - sy) < 16; });
+    this.selMark = mk ? mk.id : null;
     // un repère proche du toucher ?
     let best: { x: number; y: number; name: string } | null = null, bd = 18;
     for (const m of this.visibleMarkers()) { const p = this.toScreen(m.x, m.y), d = Math.hypot(p.x - sx, p.y - sy); if (d < bd) { bd = d; best = { x: m.x, y: m.y, name: m.label }; } }
@@ -163,11 +185,16 @@ export class WorldMap {
     const camp = st.structures[0];
     if (camp) { const p = this.toScreen(camp.x / TILE, camp.y / TILE); if (Math.hypot(p.x - sx, p.y - sy) < bd) best = { x: camp.x / TILE, y: camp.y / TILE + 1, name: 'Ton camp' }; }
     const w = this.toWorld(sx, sy);
-    this.dest = best || { x: Math.round(w.x), y: Math.round(w.y), name: 'Point choisi' };
+    this.dest = mk ? { x: mk.x, y: mk.y, name: mk.name } : best || { x: Math.round(w.x), y: Math.round(w.y), name: 'Point choisi' };
     this.route = null;
-    const p = this.host.playerTile(), id = ++this.routeId, seed = st.seed;
+    this.requestRoute();
+  }
+  private requestRoute() {
+    const st = this.host.getState(), p = this.host.playerTile(), id = ++this.routeId, seed = st.seed;
     this.refreshInfo('Calcul de l\'itinéraire…');
-    if (this.worker && this.workerOk) this.worker.postMessage({ t: 'route', sx: p.x, sy: p.y, gx: this.dest.x, gy: this.dest.y, seed, id, dig: !!st.inv.pioche });
+    if (!this.dest) return;
+    if (this.worker && this.workerOk)
+    this.worker.postMessage({ t: 'route', sx: p.x, sy: p.y, gx: this.dest.x, gy: this.dest.y, seed, id, dig: !!st.inv.pioche });
     else setTimeout(() => this.onWorker({ t: 'route', id, route: planRoute(p.x, p.y, this.dest!.x, this.dest!.y, seed, !!st.inv.pioche) }), 30);
     this.dirty = true;
   }
@@ -190,17 +217,29 @@ export class WorldMap {
   // ---------------- panneau d'information ----------------
   private refreshInfo(msg?: string) {
     const el = $('wm-info'), tr = this.host.travelInfo();
+    if (!tr) el.dataset.mode = '';
     $('wm-place').textContent = '· ' + this.host.placeName();
     if (tr) {
       const pct = Math.min(100, Math.round(tr.t / tr.total * 100));
+      // déjà affiché : on ne met à jour que la barre et le temps (le bouton reste en place et cliquable)
+      if (el.dataset.mode === 'travel') {
+        (el.querySelector('.bar i') as HTMLElement).style.width = `${pct}%`;
+        el.querySelector('.muted')!.textContent = `reste ${fmtH(Math.max(0, tr.total - tr.t))}`;
+        return;
+      }
+      el.dataset.mode = 'travel';
       el.innerHTML = `<div class="wm-row"><b>En route : ${tr.name}</b><span class="muted">reste ${fmtH(Math.max(0, tr.total - tr.t))}</span></div>
         <div class="bar"><i style="--c:var(--amber);width:${pct}%"></i></div><div class="wm-row"><span class="muted">Le temps passe vite pendant le voyage.</span><button id="wm-stop">Arrêter ici</button></div>`;
       $('wm-stop').onclick = () => this.host.stopTravel();
       el.style.display = 'block';
       return;
     }
-    if (!this.dest) { el.innerHTML = '<span class="muted">Touche la carte pour choisir une destination. Glisse pour te déplacer, pince ou molette pour zoomer.</span>'; el.style.display = 'block'; return; }
-    if (!this.route) { el.innerHTML = `<div class="wm-row"><b>${this.dest.name}</b></div><span class="${msg && msg.startsWith('Calcul') ? 'muted' : 'warn'}">${msg || ''}</span><div class="wm-row"><span></span><button id="wm-cancel">Annuler</button></div>`; $('wm-cancel').onclick = () => { this.dest = null; this.refreshInfo(); this.dirty = true; }; el.style.display = 'block'; return; }
+    if (!this.dest) { el.innerHTML = `<span class="${msg ? 'warn' : 'muted'}">${msg || 'Touche la carte pour choisir une destination. Glisse pour te déplacer, pince ou molette pour zoomer. ⚑ pose un repère, Aa masque les noms.'}</span>`; el.style.display = 'block'; return; }
+    if (!this.route) { el.innerHTML = `<div class="wm-row"><b>${this.dest.name}</b></div><span class="${msg && msg.startsWith('Calcul') ? 'muted' : 'warn'}">${msg || ''}</span><div class="wm-row"><span></span>${this.selMark ? '<button id="wm-delmark">Supprimer le repère</button>' : ''}<button id="wm-cancel">Annuler</button></div>`;
+      $('wm-cancel').onclick = () => { this.dest = null; this.host.getState().tripDest = null; this.selMark = null; this.refreshInfo(); this.dirty = true; };
+      const dm = document.getElementById('wm-delmark');
+      if (dm) dm.onclick = () => { const s2 = this.host.getState(); s2.marks = (s2.marks || []).filter(m => m.id !== this.selMark); this.selMark = null; this.dest = null; this.refreshInfo(); this.dirty = true; };
+      el.style.display = 'block'; return; }
     const s = this.host.getState(), r = this.route, h = r.minutes / 60, k = 1.15;
     const hunger = h * 3.2 * k, thirst = h * 4.5 * k, energy = h * 3.2 * k;
     const arrive = s.time + r.minutes, ah = Math.floor((arrive % 1440) / 60), night = ah >= 21 || ah < 5;
@@ -212,8 +251,10 @@ export class WorldMap {
     el.innerHTML = `<div class="wm-row"><b>${this.dest.name}</b><span>${km(r.dist)} · ${fmtH(r.minutes)}</span></div>
       <div class="wm-cost"><span>Faim <b>−${Math.round(hunger)}</b></span><span>Soif <b>−${Math.round(thirst)}</b></span><span>Énergie <b>−${Math.round(energy)}</b></span><span>Arrivée <b>${String(ah).padStart(2, '0')}:${String(Math.floor(arrive % 60)).padStart(2, '0')}</b></span></div>
       ${warn.length ? `<div class="warn">Attention : ${warn.join(', ')}.</div>` : ''}
-      <div class="wm-row"><button id="wm-cancel">Annuler</button><button id="wm-go" class="main">Partir</button></div>`;
-    $('wm-cancel').onclick = () => { this.dest = null; this.route = null; this.refreshInfo(); this.dirty = true; };
+      <div class="wm-row"><button id="wm-cancel">${s.tripDest ? 'Effacer le trajet' : 'Annuler'}</button>${this.selMark ? '<button id="wm-delmark">Supprimer le repère</button>' : ''}<button id="wm-go" class="main">${s.tripDest ? 'Reprendre' : 'Partir'}</button></div>`;
+    $('wm-cancel').onclick = () => { this.dest = null; this.route = null; s.tripDest = null; this.selMark = null; this.refreshInfo(); this.dirty = true; };
+    const dm = document.getElementById('wm-delmark');
+    if (dm) dm.onclick = () => { s.marks = (s.marks || []).filter(m => m.id !== this.selMark); this.selMark = null; this.dest = null; this.route = null; this.refreshInfo(); this.dirty = true; };
     $('wm-go').onclick = () => { if (this.route && this.dest) { this.follow = true; this.host.startTravel(this.route, this.dest.name); this.refreshInfo(); } };
     el.style.display = 'block';
   }
@@ -281,6 +322,16 @@ export class WorldMap {
     const rank: Record<string, number> = { metro: 0, city: 1, town: 2, village: 3 };
     for (const m of ms.filter(m => m.town).sort((a, b) => rank[a.kind] - rank[b.kind])) this.drawTown(ctx, m);
     for (const m of ms.filter(m => !m.town)) this.drawSite(ctx, m);
+    // mes repères
+    for (const mk of s.marks || []) {
+      const p = this.toScreen(mk.x, mk.y);
+      if (p.x < -30 || p.y < -30 || p.x > W + 30 || p.y > H + 30) continue;
+      ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + 1, 5, 2, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#1a1208'; ctx.fillRect(p.x - 1, p.y - 20, 2, 20);
+      ctx.fillStyle = mk.id === this.selMark ? '#ffd860' : '#4aa0e0'; ctx.beginPath(); ctx.moveTo(p.x + 1, p.y - 20); ctx.lineTo(p.x + 14, p.y - 15); ctx.lineTo(p.x + 1, p.y - 10); ctx.fill();
+      ctx.strokeStyle = '#1a1208'; ctx.lineWidth = 1; ctx.stroke();
+      this.label(ctx, mk.name, p.x, p.y + 14, 11.5, '#d8ecff', true);
+    }
     // camp et constructions
     const camp = s.structures.find(x => x.type === 'abri') || s.structures[0];
     if (camp) {
@@ -358,7 +409,7 @@ export class WorldMap {
     if (k === 'metro' || k === 'city') { ctx.fillRect(p.x - sz, p.y - sz, sz * 2, sz * 2); ctx.strokeRect(p.x - sz, p.y - sz, sz * 2, sz * 2); if (k === 'metro') { ctx.fillStyle = '#f0e2c0'; ctx.fillRect(p.x - 2, p.y - 2, 4, 4); } }
     else { ctx.beginPath(); ctx.arc(p.x, p.y, sz, 0, 7); ctx.fill(); ctx.stroke(); }
     const fs = k === 'metro' ? 17 : k === 'city' ? 15 : k === 'town' ? 13 : 11.5;
-    const show = k === 'metro' || (k === 'city' && this.scale > 1 / 30) || (k === 'town' && this.scale > 1 / 9) || (k === 'village' && this.scale > 1 / 3.5);
+    const show = this.host.getState().mapNames !== false && (k === 'metro' || (k === 'city' && this.scale > 1 / 30) || (k === 'town' && this.scale > 1 / 9) || (k === 'village' && this.scale > 1 / 3.5));
     if (show && this.label(ctx, m.label, p.x, p.y - sz - 5, fs, k === 'village' ? '#efe2c4' : '#fff4d6', k !== 'village', k === 'village', false) && this.scale > 1 / 5 && k !== 'village')
       this.label(ctx, SET_FR[k], p.x, p.y + sz + 13, 10, '#d8c8a4', false, true, false);
   }
@@ -366,7 +417,7 @@ export class WorldMap {
     const p = this.toScreen(m.x, m.y);
     this.badge(ctx, p.x, p.y, 9, m.done ? '#7a7264' : '#efe0b8', '#2a1e14');
     drawGlyph(ctx, m.kind, p.x, p.y, m.done ? '#3a342c' : '#3a2414');
-    if (this.scale > 1 / 6) this.label(ctx, m.label + (m.done ? ' ✓' : ''), p.x, p.y + 21, 11, m.done ? '#c8bca4' : '#fff1cc', false, false, false);
+    if (this.scale > 1 / 6 && this.host.getState().mapNames !== false) this.label(ctx, m.label + (m.done ? ' ✓' : ''), p.x, p.y + 21, 11, m.done ? '#c8bca4' : '#fff1cc', false, false, false);
   }
   private pump() {
     if (this.workerOk && this.worker) {

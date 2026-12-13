@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
-import { Biome, BIOME_LIST, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
-import { ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_ROAD, FLAG_SOLID, paintChunk, Prop, propPixels, wallH } from '../world/render';
+import { Biome, BIOME_LIST, inBuilding, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
+import { ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, Prop, propPixels, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
@@ -51,10 +51,36 @@ export class WorldScene extends Phaser.Scene {
   private travel: { route: Route; name: string; t: number; lastHour: number } | null = null;
   private arriving = false;
   private dugSet = new Set<string>();
+  private solidStruct = new Set<string>(); // cases occupées par les constructions de la joueuse
   // déplacement libre : appui maintenu (doigt ou souris) et clavier
   private press: { t0: number; x: number; y: number; hold: boolean; tap: Phaser.Input.Pointer } | null = null;
   private keysDown = new Set<string>();
   private freeMoving = false;
+  private inTallGrass = false;
+  private wade: Phaser.GameObjects.Graphics | null = null;
+  private grassFront: Phaser.GameObjects.Image | null = null;
+  /** Personnage à moitié dans l'eau (jambes cachées, remous) ou dans les hautes herbes (herbes devant les jambes). */
+  private updateImmersion() {
+    const t = this.playerTile(), fl = this.flagAt(t.x, t.y), b = this.biomeAt(t.x, t.y);
+    const water = b === 'shallow' && !(fl & FLAG_BRIDGE) && !this.travel;
+    this.inTallGrass = !water && (fl & FLAG_TALL) !== 0;
+    const fh = this.player.frame.height;
+    if (water) this.player.setCrop(0, 0, 16, fh - 10);
+    else if (this.inTallGrass) this.player.setCrop(0, 0, 16, fh - 5);
+    else if (this.player.isCropped) this.player.setCrop();
+    if (!this.wade) this.wade = this.add.graphics();
+    this.wade.clear();
+    if (water) {
+      const wy = this.player.y - 24 * 0.9 + fh - 10, k = (this.time.now / 300) % 1;
+      this.wade.setDepth(this.player.depth + 0.00001);
+      this.wade.lineStyle(1, 0xbfe0ee, 0.7); this.wade.strokeEllipse(this.player.x, wy, 13 + k * 4, 3 + k);
+      this.wade.fillStyle(0x2c4c58, 0.55); this.wade.fillEllipse(this.player.x, wy + 1, 12, 2.5);
+    }
+    if (this.inTallGrass) {
+      if (!this.grassFront) this.grassFront = this.add.image(0, 0, 'tallgrass').setOrigin(0.5, 1);
+      this.grassFront.setVisible(true).setPosition(Math.round(this.player.x), Math.round(this.player.y - 24 * 0.9 + fh + 1)).setDepth(this.player.depth + 0.00001);
+    } else this.grassFront?.setVisible(false);
+  }
   private bands = new Map<string, { band: Band; sprs: Phaser.GameObjects.Image[]; x: number; y: number; tx: number; ty: number; wait: number; cool: number }>();
   private combat: Combat | null = null;
   private evClock = 0;
@@ -89,6 +115,11 @@ export class WorldScene extends Phaser.Scene {
     this.textures.addCanvas('glow', radial(64, 'rgba(255,150,60,0.55)', 'rgba(255,120,40,0)'));
     this.textures.addCanvas('fire', campfireCanvas());
     for (const k of Object.keys(FOES) as FoeKind[]) this.textures.addCanvas(`foe:${k}`, foeCanvas(k));
+    { // touffe de hautes herbes dessinée devant les jambes
+      const c = document.createElement('canvas'); c.width = 20; c.height = 9; const g = c.getContext('2d')!;
+      const cols = ['#5e6e32', '#7a8a40', '#4a5a2a', '#8a8a48'];
+      for (let i = 0; i < 26; i++) { const x = (i * 7) % 20, h = 4 + (i * 5) % 5; g.fillStyle = cols[i % 4]; g.fillRect(x, 9 - h, 1, h); if (i % 3 === 0) g.fillRect(x + (i % 2 ? 1 : -1), 9 - h - 1, 1, 1); }
+      this.textures.addCanvas('tallgrass', c); }
     this.player = this.add.sprite(this.s.player.x, this.s.player.y, `pl-${this.s.player.dir}-0`).setOrigin(0.5, 0.9).setDepth(10);
     this.lightImg = this.make.image({ key: 'light', add: false });
     this.H0 = window.matchMedia('(pointer: coarse)').matches ? 230 : 360;
@@ -134,7 +165,8 @@ export class WorldScene extends Phaser.Scene {
     this.map = new WorldMap({
       getState: () => this.s, fog: () => this.fog, playerTile: () => this.playerTile(), placeName: () => this.placeName(),
       travelInfo: () => this.travel ? { name: this.travel.name, t: this.travel.t, total: this.travel.route.minutes, route: this.travel.route } : null,
-      startTravel: (r, name) => this.startTravel(r, name), stopTravel: () => this.stopTravel('Voyage interrompu.'),
+      startTravel: (r, name) => this.startTravel(r, name), stopTravel: () => this.stopTravel('Voyage interrompu. Le trajet reste sur la carte : « Reprendre » pour repartir.'),
+      toast: m => this.hud.toast(m, 3500),
     });
     this.revealAround();
     this.syncFires();
@@ -250,6 +282,7 @@ export class WorldScene extends Phaser.Scene {
   private walkable = (tx: number, ty: number) => {
     const fl = this.flagAt(tx, ty);
     if (fl & FLAG_SOLID) return false;
+    if (this.solidStruct.has(tx + ',' + ty)) return false;
     if (this.dugSet.has(tx + ',' + ty)) return true;
     if (fl & FLAG_BRIDGE) return true;
     const b = this.biomeAt(tx, ty);
@@ -277,6 +310,15 @@ export class WorldScene extends Phaser.Scene {
   /** Case où se placer pour fouiller un lieu : devant la porte, sinon la plus proche autour. */
   private poiGoal(p: Poi): { x: number; y: number } | null {
     if (!p.solid) return { x: Math.floor(p.x + p.w / 2), y: p.y + p.h - 1 };
+    if (p.ob) {
+      // bâtiment orienté : devant la porte (côté rue), sinon la case libre la plus proche autour
+      const o = p.ob, vx = -Math.sin(o.ang), vy = Math.cos(o.ang);
+      const dx = o.cx + vx * o.front * (o.dep / 2 + 0.9), dy = o.cy + vy * o.front * (o.dep / 2 + 0.9);
+      for (let r = 0; r < 4; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+        const tx = Math.floor(dx) + i, ty = Math.floor(dy) + j;
+        if (Math.max(Math.abs(i), Math.abs(j)) === r && this.walkable(tx, ty)) return { x: tx, y: ty };
+      }
+    }
     const door = { x: p.x + Math.floor(p.w / 2), y: p.y + p.h };
     if (this.walkable(door.x, door.y)) return door;
     const t = this.playerTile(), c: { x: number; y: number }[] = [];
@@ -808,6 +850,15 @@ export class WorldScene extends Phaser.Scene {
   setSpeed(n: number) { this.s.speed = n; this.hud.update(this.s, this.placeName()); }
   private syncStructures() {
     const s = this.s, seen = new Set<string>();
+    // emprise au sol des constructions terminées (les champs et potagers restent praticables)
+    this.solidStruct.clear();
+    for (const st of s.structures) {
+      if (!st.built || st.type === 'potager' || st.type === 'champ') continue;
+      const d = STRUCTS[st.type];
+      for (let ty = Math.floor((st.y - d.h + 4) / TILE); ty <= Math.floor((st.y - 3) / TILE); ty++)
+        for (let tx = Math.floor((st.x - d.w / 2 + 3) / TILE); tx <= Math.floor((st.x + d.w / 2 - 3) / TILE); tx++) this.solidStruct.add(tx + ',' + ty);
+    }
+    if (this.player) { const pt = this.playerTile(); if (this.solidStruct.has(pt.x + ',' + pt.y)) { let y = pt.y; while (this.solidStruct.has(pt.x + ',' + y)) y++; this.player.y = y * TILE + 12; } }
     for (const st of s.structures) {
       seen.add(st.id);
       const lit = st.type === 'foyer' && (st.fuelUntil || 0) > s.time;
@@ -859,6 +910,7 @@ export class WorldScene extends Phaser.Scene {
     this.path = []; this.cancelPlace();
     if (perk(this.s, 'marcheur')) route = { ...route, minutes: route.minutes * 0.8, mins: route.mins.map(m => m * 0.8) };
     this.travel = { route, name, t: 0, lastHour: Math.floor(this.s.time / 60) };
+    this.s.tripDest = { x: route.pts[route.pts.length - 2], y: route.pts[route.pts.length - 1], name };
     if (this.s.speed === 0) this.setSpeed(1);
   }
   stopTravel(msg: string) {
@@ -877,8 +929,8 @@ export class WorldScene extends Phaser.Scene {
         const b = terrainAt(t.x + i, t.y + j, this.s.seed);
         if (b === 'deep' || b === 'peak' || b === 'shallow') continue;
         const x = t.x + i, y = t.y + j;
-        if (settlementsNear(x, y, this.s.seed).some(S => layout(S, this.s.seed).buildings.some(B => x >= B.x - 1 && x <= B.x + B.w && y >= B.y - 1 && y <= B.y + B.h))) continue;
-        if (sitesIn(x - 30, y - 30, x + 30, y + 30, this.s.seed).some(S => S.buildings.some(B => x >= B.x - 1 && x <= B.x + B.w && y >= B.y - 1 && y <= B.y + B.h))) continue;
+        if (settlementsNear(x, y, this.s.seed).some(S => layout(S, this.s.seed).buildings.some(B => inBuilding(B, x + 0.5, y + 0.5, 1)))) continue;
+        if (sitesIn(x - 30, y - 30, x + 30, y + 30, this.s.seed).some(S => S.buildings.some(B => inBuilding(B, x + 0.5, y + 0.5, 1)))) continue;
         this.player.setPosition(x * TILE + 8, y * TILE + 12); done = true;
       }
       if (done) break;
@@ -923,7 +975,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.map.travelTick();
     if (s.stats.health <= 0) { this.travel = null; return; }
-    if (tr.t >= r.minutes) { this.travel = null; this.hud.toast(`Arrivée : <b>${tr.name}</b>`, 4000); this.arrive(); return; }
+    if (tr.t >= r.minutes) { this.travel = null; s.tripDest = null; this.hud.toast(`Arrivée : <b>${tr.name}</b>`, 4000); this.arrive(); return; }
     if (s.stats.health < 15) this.stopTravel('Tu es trop faible pour continuer : repose-toi et soigne-toi.');
     else if (s.stats.energy <= 1) this.stopTravel('Épuisée, tu dois t\'arrêter pour dormir.');
   }
@@ -976,7 +1028,7 @@ export class WorldScene extends Phaser.Scene {
       const far = e.x < v.x - 600 || e.x > v.right + 600 || e.y < v.y - 600 || e.y > v.bottom + 600;
       if (far) { if (Math.hypot(e.x - px, e.y - py) > 4000) { e.sprs.forEach(x => x.destroy()); this.bands.delete(id); } continue; }
       const lead = FOES[e.band.kinds[0]];
-      const aggro = Math.max(...e.band.kinds.map(k => FOES[k].aggro)) * TILE * (darkness(this.s) > 0.5 ? 1.3 : 1) * (perk(this.s, 'pas_leger') ? 0.65 : 1);
+      const aggro = Math.max(...e.band.kinds.map(k => FOES[k].aggro)) * TILE * (darkness(this.s) > 0.5 ? 1.3 : 1) * (perk(this.s, 'pas_leger') ? 0.65 : 1) * (this.inTallGrass ? 0.6 : 1);
       const d = Math.hypot(px - e.x, py - e.y);
       e.cool = Math.max(0, e.cool - dt);
       let speed = 14;
@@ -1065,7 +1117,7 @@ export class WorldScene extends Phaser.Scene {
           // déplacement libre (clavier ou appui maintenu) : on oublie le trajet en cours
           this.path = []; this.targetPoi = null;
           const onRoad = (this.flagAt(t.x, t.y) & (FLAG_ROAD | FLAG_BRIDGE)) !== 0;
-          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : 1);
+          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : this.inTallGrass ? 0.85 : 1);
           const moved = intent.x || intent.y ? this.freeStep(intent, WALK_SPEED * slow * dt) : 0;
           if (Math.abs(intent.x) > Math.abs(intent.y)) s.player.dir = intent.x > 0 ? 'right' : 'left'; else if (intent.y) s.player.dir = intent.y > 0 ? 'down' : 'up';
           if (moved) { this.walkDist += moved; minutes *= 1.15; this.freeMoving = true; this.player.setTexture(`pl-${s.player.dir}-${Math.floor(this.walkDist / 6) % 4}`); }
@@ -1100,6 +1152,7 @@ export class WorldScene extends Phaser.Scene {
     this.player.setDepth(10 + this.player.y / 10000);
     this.updateNpcs(dt);
     this.updateBands(dt);
+    this.updateImmersion();
     this.ovTimer += rdt; this.fogTimer += rdt;
     if (this.ovTimer > 0.08) { this.ovTimer = 0; this.updateOverlays(); }
     if (this.fogTimer > 1) { this.fogTimer = 0; this.revealAround(); }

@@ -25,6 +25,9 @@ export interface GameState {
   dug: string[];          // cases de haute montagne creusées à la pioche ("x,y")
   cleared: Record<string, number>; // bandes vaincues -> moment de la victoire (elles reviennent après quelques jours)
   prog?: import('./progress').Prog; // compétences, talents, technologies, équipement
+  marks?: { id: string; x: number; y: number; name: string }[]; // repères posés sur la carte
+  tripDest?: { x: number; y: number; name: string } | null;      // voyage interrompu, à reprendre
+  mapNames?: boolean;                                              // afficher les noms des localités
   relocate?: boolean;     // partie venue d'un ancien monde : replacer la joueuse sur la terre ferme
   dead: boolean;
   savedAt: number;

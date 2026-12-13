@@ -7,7 +7,7 @@ import { CHUNK, CHUNK_PX, TILE } from '../config';
 import { hash2, RNG } from '../core/rng';
 import { vnoise } from './noise';
 import {
-  Biome, BIOME_LIST, biomeOf, fields, Fields, freshWater, humanGround, lakeR, layout, Poi, riversIn, roadsIn, SEA, settlementsIn, Site, sitesIn,
+  Biome, BIOME_LIST, biomeOf, fields, Fields, freshWater, humanGround, inBuilding, lakeR, layout, obCorners, Poi, riversIn, roadsIn, SEA, settlementsIn, Site, sitesIn,
 } from './gen';
 
 export { BIOME_LIST };
@@ -25,7 +25,7 @@ export const PAL: Record<Biome, [C3, C3]> = {
   peak: [hex('#8c8a84'), hex('#b4b4b0')], field: [hex('#6a5a3a'), hex('#7a6a44')], urban: [hex('#4b4943'), hex('#5a5750')],
   tundra: [hex('#6a6951'), hex('#7c795d')],
 };
-export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4, FLAG_FIELD = 8; // FLAG_FIELD : champ cultivé (aménagement, pas un biome)
+export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4, FLAG_FIELD = 8, FLAG_TALL = 16; // champ cultivé (aménagement) ; hautes herbes
 
 /** Objet haut, redessinable seul (coordonnées en pixels du monde). y = ligne de pied (profondeur). */
 export interface Prop { id: string; k: string; x: number; y: number; r: number; bx: number; by: number; bw: number; bh: number; poi?: Poi; }
@@ -127,7 +127,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
   for (const s of sites) allB.push(...s.buildings);
   for (const b of allB) for (let j = b.y - 1; j <= b.y + b.h; j++) for (let i = b.x - 1; i <= b.x + b.w; i++) {
     const li = i - ex0, lj = j - ey0;
-    if (li >= 0 && lj >= 0 && li < NE && lj < NE) { block[lj * NE + li] = 1; if (b.solid && i >= b.x && i < b.x + b.w && j >= b.y && j < b.y + b.h) tflag[lj * NE + li] |= FLAG_SOLID; }
+    if (li >= 0 && lj >= 0 && li < NE && lj < NE) { block[lj * NE + li] = 1; if (b.solid && inBuilding(b, i + 0.5, j + 0.5, -0.1)) tflag[lj * NE + li] |= FLAG_SOLID; }
   }
   for (let j = 0; j < NE; j++) for (let i = 0; i < NE; i++) {
     const wx = ex0 + i + 0.5, wy = ey0 + j + 0.5, f = fields(wx, wy, seed), k = j * NE + i;
@@ -144,6 +144,9 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
       else if (hg === 'field' && (b === 'grass' || b === 'dry')) { tflag[k] |= FLAG_FIELD; human[k] = 2; }
     }
     if (road) { tflag[k] |= FLAG_ROAD; if (b === 'deep' || b === 'shallow') tflag[k] |= FLAG_BRIDGE; }
+    // hautes herbes : grandes taches dans les prairies, steppes, marais et toundras
+    else if ((b === 'grass' || b === 'dry' || b === 'swamp' || b === 'tundra') && !(tflag[k] & FLAG_FIELD) && !block[k]
+      && vnoise(wx / 11, wy / 11, seed + 71) + (vnoise(wx / 3, wy / 3, seed + 72) - 0.5) * 0.16 > (b === 'swamp' ? 0.55 : 0.64)) tflag[k] |= FLAG_TALL;
     tb[k] = BIOME_LIST.indexOf(b);
   }
   // ---------- sol, pixel par pixel ----------
@@ -248,6 +251,18 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
   // ---------- tuiles du chunk ----------
   const biomes = new Uint8Array(CHUNK * CHUNK), flags = new Uint8Array(CHUNK * CHUNK);
   for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) { const k = (j + M) * NE + i + M; biomes[j * CHUNK + i] = tb[k]; flags[j * CHUNK + i] = tflag[k]; }
+  // ---------- hautes herbes : brins serrés ----------
+  for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
+    if (!(tflag[(j + M) * NE + i + M] & FLAG_TALL)) continue;
+    const r2 = new RNG(Math.floor(hash2(x0 + i, y0 + j, seed + 73) * 1e9));
+    const dry = BIOME_LIST[tb[(j + M) * NE + i + M]] === 'dry' || BIOME_LIST[tb[(j + M) * NE + i + M]] === 'tundra';
+    P.rect(i * TILE, j * TILE, TILE, TILE, dry ? hex('#5a5432') : hex('#34431f'), 0.35);
+    for (let k = 0; k < 22; k++) {
+      const bx = i * TILE + r2.int(0, 15), by = j * TILE + r2.int(3, 17), h = r2.int(3, 6);
+      const c = dry ? r2.pick([hex('#8a7e48'), hex('#a8985a'), hex('#6e6438')]) : r2.pick([hex('#5e7434'), hex('#76883e'), hex('#4a5e2a'), hex('#8a9446')]);
+      P.line(bx, by, bx + r2.int(-1, 1), by - h, c);
+    }
+  }
   // ---------- petit décor au sol ----------
   const rng = new RNG(Math.floor(hash2(chx, chy, seed + 77) * 1e9));
   const tbAt = (px: number, py: number) => BIOME_LIST[tb[((py >> 4) + M) * NE + (px >> 4) + M]];
@@ -335,6 +350,13 @@ export function wallH(b: Poi): number {
   }
 }
 function buildingProp(b: Poi): Prop {
+  if (b.ob) {
+    const c = obCorners(b.ob), wh = wallH(b), pitch = LOOK[b.style || 'house']?.roofKind === 'pitch' ? Math.min(12, b.ob.dep * T * 0.32) : 0;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k < 4; k++) { x0 = Math.min(x0, c[k * 2] * T); x1 = Math.max(x1, c[k * 2] * T); y0 = Math.min(y0, c[k * 2 + 1] * T); y1 = Math.max(y1, c[k * 2 + 1] * T); }
+    const foot = Math.max(...[1, 3, 5, 7].map(k => c[k])) * T;
+    return { id: b.id, k: 'bld', x: b.ob.cx * T, y: foot, r: 0, bx: Math.floor(x0) - 3, by: Math.floor(y0 - wh - pitch) - 3, bw: Math.ceil(x1 - x0) + 14, bh: Math.ceil(y1 - y0 + wh + pitch) + 10, poi: b };
+  }
   const wh = wallH(b), extra = b.style === 'church' ? 22 : b.style === 'lighthouse' ? 10 : b.style === 'tower' ? 8 : b.style === 'mill' ? 10 : 2;
   const bx = b.x * T - 3, by = b.y * T - wh - extra, bw = b.w * T + 10, bh = b.h * T + wh + extra + 6;
   return { id: b.id, k: 'bld', x: b.x * T + b.w * T / 2, y: (b.y + b.h) * T, r: 0, bx, by, bw, bh, poi: b };
@@ -453,6 +475,7 @@ const LOOK: Record<string, BLook> = {
 };
 const OUT = hex('#15120f');
 function drawBuilding(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
+  if (b.ob) return drawOriented(P, b, ox, oy, shadows);
   const st = b.style || 'house';
   const X = b.x * T - ox, Y = b.y * T - oy, W = b.w * T, D = b.h * T, WH = wallH(b);
   const rng = new RNG(Math.floor(b.roof * 1e9) + 11);
@@ -554,6 +577,138 @@ function drawBuilding(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
   // contour et gravats
   P.rect(X - 1, top, 1, D + WH, OUT, 0.6); P.rect(X + W, top, 1, D + WH, OUT, 0.6); P.rect(X, top - 1, W, 1, OUT, 0.5); P.rect(X, Y + D, W, 1, OUT, 0.6);
   for (let k = 0; k < W * ruin * 0.25; k++) P.blend(X + rng.int(-2, W + 1), Y + D + rng.int(0, 2), mul(hex('#6e6a62'), 0.6 + rng.next() * 0.5));
+}
+/** Remplit un polygone (coordonnées du tampon) en appelant f pour chaque pixel. */
+function fillPoly(P: Px, pts: number[], f: (x: number, y: number) => void) {
+  let y0 = Infinity, y1 = -Infinity;
+  for (let k = 1; k < pts.length; k += 2) { y0 = Math.min(y0, pts[k]); y1 = Math.max(y1, pts[k]); }
+  const n = pts.length / 2;
+  for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(P.h - 1, Math.ceil(y1)); y++) {
+    const yc = y + 0.5, xs: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const ax = pts[i * 2], ay = pts[i * 2 + 1], bx = pts[((i + 1) % n) * 2], by = pts[((i + 1) % n) * 2 + 1];
+      if ((ay <= yc && by > yc) || (by <= yc && ay > yc)) xs.push(ax + (yc - ay) / (by - ay) * (bx - ax));
+    }
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.max(0, Math.round(xs[i])); x < Math.min(P.w, Math.round(xs[i + 1])); x++) f(x, y);
+  }
+}
+/**
+ * Bâtiment orienté selon sa rue, en vue 3/4 : ombre, murs tournés vers nous (façade, côtés, ou arrière),
+ * pignons, toit à deux pans ou terrasse, fenêtres par étage, porte côté rue si elle est visible.
+ * Lumière venant du nord-ouest.
+ */
+function drawOriented(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
+  const o = b.ob!, st = b.style || 'house', L = LOOK[st] || LOOK.house;
+  const rng = new RNG(Math.floor(b.roof * 1e9) + 11), ruin = b.ruin ?? 0.5;
+  const roofCols = st === 'house' || st === 'izba' ? [hex('#6a3a2c'), hex('#5a5550'), hex('#4a5a4e'), hex('#7a5034'), hex('#5e4a3a')] : [L.roof];
+  const roof = roofCols[Math.floor(b.roof * roofCols.length) % roofCols.length];
+  const WH = wallH(b), pitched = L.roofKind === 'pitch', pitch = pitched ? Math.min(12, o.dep * T * 0.32) : 0;
+  const ux = Math.cos(o.ang), uy = Math.sin(o.ang), vx = -uy, vy = ux;
+  const C = obCorners(o).map((v, i) => v * T - (i % 2 ? oy : ox));          // coins au sol (tampon)
+  const cx = o.cx * T - ox, cy = o.cy * T - oy, HL = o.len * T / 2, HD = o.dep * T / 2;
+  const up = (pts: number[], z: number) => pts.map((v, i) => (i % 2 ? v - z : v));
+  // ombre portée au sud-est
+  if (shadows) { const sh = C.map((v, i) => v + (i % 2 ? 3 : 4 + WH * 0.12)); fillPoly(P, sh, (x, y) => P.darken(x, y, 0.38)); }
+  // ---- murs visibles (normale tournée vers le bas de l'écran)
+  const edges: { a: number; b: number; nx: number; ny: number; long: boolean; front: boolean }[] = [];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4, ex = C[j * 2] - C[i * 2], ey = C[j * 2 + 1] - C[i * 2 + 1], el = Math.hypot(ex, ey);
+    let nx = ey / el, ny = -ex / el;
+    const mx = (C[i * 2] + C[j * 2]) / 2 - cx, my = (C[i * 2 + 1] + C[j * 2 + 1]) / 2 - cy;
+    if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
+    const long = i % 2 === 0, front = long && (nx * vx + ny * vy) * o.front > 0.5;
+    edges.push({ a: i, b: j, nx, ny, long, front });
+  }
+  for (const e of edges.filter(e => e.ny > 0.06).sort((p, q) => p.ny - q.ny)) {
+    const ax = C[e.a * 2], ay = C[e.a * 2 + 1], bx = C[e.b * 2], by = C[e.b * 2 + 1];
+    const len = Math.hypot(bx - ax, by - ay), gable = pitched && !e.long ? pitch : 0;
+    const light = 0.8 + 0.22 * Math.max(0, e.ny) - 0.12 * Math.max(0, e.nx) + 0.06 * Math.max(0, -e.nx);
+    const quad = [ax, ay, bx, by, bx, by - WH - gable, ax, ay - WH - gable];
+    const floors = Math.max(1, Math.round((WH - 5) / 9));
+    const step = L.win === 'row' ? 6 : L.win === 'wide' ? 10 : 9, ww = L.win === 'wide' ? 7 : 3, wh = L.win === 'wide' ? 4 : 5;
+    const doorW = st === 'factory' || st === 'warehouse' || st === 'barn' ? 9 : 4, doorH = doorW > 4 ? 9 : 7;
+    fillPoly(P, quad, (x, y) => {
+      const t = Math.abs(bx - ax) > 0.5 ? (x + 0.5 - ax) / (bx - ax) : 0.5;
+      if (t < -0.02 || t > 1.02) return;
+      const s = t * len, h = ay + (by - ay) * t - (y + 0.5);
+      const hmax = WH + gable * (1 - Math.abs(2 * t - 1));
+      if (h < 0 || h > hmax) return;
+      const gx = Math.floor(s), gy = Math.floor(h);
+      let c = L.wall;
+      switch (L.tex) {
+        case 'log': c = mul(c, gy % 3 === 2 ? 0.62 : gy % 3 === 0 ? 1.12 : 1); if (s < 2 || s > len - 2) c = mul(hex('#8a6a48'), gy % 3 === 1 ? 1.1 : 0.85); break;
+        case 'brick': c = (gy % 3 === 2 || (gx + (Math.floor(gy / 3) % 2) * 3) % 6 === 0) ? mul(c, 0.72) : mul(c, 0.95 + 0.1 * hash2(gx >> 2, gy, 7)); break;
+        case 'panel': c = (gx % 10 === 0 || gy % 9 === 0) ? mul(c, 0.82) : mul(c, 0.97 + 0.06 * hash2(gx >> 3, gy >> 3, 9)); break;
+        case 'metal': c = mul(c, gx % 3 === 0 ? 0.8 : 1.02); break;
+        case 'wood': c = mul(c, gx % 4 === 0 ? 0.7 : 0.95 + 0.08 * hash2(gx >> 2, 1, 5)); break;
+        default: c = mul(c, 0.95 + 0.08 * hash2(gx >> 1, gy >> 1, 1));
+      }
+      if (h > WH - 2 && h <= WH) c = mul(c, 0.7);
+      if (h < 2) c = mul(c, 0.8);
+      // fenêtres (pas sur le pignon) et porte
+      if (h < WH - 2 && L.win !== 'none') {
+        const f = Math.floor((h - 1) / 9), fy = h - f * 9 - 2;
+        if (f < floors && fy >= 0 && fy < wh) {
+          const wsx = ((s - 3) % step + step) % step;
+          const doorZone = e.front && f === 0 && Math.abs(s - len / 2) < doorW / 2 + 3;
+          if (!doorZone && wsx < ww && s > 2 && s < len - 2) {
+            const r = hash2(Math.floor((s - 3) / step) + b.x * 7, f + b.y * 3, 31), broken = r < 0.25 + ruin * 0.3, boarded = !broken && r < 0.38 + ruin * 0.2;
+            c = broken ? hex('#0e0f10') : boarded ? (fy === 2 ? hex('#7a5e40') : hex('#5e4630')) : (wsx < 1 && fy < 1 ? hex('#6a8492') : hex('#2b3a44'));
+          } else if (!doorZone && (wsx === ww || wsx === step - 1) && s > 2 && s < len - 2 && (st === 'izba' || st === 'house' || st === 'church')) c = mix(c, L.frame, 0.5);
+        }
+      }
+      if (e.front && Math.abs(s - len / 2) < doorW / 2 && h < doorH) c = ruin > 0.7 ? hex('#121212') : st === 'factory' || st === 'warehouse' ? hex('#4a4a46') : hex('#3e2c1e');
+      if (e.front && Math.abs(Math.abs(s - len / 2) - doorW / 2 - 0.5) < 0.6 && h < doorH + 1) c = mul(L.frame, 0.7);
+      if (hash2(x + ox, y + oy, 21) < 0.012 * ruin) c = mul(c, 0.55);
+      P.blend(x, y, mul(c, light));
+    });
+    // arêtes verticales
+    P.line(ax, ay, ax, ay - WH, OUT, 0.45); P.line(bx, by, bx, by - WH, OUT, 0.45);
+  }
+  // ---- toit
+  const top = up(C, WH);
+  if (!pitched) {
+    fillPoly(P, top, (x, y) => {
+      const wx = x + 0.5 - cx, wy = y + 0.5 + WH - cy, u = wx * ux + wy * uy, v = wx * vx + wy * vy;
+      const edge = Math.min(HL - Math.abs(u), HD - Math.abs(v));
+      let c = edge < 2 ? mul(roof, 1.25) : mul(roof, 0.92 + 0.12 * vnoise((x + ox) / 5, (y + oy) / 5, 17));
+      if (edge >= 2 && hash2(x + ox, y + oy, 25) < 0.015) c = mul(c, 0.7);
+      if (ruin > 0.62 && Math.hypot((u - HL * 0.3) / (HL * 0.35), (v + HD * 0.1) / (HD * 0.45)) < 1 + 0.4 * hash2(x, y, 27)) c = (x + y) % 5 === 0 ? hex('#4a3624') : hex('#1a1714');
+      P.blend(x, y, c);
+    });
+    for (let k = 0; k < Math.max(1, o.len * o.dep / 16); k++) {
+      const u = rng.range(-HL + 4, HL - 6), v = rng.range(-HD + 3, HD - 5), x = cx + ux * u + vx * v, y = cy + uy * u + vy * v - WH;
+      P.rect(x, y, 4, 3, mul(roof, 1.35)); P.rect(x, y + 3, 4, 1, mul(roof, 0.6));
+    }
+  } else {
+    // deux pans le long du grand axe ; le pan éloigné d'abord
+    const ridgeA = [cx - ux * HL, cy - uy * HL - WH - pitch], ridgeB = [cx + ux * HL, cy + uy * HL - WH - pitch];
+    const halves = [-1, 1].map(sd => {
+      const pts = sd < 0 ? [top[0], top[1], top[2], top[3], ridgeB[0], ridgeB[1], ridgeA[0], ridgeA[1]] : [ridgeA[0], ridgeA[1], ridgeB[0], ridgeB[1], top[4], top[5], top[6], top[7]];
+      return { sd, pts, ny: vy * sd };
+    }).sort((p, q) => p.ny - q.ny);
+    for (const hf of halves) {
+      const k = hf.ny < -0.2 ? 0.82 : hf.ny > 0.2 ? 1.06 : 0.94 + 0.12 * (-vx * hf.sd);
+      fillPoly(P, hf.pts, (x, y) => {
+        const wx = x + 0.5 - cx;
+        let z = WH + pitch / 2, v = 0;
+        for (let it = 0; it < 3; it++) { const wy = y + 0.5 + z - cy; v = wx * vx + wy * vy; z = WH + pitch * Math.max(0, 1 - Math.abs(v) / HD); }
+        const u = wx * ux + (y + 0.5 + z - cy) * uy;
+        let c = mul(roof, k);
+        if (Math.floor(Math.abs(v)) % 3 === 0) c = mul(c, 0.87);
+        if (Math.abs(v) < 1) c = mul(roof, 1.28);
+        if (st === 'izba' || st === 'barn' || st === 'cabin' || st === 'mill') c = mul(c, 0.95 + 0.1 * hash2(Math.floor(u) >> 1, Math.floor(v), 3));
+        if (hash2(x + ox, y + oy, 23) < 0.03) c = mul(c, 0.75);
+        if (ruin > 0.62 && Math.hypot((u - HL * 0.25) / (HL * 0.3), (v - HD * 0.35 * hf.sd) / (HD * 0.4)) < 1 + 0.4 * hash2(x, y, 27)) c = (x + y) % 5 === 0 ? hex('#4a3624') : hex('#1a1714');
+        P.blend(x, y, c);
+      });
+    }
+    P.line(ridgeA[0], ridgeA[1], ridgeB[0], ridgeB[1], mul(roof, 1.35));
+  }
+  // contour du toit et gravats
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; P.line(top[i * 2], top[i * 2 + 1], top[j * 2], top[j * 2 + 1], OUT, 0.55); }
+  for (let k = 0; k < o.len * 4 * ruin; k++) { const u = rng.range(-HL, HL), v = HD + rng.range(0, 3); P.blend(cx + ux * u + vx * v * o.front, cy + uy * u + vy * v * o.front, mul(hex('#6e6a62'), 0.6 + rng.next() * 0.5)); }
 }
 function drawDome(P: Px, cx: number, cy: number, rng: RNG) {
   const gold = rng.chance(0.5);

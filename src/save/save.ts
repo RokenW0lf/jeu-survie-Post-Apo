@@ -13,6 +13,8 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
   5: s => ({ ...s, cleared: {} }),
   // 0.7 : monde refait (villes espacées et organiques) — on replace la joueuse et on oublie les lieux qui n'existent plus
   6: s => ({ ...s, relocate: true, found: [] }),
+  // 0.8 : bâtiments orientés le long des rues — on vérifie que la joueuse n'est pas dans un mur
+  7: s => ({ ...s, relocate: true, marks: [], tripDest: null }),
 };
 
 export function migrate(raw: any): GameState {

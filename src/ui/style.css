@@ -190,3 +190,5 @@ button.perk.owned em { color: var(--green); }
 .tabs { display: flex; gap: 4px; margin: -2px 0 8px; border-bottom: 1px solid rgba(138,118,82,.45); padding-bottom: 6px; }
 .tabs button { flex: 1; padding: 6px 8px; font-size: .92em; opacity: .7; }
 .tabs button.on { opacity: 1; background: linear-gradient(180deg, #8a7a3e, #5e5226 55%, #4a401c); box-shadow: inset 0 0 0 1px #d8c070, 0 2px 0 #000; color: #fff6dc; }
+
+.wm-btns button.on { background: linear-gradient(180deg, #8a7a3e, #5e5226); box-shadow: inset 0 0 0 1px #d8c070; }

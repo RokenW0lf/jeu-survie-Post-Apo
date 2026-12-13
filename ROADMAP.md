@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.7 — Monde vivant**
+Version en ligne : **0.8 — Bâtiments orientés**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -44,6 +44,9 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Villes organiques par quartiers (centre ancien, barres d'immeubles, pavillons, usines, parcs) aux orientations différentes, rues qui s'arrêtent à l'eau, bâtiments alignés sur les rues, espaces verts
 - [x] Routes hiérarchisées (grandes routes entre villes, routes vers les bourgs, chemins entre villages), nombre de routes limité par localité, détours autour de la mer et des sommets
 - [x] Les routes s'arrêtent à l'entrée des bourgs et des villes, prolongées par des avenues courbes jusqu'à une place centrale ; rues de quartier en T sur les avenues ; rocade pour les grandes villes
+- [x] Bâtiments orientés le long des rues (n'importe quel angle) : façade, côtés, arrière et pignons dessinés, toits à deux pans éclairés, porte côté rue, collisions exactes
+- [x] Hautes herbes : grandes taches dans les prairies, steppes, marais, toundras ; on y disparaît jusqu'aux genoux, un peu plus lent, moins repérée par les animaux
+- [x] Embouchures en estuaire ; plus de rivière dessinée sur la mer
 - [x] Champs cultivés = aménagement (plus un biome), pour pouvoir en créer plus tard
 - [ ] États variés des localités (pillée, brûlée, inondée, occupée)
 - [ ] Voies ferrées abandonnées entre les villes
@@ -78,6 +81,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Voyage façon Day R sur la grande carte : destination, itinéraire, coûts (distance, durée, faim, soif, énergie, heure d'arrivée), arrêt possible
 - [x] Coûts du trajet affichés avant de partir
 - [x] Bâtiments infranchissables : on fouille depuis la porte
+- [x] Personnage à moitié dans l'eau peu profonde (remous)
 - [x] Déplacement libre : trajets lissés à n'importe quel angle jusqu'au point exact, marche vers le doigt (ou la souris) maintenu, clavier ZQSD / WASD / flèches
 - [x] Les ponts et les routes ne ralentissent plus la marche ; voyages sur la carte plus lents (~3,3 km/h)
 - [x] Événements pendant les voyages : embuscades (loups, ours, pillards près des routes et des villes), caches trouvées, survivants croisés
@@ -104,6 +108,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Cuisine élaborée, pêche, pièges de chasse
 
 ## 5. Construction (§8)
+- [x] Constructions infranchissables (sauf potager et champ)
 - [x] Placement avec aperçu (vert/rouge), chantier sur place, avancement conservé si interrompu
 - [ ] Livraison des matériaux par des porteurs (pour l'instant pris au placement)
 - [x] Premier refuge : abri, coffre, foyer en pierre, collecteur d'eau de pluie, potager
@@ -165,6 +170,9 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Sac, fabrication, menu, écran de mort
 - [ ] Police pixel et icônes d'interface dédiées
 - [ ] Tutoriel par la pratique
+- [x] Repères personnels sur la carte (⚑), noms des localités masquables (Aa)
+- [x] Voyage interrompu : le trajet est gardé et peut être repris depuis la carte
+- [x] Pendant un voyage, la carte ne peut pas être fermée (le monde ne peut pas s'afficher à cette vitesse) ; panneau de voyage stable, « Arrêter ici » toujours cliquable
 - [x] Zoom à deux doigts corrigé (plus de saut quand on relève un doigt)
 - [x] Grande carte plein écran (M ou toucher la minicarte) : zoom, déplacement, relief, rivières, routes, localités, lieux découverts, camp, échelle, légende
 - [x] Brouillard d'exploration sur la carte (zones pâles non explorées), lieux ajoutés à la carte quand on les découvre

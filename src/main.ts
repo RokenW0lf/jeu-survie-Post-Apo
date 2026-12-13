@@ -4,7 +4,7 @@ import { WorldScene } from './game/WorldScene';
 import { Hud } from './ui/hud';
 import { newGame, GameState } from './game/state';
 import { exportFile, importFile, loadLocal, saveLocal, clearLocal } from './save/save';
-import { heightAt, layout, SEA, settlementsIn, settlementsNear, sitesIn, terrainAt } from './world/gen';
+import { heightAt, inBuilding, layout, Poi, SEA, settlementsIn, settlementsNear, sitesIn, terrainAt } from './world/gen';
 import { TILE } from './config';
 import { makeNpc } from './game/npc';
 
@@ -32,7 +32,7 @@ export function safeSpot(x: number, y: number, seed: number, maxR: number): { x:
     if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
     const tx = x + i, ty = y + j, b = terrainAt(tx, ty, seed);
     if (b === 'deep' || b === 'shallow' || b === 'peak' || b === 'ash' || b === 'toxic') continue;
-    const inB = (B: { x: number; y: number; w: number; h: number }) => tx >= B.x - 1 && tx <= B.x + B.w && ty >= B.y - 1 && ty <= B.y + B.h;
+    const inB = (B: Poi) => inBuilding(B, tx + 0.5, ty + 0.5, 1);
     if (settlementsNear(tx, ty, seed).some(S => layout(S, seed).buildings.some(inB))) continue;
     if (sitesIn(tx - 30, ty - 30, tx + 30, ty + 30, seed).some(S => S.buildings.some(inB))) continue;
     return { x: tx, y: ty };

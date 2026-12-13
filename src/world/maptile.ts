@@ -5,7 +5,7 @@
  */
 import { hash2 } from '../core/rng';
 import { vnoise } from './noise';
-import { Biome, biomeOf, fields, heightAt, lakeR, layout, riversIn, roadsIn, SEA, settlementsIn, sitesIn } from './gen';
+import { Biome, biomeOf, fields, heightAt, inBuilding, lakeR, layout, riversIn, roadsIn, SEA, settlementsIn, sitesIn } from './gen';
 
 export const MT = 128;
 type C3 = [number, number, number];
@@ -43,6 +43,7 @@ export function paintMapTile(lvl: number, tx: number, ty: number, seed: number):
     out[k] = c[0] * g; out[k + 1] = c[1] * g; out[k + 2] = c[2] * g; out[k + 3] = 255;
   }
   // ---- tracés ----
+  const WATER = hex('#4a6c80');
   const plot = (px: number, py: number, c: C3, a: number) => {
     if (px < 0 || py < 0 || px >= S || py >= S || a <= 0) return;
     const k = (py * S + px) * 4; a = Math.min(1, a);
@@ -61,6 +62,7 @@ export function paintMapTile(lvl: number, tx: number, ty: number, seed: number):
         let t = ((px + 0.5 - ax) * dx + (py + 0.5 - ay) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
         if (dash && Math.floor((ax + dx * t) * 0.5 + (ay + dy * t) * 0.5) % dash === 0) continue;
         const d = Math.hypot(ax + dx * t - px - 0.5, ay + dy * t - py - 0.5), hwp = (wa + (wb - wa) * t) / 2;
+        if (c === WATER && E[(py + 1) * (S + 2) + px + 1] < SEA) continue; // pas de rivière dessinée sur la mer
         plot(px, py, c, hwp + 0.5 - d);
       }
     }
@@ -78,7 +80,6 @@ export function paintMapTile(lvl: number, tx: number, ty: number, seed: number):
   }
   // rivières et lacs
   const minW = lvl <= 2 ? 0 : lvl <= 4 ? 1.2 : lvl <= 8 ? 2 : lvl <= 16 ? 3.2 : 4.5;
-  const WATER = hex('#4a6c80');
   for (const s of riversIn(x0, y0, x1, y1, seed)) {
     if (s.lake) {
       if (s.lake.r < lvl * 0.8) continue;
@@ -109,7 +110,8 @@ export function paintMapTile(lvl: number, tx: number, ty: number, seed: number):
     for (const b of B) {
       const bx = (b.x - x0) / lvl, by = (b.y - y0) / lvl, bw = b.w / lvl, bh = b.h / lvl;
       for (let py = Math.max(0, Math.floor(by)); py < Math.min(S, Math.ceil(by + bh)); py++)
-        for (let px = Math.max(0, Math.floor(bx)); px < Math.min(S, Math.ceil(bx + bw)); px++) plot(px, py, b.style === 'panel' ? hex('#4a4640') : hex('#5a3e30'), 0.9);
+        for (let px = Math.max(0, Math.floor(bx)); px < Math.min(S, Math.ceil(bx + bw)); px++)
+          if (inBuilding(b, x0 + (px + 0.5) * lvl, y0 + (py + 0.5) * lvl, 0.3)) plot(px, py, b.style === 'panel' ? hex('#4a4640') : hex('#5a3e30'), 0.9);
     }
   }
   return out;
