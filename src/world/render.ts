@@ -1017,3 +1017,14 @@ export function orientedStruct(style: string, cx: number, cy: number, len: numbe
   drawProp(P, pr, pr.bx, pr.by, true);
   return { data: P.d, bx: pr.bx, by: pr.by, bw: pr.bw, bh: pr.bh, foot: pr.y, poi };
 }
+
+/**
+ * Image de 513 × 513 (bord droit et bas recopiés) : une texture qui n'est pas une puissance de 2 est « collée au bord »
+ * par la carte graphique. En 512 × 512, WebGL la répète, et sur certains téléphones (Mali) le dernier pixel affiché
+ * allait chercher le bord opposé du chunk → fine ligne parasite (souvent bleue, l'eau d'en face).
+ */
+export function padded(px: Uint8ClampedArray): ImageData {
+  const W = Math.sqrt(px.length / 4), P = W + 1, out = new Uint8ClampedArray(P * P * 4);
+  for (let y = 0; y < P; y++) { const sy = Math.min(y, W - 1); out.set(px.subarray(sy * W * 4, sy * W * 4 + W * 4), y * P * 4); out.set(px.subarray(sy * W * 4 + (W - 1) * 4, sy * W * 4 + W * 4), y * P * 4 + W * 4); }
+  return new ImageData(out, P, P);
+}

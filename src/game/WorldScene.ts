@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
 import { Biome, BIOME_LIST, inBuilding, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
-import { PAL, orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
+import { padded, PAL, orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
@@ -313,11 +313,13 @@ export class WorldScene extends Phaser.Scene {
     else {
       if (!data.pixels.length) { this.chunkCache.delete(k); this.requestChunk(cx, cy); return; } // image libérée : on régénère
       const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = CPX;
-      canvas.getContext('2d')!.putImageData(new ImageData(data.pixels as Uint8ClampedArray<ArrayBuffer>, CPX, CPX), 0, 0);
+      canvas.width = canvas.height = CPX + 1;
+      canvas.getContext('2d')!.putImageData(padded(data.pixels), 0, 0);
       this.textures.addCanvas(tex, canvas);
     }
-    const img = this.add.image(cx * CHUNK_PX, cy * CHUNK_PX, tex).setOrigin(0).setDepth(0);
+    // texture de 513 px (pas une puissance de 2 → bords « collés ») dont on n'affiche que les 512 premiers pixels
+    this.textures.get(tex).add('c', 0, 0, 0, CPX, CPX);
+    const img = this.add.image(cx * CHUNK_PX, cy * CHUNK_PX, tex, 'c').setOrigin(0).setDepth(0);
     this.chunks.set(k, { img, data });
     this.dropPlaceholder(k);
     if (!this.ready) {

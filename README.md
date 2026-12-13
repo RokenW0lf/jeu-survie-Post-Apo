@@ -6,6 +6,9 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.11.2
+- Correction des fines lignes (souvent bleues) aux bords des morceaux du monde sur certains téléphones.
+
 ## Nouveautés 0.11.1 — Fluidité
 - Plus de ligne parasite entre deux morceaux du monde ; chargement plus fluide (images préparées hors du fil principal, affichage étalé, moins de mémoire graphique).
 - Pendant un voyage rapide, le jeu prépare directement la zone d'arrivée.

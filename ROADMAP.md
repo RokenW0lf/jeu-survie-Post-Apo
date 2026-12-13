@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.11.1 — Fluidité**
+Version en ligne : **0.11.2 — Correctif des lignes**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -218,6 +218,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Redessiner entièrement les personnages (plus de détails, animations, variantes)
 - [x] Performances : chargement anticipé dans la direction du déplacement, 4 fils de génération, chunks gardés en mémoire, aperçu immédiat (plus d'écran noir), bruits basse fréquence précalculés
 - [x] Fluidité : images des chunks décodées dans les workers (ImageBitmap), affichage étalé une par image, zoom aligné sur les pixels (plus de ligne entre deux chunks), mémoire graphique réduite, voyage rapide qui prépare l'arrivée au lieu de générer le trajet survolé, couleurs mémorisées
+- [x] Lignes parasites aux bords des chunks (GPU Mali, Redmi Note 14) : textures de 513 px, plus de répétition du bord opposé
 - [ ] Garder les chunks générés entre deux sessions (IndexedDB)
 - [x] Hautes herbes : fondu vers les tuiles voisines (plus d'escaliers)
 - [x] Caches de survivants bien plus rares, et elles disparaissent une fois fouillées

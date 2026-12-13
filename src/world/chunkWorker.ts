@@ -1,4 +1,4 @@
-import { paintChunk } from './render';
+import { paintChunk, padded } from './render';
 import { paintMapTile } from './maptile';
 import { planRoute } from './route';
 
@@ -14,7 +14,7 @@ self.onmessage = (e: MessageEvent<Msg>) => {
   const d = paintChunk(m.cx, m.cy, m.seed);
   // l'image est décodée ici (ImageBitmap) : le fil principal n'a plus qu'à l'envoyer à la carte graphique
   if (typeof createImageBitmap === 'function' && typeof ImageData === 'function') {
-    createImageBitmap(new ImageData(d.pixels as Uint8ClampedArray<ArrayBuffer>, Math.sqrt(d.pixels.length / 4))).then(bmp => {
+    createImageBitmap(padded(d.pixels)).then(bmp => {
       post({ t: 'chunk', cx: m.cx, cy: m.cy, ...d, pixels: new Uint8ClampedArray(0), bmp }, [bmp, d.biomes.buffer, d.flags.buffer]);
     }, () => post({ t: 'chunk', cx: m.cx, cy: m.cy, ...d }, [d.pixels.buffer, d.biomes.buffer, d.flags.buffer]));
     return;
