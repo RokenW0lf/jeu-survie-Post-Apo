@@ -84,10 +84,11 @@ export const STRUCTS: Record<StructType, StructDef> = {
 };
 
 /** Fait avancer la production des structures de `minutes`. */
-export function tickStructures(list: Structure[], minutes: number, raining: boolean) {
+export function tickStructures(list: Structure[], minutes: number, raining: boolean, isWinter = false) {
   for (const st of list) {
     const d = STRUCTS[st.type];
     if (!st.built || !d.period || !d.cap) continue;
+    if (isWinter && (st.type === 'potager' || st.type === 'champ')) continue; // rien ne pousse l'hiver
     const period = st.type === 'collecteur' && raining ? 120 : d.period;
     st.stock = Math.min(d.cap, (st.stock || 0) + minutes / period);
   }

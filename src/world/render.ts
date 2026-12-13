@@ -27,6 +27,10 @@ export const PAL: Record<Biome, [C3, C3]> = {
   peak: [hex('#8c8a84'), hex('#b4b4b0')], field: [hex('#6a5a3a'), hex('#7a6a44')], urban: [hex('#4b4943'), hex('#5a5750')],
   tundra: [hex('#6a6951'), hex('#7c795d')],
 };
+/** Saison affichée (0 printemps, 1 été, 2 automne, 3 hiver) : neige au sol et sur les toits, arbres nus, feuillage d'automne. */
+let SEASON = 0;
+export function setSeason(se: number) { SEASON = se; }
+const SNOW = hex('#e4eaf0'), SNOW2 = hex('#c8d2dc');
 export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4, FLAG_FIELD = 8, FLAG_TALL = 16, FLAG_GRASS = 32; // champ cultivé (aménagement) ; hautes herbes ; tuile où des brins peuvent pousser (bords doux)
 
 /** Objet haut, redessinable seul (coordonnées en pixels du monde). y = ligne de pied (profondeur). */
@@ -338,6 +342,11 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
           }
         }
       }
+      if (SEASON === 3) { // hiver : neige au sol (moins sur les routes), rivières prises par la glace près des berges
+        const cover = 0.55 + 0.4 * sample(NZ23, px, py) + (gr - 0.5) * 0.1;
+        if (!(ocean || fresh)) col = mix(col, gr < 0.5 ? SNOW : SNOW2, Math.min(0.92, rn < 1 ? cover * 0.45 : cover));
+        else if (fresh && wn > 0.55) col = mix(col, hex('#b8c8d4'), 0.7);
+      } else if (SEASON === 2 && !(ocean || fresh) && rn >= 1) col = mix(col, hex('#8a7438'), 0.18 * (0.6 + 0.8 * sample(NZ23, px, py)));
       const o = (py * CHUNK_PX + px) * 4;
       img[o] = col[0]; img[o + 1] = col[1]; img[o + 2] = col[2]; img[o + 3] = 255;
     }
@@ -363,7 +372,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
       const c = bio === 'dry' || bio === 'tundra' ? rng.pick([hex('#7a7244'), hex('#4a4428')]) : rng.pick([hex('#5a6e3c'), hex('#2a3a22'), hex('#687a42')]);
       P.blend(x, y, c); P.blend(x, y - 1, mul(c, 1.12));
       const fl = vnoise((X0 + x) / 26, (Y0 + y) / 26, seed + 130);
-      if (bio === 'grass' && (rng.chance(0.05) || fl > 0.72)) { // parterres de fleurs sauvages
+      if (bio === 'grass' && SEASON < 2 && (rng.chance(0.05) || fl > 0.72)) { // parterres de fleurs sauvages
         const fc = fl > 0.72 ? [hex('#c8b04e'), hex('#a86a78'), hex('#d8d0b0'), hex('#7a6ab0')][Math.floor(vnoise((X0 + x) / 60, (Y0 + y) / 60, seed + 131) * 4)] : rng.pick([hex('#c8b04e'), hex('#a86a78'), hex('#d8d0b0')]);
         P.blend(x + 1, y - 1, fc); if (fl > 0.8) P.blend(x, y - 2, mul(fc, 0.9));
       }
@@ -537,7 +546,7 @@ function drawDeco(P: Px, d: { k: string; x: number; y: number; r: number }, ox: 
           let c = pal[Math.max(0, Math.min(3, Math.floor(shade)))];
           if (yy > th - 2) c = pal[0];
           P.blend(x + xx, ry, c);
-          if (d.k === 'snowpine' && k < 0.6 && side < 0.3 && hash2(Math.round(x) + xx, ry, 9) < 0.75) P.blend(x + xx, ry, hex('#d0d8dc'), 0.85);
+          if ((d.k === 'snowpine' || SEASON === 3) && k < 0.6 && side < 0.3 && hash2(Math.round(x) + xx, ry, 9) < 0.75) P.blend(x + xx, ry, hex('#d0d8dc'), 0.85);
         }
       }
     }
@@ -545,7 +554,18 @@ function drawDeco(P: Px, d: { k: string; x: number; y: number; r: number }, ox: 
   }
   // feuillus et bouleaux : tronc visible, houppier fait de plusieurs touffes éclairées du nord-ouest
   const birch = d.k === 'birch';
-  const pal = birch ? [hex('#2e4424'), hex('#4a6a30'), hex('#6a8c44'), hex('#90ac5c')]
+  if (SEASON === 3) { // hiver : arbres nus, branches poudrées de neige
+    const tc = birch ? hex('#d8d4c8') : hex('#4a3a2a'), th = r * 2;
+    P.rect(x - 1, y - th, 2, th + 1, tc);
+    for (let k = 0; k < 7; k++) {
+      const hy = y - th * (0.4 + k * 0.09), dir = k % 2 ? 1 : -1, L = r * (1.1 - k * 0.11);
+      P.line(x, hy, x + dir * L, hy - L * 0.8, tc); P.line(x + dir * L * 0.5, hy - L * 0.4, x + dir * L * 0.8, hy - L * 1.1, tc);
+      P.blend(x + dir * L, hy - L * 0.8 - 1, SNOW); P.blend(x + dir * L * 0.8, hy - L * 1.1 - 1, SNOW);
+    }
+    return;
+  }
+  const pal = SEASON === 2 && hv < 0.75 ? (hv < 0.3 ? [hex('#3a2416'), hex('#5e3620'), hex('#8a4e28'), hex('#b0703a')] : [hex('#3a3418'), hex('#5e5424'), hex('#8a7a30'), hex('#b49c44')])
+    : birch ? [hex('#2e4424'), hex('#4a6a30'), hex('#6a8c44'), hex('#90ac5c')]
     : hv < 0.4 ? [hex('#1a2c18'), hex('#2a4422'), hex('#3e5e2c'), hex('#5e823e')]
     : hv < 0.7 ? [hex('#1e2e1e'), hex('#2e4630'), hex('#446444'), hex('#628658')]
     : hv < 0.94 ? [hex('#26301a'), hex('#3a4a24'), hex('#56682e'), hex('#7a8a42')]
@@ -678,7 +698,7 @@ function drawBuilding(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
       if (st === 'izba' || st === 'barn' || st === 'cabin' || st === 'mill') c = mul(c, 0.95 + 0.1 * hash2(i >> 1, j, 3));
       else if ((i + (j % 6 < 3 ? 0 : 2)) % 4 === 0) c = mul(c, 0.9);
       if (hash2(i + X, j + Y, 23) < 0.03) c = mul(c, 0.7 + 0.2 * hash2(i, j, 4));
-      P.blend(X + i, top + j, c);
+      P.blend(X + i, top + j, SEASON === 3 ? mix(c, SNOW, 0.7) : c);
     }
     P.rect(X - 1, top + D - 1, W + 2, 1, mul(roof, 0.5));
   } else {
@@ -686,7 +706,7 @@ function drawBuilding(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
       const edge = i < 2 || j < 2 || i >= W - 2 || j >= D - 2;
       let c = edge ? mul(roof, 1.25) : mul(roof, 0.92 + 0.12 * vnoise((i + X) / 5, (j + Y) / 5, 17));
       if (!edge && hash2(i + X, j + Y, 25) < 0.015) c = mul(c, 0.7);
-      P.blend(X + i, top + j, c);
+      P.blend(X + i, top + j, SEASON === 3 ? mix(c, SNOW, 0.7) : c);
     }
     for (let k = 0; k < Math.max(1, (W * D) / 260); k++) { const vx = X + rng.int(3, W - 7), vy = top + rng.int(3, D - 6); P.rect(vx, vy, 4, 3, mul(roof, 1.35)); P.rect(vx, vy + 3, 4, 1, mul(roof, 0.6)); }
     if (st === 'panel' || st === 'hospital') for (let k = 0; k < 3; k++) { const vx = X + rng.int(3, W - 5); P.rect(vx, top + 3, 2, 2, hex('#2a2826')); }
@@ -831,6 +851,7 @@ function drawOriented(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
         const hsd = b.roof * 7 % 1 < 0.5 ? 1 : -1, hu = HL * ((b.roof * 13 % 1) - 0.5) * 0.9;
         if (ruin > 0.62 && hf.sd === hsd && Math.hypot((u - hu) / (HL * 0.28), (v - HD * 0.45 * hsd) / (HD * 0.35)) < 0.8 + 0.5 * vnoise(x / 3, y / 3, 27))
           c = Math.floor(u + 400) % 5 === 0 ? hex('#4a3624') : hex('#16130f');
+        else if (SEASON === 3) c = mix(c, Math.abs(v) < 1 ? SNOW2 : SNOW, 0.72);
         P.blend(x, y, c);
       });
     }
@@ -976,7 +997,8 @@ export function paintGrass(P: Px, ox: number, oy: number, x0: number, y0: number
       if (!kind(tx, ty - 1)) d *= Math.min(1, fy * 1.6 + jt); if (!kind(tx, ty + 1)) d *= Math.min(1, (1 - fy) * 1.6 + jt);
     }
     if (h > 0.085 * d) continue;
-    const pal = kd === 2 ? GR_D : GR_G, r = new RNG(Math.floor(hash2(gx, gy, seed + 82) * 1e9));
+    if (SEASON === 3 && h > 0.035 * d) continue;
+    const pal = kd === 2 || SEASON >= 2 ? GR_D : GR_G, r = new RNG(Math.floor(hash2(gx, gy, seed + 82) * 1e9));
     const wind = (vnoise(gx / 40, gy / 40, seed + 90) - 0.5) * 3;
     const n = r.int(3, 5), H = (7 + r.int(0, 5)) * (0.5 + 0.5 * d);
     P.blend(gx - ox, gy - oy, pal[0], 0.6); P.blend(gx - ox + 1, gy - oy, pal[0], 0.4);

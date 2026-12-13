@@ -6,6 +6,9 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.14 — Saisons
+- Quatre saisons de 12 jours. L'hiver : neige au sol et sur les toits, arbres nus, flocons, froid permanent dehors sans manteau, potagers et champs à l'arrêt, plus de baies. L'automne : feuillages roux et pluies fréquentes. L'été : peu de pluie.
+
 ## Nouveautés 0.13 — Pêche, barque et colonie vivante
 - Pêche avec une canne au bord de l'eau ou en barque (plus de prises en eau profonde) ; poisson grillé ; métier de pêcheur pour les résidents.
 - Barque (technologie Navigation) : on navigue sur les rivières, les lacs et la mer, et les voyages sur la carte peuvent passer par l'eau.

@@ -2,7 +2,7 @@ import { itemIcon } from './icons';
 import './style.css';
 import { ITEMS, ItemId, RECIPES, Recipe } from '../game/items';
 import { bitmap, charBitmap } from '../game/sprites';
-import { capacity, clock, GameState, has, phase, raining, weight } from '../game/state';
+import { capacity, clock, GameState, has, phase, raining, weight, season, SEASONS, snowing } from '../game/state';
 import { STRUCTS, StructType, Structure, structName } from '../game/structures';
 import { JOBS, Job, Npc, quote, SKILL_FR, SkillId, TRAITS } from '../game/npc';
 import { CHAR, npcPal } from '../game/sprites';
@@ -163,8 +163,8 @@ export class Hud {
     if (st.sick > 0) eff.push('Malade'); if (st.hunger < 15) eff.push('Affamée'); if (st.thirst < 15) eff.push('Assoiffée'); if (st.energy < 15) eff.push('Épuisée');
     $('effects').textContent = eff.join(' · ');
     const c = clock(s);
-    $('clk').textContent = c.label.replace('  ·  ', ' · '); $('phase').textContent = phase(s) + (raining(s) ? ' · pluie' : '') + (s.speed === 0 ? ' · PAUSE' : s.speed > 1 ? ` · ×${s.speed}` : '');
-    const wkey = (raining(s) ? 'r' : 's') + (phase(s) === 'Nuit' ? 'n' : 'd');
+    $('clk').textContent = c.label.replace('  ·  ', ' · '); $('phase').textContent = SEASONS[season(s)] + ' · ' + phase(s) + (raining(s) ? ' · pluie' : snowing(s) ? ' · neige' : '') + (s.speed === 0 ? ' · PAUSE' : s.speed > 1 ? ` · ×${s.speed}` : '');
+    const wkey = (raining(s) || snowing(s) ? 'r' : 's') + (phase(s) === 'Nuit' ? 'n' : 'd');
     if (wkey !== this.lastWx) { this.lastWx = wkey; this.drawWeather(wkey); }
     document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.classList.toggle('on', Number(b.dataset.sp) === s.speed));
     $('place').textContent = place;

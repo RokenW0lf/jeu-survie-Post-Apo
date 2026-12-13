@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
 import { Biome, BIOME_LIST, inBuilding, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
-import { poiPixels, padded, PAL, orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
+import { setSeason, poiPixels, padded, PAL, orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
@@ -14,7 +14,7 @@ import { biomeOf, fields, roadDist, SEA } from '../world/gen';
 import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
 import { bitmap, charBitmap, shadeSprite, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
-import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds } from './state';
+import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds, season, SEASON_DAYS, snowing, winter } from './state';
 import { bedCount, bedsOf, isStore, ORIENTED, STRUCTS, StructType, Structure, structCanvas, structName, tickStructures } from './structures';
 import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance } from './npc';
 import type { Action, Hud } from '../ui/hud';
@@ -74,7 +74,7 @@ export class WorldScene extends Phaser.Scene {
     for (const id of this.repaired) {
       if (this.repairedImgs.has(id)) continue;
       const poi = this.pois.get(id); if (!poi) continue;
-      const r = poiPixels({ ...poi, ruin: 0.04 }), key = `rep:${id}`;
+      const r = poiPixels({ ...poi, ruin: 0.04 }), key = `rep:${id}:${this.shownSeason}`;
       if (!this.textures.exists(key)) { const c = document.createElement('canvas'); c.width = r.bw; c.height = r.bh; c.getContext('2d')!.putImageData(new ImageData(r.data as Uint8ClampedArray<ArrayBuffer>, r.bw, r.bh), 0, 0); this.textures.addCanvas(key, c); }
       this.repairedImgs.set(id, this.add.image(r.bx, r.by, key).setOrigin(0).setDepth(10 + r.foot / 10000));
     }
@@ -219,6 +219,7 @@ export class WorldScene extends Phaser.Scene {
         this.workers.push(wk);
       }
     } catch { this.noWorker = true; }
+    this.checkSeason();
     const pcx = Math.floor(this.s.player.x / CHUNK_PX), pcy = Math.floor(this.s.player.y / CHUNK_PX);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.requestChunk(pcx + i, pcy + j);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
@@ -296,7 +297,7 @@ export class WorldScene extends Phaser.Scene {
     this.pending.add(k);
     if (!this.firstAsk) this.firstAsk = performance.now();
     if (this.noWorker || !this.workers.length) { this.fallbackQueue.push([cx, cy]); return; }
-    this.workers[this.wi++ % this.workers.length].postMessage({ cx, cy, seed: this.s.seed });
+    this.workers[this.wi++ % this.workers.length].postMessage({ cx, cy, seed: this.s.seed, season: this.shownSeason });
   }
   /** Si les workers ne marchent pas sur cet appareil, on génère le monde dans le fil principal (un chunk par image). */
   private useFallback(why: string) {
@@ -312,12 +313,15 @@ export class WorldScene extends Phaser.Scene {
     const pcx = this.player.x / CHUNK_PX, pcy = this.player.y / CHUNK_PX;
     this.fallbackQueue.sort((a, b) => ((a[0] + 0.5 - pcx) ** 2 + (a[1] + 0.5 - pcy) ** 2) - ((b[0] + 0.5 - pcx) ** 2 + (b[1] + 0.5 - pcy) ** 2));
     const [cx, cy] = this.fallbackQueue.shift()!;
+    setSeason(this.shownSeason);
     this.onChunk({ cx, cy, ...paintChunk(cx, cy, this.s.seed) });
   }
   private showQueue: (ChunkData & { cx: number; cy: number })[] = [];
   private onChunk(data: ChunkData & { cx: number; cy: number }) {
     const { cx, cy } = data, k = this.key(cx, cy);
     this.pending.delete(k);
+    const ds = (data as { season?: number }).season;
+    if (ds !== undefined && ds !== this.shownSeason) return; // dessiné pour une autre saison : on le redemandera
     this.chunkCache.delete(k); this.chunkCache.set(k, data);
     if (this.chunkCache.size > 24) this.chunkCache.delete(this.chunkCache.keys().next().value!);
     this.biomeMaps.set(k, data.biomes);
@@ -1029,6 +1033,7 @@ export class WorldScene extends Phaser.Scene {
     } else if (id === 'stone') {
       this.startTask({ label: 'Ramasser des pierres', total: 15, done: 0, speed: 30, skill: 'recolte', xp: 3, onDone: () => { const n = this.bonus(rng.int(1, 2)); add(s, 'pierre', n); this.hud.toast(`+${n} Pierre`); } });
     } else if (id === 'berries') {
+      if (winter(s)) { this.hud.toast('Plus rien à cueillir en hiver.'); return; }
       this.startTask({ label: 'Chercher des baies', total: 25, done: 0, speed: 30, skill: 'recolte', xp: 4, onDone: () => {
         if (rng.chance(0.45 + 0.02 * level(s, 'recolte'))) { const n = this.bonus(rng.int(1, 3)); add(s, 'baies', n); this.hud.toast(`+${n} Baies sauvages`); } else this.hud.toast('Rien trouvé.');
       } });
@@ -1277,9 +1282,9 @@ export class WorldScene extends Phaser.Scene {
     s.player.x = this.player.x; s.player.y = this.player.y;
     s.player.dir = Math.abs(r.pts[q * 2] - r.pts[(q - 1) * 2]) > Math.abs(r.pts[q * 2 + 1] - r.pts[(q - 1) * 2 + 1]) ? (r.pts[q * 2] > r.pts[(q - 1) * 2] ? 'right' : 'left') : (r.pts[q * 2 + 1] > r.pts[(q - 1) * 2 + 1] ? 'down' : 'up');
     const t0 = s.time;
-    tickNeeds(s, minutes * 1.15, { cold: raining(s) || darkness(s) > 0.5, mods: needsMods(s) });
+    tickNeeds(s, minutes * 1.15, { cold: raining(s) || snowing(s) || winter(s) || darkness(s) > 0.5, mods: needsMods(s) });
     s.time = t0 + minutes;
-    tickStructures(s.structures, minutes, raining(s));
+    tickStructures(s.structures, minutes, raining(s), winter(s));
     if (Math.floor(s.time / 60) > s.lastHour) this.simulateCamp();
     this.fogTimer += minutes;
     if (this.fogTimer > 6) { this.fogTimer = 0; this.revealAround(); }
@@ -1398,7 +1403,7 @@ export class WorldScene extends Phaser.Scene {
     for (const [id, img] of this.overlays) if (!need.has(id)) { img.destroy(); this.overlays.delete(id); }
     for (const [id, pr] of need) {
       if (this.overlays.has(id)) continue;
-      const fixed = !!pr.poi && this.repaired.has(pr.poi.id), key = `ov:${id}${fixed ? ':r' : ''}`;
+      const fixed = !!pr.poi && this.repaired.has(pr.poi.id), key = `ov:${id}${fixed ? ':r' : ''}:${this.shownSeason}`;
       if (!this.textures.exists(key)) {
         const c = document.createElement('canvas'); c.width = pr.bw; c.height = pr.bh;
         c.getContext('2d')!.putImageData(new ImageData(propPixels(fixed ? { ...pr, poi: { ...pr.poi!, ruin: 0.04 } } : pr) as Uint8ClampedArray<ArrayBuffer>, pr.bw, pr.bh), 0, 0);
@@ -1428,7 +1433,7 @@ export class WorldScene extends Phaser.Scene {
     if (!s.dead) {
       const t = this.playerTile(), b = this.biomeAt(t.x, t.y);
       const rain = raining(s), shelter = this.sheltered();
-      const cold = !shelter && (darkness(s) > 0.5 || b === 'snow' || rain);
+      const cold = !shelter && (darkness(s) > 0.5 || b === 'snow' || rain || snowing(s) || (winter(s) && !has(s, 'manteau')));
       if (this.task) {
         const adv = dt * this.task.speed;
         tickNeeds(s, adv, { sleeping: this.task.sleeping, nearFire: this.nearFire() || (this.task.sleeping && shelter), cold, mods: needsMods(s) });
@@ -1473,7 +1478,7 @@ export class WorldScene extends Phaser.Scene {
         if (!this.toxicWarned) { this.hud.toast('Zone contaminée : la santé baisse tant que tu restes ici.', 4000); this.toxicWarned = true; }
       } else this.toxicWarned = false;
       s.player.x = this.player.x; s.player.y = this.player.y;
-      if (s.time > t0) tickStructures(s.structures, s.time - t0, rain);
+      if (s.time > t0) tickStructures(s.structures, s.time - t0, rain, winter(s));
       if (Math.floor(s.time / 60) > s.lastHour) { this.simulateCamp(); this.syncStructures(); }
       if (s.stats.health <= 0) { s.dead = true; this.task = null; this.path = []; this.hud.progress(null); this.hud.showDeath(s); saveLocal(s); }
     }
@@ -1485,6 +1490,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.ovTimer > 0.08) { this.ovTimer = 0; this.updateOverlays(); }
     if (this.fogTimer > 1) { this.fogTimer = 0; this.revealAround(); }
     this.runFallback();
+    this.checkSeason();
     this.streamChunks();
     this.flushShowQueue();
     this.drawLight();
@@ -1508,7 +1514,7 @@ export class WorldScene extends Phaser.Scene {
     const flick = 1 + Math.sin(this.time.now / 90) * 0.04 + Math.sin(this.time.now / 37) * 0.03;
     for (const f of this.fires.values()) f.glow.setAlpha(0.2 + 0.3 * d).setScale(1.4 * flick);
     for (const e of this.structImgs.values()) e.glow?.setAlpha(0.2 + 0.3 * d).setScale(1.3 * flick);
-    const rain = raining(s);
+    const rain = raining(s) || snowing(s);
     if (d <= 0.01 && !rain) return;
     rt.fill(0x05080f, Math.min(0.9, 0.86 * d + (rain ? 0.22 : 0)));
     const lamp = has(s, 'lampe');
@@ -1521,9 +1527,47 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Saison dont le décor est actuellement dessiné ; quand elle change, les chunks sont régénérés. */
+  shownSeason = -1;
+  private checkSeason() {
+    const se = season(this.s);
+    if (se === this.shownSeason) return;
+    const first = this.shownSeason < 0;
+    this.shownSeason = se; setSeason(se);
+    if (first) return;
+    this.chunkCache.clear(); this.showQueue = [];
+    for (const [k, c] of this.chunks) { c.img.destroy(); this.textures.remove(`ch:${k}`); }
+    this.chunks.clear(); this.pending.clear();
+    for (const [, img] of this.overlays) img.destroy(); this.overlays.clear();
+    for (const [, img] of this.repairedImgs) img.destroy(); this.repairedImgs.clear(); this.syncRepaired();
+    this.hud.toast(['Le printemps arrive : la neige fond.', 'L\'été est là.', 'L\'automne : les feuilles roussissent, la pluie revient.', 'L\'hiver tombe : froid, neige, plus rien ne pousse. Un manteau et un toit deviennent vitaux.'][se], 5000);
+  }
+  private seasonRect: Phaser.GameObjects.Rectangle | null = null;
+  /** Teinte de saison posée sur le sol (au-dessus du décor peint, sous les personnages) : neige l'hiver, roux à l'automne. */
+  private drawSeason() {
+    const se = season(this.s), v = this.cameras.main.worldView, day = (this.s.time / 1440) % SEASON_DAYS;
+    // transitions douces sur les 2 premiers jours de la saison
+    const fade = Math.min(1, day / 2);
+    if (!this.seasonRect) this.seasonRect = this.add.rectangle(0, 0, 10, 10, 0xffffff, 0).setOrigin(0).setDepth(0.5);
+    const r = this.seasonRect.setPosition(v.x - 20, v.y - 20).setSize(v.width + 40, v.height + 40);
+    if (se === 0 && day < 1 && this.s.time > 1440) r.setFillStyle(0xe6edf3, 0.25 * (1 - day)); // la neige finit de fondre
+    else r.setFillStyle(0xffffff, 0);
+    void fade;
+  }
   private drawRain(rdt: number) {
     const g = this.rainGfx;
     g.clear();
+    this.drawSeason();
+    if (snowing(this.s)) { // flocons qui tombent en tourbillonnant
+      const v = this.cameras.main.worldView, now = this.time.now / 1000, n = Math.floor(v.width * v.height / 1300);
+      g.fillStyle(0xf4f8fc, 0.85);
+      for (let k = 0; k < n; k++) {
+        const sx = (k * 97.13) % 1, sy = (k * 57.71) % 1, sp = 18 + (k % 7) * 4;
+        const x = v.x + ((sx * v.width + Math.sin(now * 0.9 + k) * 6 + now * 10) % v.width + v.width) % v.width, y = v.y + ((sy * v.height + now * sp) % v.height);
+        g.fillRect(x, y, k % 3 ? 1 : 2, k % 3 ? 1 : 2);
+      }
+      return;
+    }
     if (!raining(this.s)) return;
     const v = this.cameras.main.worldView, now = this.time.now / 1000;
     g.lineStyle(1, 0x9ab4c8, 0.35);

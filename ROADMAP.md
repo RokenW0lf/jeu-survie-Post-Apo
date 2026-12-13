@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.13 — Pêche, barque et colonie vivante**
+Version en ligne : **0.14 — Saisons**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -55,7 +55,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Histoire générée des lieux (journaux, notes, traces)
 - [ ] Ressources naturelles qui repoussent
 - [x] Pluie (épisodes déterministes, particules, assombrissement, froid)
-- [ ] Saisons et autres météos (neige, brouillard, tempêtes)
+- [x] Saisons de 12 jours : printemps, été (peu de pluie), automne (feuillage roux, pluies), hiver (neige au sol et sur les toits, arbres nus, flocons, froid permanent sans manteau ni toit, rien ne pousse ni ne se cueille)
+- [ ] Autres météos : brouillard, tempêtes, canicule ; rivières gelées praticables l'hiver
 - [ ] Note de qualité d'un site d'installation
 
 ## 2. Survivant (§5)

@@ -95,8 +95,17 @@ export function phase(s: GameState) {
   return m < 5 ? 'Nuit' : m < 7 ? 'Aube' : m < 12 ? 'Matin' : m < 18 ? 'Après-midi' : m < 21 ? 'Crépuscule' : 'Nuit';
 }
 
-/** Pluie : épisodes de quelques heures, déterministes selon la graine. */
-export function raining(s: GameState) {
-  const h = s.time / 60;
-  return vnoise(h / 7, 3.3, s.seed + 500) > 0.66;
+/** Saisons de 12 jours : printemps, été, automne, hiver. */
+export const SEASON_DAYS = 12;
+export const SEASONS = ['Printemps', 'Été', 'Automne', 'Hiver'] as const;
+export function season(s: GameState) { return Math.floor(s.time / 1440 / SEASON_DAYS) % 4; }
+export const winter = (s: GameState) => season(s) === 3;
+/** Précipitations : épisodes de quelques heures, déterministes selon la graine ; plus fréquentes en automne, rares en été. */
+function precip(s: GameState) {
+  const h = s.time / 60, se = season(s);
+  return vnoise(h / 7, 3.3, s.seed + 500) > [0.64, 0.74, 0.56, 0.62][se];
 }
+/** Pluie (hors hiver). */
+export function raining(s: GameState) { return !winter(s) && precip(s); }
+/** Neige (l'hiver). */
+export function snowing(s: GameState) { return winter(s) && precip(s); }
