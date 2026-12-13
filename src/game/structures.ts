@@ -7,7 +7,13 @@ export interface Structure {
   store?: Partial<Record<ItemId, number>>;                // coffre
   fuelUntil?: number;                                     // foyer : allumé jusqu'à (minutes de jeu)
   stock?: number;                                         // collecteur / potager : production accumulée
+  ang?: number;                                           // construction orientée : angle (rad) ; x, y = centre au sol
 }
+/** Constructions qu'on peut tourner librement, comme les bâtiments du monde (longueur, profondeur en tuiles). */
+export const ORIENTED: Partial<Record<StructType, { len: number; dep: number; style: string }>> = {
+  abri: { len: 2.6, dep: 1.8, style: 'shack' }, dortoir: { len: 3.8, dep: 2.4, style: 'izba' }, forge: { len: 2.6, dep: 1.9, style: 'brick' },
+  clapier: { len: 1.9, dep: 1.2, style: 'hutch' }, palissade: { len: 2.2, dep: 0.45, style: 'palisade' },
+};
 export interface StructDef {
   type: StructType; name: string; cost: Partial<Record<ItemId, number>>; minutes: number;
   w: number; h: number; desc: string; cap?: number; period?: number; product?: ItemId; tech?: string;

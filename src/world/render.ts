@@ -120,7 +120,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
   }
   // ---------- champs à l'échelle des tuiles (zone étendue) ----------
   const tf: Fields[] = new Array(NE * NE);
-  const tb = new Uint8Array(NE * NE), tflag = new Uint8Array(NE * NE), human = new Uint8Array(NE * NE);
+  const tb = new Uint8Array(NE * NE), tflag = new Uint8Array(NE * NE), human = new Uint8Array(NE * NE), zone = new Uint8Array(NE * NE);
   const block = new Uint8Array(NE * NE); // emprise des bâtiments (+1) : pas d'arbres
   const allB: Poi[] = [];
   for (const t of towns) allB.push(...t.buildings);
@@ -129,6 +129,18 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
     const li = i - ex0, lj = j - ey0;
     if (li >= 0 && lj >= 0 && li < NE && lj < NE) { block[lj * NE + li] = 1; if (b.solid && inBuilding(b, i + 0.5, j + 0.5, -0.1)) tflag[lj * NE + li] |= FLAG_SOLID; }
   }
+  // parcelles agricoles entières : un champ suit les limites de sa parcelle, pas les tuiles
+  const PW = 112, PH = 96, parcels = new Map<number, boolean>();
+  const parcelField = (gx: number, gy: number) => {
+    const pi = Math.floor(gx / PW), pj = Math.floor(gy / PH), key = pi * 100003 + pj;
+    let v = parcels.get(key);
+    if (v === undefined) {
+      const cx = (pi + 0.5) * PW / TILE, cy = (pj + 0.5) * PH / TILE, b = biomeOf(fields(cx, cy, seed));
+      v = (b === 'grass' || b === 'dry') && humanGround(cx, cy, seed, towns, sites) === 'field' && hash2(pi, pj, seed + 140) < 0.85;
+      parcels.set(key, v);
+    }
+    return v;
+  };
   for (let j = 0; j < NE; j++) for (let i = 0; i < NE; i++) {
     const wx = ex0 + i + 0.5, wy = ey0 + j + 0.5, f = fields(wx, wy, seed), k = j * NE + i;
     tf[k] = f;
@@ -139,9 +151,10 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
     if (b !== 'deep' && b !== 'shallow' && fwater) b = wDeep[pk] ? 'deep' : 'shallow';
     else if (b !== 'deep' && b !== 'shallow' && b !== 'peak' && b !== 'ash' && b !== 'toxic' && b !== 'rock' && b !== 'snow') {
       const hg = humanGround(wx, wy, seed, towns, sites);
+      if (hg === 'urban') zone[k] = 1;
       // béton seulement aux abords des rues et des bâtiments : le reste de la ville reste en cours et espaces verts
       if (hg === 'urban' && (block[k] || rD[pk] < 3.6 + 1.2 * vnoise((ex0 + i) / 5, (ey0 + j) / 5, seed + 61))) { b = 'urban'; human[k] = 1; }
-      else if (hg === 'field' && (b === 'grass' || b === 'dry')) { tflag[k] |= FLAG_FIELD; human[k] = 2; }
+      else if (parcelField(wx * TILE, wy * TILE) && (b === 'grass' || b === 'dry') && !block[k]) { tflag[k] |= FLAG_FIELD; human[k] = 2; }
     }
     if (road) { tflag[k] |= FLAG_ROAD; if (b === 'deep' || b === 'shallow') tflag[k] |= FLAG_BRIDGE; }
     // hautes herbes : grandes taches dans les prairies, steppes, marais et toundras
@@ -190,9 +203,15 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
       const gx = X0 + px, gy = Y0 + py;
       const tk = (j + M) * NE + (i + M);
       let bio = biomeOf(f);
-      const hu = human[tk];
+      let hu = human[tk];
+      const ekk = (py + M * TILE) * EPX + px + M * TILE;
+      // béton au pixel près, bord irrégulier (la tuile de jeu reste celle calculée plus haut)
+      if (zone[tk] && bio !== 'deep' && bio !== 'shallow' && bio !== 'peak') {
+        const urb = block[tk] || rD[ekk] < 3.6 + 1.2 * vnoise(gx / 80, gy / 80, seed + 61) + (hash2(gx >> 1, gy >> 1, seed + 62) - 0.5) * 0.9 + (vnoise(gx / 7, gy / 7, seed + 63) - 0.5) * 1.2;
+        hu = urb ? 1 : 0;
+      }
       if (hu === 1 && bio !== 'deep' && bio !== 'shallow') bio = 'urban';
-      const paintField = hu === 2 && (bio === 'grass' || bio === 'dry');
+      const paintField = hu !== 1 && parcelField(gx, gy) && (bio === 'grass' || bio === 'dry') && !block[tk];
       const ek = (py + M * TILE) * EPX + px + M * TILE;
       const wn = wN[ek], rn = rN[ek];
       const ocean = f.e < SEA;
@@ -214,19 +233,29 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
           else if (rn > 0.72) col = mul(col, 0.6);
         }
       } else {
-        const [c1, c2] = PAL[bio];
+        let [c1, c2] = PAL[bio];
         col = mix(c1, c2, n);
+        if (!hu && bio !== 'peak' && bio !== 'urban') {
+          // biomes voisins qui s'interpénètrent : on bruite humidité et température pour la couleur
+          const jm = (vnoise(gx / 11, gy / 11, seed + 120) - 0.5) * 0.06 + (gr - 0.5) * 0.03, jt = (vnoise(gx / 13, gy / 13, seed + 121) - 0.5) * 0.06 + (hash2(gx, gy, seed + 122) - 0.5) * 0.03;
+          const fA = { e: Math.max(f.e, SEA + 0.005), m: f.m + jm, t: f.t + jt, tox: f.tox }, fB = { e: fA.e, m: f.m - jm * 0.7, t: f.t - jt * 0.7, tox: f.tox };
+          const bA = biomeOf(fA), bB = biomeOf(fB), okB = (x: Biome) => x !== 'deep' && x !== 'shallow' && x !== 'peak' && x !== 'urban' && x !== 'sand';
+          const ca = okB(bA) ? mix(PAL[bA][0], PAL[bA][1], n) : col, cb = okB(bB) ? mix(PAL[bB][0], PAL[bB][1], n) : col;
+          col = mix(mix(ca, cb, 0.5), col, 0.35);
+          if (okB(bA)) bio = bA === 'grass' || bA === 'dry' || bA === 'tundra' ? bA : bio;
+        }
         // grandes taches de teinte : herbe plus verte, plus sèche, plus sombre
         const n2 = vnoise(gx / 70, gy / 70, seed + 6), n3 = vnoise(gx / 23, gy / 23, seed + 7);
         if (bio === 'grass' || bio === 'dry' || bio === 'tundra') col = mix(col, n2 > 0.5 ? hex('#5e6a36') : hex('#76693e'), Math.abs(n2 - 0.5) * 0.9);
         col = mul(col, (0.9 + 0.2 * gr) * (0.93 + 0.14 * n3));
         if (paintField) {
-          const pc = Math.floor(gx / 112) * 7 + Math.floor(gy / 96) * 13, horiz = hash2(pc, 1, seed) < 0.5;
+          const pc = Math.floor(gx / PW) * 7 + Math.floor(gy / PH) * 13, horiz = hash2(pc, 1, seed) < 0.5;
           const row = horiz ? pm(gy, 6) : pm(gx, 6), kind = Math.floor(hash2(pc, 2, seed) * 3);
           const fc = [hex('#5d4c32'), hex('#6c6a3a'), hex('#7a6c40')][kind];
           col = mul(fc, row < 2 ? 0.82 : 1.0 + 0.08 * gr);
           if (kind === 1 && row >= 3 && gr > 0.6) col = hex('#6f7a40');
-          if ((horiz ? pm(gx, 112) : pm(gy, 96)) < 2) col = hex('#4a5530');
+          if (pm(gx, PW) < 2 || pm(gy, PH) < 2) col = mul(hex('#4a5530'), 0.95 + 0.1 * gr); // haies et chemins entre parcelles
+          else if (pm(gx, PW) === 2 || pm(gy, PH) === 2) col = mul(col, 0.85);
         } else if (bio === 'urban') {
           if (hash2(gx >> 2, gy >> 2, seed + 15) < 0.05) col = hex('#4f5a36');
           if ((pm(gx, 16) === 0 || pm(gy, 16) === 0) && gr < 0.5) col = mul(col, 0.88);
@@ -253,25 +282,17 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
             // distance (en px) au rebord du niveau supérieur situé juste au-dessus
             let d = 0;
             for (let k = 1; k <= 8; k++) if (lv(px, py - k) > L) { d = k; break; }
-            const FH = 5;
-            if (d && d <= FH) { // paroi : terre et roche, stries verticales, plus sombre en bas
-              const st = hash2(gx >> 1, Math.floor((gy - d) / 3), seed + 97);
-              col = mix(col, st < 0.3 ? hex('#3c342a') : hex('#5a4c3a'), 0.6);
-              col = mul(col, 0.92 - d * 0.06 + (pm(gx, 3) === 0 ? -0.06 : 0));
-              if (d === 1) col = mul(col, 0.85);
-            } else if (d) col = mul(col, d === FH + 1 ? 0.72 : d === FH + 2 ? 0.82 : 0.9); // ombre portée
-            else if (lv(px, py + 1) < L) col = mul(mix(col, hex('#d8d0a0'), 0.12), 1.22); // rebord éclairé (au-dessus d'une paroi)
-            else if (lv(px, py + 2) < L) col = mul(col, 1.1);
-            else if (lv(px, py - 1) < L) col = mul(mix(col, hex('#d8d0a0'), 0.1), 1.2);  // rebord du plateau vu de face (pente montant vers le sud)
-            else if (lv(px, py - 2) < L) col = mul(col, 1.08);
-            else if (lv(px, py + 1) > L) col = mul(col, 0.62);                            // pied du talus : ombre au contact
-            else if (lv(px, py + 2) > L) col = mul(col, 0.76);
-            else if (lv(px, py + 3) > L) col = mul(col, 0.88);
-            else if (lv(px - 1, py) > L || lv(px + 1, py) > L) col = mul(col, 0.68);      // talus de côté
-            else if (lv(px - 2, py) > L || lv(px + 2, py) > L) col = mul(col, 0.84);
-            else if (lv(px - 1, py) < L || lv(px + 1, py) < L) col = mul(col, 1.12);
+            const FH = 3;
+            if (d && d <= FH) { // petit talus : terre un peu plus sombre, pas de vide
+              col = mix(col, hex('#5a4c3a'), 0.22);
+              col = mul(col, 0.9 - d * 0.03);
+            } else if (d === FH + 1) col = mul(col, 0.94); // ombre légère au pied
+            else if (lv(px, py + 1) < L) col = mul(mix(col, hex('#d8d0a0'), 0.08), 1.1); // rebord éclairé
+            else if (lv(px, py - 1) < L) col = mul(col, 1.06);
+            else if (lv(px, py + 1) > L) col = mul(col, 0.9);
+            else if (lv(px - 1, py) > L || lv(px + 1, py) > L) col = mul(col, 0.9);
             // plus clair à mesure qu'on monte : chaque terrasse se lit comme un étage
-            col = mul(col, 0.86 + Math.min(0.26, L * 0.026));
+            col = mul(col, 0.95 + Math.min(0.1, L * 0.01));
           }
         }
         if (bio === 'toxic' && gr > 0.985) col = hex('#8fbf3a');
@@ -308,13 +329,17 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
   const rng = new RNG(Math.floor(hash2(chx, chy, seed + 77) * 1e9));
   const tbAt = (px: number, py: number) => BIOME_LIST[tb[((py >> 4) + M) * NE + (px >> 4) + M]];
   const flAt = (px: number, py: number) => tflag[((py >> 4) + M) * NE + (px >> 4) + M];
-  for (let k = 0; k < 1500; k++) {
+  for (let k = 0; k < 2600; k++) {
     const x = rng.int(0, CHUNK_PX - 1), y = rng.int(1, CHUNK_PX - 1), bio = tbAt(x, y);
     if (flAt(x, y) & FLAG_ROAD) continue;
     if (bio === 'grass' || bio === 'forest' || bio === 'swamp' || bio === 'dry' || bio === 'tundra') {
       const c = bio === 'dry' || bio === 'tundra' ? rng.pick([hex('#7a7244'), hex('#4a4428')]) : rng.pick([hex('#5a6e3c'), hex('#2a3a22'), hex('#687a42')]);
       P.blend(x, y, c); P.blend(x, y - 1, mul(c, 1.12));
-      if (bio === 'grass' && rng.chance(0.07)) P.blend(x + 1, y - 1, rng.pick([hex('#c8b04e'), hex('#a86a78'), hex('#d8d0b0')]));
+      const fl = vnoise((X0 + x) / 26, (Y0 + y) / 26, seed + 130);
+      if (bio === 'grass' && (rng.chance(0.05) || fl > 0.72)) { // parterres de fleurs sauvages
+        const fc = fl > 0.72 ? [hex('#c8b04e'), hex('#a86a78'), hex('#d8d0b0'), hex('#7a6ab0')][Math.floor(vnoise((X0 + x) / 60, (Y0 + y) / 60, seed + 131) * 4)] : rng.pick([hex('#c8b04e'), hex('#a86a78'), hex('#d8d0b0')]);
+        P.blend(x + 1, y - 1, fc); if (fl > 0.8) P.blend(x, y - 2, mul(fc, 0.9));
+      }
     } else if (bio === 'urban' && rng.chance(0.35)) {
       P.blend(x, y, rng.pick([hex('#6a665e'), hex('#33312d'), hex('#7a7468')]));
     } else if ((bio === 'rock' || bio === 'peak') && rng.chance(0.25)) {
@@ -343,19 +368,22 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
     const px = wx * TILE + 3 + hash2(wx, wy, seed + 56) * 10, py = wy * TILE + 5 + hash2(wx, wy, seed + 57) * 9;
     const r1 = hash2(wx, wy, seed + 58);
     let kind = '', r = 0;
-    if (bio === 'forest' && h < 0.46) { kind = r1 < 0.2 ? 'birch' : ff.t < 0.42 ? 'pine' : 'leaf'; r = kind === 'pine' ? 4.5 + r1 * 2 : 5.5 + r1 * 3; }
-    else if (bio === 'pine' && h < 0.5) { kind = r1 < 0.1 ? 'birch' : 'pine'; r = 4.5 + r1 * 2.5; }
-    else if (bio === 'snow' && ff.m > 0.42 && h < 0.2) { kind = 'snowpine'; r = 4 + r1 * 2; }
-    else if (bio === 'tundra' && h < 0.04) { kind = 'pine'; r = 3.5 + r1; }
-    else if (bio === 'grass' && h < 0.035) { kind = h < 0.014 ? 'leaf' : 'bush'; r = h < 0.014 ? 6 + r1 * 2 : 3.5; }
-    else if (bio === 'dry' && h < 0.012) { kind = 'bush'; r = 3; }
-    else if (bio === 'urban' && h < 0.025) { kind = h < 0.012 ? 'leaf' : 'bush'; r = h < 0.012 ? 5.5 : 3; }
-    else if (bio === 'swamp' && h < 0.14) { kind = h < 0.05 ? 'dead' : h < 0.08 ? 'birch' : 'reed'; r = kind === 'birch' ? 4.5 : 5; }
+    if (bio === 'forest' && h < 0.3) { kind = r1 < 0.18 ? 'birch' : ff.t < 0.42 ? 'pine' : 'leaf'; r = kind === 'pine' ? 6 + r1 * 3 : 7.5 + r1 * 4.5; }
+    else if (bio === 'forest' && h < 0.46) { kind = r1 < 0.35 ? 'fern' : r1 < 0.6 ? 'bush' : r1 < 0.72 ? 'stump' : r1 < 0.8 ? 'log' : r1 < 0.88 ? 'mushroom' : 'berry'; r = 3 + r1 * 2; }
+    else if (bio === 'pine' && h < 0.34) { kind = r1 < 0.08 ? 'birch' : 'pine'; r = 6 + r1 * 3.5; }
+    else if (bio === 'pine' && h < 0.44) { kind = r1 < 0.4 ? 'fern' : r1 < 0.6 ? 'stump' : r1 < 0.75 ? 'log' : r1 < 0.85 ? 'mushroom' : 'rock'; r = 2.5 + r1 * 2; }
+    else if (bio === 'snow' && ff.m > 0.42 && h < 0.2) { kind = 'snowpine'; r = 5.5 + r1 * 2.5; }
+    else if (bio === 'tundra' && h < 0.03) { kind = 'pine'; r = 4.5 + r1 * 1.5; }
+    else if (bio === 'tundra' && h < 0.08) { kind = r1 < 0.5 ? 'lichen' : r1 < 0.8 ? 'rock' : 'drybush'; r = 2 + r1 * 2; }
+    else if (bio === 'grass' && h < 0.035) { kind = h < 0.012 ? (r1 < 0.2 ? 'birch' : 'leaf') : r1 < 0.4 ? 'bush' : r1 < 0.6 ? 'berry' : r1 < 0.75 ? 'stump' : r1 < 0.88 ? 'rock' : 'log'; r = h < 0.012 ? 8 + r1 * 4 : 3.5; }
+    else if (bio === 'dry' && h < 0.03) { kind = h < 0.004 ? 'dead' : r1 < 0.6 ? 'drybush' : 'rock'; r = h < 0.004 ? 5 : 2.5 + r1 * 2; }
+    else if (bio === 'urban' && h < 0.025) { kind = h < 0.012 ? 'leaf' : 'bush'; r = h < 0.012 ? 7.5 : 3; }
+    else if (bio === 'swamp' && h < 0.16) { kind = h < 0.05 ? 'dead' : h < 0.08 ? 'birch' : h < 0.13 ? 'reed' : 'mushroom'; r = kind === 'birch' ? 6 : 5; }
     else if (bio === 'toxic' && h < 0.1) { kind = 'dead'; r = 5 + r1 * 2; }
     else if ((bio === 'rock' || bio === 'peak') && h < 0.1) { kind = 'rock'; r = 2.5 + r1 * 3.5; }
-    else if (bio === 'field' && h < 0.004) { kind = 'leaf'; r = 6; }
+    else if (bio === 'field' && h < 0.004) { kind = 'leaf'; r = 8; }
     if (!kind) continue;
-    if (kind === 'reed' || kind === 'rock' || kind === 'bush') { if (inChunk(wx, wy)) drawDeco(P, { k: kind, x: px, y: py, r }, X0, Y0, true); continue; }
+    if (!['leaf', 'pine', 'snowpine', 'birch', 'dead'].includes(kind)) { if (inChunk(wx, wy)) drawDeco(P, { k: kind, x: px, y: py, r }, X0, Y0, true); continue; }
     props.push(treeProp(`t:${wx}:${wy}`, kind, px, py, r));
   }
   // véhicules sur les routes et caisses
@@ -384,15 +412,17 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
 
 // ====================================================================== props
 const T = TILE;
+/** Hauteur d'un étage en pixels (un personnage fait 24 px). */
+export const FLOOR_H = 13;
 export function wallH(b: Poi): number {
   switch (b.style) {
-    case 'tower': return 34; case 'lighthouse': return 60; case 'silo': return 30; case 'tent': return 9; case 'wreck': return 7; case 'bunker': return 7; case 'booth': return 12;
-    default: return (b.floors || 1) * 9 + 5;
+    case 'hutch': return 8; case 'tower': return 46; case 'lighthouse': return 80; case 'silo': return 42; case 'tent': return 12; case 'wreck': return 9; case 'bunker': return 9; case 'booth': return 16;
+    default: return (b.floors || 1) * FLOOR_H + 7;
   }
 }
 function buildingProp(b: Poi): Prop {
   if (b.ob) {
-    const c = obCorners(b.ob), wh = wallH(b), pitch = LOOK[b.style || 'house']?.roofKind === 'pitch' ? Math.min(12, b.ob.dep * T * 0.32) : 0;
+    const c = obCorners(b.ob), wh = wallH(b), pitch = LOOK[b.style || 'house']?.roofKind === 'pitch' ? Math.min(16, b.ob.dep * T * 0.4) : 0;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let k = 0; k < 4; k++) { x0 = Math.min(x0, c[k * 2] * T); x1 = Math.max(x1, c[k * 2] * T); y0 = Math.min(y0, c[k * 2 + 1] * T); y1 = Math.max(y1, c[k * 2 + 1] * T); }
     const foot = Math.max(...[1, 3, 5, 7].map(k => c[k])) * T;
@@ -403,8 +433,8 @@ function buildingProp(b: Poi): Prop {
   return { id: b.id, k: 'bld', x: b.x * T + b.w * T / 2, y: (b.y + b.h) * T, r: 0, bx, by, bw, bh, poi: b };
 }
 function treeProp(id: string, k: string, x: number, y: number, r: number): Prop {
-  const tall = k === 'pine' || k === 'snowpine' ? 2.9 : k === 'dead' ? 2.4 : 2.2;
-  return { id, k, x, y, r, bx: Math.floor(x - r - 3), by: Math.floor(y - r * tall - 2), bw: Math.ceil(r * 2 + 8), bh: Math.ceil(r * tall + 6) };
+  const tall = k === 'pine' || k === 'snowpine' ? 3.3 : k === 'dead' ? 2.4 : k === 'birch' ? 3.2 : 2.9;
+  return { id, k, x, y, r, bx: Math.floor(x - r * 1.5 - 3), by: Math.floor(y - r * tall - 3), bw: Math.ceil(r * 3 + 10), bh: Math.ceil(r * tall + 7) };
 }
 function siteProp(s: Site, sp: { k: string; x: number; y: number }): Prop {
   const x = sp.x * T, y = sp.y * T, id = `p:${s.id}:${sp.k}:${sp.x}:${sp.y}`;
@@ -439,6 +469,16 @@ function drawDeco(P: Px, d: { k: string; x: number; y: number; r: number }, ox: 
     P.ellipse(x, y - r * 0.3, r, r * 0.75, hex('#4e4b45')); P.ellipse(x - r * 0.25, y - r * 0.55, r * 0.6, r * 0.45, hex('#6c685f')); P.blend(x - r * 0.5, y - r * 0.8, hex('#8e8a80'));
     return;
   }
+  if (d.k === 'fern') { // fougère : frondes en éventail
+    for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + (k - 2.5) * 0.45, L = r * (1 + rng.next() * 0.5); for (let t = 0; t <= L; t++) P.blend(x + Math.cos(a) * t, y + Math.sin(a) * t * 0.7 + t * t * 0.04, t > L * 0.6 ? hex('#5c8038') : hex('#3c5a28')); }
+    return;
+  }
+  if (d.k === 'stump') { if (shadows) P.shadow(x + 2, y + 1, 4, 1.5, 0.35); P.rect(x - 2, y - 3, 5, 4, hex('#4a3624')); P.rect(x - 2, y - 4, 5, 1, hex('#8a6e4a')); P.blend(x, y - 4, hex('#6a5034')); P.blend(x + 2, y - 2, hex('#2e2216')); return; }
+  if (d.k === 'log') { if (shadows) P.shadow(x + 1, y + 1, 7, 1.5, 0.35); const L = 10 + Math.floor(r); P.rect(x - L / 2, y - 3, L, 3, hex('#4a3624')); P.rect(x - L / 2, y - 3, L, 1, hex('#6a5034')); P.rect(x + L / 2 - 1, y - 3, 2, 3, hex('#8a6e4a')); if (rng.chance(0.5)) P.blend(x, y - 4, hex('#4e6a34')); return; }
+  if (d.k === 'mushroom') { for (let k = 0; k < 3; k++) { const mx = x + rng.int(-3, 3), my = y + rng.int(-1, 1), c = rng.chance(0.3) ? hex('#a8402e') : hex('#b0a080'); P.blend(mx, my, hex('#d8d0c0')); P.rect(mx - 1, my - 2, 3, 1, c); P.blend(mx, my - 3, mul(c, 1.15)); } return; }
+  if (d.k === 'berry') { if (shadows) P.shadow(x + 2, y + 1, r * 1.1, r * 0.4, 0.3); P.ellipse(x, y - r * 0.6, r * 1.1, r * 0.75, hex('#22341c')); P.ellipse(x - r * 0.3, y - r * 0.85, r * 0.6, r * 0.4, hex('#3e5a2c')); for (let k = 0; k < 5; k++) P.blend(x + rng.int(-3, 3), y - r * 0.6 + rng.int(-2, 1), rng.chance(0.5) ? hex('#3a3a8a') : hex('#9a2e3a')); return; }
+  if (d.k === 'drybush') { for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (rng.next() - 0.5) * 2.4, L = r * (0.8 + rng.next() * 0.6); P.line(x, y, x + Math.cos(a) * L, y + Math.sin(a) * L * 0.8, rng.chance(0.5) ? hex('#6e5e3a') : hex('#8a7a4a')); } return; }
+  if (d.k === 'lichen') { for (let k = 0; k < 10; k++) P.blend(x + rng.int(-3, 3), y + rng.int(-2, 1), rng.pick([hex('#8a8a5a'), hex('#a09a6a'), hex('#6a7a5a'), hex('#b0784a')]), 0.8); return; }
   if (d.k === 'reed') { for (let k = 0; k < 4; k++) { P.line(x + k * 1.5, y, x + k * 1.5 + rng.range(-1, 1), y - 3 - rng.int(0, 2), hex('#6a7a3a')); } return; }
   if (d.k === 'bush') {
     if (shadows) P.shadow(x + 2, y + 1, r * 1.1, r * 0.5, 0.4);
@@ -454,44 +494,63 @@ function drawDeco(P: Px, d: { k: string; x: number; y: number; r: number }, ox: 
     for (let k = 0; k < 5; k++) { const hy = y - H * (0.35 + k * 0.13), dir = k % 2 ? 1 : -1, L = r * (0.9 - k * 0.12); P.line(x, hy, x + dir * L, hy - L * 0.7, c); }
     return;
   }
-  if (shadows) P.shadow(x + r * 0.5, y + 1, r * 1.15, r * 0.45, 0.45);
+  if (shadows) P.shadow(x + r * 0.6, y + 1, r * 1.1, r * 0.38, 0.3);
+  const hv = rng.next(); // variété de teinte propre à chaque arbre
   if (d.k === 'pine' || d.k === 'snowpine') {
-    const H = r * 2.8;
-    P.rect(x - 1, y - 3, 2, 3, hex('#3a2a1c'));
-    const tiers = 4;
+    const H = r * 3.1, tiers = 4 + (r > 6.5 ? 1 : 0);
+    const pal = hv < 0.5 ? [hex('#14241a'), hex('#1e3424'), hex('#2c4a30'), hex('#3e6038')] : hv < 0.85 ? [hex('#16261e'), hex('#203a2c'), hex('#2e5040'), hex('#42684e')] : [hex('#1a2618'), hex('#2a3a20'), hex('#3c522a'), hex('#566c36')];
+    P.rect(x - 1, y - 4, 2, 4, hex('#3a2a1c')); P.blend(x, y - 4, hex('#2a1e14')); P.blend(x, y - 3, hex('#2a1e14'));
     for (let t = 0; t < tiers; t++) {
-      const ty = y - 3 - t * (H - 3) / tiers * 0.85, tw = r * (1.15 - t * 0.22), th = (H - 3) / tiers * 1.25;
+      const base = y - 3 - t * (H - 4) / tiers * 0.82, th = (H - 3) / tiers * 1.35, tw = r * (1.2 - t * (0.85 / tiers));
       for (let yy = 0; yy < th; yy++) {
-        const half = tw * (yy / th);
-        const ry = ty - th + yy;
-        P.rect(Math.round(x - half - 1), Math.round(ry), 1, 1, OL, 0.8); P.rect(Math.round(x + half), Math.round(ry), 1, 1, OL, 0.8);
-        for (let xx = -half; xx < half; xx++) {
-          const lit = xx < -half * 0.2;
-          let c = lit ? hex('#36573a') : hex('#1f3524');
-          if (yy > th - 2) c = hex('#16261a');
+        const ry = Math.round(base - th + yy), k = yy / th;
+        const half = tw * k * (0.86 + 0.14 * Math.sin(yy * 2.3 + t * 1.7)) + (hash2(Math.round(x), ry, 5) - 0.5) * 1.4; // bords dentelés
+        for (let xx = Math.floor(-half); xx <= half; xx++) {
+          const side = xx / Math.max(1, half), shade = 1.4 - side * 0.9 - k * 0.5 + (hash2(Math.round(x) + xx, ry, 7) - 0.5) * 0.6;
+          let c = pal[Math.max(0, Math.min(3, Math.floor(shade)))];
+          if (yy > th - 2) c = pal[0];
           P.blend(x + xx, ry, c);
+          if (d.k === 'snowpine' && k < 0.6 && side < 0.3 && hash2(Math.round(x) + xx, ry, 9) < 0.75) P.blend(x + xx, ry, hex('#d0d8dc'), 0.85);
         }
-        if (d.k === 'snowpine' && yy < th * 0.55) for (let xx = -half; xx < half * 0.3; xx++) P.blend(x + xx, ry, hex('#c8d2d6'), 0.85);
       }
     }
     return;
   }
-  // feuillus et bouleaux : tronc + houppier au-dessus du pied
+  // feuillus et bouleaux : tronc visible, houppier fait de plusieurs touffes éclairées du nord-ouest
   const birch = d.k === 'birch';
-  const trunkH = r * 0.9;
-  P.rect(x - 1, y - trunkH, 2, trunkH, birch ? hex('#d8d4c8') : hex('#3e2e1e'));
-  if (birch) for (let k = 0; k < 3; k++) P.blend(x - 1 + (k & 1), y - trunkH + 1 + k * 2, hex('#2a2620'));
-  const cy = y - trunkH - r * 0.75;
-  const dark = birch ? hex('#3c5a2c') : hex('#22361f'), mid = birch ? hex('#5f8040') : hex('#3a5a2c'), hl = birch ? hex('#8aa858') : hex('#62883f');
-  P.disc(x, cy, r + 0.8, OL, 0.85);
-  for (let k = 0; k < 8; k++) { const a = rng.next() * 6.28, dd = rng.next() * r * 0.5; P.disc(x + Math.cos(a) * dd, cy + Math.sin(a) * dd * 0.8, r * (0.45 + rng.next() * 0.25), dark); }
-  for (let k = 0; k < 6; k++) { const a = rng.next() * 6.28, dd = rng.next() * r * 0.4; P.disc(x + Math.cos(a) * dd - r * 0.15, cy + Math.sin(a) * dd - r * 0.15, r * (0.28 + rng.next() * 0.2), mid); }
-  for (let k = 0; k < 4; k++) { const a = rng.next() * 6.28, dd = rng.next() * r * 0.25; P.disc(x + Math.cos(a) * dd - r * 0.35, cy + Math.sin(a) * dd - r * 0.35, r * (0.13 + rng.next() * 0.13), hl, 0.9); }
+  const pal = birch ? [hex('#2e4424'), hex('#4a6a30'), hex('#6a8c44'), hex('#90ac5c')]
+    : hv < 0.4 ? [hex('#1a2c18'), hex('#2a4422'), hex('#3e5e2c'), hex('#5e823e')]
+    : hv < 0.7 ? [hex('#1e2e1e'), hex('#2e4630'), hex('#446444'), hex('#628658')]
+    : hv < 0.94 ? [hex('#26301a'), hex('#3a4a24'), hex('#56682e'), hex('#7a8a42')]
+    : hv < 0.98 ? [hex('#3a3418'), hex('#5e5424'), hex('#8a7a30'), hex('#b49c44')]   // jaunissant
+    : [hex('#3a2416'), hex('#5e3620'), hex('#8a4e28'), hex('#b0703a')];                // roux
+  const trunkH = r * (birch ? 1.3 : 1.1), tc = birch ? hex('#d8d4c8') : hex('#3e2e1e');
+  P.rect(x - 1, y - trunkH, 2, trunkH + 1, tc); P.rect(x, y - trunkH, 1, trunkH + 1, birch ? hex('#a8a498') : hex('#2c2016'));
+  P.blend(x - 2, y, tc); P.blend(x + 1, y, mul(tc, 0.8));
+  if (birch) for (let k = 0; k < 4; k++) P.blend(x - 1 + (k & 1), y - trunkH + 2 + k * 3, hex('#2a2620'));
+  const cy = y - trunkH - r * 0.7;
+  const cl: [number, number, number][] = [[x, cy, r * 0.72]];
+  const nC = birch ? 5 : 6 + rng.int(0, 2);
+  for (let k = 0; k < nC; k++) { const a = rng.next() * 6.28, dd = r * (0.35 + rng.next() * 0.3); cl.push([x + Math.cos(a) * dd, cy + Math.sin(a) * dd * 0.75, r * (birch ? 0.36 : 0.42) * (0.8 + rng.next() * 0.4)]); }
+  const x0 = Math.floor(x - r * 1.4), x1 = Math.ceil(x + r * 1.4), y0 = Math.floor(cy - r * 1.3), y1 = Math.ceil(cy + r * 1.1);
+  for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
+    let best = -1, bn = 0, bny = 0;
+    for (const [qx, qy, qr] of cl) { const dx = (px - qx) / qr, dy = (py - qy) / qr, v = 1 - (dx * dx + dy * dy); if (v > best) { best = v; bn = dx; bny = dy; } }
+    if (best < 0) continue;
+    const gap = birch && hash2(px + Math.round(ox), py + Math.round(oy), 13) < 0.12;
+    if (gap) continue;
+    const light = -bn * 0.55 - bny * 0.8 + 0.25 - (py - cy) / r * 0.25 + (hash2(px + Math.round(ox), py + Math.round(oy), 11) - 0.5) * 0.45;
+    let lvl = light > 0.75 ? 3 : light > 0.25 ? 2 : light > -0.3 ? 1 : 0;
+    if (best < 0.12) lvl = Math.min(lvl, 1); // bord des touffes un peu plus sombre, pas de contour noir
+    P.blend(px, py, pal[lvl]);
+  }
 }
 
 // ---------------------------------------------------------------------- bâtiments en vue 3/4
 interface BLook { wall: C3; roof: C3; roofKind: 'pitch' | 'flat'; tex: 'log' | 'brick' | 'panel' | 'plaster' | 'metal' | 'wood' | 'concrete'; win: 'small' | 'row' | 'none' | 'wide'; frame: C3; }
 const LOOK: Record<string, BLook> = {
+  hutch: { wall: hex('#7a5e3e'), roof: hex('#5e5a52'), roofKind: 'pitch', tex: 'wood', win: 'none', frame: hex('#8a7a5a') },
+  shack: { wall: hex('#6a5236'), roof: hex('#5e5a52'), roofKind: 'pitch', tex: 'wood', win: 'small', frame: hex('#8a7a5a') },
   izba: { wall: hex('#6a4c32'), roof: hex('#5a5550'), roofKind: 'pitch', tex: 'log', win: 'small', frame: hex('#c8c0a8') },
   house: { wall: hex('#8a7a60'), roof: hex('#6a3a2c'), roofKind: 'pitch', tex: 'plaster', win: 'small', frame: hex('#d0c8b0') },
   brick: { wall: hex('#7a4636'), roof: hex('#4e5450'), roofKind: 'pitch', tex: 'brick', win: 'small', frame: hex('#c8c0b0') },
@@ -553,14 +612,14 @@ function drawBuilding(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
   // salissures
   for (let k = 0; k < W * ruin * 0.3; k++) { const sx = X + rng.int(0, W - 1), sy = front + rng.int(2, WH - 1); P.rect(sx, sy, 1, rng.int(1, 4), hex('#2a2620'), 0.35); }
   // fenêtres et porte
-  const floors = Math.max(1, Math.round((WH - 5) / 9));
+  const floors = Math.max(1, Math.round((WH - 7) / FLOOR_H));
   const doorX = X + Math.floor(W / 2) - 2 + (st === 'izba' ? 6 : 0);
   if (L.win !== 'none') {
     for (let f = 0; f < floors; f++) {
-      const wy = Y + D - (f + 1) * 9 + 1;
+      const wy = Y + D - (f + 1) * FLOOR_H + 3;
       const step = L.win === 'row' ? 6 : L.win === 'wide' ? 10 : 9, ww = L.win === 'wide' ? 7 : 3, wh = L.win === 'wide' ? 4 : 5;
       for (let wx = X + 3; wx + ww <= X + W - 2; wx += step) {
-        if (f === 0 && wx + ww > doorX - 1 && wx < doorX + 6) continue;
+        if (f === 0 && wx + ww > doorX - 1 && wx < doorX + 7) continue;
         const r = hash2(wx + ox, wy + oy, 31);
         const broken = r < 0.25 + ruin * 0.3, boarded = !broken && r < 0.38 + ruin * 0.2;
         P.rect(wx - 1, wy - 1, ww + 2, wh + 2, L.frame, st === 'izba' || st === 'house' || st === 'church' ? 1 : 0.55);
@@ -572,7 +631,7 @@ function drawBuilding(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
     }
   }
   if (st !== 'bunker') {
-    const dw = st === 'factory' || st === 'warehouse' || st === 'barn' ? 9 : 4, dh = st === 'factory' || st === 'warehouse' || st === 'barn' ? 9 : 7;
+    const dw = st === 'factory' || st === 'warehouse' || st === 'barn' ? 10 : 5, dh = st === 'factory' || st === 'warehouse' || st === 'barn' ? 13 : 11;
     const dx = st === 'factory' || st === 'warehouse' || st === 'barn' ? X + Math.floor(W / 2) - 4 : doorX;
     P.rect(dx - 1, Y + D - dh - 1, dw + 2, dh + 1, mul(L.frame, 0.7));
     P.rect(dx, Y + D - dh, dw, dh, ruin > 0.7 ? hex('#121212') : st === 'factory' || st === 'warehouse' ? hex('#4a4a46') : hex('#3e2c1e'));
@@ -644,7 +703,7 @@ function drawOriented(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
   const rng = new RNG(Math.floor(b.roof * 1e9) + 11), ruin = b.ruin ?? 0.5;
   const roofCols = st === 'house' || st === 'izba' ? [hex('#6a3a2c'), hex('#5a5550'), hex('#4a5a4e'), hex('#7a5034'), hex('#5e4a3a')] : [L.roof];
   const roof = roofCols[Math.floor(b.roof * roofCols.length) % roofCols.length];
-  const WH = wallH(b), pitched = L.roofKind === 'pitch', pitch = pitched ? Math.min(12, o.dep * T * 0.32) : 0;
+  const WH = wallH(b), pitched = L.roofKind === 'pitch', pitch = pitched ? Math.min(16, o.dep * T * 0.4) : 0;
   const ux = Math.cos(o.ang), uy = Math.sin(o.ang), vx = -uy, vy = ux;
   const C = obCorners(o).map((v, i) => v * T - (i % 2 ? oy : ox));          // coins au sol (tampon)
   const cx = o.cx * T - ox, cy = o.cy * T - oy, HL = o.len * T / 2, HD = o.dep * T / 2;
@@ -666,9 +725,9 @@ function drawOriented(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
     const len = Math.hypot(bx - ax, by - ay), gable = pitched && !e.long ? pitch : 0;
     const light = 0.8 + 0.22 * Math.max(0, e.ny) - 0.12 * Math.max(0, e.nx) + 0.06 * Math.max(0, -e.nx);
     const quad = [ax, ay, bx, by, bx, by - WH - gable, ax, ay - WH - gable];
-    const floors = Math.max(1, Math.round((WH - 5) / 9));
+    const floors = Math.max(1, Math.round((WH - 7) / FLOOR_H));
     const step = L.win === 'row' ? 6 : L.win === 'wide' ? 10 : 9, ww = L.win === 'wide' ? 7 : 3, wh = L.win === 'wide' ? 4 : 5;
-    const doorW = st === 'factory' || st === 'warehouse' || st === 'barn' ? 9 : 4, doorH = doorW > 4 ? 9 : 7;
+    const doorW = st === 'factory' || st === 'warehouse' || st === 'barn' ? 10 : 5, doorH = doorW > 5 ? 13 : 11;
     fillPoly(P, quad, (x, y) => {
       const t = Math.abs(bx - ax) > 0.5 ? (x + 0.5 - ax) / (bx - ax) : 0.5;
       if (t < -0.02 || t > 1.02) return;
@@ -689,7 +748,7 @@ function drawOriented(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
       if (h < 2) c = mul(c, 0.8);
       // fenêtres (pas sur le pignon) et porte
       if (h < WH - 2 && L.win !== 'none') {
-        const f = Math.floor((h - 1) / 9), fy = h - f * 9 - 2;
+        const f = Math.floor((h - 1) / FLOOR_H), fy = h - f * FLOOR_H - 4;
         if (f < floors && fy >= 0 && fy < wh) {
           const wsx = ((s - 3) % step + step) % step;
           const doorZone = e.front && f === 0 && Math.abs(s - len / 2) < doorW / 2 + 3;
@@ -741,7 +800,10 @@ function drawOriented(P: Px, b: Poi, ox: number, oy: number, shadows: boolean) {
         if (Math.abs(v) < 1) c = mul(roof, 1.28);
         if (st === 'izba' || st === 'barn' || st === 'cabin' || st === 'mill') c = mul(c, 0.95 + 0.1 * hash2(Math.floor(u) >> 1, Math.floor(v), 3));
         if (hash2(x + ox, y + oy, 23) < 0.03) c = mul(c, 0.75);
-        if (ruin > 0.62 && Math.hypot((u - HL * 0.25) / (HL * 0.3), (v - HD * 0.35 * hf.sd) / (HD * 0.4)) < 1 + 0.4 * hash2(x, y, 27)) c = (x + y) % 5 === 0 ? hex('#4a3624') : hex('#1a1714');
+        // toit percé d'un seul côté : trou irrégulier, chevrons visibles
+        const hsd = b.roof * 7 % 1 < 0.5 ? 1 : -1, hu = HL * ((b.roof * 13 % 1) - 0.5) * 0.9;
+        if (ruin > 0.62 && hf.sd === hsd && Math.hypot((u - hu) / (HL * 0.28), (v - HD * 0.45 * hsd) / (HD * 0.35)) < 0.8 + 0.5 * vnoise(x / 3, y / 3, 27))
+          c = Math.floor(u + 400) % 5 === 0 ? hex('#4a3624') : hex('#16130f');
         P.blend(x, y, c);
       });
     }
@@ -864,7 +926,7 @@ function grassDens(gx: number, gy: number, seed: number, swamp: boolean) {
   const m = vnoise(wx / 11, wy / 11, seed + 71) + (vnoise(wx / 3, wy / 3, seed + 72) - 0.5) * 0.16 - (swamp ? 0.55 : 0.64);
   return Math.max(0, Math.min(1, 0.25 + m / 0.05));
 }
-const GR_G = [hex('#26331a'), hex('#3a4c22'), hex('#52682c'), hex('#6c8238'), hex('#8c9e4a')];
+const GR_G = [hex('#263018'), hex('#36461f'), hex('#4a5c28'), hex('#5e7032'), hex('#76863e')];
 const GR_D = [hex('#4a4126'), hex('#635734'), hex('#7d7042'), hex('#978952'), hex('#b4a466')];
 /**
  * Peint les touffes d'herbe haute dont le pied est dans [x0,x1[ × [y0,y1[ (pixels monde), ligne par ligne
@@ -894,4 +956,31 @@ export function paintGrass(P: Px, ox: number, oy: number, x0: number, y0: number
       }
     }
   }
+}
+
+// ====================================================================== constructions du joueur orientées
+/** Dessine une construction du joueur tournée d'un angle quelconque (mêmes règles que les bâtiments générés). */
+export function orientedStruct(style: string, cx: number, cy: number, len: number, dep: number, ang: number, rseed: number) {
+  if (style === 'palisade') {
+    const ux = Math.cos(ang), uy = Math.sin(ang), HL = len * T / 2, H = 13;
+    const xs = [cx - ux * HL, cx + ux * HL], ys = [cy - uy * HL, cy + uy * HL];
+    const bx = Math.floor(Math.min(...xs)) - 4, by = Math.floor(Math.min(...ys)) - H - 3, bw = Math.ceil(Math.abs(xs[1] - xs[0])) + 10, bh = Math.ceil(Math.abs(ys[1] - ys[0])) + H + 8;
+    const P = new Px(bw, bh), logs: [number, number][] = [];
+    for (let u = -HL; u <= HL; u += 2.6) logs.push([cx + ux * u - bx, cy + uy * u - by]);
+    logs.sort((a, b) => a[1] - b[1]);
+    for (const [x, y] of logs) P.shadow(x + 2, y + 1, 2.5, 1.2, 0.35);
+    logs.forEach(([x, y], i) => {
+      const hh = H - (i % 3 === 1 ? 2 : 0), c = i % 2 ? hex('#6a4c30') : hex('#7a5a3a');
+      P.rect(x - 1, y - hh, 3, hh, c); P.rect(x - 1, y - hh, 1, hh, mul(c, 1.25)); P.rect(x + 1, y - hh, 1, hh, mul(c, 0.7));
+      P.blend(x, y - hh - 1, mul(c, 1.1)); P.rect(x - 1, y - hh + 4, 3, 1, hex('#3a2a1c'), 0.6);
+    });
+    return { data: P.d, bx, by, bw, bh, foot: Math.max(...ys) + 1, poi: null as Poi | null };
+  }
+  const o = { cx: cx / T, cy: cy / T, len, dep, ang, front: 1 }, c = obCorners(o);
+  const xs = [c[0], c[2], c[4], c[6]], ys = [c[1], c[3], c[5], c[7]];
+  const poi: Poi = { id: 'struct', type: 'cabin', x: Math.floor(Math.min(...xs)), y: Math.floor(Math.min(...ys)), w: Math.ceil(Math.max(...xs) - Math.min(...xs)), h: Math.ceil(Math.max(...ys) - Math.min(...ys)),
+    name: '', roof: rseed, style: style as Poi['style'], floors: 1, ruin: 0, solid: true, ob: o };
+  const pr = buildingProp(poi), P = new Px(pr.bw, pr.bh);
+  drawProp(P, pr, pr.bx, pr.by, true);
+  return { data: P.d, bx: pr.bx, by: pr.by, bw: pr.bw, bh: pr.bh, foot: pr.y, poi };
 }

@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.9.1 — Relief et hautes herbes**
+Version en ligne : **0.10 — Nature et échelles**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -205,6 +205,14 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Relief lisible : terrasses d'altitude avec rebords éclairés, parois et ombres portées, terrain plus clair en hauteur
 - [x] Hautes herbes en volume, bords doux sans coupure de tuile ; les touffes devant le personnage sont exactement celles du sol
 - [ ] Relief aussi sur la grande carte (ombrage, courbes de niveau)
+- [x] Arbres redessinés (touffes éclairées, troncs visibles, teintes variées, quelques arbres jaunis ou roux), plus grands
+- [x] Sous-bois et variété : fougères, souches, troncs couchés, champignons, buissons à baies, broussailles sèches, lichens, parterres de fleurs
+- [x] Frontières de biomes fondues (couleurs qui s'interpénètrent), bords de ville irréguliers, champs découpés en vraies parcelles avec haies
+- [x] Échelles : étages de 13 px (une maison dépasse le personnage), portes à taille humaine, toits plus hauts
+- [x] Relief adouci (talus légers plutôt que des creux)
+- [x] Constructions du joueur orientables librement (abri, dortoir, forge, clapier, palissade) : « Tourner » ou T pendant le placement
+- [ ] Orienter aussi les petites constructions (établi, puits, coffre, tour…) et les dessiner sous tous les angles
+- [ ] Toits percés : dessin plus varié (tuiles arrachées, charpente)
 - [x] Caches de survivants bien plus rares, et elles disparaissent une fois fouillées
 - [ ] **Tous les bâtiments existants doivent pouvoir être construits par le joueur, habitables et gérables** (dormir dedans, stocker, affecter des habitants) : maisons, immeubles, fermes, usines, bâtiments publics…
 

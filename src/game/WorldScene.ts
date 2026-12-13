@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
 import { Biome, BIOME_LIST, inBuilding, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
-import { crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
+import { orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
@@ -15,7 +15,7 @@ import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
 import { bitmap, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
 import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds } from './state';
-import { STRUCTS, StructType, Structure, structCanvas, tickStructures } from './structures';
+import { ORIENTED, STRUCTS, StructType, Structure, structCanvas, tickStructures } from './structures';
 import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance } from './npc';
 import type { Action, Hud } from '../ui/hud';
 import { saveLocal } from '../save/save';
@@ -81,7 +81,7 @@ export class WorldScene extends Phaser.Scene {
     const near = !water && !this.travel && ((fl | this.flagAt(t.x, t.y + 1) | this.flagAt(t.x - 1, t.y) | this.flagAt(t.x + 1, t.y)) & FLAG_GRASS) !== 0;
     if (near) {
       if (!this.grassFront) this.grassFront = this.add.image(0, 0, 'grassOv').setOrigin(0, 0);
-      const key = ox + ',' + footY;
+      const key = ox + ',' + footY + ',' + this.player.texture.key;
       if (key !== this.grassKey) {
         this.grassKey = key;
         const P = new Px(28, 26), seed = this.s.seed;
@@ -89,6 +89,12 @@ export class WorldScene extends Phaser.Scene {
           if (!(this.flagAt(tx, ty) & FLAG_GRASS)) return 0;
           const bb = this.biomeAt(tx, ty); return bb === 'dry' || bb === 'tundra' ? 2 : bb === 'swamp' ? 3 : 1;
         }, footY, false);
+        // on ne garde que ce qui recouvre le personnage : ailleurs, le sol montre déjà ces mêmes brins (sinon double ombre)
+        const sp = this.playerAlpha(this.player.texture.key), fw = this.player.frame.width, sl = Math.round(this.player.x - fw * 0.5) - ox, stp = Math.round(this.player.y - fh * 0.9) - oy;
+        for (let yy = 0; yy < 26; yy++) for (let xx = 0; xx < 28; xx++) {
+          const sx = xx - sl, sy = yy - stp, o = (yy * 28 + xx) * 4;
+          if (sx < 0 || sy < 0 || sx >= fw || sy >= fh || !sp[(sy * fw + sx) * 4 + 3]) P.d[o + 3] = 0;
+        }
         const ct = this.textures.get('grassOv') as Phaser.Textures.CanvasTexture;
         ct.context.clearRect(0, 0, 28, 26); ct.context.putImageData(new ImageData(P.d as Uint8ClampedArray<ArrayBuffer>, 28, 26), 0, 0); ct.refresh();
       }
@@ -96,6 +102,12 @@ export class WorldScene extends Phaser.Scene {
     } else { this.grassFront?.setVisible(false); this.grassKey = ''; }
   }
   private grassKey = '';
+  private alphaCache = new Map<string, Uint8ClampedArray>();
+  private playerAlpha(key: string) {
+    let a = this.alphaCache.get(key);
+    if (!a) { const c = this.textures.get(key).getSourceImage() as HTMLCanvasElement; a = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; this.alphaCache.set(key, a); }
+    return a;
+  }
   private bands = new Map<string, { band: Band; sprs: Phaser.GameObjects.Image[]; x: number; y: number; tx: number; ty: number; wait: number; cool: number }>();
   private combat: Combat | null = null;
   private evClock = 0;
@@ -351,9 +363,47 @@ export class WorldScene extends Phaser.Scene {
     const s = this.s, near = (x: number, y: number) => Math.hypot(x - this.player.x, y - this.player.y) < 56;
     return s.camps.some(c => c.until > s.time && near(c.x, c.y)) || s.structures.some(st => st.type === 'foyer' && st.built && (st.fuelUntil || 0) > s.time && near(st.x, st.y));
   }
+  // ---------- constructions orientées (tournées librement comme les bâtiments du monde)
+  private ghostAng = 0;
+  private ghostPos = { x: 0, y: 0 };
+  private obCache = new Map<string, { key: string; dx: number; dy: number; foot: number; bw: number; bh: number }>();
+  private isOb(st: Structure) { return st.ang !== undefined && !!ORIENTED[st.type]; }
+  private obTex(t: StructType, ang: number) {
+    const sp = ORIENTED[t]!, key = `ob:${t}:${Math.round(ang * 180 / Math.PI)}`;
+    let e = this.obCache.get(key);
+    if (!e) {
+      const r = orientedStruct(sp.style, 0, 0, sp.len, sp.dep, ang, 0.37);
+      const c = document.createElement('canvas'); c.width = r.bw; c.height = r.bh;
+      c.getContext('2d')!.putImageData(new ImageData(r.data as Uint8ClampedArray<ArrayBuffer>, r.bw, r.bh), 0, 0);
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, c);
+      e = { key, dx: r.bx, dy: r.by, foot: r.foot, bw: r.bw, bh: r.bh }; this.obCache.set(key, e);
+    }
+    return e;
+  }
+  /** Tuiles occupées par une construction. */
+  private structTiles(t: StructType, x: number, y: number, ang?: number): string[] {
+    const out = new Set<string>(), sp = ORIENTED[t];
+    if (ang !== undefined && sp) {
+      const ux = Math.cos(ang), uy = Math.sin(ang), vx = -uy, vy = ux;
+      for (let u = -sp.len / 2 + 0.15; u <= sp.len / 2 - 0.15; u += 0.3) for (let v = -sp.dep / 2 + 0.1; v <= sp.dep / 2 - 0.1 + 1e-6; v += 0.3)
+        out.add(Math.floor(x / TILE + ux * u + vx * v) + ',' + Math.floor(y / TILE + uy * u + vy * v));
+      if (sp.dep < 0.6) for (let u = -sp.len / 2 + 0.15; u <= sp.len / 2 - 0.15; u += 0.3) out.add(Math.floor(x / TILE + ux * u) + ',' + Math.floor(y / TILE + uy * u));
+    } else {
+      const d = STRUCTS[t];
+      for (let ty = Math.floor((y - d.h + 4) / TILE); ty <= Math.floor((y - 3) / TILE); ty++)
+        for (let tx = Math.floor((x - d.w / 2 + 3) / TILE); tx <= Math.floor((x + d.w / 2 - 3) / TILE); tx++) out.add(tx + ',' + ty);
+    }
+    return [...out];
+  }
+  /** Point d'accès : devant la porte pour une construction orientée. */
+  private anchor(st: Structure) {
+    if (!this.isOb(st)) return { x: st.x, y: st.y };
+    const sp = ORIENTED[st.type]!, a = st.ang!, d = (sp.dep / 2 + 0.7) * TILE;
+    return { x: st.x - Math.sin(a) * d, y: st.y + Math.cos(a) * d };
+  }
   private nearStruct(): Structure | null {
     let best: Structure | null = null, bd = 26;
-    for (const st of this.s.structures) { const d = Math.hypot(st.x - this.player.x, st.y - this.player.y); if (d < bd) { bd = d; best = st; } }
+    for (const st of this.s.structures) { const a = this.anchor(st), d = Math.hypot(a.x - this.player.x, a.y - this.player.y); if (d < bd) { bd = d; best = st; } }
     return best;
   }
   private allNpcs(): Npc[] { return [...this.wild.values(), ...this.s.npcs]; }
@@ -531,7 +581,7 @@ export class WorldScene extends Phaser.Scene {
   private onBuilt(t: StructType) {
     if (t === 'tour') { const st = this.s.structures.find(x => x.type === 'tour' && x.built)!; this.fog.reveal(st.x / TILE, st.y / TILE, 160); this.hud.toast('Depuis la tour, tu découvres les environs (carte).', 4000); }
   }
-  private sheltered() { return this.s.structures.some(st => (st.type === 'abri' || st.type === 'dortoir') && st.built && Math.hypot(st.x - this.player.x, st.y - this.player.y) < 30); }
+  private sheltered() { return this.s.structures.some(st => { const a = this.anchor(st); return (st.type === 'abri' || st.type === 'dortoir') && st.built && Math.hypot(a.x - this.player.x, a.y - this.player.y) < 34; }); }
   private placeCache = { k: '', v: '' };
   placeName() {
     const t = this.playerTile(), k = `${t.x >> 2},${t.y >> 2}`;
@@ -601,7 +651,10 @@ export class WorldScene extends Phaser.Scene {
     this.path = out;
   }
   private onHover(p: Phaser.Input.Pointer) {
-    const st = this.s.structures.find(x => Math.abs(x.x - p.worldX) < STRUCTS[x.type].w / 2 + 2 && p.worldY < x.y + 2 && p.worldY > x.y - STRUCTS[x.type].h - 2);
+    const st = this.s.structures.find(x => {
+      if (this.isOb(x)) { const e = this.obTex(x.type, x.ang!); return p.worldX > x.x + e.dx && p.worldX < x.x + e.dx + e.bw && p.worldY > x.y + e.dy && p.worldY < x.y + e.foot + 2; }
+      return Math.abs(x.x - p.worldX) < STRUCTS[x.type].w / 2 + 2 && p.worldY < x.y + 2 && p.worldY > x.y - STRUCTS[x.type].h - 2;
+    });
     if (st) { this.hud.tooltip(this.structInfo(st), (p.event as MouseEvent).clientX, (p.event as MouseEvent).clientY); return; }
     const poi = this.poiAtPx(p.worldX, p.worldY);
     this.hud.tooltip(poi ? this.poiInfo(poi) : null, (p.event as MouseEvent).clientX, (p.event as MouseEvent).clientY);
@@ -659,6 +712,7 @@ export class WorldScene extends Phaser.Scene {
     if (k === 'm') { this.map.toggle(); return; }
     if (k === 'p') { this.hud.toggle('npcs'); return; }
     if (k === 'k') { this.hud.toggle('perso'); return; }
+    if (this.placing && k === 't') { this.rotateGhost(e.shiftKey ? -1 : 1); return; }
     if (k === 't') { this.hud.toggle('tech'); return; }
     if (k === ' ') { e.preventDefault(); this.setSpeed(this.s.speed === 0 ? 1 : 0); return; }
     if (this.placing && k === 'enter') { this.confirmPlace(); return; }
@@ -673,7 +727,8 @@ export class WorldScene extends Phaser.Scene {
   actions(): Action[] {
     const out: Action[] = [];
     if (this.placing) {
-      return [{ id: 'place-confirm', label: `Construire ici : ${STRUCTS[this.placing].name}`, main: true, disabled: !this.ghostOk, key: 'Entrée' },
+      const rot: Action[] = ORIENTED[this.placing] ? [{ id: 'place-rotl', label: '↺ Tourner', key: 'Maj+T' }, { id: 'place-rotr', label: 'Tourner ↻', key: 'T' }] : [];
+      return [{ id: 'place-confirm', label: `Construire ici : ${STRUCTS[this.placing].name}`, main: true, disabled: !this.ghostOk, key: 'Entrée' }, ...rot,
         { id: 'place-cancel', label: 'Annuler', key: 'Échap' }];
     }
     const t = this.playerTile(), b = this.biomeAt(t.x, t.y), s = this.s;
@@ -731,6 +786,7 @@ export class WorldScene extends Phaser.Scene {
     const s = this.s, t = this.playerTile();
     const rng = new RNG((Math.random() * 1e9) | 0);
     if (id === 'place-confirm') { this.confirmPlace(); return; }
+    if (id === 'place-rotl' || id === 'place-rotr') { this.rotateGhost(id === 'place-rotr' ? 1 : -1); return; }
     if (id === 'place-cancel') { this.cancelPlace(); return; }
     const near = this.nearStruct();
     if (id === 'site' && near && !near.built) {
@@ -862,20 +918,29 @@ export class WorldScene extends Phaser.Scene {
     if (!this.textures.exists(key)) this.textures.addCanvas(key, structCanvas(t, { built: true, lit: false, stock: 0 }));
     this.ghost?.destroy();
     this.ghost = this.add.image(this.player.x + 30, this.player.y, key).setOrigin(0.5, 1).setAlpha(0.7).setDepth(1003);
-    this.moveGhost(this.player.x + 30, this.player.y);
-    this.hud.toast('Touche ou clique l\'endroit où construire', 3000);
+    this.moveGhost(this.player.x + 34, this.player.y - 10);
+    this.hud.toast(ORIENTED[t] ? 'Touche l\'endroit où construire · « Tourner » (ou T) pour l\'orienter' : 'Touche ou clique l\'endroit où construire', 3500);
     this.refreshActions();
   }
-  private moveGhost(x: number, y: number) {
+  private rotateGhost(dir: number) {
+    this.ghostAng = ((this.ghostAng + dir * Math.PI / 12) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+    this.moveGhost(this.ghostPos.x, this.ghostPos.y, true);
+  }
+  private moveGhost(x: number, y: number, raw = false) {
     if (!this.ghost || !this.placing) return;
-    const d = STRUCTS[this.placing];
-    x = Math.round(x); y = Math.round(y + d.h / 2);
-    this.ghost.setPosition(x, y);
-    const tx = Math.floor(x / TILE), ty = Math.floor((y - 2) / TILE);
-    const b = this.biomeAt(tx, ty);
-    const ok = b !== 'deep' && b !== 'shallow' && b !== 'ash' && b !== 'peak' && this.walkable(tx, ty) && !(this.flagAt(tx, ty) & FLAG_ROAD) && !this.poiAt(tx, ty, 0)
-      && !this.s.structures.some(st => Math.abs(st.x - x) < (STRUCTS[st.type].w + d.w) / 2 + 2 && Math.abs(st.y - y) < (STRUCTS[st.type].h + d.h) / 2 + 2)
-      && Math.hypot(x - this.player.x, y - this.player.y) < 260;
+    const t = this.placing, d = STRUCTS[t], ob = !!ORIENTED[t];
+    if (!ob && !raw) y = y + d.h / 2;
+    x = Math.round(x); y = Math.round(y);
+    this.ghostPos = { x, y };
+    if (ob) { const e = this.obTex(t, this.ghostAng); this.ghost.setTexture(e.key).setOrigin(0, 0).setPosition(x + e.dx, y + e.dy); }
+    else this.ghost.setPosition(x, y);
+    const taken = new Set<string>();
+    for (const st of this.s.structures) for (const k of this.structTiles(st.type, st.x, st.y, st.ang)) taken.add(k);
+    const tiles = this.structTiles(t, x, y, ob ? this.ghostAng : undefined);
+    const ok = tiles.every(k => {
+      const [tx, ty] = k.split(',').map(Number), b = this.biomeAt(tx, ty);
+      return b !== 'deep' && b !== 'shallow' && b !== 'ash' && b !== 'peak' && this.walkable(tx, ty) && !(this.flagAt(tx, ty) & FLAG_ROAD) && !this.poiAt(tx, ty, 0) && !taken.has(k);
+    }) && Math.hypot(x - this.player.x, y - this.player.y) < 260;
     this.ghostOk = ok;
     this.ghost.setTint(ok ? 0xb0ffb0 : 0xff7070);
     this.refreshActions();
@@ -885,12 +950,14 @@ export class WorldScene extends Phaser.Scene {
     const t = this.placing, d = STRUCTS[t];
     if (!this.canBuild(t).ok) { this.cancelPlace(); return; }
     for (const [id, n] of Object.entries(d.cost)) take(this.s, id as ItemId, n!);
-    const st: Structure = { id: `s${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, type: t, x: this.ghost.x, y: this.ghost.y, built: false, progress: 0 };
+    const st: Structure = { id: `s${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, type: t, x: this.ghostPos.x, y: this.ghostPos.y, built: false, progress: 0 };
+    if (ORIENTED[t]) st.ang = this.ghostAng;
     if (t === 'coffre') st.store = {};
     this.s.structures.push(st);
     this.cancelPlace();
     this.syncStructures();
-    this.goTo(Math.floor(st.x / TILE), Math.floor((st.y + 6) / TILE));
+    const a = this.anchor(st);
+    this.goTo(Math.floor(a.x / TILE), Math.floor((a.y + (this.isOb(st) ? 0 : 6)) / TILE));
     this.hud.toast(`Chantier posé : ${d.name}. Approche-toi et lance la construction.`, 3500);
   }
   private cancelPlace() { this.placing = null; this.ghost?.destroy(); this.ghost = null; this.refreshActions(); }
@@ -910,13 +977,20 @@ export class WorldScene extends Phaser.Scene {
     this.solidStruct.clear();
     for (const st of s.structures) {
       if (!st.built || st.type === 'potager' || st.type === 'champ') continue;
-      const d = STRUCTS[st.type];
-      for (let ty = Math.floor((st.y - d.h + 4) / TILE); ty <= Math.floor((st.y - 3) / TILE); ty++)
-        for (let tx = Math.floor((st.x - d.w / 2 + 3) / TILE); tx <= Math.floor((st.x + d.w / 2 - 3) / TILE); tx++) this.solidStruct.add(tx + ',' + ty);
+      for (const k of this.structTiles(st.type, st.x, st.y, st.ang)) this.solidStruct.add(k);
     }
     if (this.player) { const pt = this.playerTile(); if (this.solidStruct.has(pt.x + ',' + pt.y)) { let y = pt.y; while (this.solidStruct.has(pt.x + ',' + y)) y++; this.player.y = y * TILE + 12; } }
     for (const st of s.structures) {
       seen.add(st.id);
+      if (this.isOb(st)) {
+        const o = this.obTex(st.type, st.ang!);
+        let e = this.structImgs.get(st.id);
+        if (!e) { e = { img: this.add.image(0, 0, o.key), key: o.key }; this.structImgs.set(st.id, e); }
+        e.img.setTexture(o.key).setOrigin(0, 0).setPosition(st.x + o.dx, st.y + o.dy).setDepth(10 + (st.y + o.foot) / 10000)
+          .setAlpha(st.built ? 1 : 0.5); if (st.built) e.img.clearTint(); else e.img.setTint(0xd8b080);
+        e.key = o.key;
+        continue;
+      }
       const lit = st.type === 'foyer' && (st.fuelUntil || 0) > s.time;
       const stock = Math.floor(st.stock || 0);
       const key = `st:${st.type}:${st.built ? 1 : 0}:${lit ? 1 : 0}:${STRUCTS[st.type].cap ? stock : 0}`;

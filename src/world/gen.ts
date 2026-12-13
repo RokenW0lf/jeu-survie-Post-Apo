@@ -270,7 +270,7 @@ export function freshWater(x: number, y: number, seed: number): { n: number; dee
 
 // ====================================================================== lieux : types communs
 export type PoiType = 'house' | 'shop' | 'apart' | 'factory' | 'medical' | 'military' | 'farm' | 'church' | 'cabin' | 'car' | 'crate' | 'wreck' | 'gas';
-export type BStyle = 'izba' | 'house' | 'brick' | 'panel' | 'factory' | 'shop' | 'hospital' | 'police' | 'school' | 'church' | 'station' | 'barn'
+export type BStyle = 'hutch' | 'shack' | 'izba' | 'house' | 'brick' | 'panel' | 'factory' | 'shop' | 'hospital' | 'police' | 'school' | 'church' | 'station' | 'barn'
   | 'booth' | 'tower' | 'lighthouse' | 'tent' | 'wreck' | 'cabin' | 'bunker' | 'silo' | 'gas' | 'warehouse' | 'mill';
 /** Bâtiment ou objet fouillable. x, y, w, h = emprise au sol en tuiles. */
 export interface Poi { id: string; type: PoiType; x: number; y: number; w: number; h: number; name: string; roof: number; style?: BStyle; floors?: number; ruin?: number; solid?: boolean;
@@ -572,16 +572,16 @@ function rectFree(c: Poi, seed: number, roads: Road[], occ: Occ) {
   return true;
 }
 const NAMES: Record<BStyle, string[]> = {
-  izba: ['Isba abandonnée', 'Maison de bois', 'Isba effondrée'], house: ['Maison en ruines', 'Maison abandonnée', 'Datcha'], brick: ['Maison de briques', 'Maison bourgeoise', 'Immeuble ancien'],
+  hutch: ['Clapier'], shack: ['Cabane'], izba: ['Isba abandonnée', 'Maison de bois', 'Isba effondrée'], house: ['Maison en ruines', 'Maison abandonnée', 'Datcha'], brick: ['Maison de briques', 'Maison bourgeoise', 'Immeuble ancien'],
   panel: ['Immeuble éventré', 'Immeuble d\'habitation', 'Barre d\'immeubles'], factory: ['Usine désaffectée', 'Atelier mécanique', 'Combinat'], shop: ['Magasin pillé', 'Épicerie', 'Gastronom'],
   hospital: ['Hôpital'], police: ['Commissariat'], school: ['École'], church: ['Église'], station: ['Gare'], barn: ['Grange'], booth: ['Poste de contrôle'],
   tower: ['Tour de guet'], lighthouse: ['Phare'], tent: ['Tente abandonnée'], wreck: ['Épave'], cabin: ['Cabane de chasseur'], bunker: ['Bunker'], silo: ['Silo à grain'],
   gas: ['Station-service'], warehouse: ['Entrepôt'], mill: ['Moulin'],
 };
-const STYLE_TYPE: Record<BStyle, PoiType> = { izba: 'house', house: 'house', brick: 'house', panel: 'apart', factory: 'factory', shop: 'shop', hospital: 'medical', police: 'military',
+const STYLE_TYPE: Record<BStyle, PoiType> = { hutch: 'cabin', shack: 'cabin', izba: 'house', house: 'house', brick: 'house', panel: 'apart', factory: 'factory', shop: 'shop', hospital: 'medical', police: 'military',
   school: 'house', church: 'church', station: 'shop', barn: 'farm', booth: 'military', tower: 'cabin', lighthouse: 'house', tent: 'crate', wreck: 'wreck', cabin: 'cabin',
   bunker: 'military', silo: 'farm', gas: 'gas', warehouse: 'factory', mill: 'farm' };
-const FLOORS: Record<BStyle, [number, number]> = { izba: [1, 1], house: [1, 1], brick: [1, 3], panel: [4, 5], factory: [2, 2], shop: [1, 2], hospital: [3, 4], police: [2, 2], school: [2, 3],
+const FLOORS: Record<BStyle, [number, number]> = { hutch: [1, 1], shack: [1, 1], izba: [1, 1], house: [1, 1], brick: [1, 3], panel: [4, 5], factory: [2, 2], shop: [1, 2], hospital: [3, 4], police: [2, 2], school: [2, 3],
   church: [1, 1], station: [2, 2], barn: [1, 1], booth: [1, 1], tower: [3, 3], lighthouse: [5, 5], tent: [1, 1], wreck: [1, 1], cabin: [1, 1], bunker: [1, 1], silo: [3, 3], gas: [1, 1], warehouse: [2, 2], mill: [2, 2] };
 export function mkBuilding(id: string, style: BStyle, x: number, y: number, w: number, h: number, rng: RNG, floors?: number): Poi {
   const [f0, f1] = FLOORS[style];
