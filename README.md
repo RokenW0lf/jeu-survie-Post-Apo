@@ -6,6 +6,12 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.13 — Pêche, barque et colonie vivante
+- Pêche avec une canne au bord de l'eau ou en barque (plus de prises en eau profonde) ; poisson grillé ; métier de pêcheur pour les résidents.
+- Barque (technologie Navigation) : on navigue sur les rivières, les lacs et la mer, et les voyages sur la carte peuvent passer par l'eau.
+- Chaque résident reçoit un lit ; la nuit, il rentre dormir chez lui. Les bâtiments occupés et réparés retrouvent leur toit.
+- Nouveaux bâtiments : immeuble (14 lits), infirmerie (soins), atelier (fabrication plus rapide). Granges, entrepôts et maisons servent de rangement commun.
+
 ## Nouveautés 0.12 — Habiter
 - Nouvelles constructions orientables : cabane (2 lits), isba (4 lits), maison de briques (6 lits), grange et entrepôt (rangement). Techs : Charpente, Maçonnerie.
 - « S'installer » dans un bâtiment du monde : il devient ton logement (drapeau devant la porte), avec des lits selon sa taille et un rangement. S'il est en ruine, il faut d'abord le réparer.

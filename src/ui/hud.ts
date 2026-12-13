@@ -433,14 +433,14 @@ export class Hud {
     for (const n of list) {
       const row = document.createElement('div'); row.className = 'row';
       row.appendChild(this.npcPortrait(n));
-      row.insertAdjacentHTML('beforeend', `<div class="grow"><b>${n.name}</b> <span class="muted">· ${n.follow ? 'Compagnon' : JOBS[n.job].name} · ${n.traits.map(t => TRAITS[t].name).join(', ')}</span><div style="max-width:320px">${this.npcBars(n)}</div></div>`);
+      row.insertAdjacentHTML('beforeend', `<div class="grow"><b>${n.name}</b> <span class="muted">· ${n.follow ? 'Compagnon' : JOBS[n.job].name} · ${n.traits.map(t => TRAITS[t].name).join(', ')}</span> <span class="muted" style="font-size:.85em">· ${(() => { const h = this.getState().structures.find(x => x.id === n.home); return h ? `lit : ${structName(h)}` : '<span style="color:var(--red)">sans lit</span>'; })()}</span><div style="max-width:320px">${this.npcBars(n)}</div></div>`);
       const sel = document.createElement('select');
       sel.innerHTML = (Object.keys(JOBS) as Job[]).map(j => `<option value="${j}" ${j === n.job ? 'selected' : ''}>${JOBS[j].name}</option>`).join('');
       sel.onchange = () => this.cb.npcAction(n, 'job', sel.value as Job);
       row.appendChild(sel);
       m.appendChild(row);
     }
-    m.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:.85em">Les résidents mangent et boivent dans les coffres, travaillent de 7 h à 19 h et déposent leur récolte dans le premier coffre. Sans abri ni nourriture, leur moral baisse et ils finissent par partir.</p>');
+    m.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:.85em">Les résidents mangent et boivent dans les rangements (coffres, granges, entrepôts, maisons), travaillent de 7 h à 19 h et y déposent leur récolte. Chacun reçoit un lit dans un logement et y rentre dormir la nuit. Sans lit ni nourriture, leur moral baisse et ils finissent par partir.</p>');
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();  this.addTabs();
   }

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
 import { Biome, BIOME_LIST, inBuilding, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
-import { padded, PAL, orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
+import { poiPixels, padded, PAL, orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
@@ -13,7 +13,7 @@ import { campMods, combatMods, gainXp, level, needsMods, perk, prog, recruitBonu
 import { biomeOf, fields, roadDist, SEA } from '../world/gen';
 import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
-import { bitmap, charBitmap, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
+import { bitmap, charBitmap, shadeSprite, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
 import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds } from './state';
 import { bedCount, bedsOf, isStore, ORIENTED, STRUCTS, StructType, Structure, structCanvas, structName, tickStructures } from './structures';
 import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance } from './npc';
@@ -64,6 +64,21 @@ export class WorldScene extends Phaser.Scene {
   private grassFront: Phaser.GameObjects.Image | null = null;
   /** Personnage à moitié dans l'eau (jambes cachées, remous) ou dans les hautes herbes (herbes devant les jambes). */
   private shadowGfx: Phaser.GameObjects.Graphics | null = null;
+  private boatImg: Phaser.GameObjects.Image | null = null;
+  /** Bâtiments du monde réparés (occupés et remis en état) : redessinés intacts par-dessus le sol. */
+  private repaired = new Set<string>();
+  private repairedImgs = new Map<string, Phaser.GameObjects.Image>();
+  private syncRepaired() {
+    this.repaired = new Set(this.s.structures.filter(x => x.type === 'logis' && x.built && x.poiId).map(x => x.poiId!));
+    for (const [id, img] of this.repairedImgs) if (!this.repaired.has(id)) { img.destroy(); this.repairedImgs.delete(id); }
+    for (const id of this.repaired) {
+      if (this.repairedImgs.has(id)) continue;
+      const poi = this.pois.get(id); if (!poi) continue;
+      const r = poiPixels({ ...poi, ruin: 0.04 }), key = `rep:${id}`;
+      if (!this.textures.exists(key)) { const c = document.createElement('canvas'); c.width = r.bw; c.height = r.bh; c.getContext('2d')!.putImageData(new ImageData(r.data as Uint8ClampedArray<ArrayBuffer>, r.bw, r.bh), 0, 0); this.textures.addCanvas(key, c); }
+      this.repairedImgs.set(id, this.add.image(r.bx, r.by, key).setOrigin(0).setDepth(10 + r.foot / 10000));
+    }
+  }
   /** Ombres douces au sol sous les personnages (comme les arbres et les bâtiments). */
   private drawShadows(water: boolean) {
     if (!this.shadowGfx) this.shadowGfx = this.add.graphics().setDepth(5);
@@ -74,11 +89,20 @@ export class WorldScene extends Phaser.Scene {
   }
   private updateImmersion() {
     const t = this.playerTile(), fl = this.flagAt(t.x, t.y), b = this.biomeAt(t.x, t.y);
-    const water = b === 'shallow' && !(fl & FLAG_BRIDGE) && !this.travel;
+    const onWater = (b === 'shallow' || b === 'deep') && !(fl & FLAG_BRIDGE);
+    const boat = onWater && this.hasBoat();
+    const water = b === 'shallow' && !(fl & FLAG_BRIDGE) && !this.travel && !boat;
+    if (!this.boatImg) this.boatImg = this.add.image(0, 0, 'boat').setOrigin(0.5, 0.5);
+    this.boatImg.setVisible(boat);
+    if (boat) {
+      const bob = Math.sin(this.time.now / 380) * 0.6, side = this.s.player.dir === 'left' || this.s.player.dir === 'right';
+      this.boatImg.setTexture(side ? 'boat' : 'boatV').setFlipX(this.s.player.dir === 'left').setPosition(Math.round(this.player.x), Math.round(this.player.y + bob - 3)).setDepth(this.player.depth + 0.00001);
+    }
     this.inTallGrass = !water && (fl & FLAG_TALL) !== 0;
     const fh = this.player.frame.height;
-    this.drawShadows(water);
-    if (water) this.player.setCrop(0, 0, 16, fh - 10);
+    this.drawShadows(water || boat);
+    if (boat) this.player.setCrop(0, 0, 16, fh - 9);
+    else if (water) this.player.setCrop(0, 0, 16, fh - 10);
     else if (this.player.isCropped) this.player.setCrop();
     if (!this.wade) this.wade = this.add.graphics();
     this.wade.clear();
@@ -155,6 +179,22 @@ export class WorldScene extends Phaser.Scene {
     this.textures.addCanvas('fire', campfireCanvas());
     for (const k of Object.keys(FOES) as FoeKind[]) this.textures.addCanvas(`foe:${k}`, foeCanvas(k));
     this.textures.addCanvas('crate', crateCanvas());
+    { // barque vue de côté et vue de face (le personnage est assis dedans)
+      const mk = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!); return shadeSprite(c); };
+      this.textures.addCanvas('boat', mk(30, 12, g => {
+        g.fillStyle = 'rgba(20,40,50,.45)'; g.beginPath(); g.ellipse(15, 9, 15, 3, 0, 0, 7); g.fill();
+        g.fillStyle = '#1e1610'; g.beginPath(); g.moveTo(0, 2); g.lineTo(30, 2); g.lineTo(25, 10); g.lineTo(5, 10); g.closePath(); g.fill();
+        g.fillStyle = '#7a5634'; g.beginPath(); g.moveTo(1, 3); g.lineTo(29, 3); g.lineTo(24, 9); g.lineTo(6, 9); g.closePath(); g.fill();
+        g.fillStyle = '#a07a50'; g.fillRect(2, 3, 26, 1); g.fillStyle = '#5a3e24'; g.fillRect(5, 6, 20, 1); g.fillStyle = '#4a3420'; g.fillRect(9, 2, 2, 2); g.fillRect(19, 2, 2, 2);
+        g.fillStyle = 'rgba(200,230,240,.6)'; g.fillRect(0, 10, 3, 1); g.fillRect(27, 10, 3, 1);
+      }));
+      this.textures.addCanvas('boatV', mk(16, 16, g => {
+        g.fillStyle = 'rgba(20,40,50,.45)'; g.beginPath(); g.ellipse(8, 12, 8, 4, 0, 0, 7); g.fill();
+        g.fillStyle = '#1e1610'; g.beginPath(); g.ellipse(8, 9, 7, 6, 0, 0, 7); g.fill();
+        g.fillStyle = '#7a5634'; g.beginPath(); g.ellipse(8, 9, 6, 5, 0, 0, 7); g.fill();
+        g.fillStyle = '#4a3420'; g.beginPath(); g.ellipse(8, 9, 4, 3, 0, 0, 7); g.fill(); g.fillStyle = '#a07a50'; g.fillRect(3, 6, 10, 1);
+      }));
+    }
     for (const [k, cl] of [['flag', ['#b8402e', '#d8604a']], ['flagG', ['#7a746a', '#9a948a']]] as [string, string[]][]) {
       const c = document.createElement('canvas'); c.width = 10; c.height = 22; const g = c.getContext('2d')!;
       g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(1, 20, 6, 2); g.fillStyle = '#3a2a1c'; g.fillRect(1, 2, 2, 19); g.fillStyle = '#5a4430'; g.fillRect(1, 2, 1, 19);
@@ -288,6 +328,7 @@ export class WorldScene extends Phaser.Scene {
       this.pois.set(p.id, p);
       if (p.type === 'crate' && !this.crateImgs.has(p.id)) this.crateImgs.set(p.id, this.add.image(p.x * TILE + 2, p.y * TILE + 3, 'crate').setOrigin(0).setDepth(10 + (p.y * TILE + 14) / 10000));
     }
+    if (data.pois.some(p => this.s.structures.some(x => x.poiId === p.id))) this.syncRepaired();
     const w = chunkWanderer(cx, cy, this.s.seed);
     if (w && !this.wild.has(w.id) && !this.s.npcs.some(n => n.id === w.id) && !this.s.gone.includes(w.id)) {
       const b = this.biomeAt(w.tx, w.ty);
@@ -400,11 +441,14 @@ export class WorldScene extends Phaser.Scene {
     if (this.dugSet.has(tx + ',' + ty)) return true;
     if (fl & FLAG_BRIDGE) return true;
     const b = this.biomeAt(tx, ty);
-    return b !== 'deep' && b !== 'peak';
+    return (b !== 'deep' || this.hasBoat()) && b !== 'peak';
   };
+  /** Barque possédée : l'eau profonde devient praticable, et rapide. */
+  hasBoat() { return (this.s.inv.barque || 0) > 0; }
   private tileCost = (tx: number, ty: number) => {
     if (this.flagAt(tx, ty) & FLAG_ROAD) return 0.8;
     const b = this.biomeAt(tx, ty);
+    if ((b === 'shallow' || b === 'deep') && this.hasBoat()) return 0.85;
     return b === 'shallow' ? 2.6 : b === 'swamp' ? 2.2 : b === 'snow' || b === 'rock' ? 1.4 : b === 'forest' || b === 'pine' ? 1.15 : 1;
   };
   private playerTile() { return { x: Math.floor(this.player.x / TILE), y: Math.floor(this.player.y / TILE) }; }
@@ -458,7 +502,7 @@ export class WorldScene extends Phaser.Scene {
     const sp = ORIENTED[t]!, key = `ob:${t}:${Math.round(ang * 180 / Math.PI)}`;
     let e = this.obCache.get(key);
     if (!e) {
-      const r = orientedStruct(sp.style, 0, 0, sp.len, sp.dep, ang, 0.37);
+      const r = orientedStruct(sp.style, 0, 0, sp.len, sp.dep, ang, 0.37, sp.floors || 1);
       const c = document.createElement('canvas'); c.width = r.bw; c.height = r.bh;
       c.getContext('2d')!.putImageData(new ImageData(r.data as Uint8ClampedArray<ArrayBuffer>, r.bw, r.bh), 0, 0);
       if (!this.textures.exists(key)) this.textures.addCanvas(key, c);
@@ -541,7 +585,11 @@ export class WorldScene extends Phaser.Scene {
     for (const n of this.allNpcs()) {
       const resident = n.status === 'resident';
       if (n.follow && resident) { keep.add(n.id); this.followStep(n, fol.indexOf(n), dt); continue; }
-      const hx = resident && camp ? camp.x : n.x, hy = resident && camp ? camp.y : n.y;
+      // logement : la nuit on rentre dormir (on disparaît dans la maison) ; un logement loin du camp devient le lieu de vie
+      const home = resident && n.home ? this.s.structures.find(x => x.id === n.home) : undefined, ha = home ? this.anchor(home) : null;
+      const sleepy = night || (this.s.time / 60 % 24) < 6;
+      const homeLife = ha && camp && Math.hypot(ha.x - camp.x, ha.y - camp.y) > 400;
+      const hx = ha && (sleepy || homeLife) ? ha.x : resident && camp ? camp.x : n.x, hy = ha && (sleepy || homeLife) ? ha.y : resident && camp ? camp.y : n.y;
       let e = this.npcSpr.get(n.id);
       const px = e ? e.spr.x : hx, py = e ? e.spr.y : hy;
       if (px < v.x - 200 || px > v.right + 200 || py < v.y - 200 || py > v.bottom + 200) continue;
@@ -553,6 +601,15 @@ export class WorldScene extends Phaser.Scene {
         this.npcSpr.set(n.id, e);
       }
       e.hx = hx; e.hy = hy;
+      if (ha && sleepy) { // rentrer : on vise la porte, puis on disparaît à l'intérieur
+        const dx = ha.x - e.spr.x, dy = ha.y - e.spr.y, d = Math.hypot(dx, dy);
+        if (d > 200) { e.spr.setPosition(ha.x, ha.y); }
+        if (d < 4) { e.spr.setVisible(false); e.tx = ha.x; e.ty = ha.y; e.wait = 0.5; }
+        else { const step = Math.min(d, 24 * dt); e.spr.setVisible(true); e.spr.x += dx / d * step; e.spr.y += dy / d * step; e.walk += step; e.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); e.spr.setTexture(`npc:${n.id}:${e.dir}:${Math.floor(e.walk / 6) % 4}`); }
+        e.spr.setDepth(10 + e.spr.y / 10000); n.x = e.spr.x; n.y = e.spr.y;
+        continue;
+      }
+      if (!e.spr.visible) e.spr.setVisible(true);
       if (e.wait > 0) { e.wait -= dt; e.spr.setTexture(`npc:${n.id}:${e.dir}:0`); }
       else {
         const dx = e.tx - e.spr.x, dy = e.ty - e.spr.y, d = Math.hypot(dx, dy);
@@ -857,7 +914,7 @@ export class WorldScene extends Phaser.Scene {
     else if (b === 'urban') out.push({ id: 'scrap', label: 'Récupérer de la ferraille', key: 'E' });
     const field = (this.flagAt(t.x, t.y) & FLAG_FIELD) !== 0;
     if (b === 'forest' || b === 'grass' || b === 'swamp' || field) out.push({ id: 'berries', label: field ? 'Glaner dans les champs' : 'Chercher des baies' });
-    if (this.nearWater()) out.push({ id: 'water', label: 'Puiser de l\'eau' });
+    if (this.nearWater()) { out.push({ id: 'water', label: 'Puiser de l\'eau' }); out.push({ id: 'fish', label: has(s, 'canne') ? 'Pêcher' : 'Pêcher (il faut une canne)', disabled: !has(s, 'canne') }); }
     if (this.peakNear().length) out.push(has(s, 'pioche') ? { id: 'dig', label: 'Creuser la roche (pioche)', key: 'E' } : { id: 'dig', label: 'Montagne infranchissable : il faut une pioche', disabled: true });
     out.push({ id: 'sleep', label: this.homeNear() ? `Dormir : ${structName(this.homeNear()!)}` : this.nearFire() ? 'Dormir près du feu' : 'Dormir', key: 'R' });
     return out;
@@ -866,6 +923,7 @@ export class WorldScene extends Phaser.Scene {
   private startTask(t: Task) {
     if (t.skill) {
       if (!t.noScale) t.total *= timeMult(this.s, t.skill, t.kind);
+      if (t.kind === 'craft' && this.s.structures.some(x => x.type === 'atelier' && x.built && Math.hypot(this.anchor(x).x - this.player.x, this.anchor(x).y - this.player.y) < 90)) t.total *= 0.65;
       const od = t.onDone, k = t.skill, xp = t.xp || 3;
       t.onDone = () => { od(); this.xp(k, xp); };
     }
@@ -974,11 +1032,21 @@ export class WorldScene extends Phaser.Scene {
       this.startTask({ label: 'Chercher des baies', total: 25, done: 0, speed: 30, skill: 'recolte', xp: 4, onDone: () => {
         if (rng.chance(0.45 + 0.02 * level(s, 'recolte'))) { const n = this.bonus(rng.int(1, 3)); add(s, 'baies', n); this.hud.toast(`+${n} Baies sauvages`); } else this.hud.toast('Rien trouvé.');
       } });
+    } else if (id === 'fish') {
+      if (!has(s, 'canne')) { this.hud.toast('Il faut une canne à pêche (atelier : 2 bois, 1 chiffon).'); return; }
+      const t = this.playerTile(), deep = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => this.biomeAt(t.x + i, t.y + j) === 'deep');
+      this.startTask({ label: deep ? 'Pêche en eau profonde' : 'Pêche', total: 40, done: 0, speed: 30, skill: 'recolte', xp: 5, onDone: () => {
+        const p = (deep ? 0.75 : 0.55) + 0.02 * level(s, 'recolte');
+        if (rng.chance(p)) { const n = this.bonus(rng.int(1, deep ? 3 : 2)); add(s, 'poisson', n); this.hud.toast(`+${n} Poisson frais`); } else this.hud.toast('Ça ne mord pas…');
+      } });
     } else if (id === 'water') {
       this.startTask({ label: 'Puiser de l\'eau', total: 5, done: 0, speed: 20, skill: 'recolte', xp: 1, onDone: () => { add(s, 'eau_sale', 1); this.hud.toast('+1 Eau non traitée'); } });
     } else if (id === 'sleep') {
       if (s.stats.energy > 92) { this.hud.toast('Pas assez fatiguée pour dormir.'); return; }
-      this.startTask({ label: this.sheltered() ? 'Sommeil dans l\'abri…' : this.nearFire() ? 'Sommeil près du feu…' : 'Sommeil…', total: 8 * 60, done: 0, speed: 240, sleeping: true, skill: 'survie', xp: 4, noScale: true, onDone: () => this.hud.toast(`Réveil · énergie ${Math.round(s.stats.energy)} %`) });
+      this.startTask({ label: this.sheltered() ? 'Sommeil dans l\'abri…' : this.nearFire() ? 'Sommeil près du feu…' : 'Sommeil…', total: 8 * 60, done: 0, speed: 240, sleeping: true, skill: 'survie', xp: 4, noScale: true, onDone: () => {
+        if (this.homeNear()?.type === 'infirmerie') { s.stats.health = Math.min(100, s.stats.health + 30); s.stats.sick = 0; this.hud.toast(`Réveil à l'infirmerie : soignée et guérie · énergie ${Math.round(s.stats.energy)} %`); }
+        else this.hud.toast(`Réveil · énergie ${Math.round(s.stats.energy)} %`);
+      } });
     }
   }
   useItem(id: ItemId) {
@@ -1087,6 +1155,7 @@ export class WorldScene extends Phaser.Scene {
   setSpeed(n: number) { this.s.speed = n; this.hud.update(this.s, this.placeName()); }
   private syncStructures() {
     const s = this.s, seen = new Set<string>();
+    this.syncRepaired();
     // emprise au sol des constructions terminées (les champs et potagers restent praticables)
     this.solidStruct.clear();
     for (const st of s.structures) {
@@ -1329,10 +1398,10 @@ export class WorldScene extends Phaser.Scene {
     for (const [id, img] of this.overlays) if (!need.has(id)) { img.destroy(); this.overlays.delete(id); }
     for (const [id, pr] of need) {
       if (this.overlays.has(id)) continue;
-      const key = `ov:${id}`;
+      const fixed = !!pr.poi && this.repaired.has(pr.poi.id), key = `ov:${id}${fixed ? ':r' : ''}`;
       if (!this.textures.exists(key)) {
         const c = document.createElement('canvas'); c.width = pr.bw; c.height = pr.bh;
-        c.getContext('2d')!.putImageData(new ImageData(propPixels(pr) as Uint8ClampedArray<ArrayBuffer>, pr.bw, pr.bh), 0, 0);
+        c.getContext('2d')!.putImageData(new ImageData(propPixels(fixed ? { ...pr, poi: { ...pr.poi!, ruin: 0.04 } } : pr) as Uint8ClampedArray<ArrayBuffer>, pr.bw, pr.bh), 0, 0);
         this.textures.addCanvas(key, c);
       }
       this.overlays.set(id, this.add.image(pr.bx, pr.by, key).setOrigin(0).setDepth(10 + pr.y / 10000));
@@ -1376,7 +1445,7 @@ export class WorldScene extends Phaser.Scene {
           // déplacement libre (clavier ou appui maintenu) : on oublie le trajet en cours
           this.path = []; this.targetPoi = null;
           const onRoad = (this.flagAt(t.x, t.y) & (FLAG_ROAD | FLAG_BRIDGE)) !== 0;
-          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : this.inTallGrass ? 0.85 : 1);
+          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : (b === 'shallow' || b === 'deep') && this.hasBoat() ? 1.25 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : this.inTallGrass ? 0.85 : 1);
           const moved = intent.x || intent.y ? this.freeStep(intent, WALK_SPEED * slow * dt) : 0;
           if (Math.abs(intent.x) > Math.abs(intent.y)) s.player.dir = intent.x > 0 ? 'right' : 'left'; else if (intent.y) s.player.dir = intent.y > 0 ? 'down' : 'up';
           if (moved) { this.walkDist += moved; minutes *= 1.15; this.freeMoving = true; this.player.setTexture(`pl-${s.player.dir}-${Math.floor(this.walkDist / 6) % 4}`); }
@@ -1384,7 +1453,7 @@ export class WorldScene extends Phaser.Scene {
         } else if (this.freeMoving) { this.freeMoving = false; this.player.setTexture(`pl-${s.player.dir}-0`); this.refreshActions(); }
         if (!intent && this.path.length) {
           const onRoad = (this.flagAt(t.x, t.y) & (FLAG_ROAD | FLAG_BRIDGE)) !== 0; // routes et ponts : jamais ralentis
-          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : 1);
+          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : (b === 'shallow' || b === 'deep') && this.hasBoat() ? 1.25 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : 1);
           let step = WALK_SPEED * slow * dt;
           while (step > 0 && this.path.length) {
             const n = this.path[0], dx = n.x - this.player.x, dy = n.y - this.player.y, d = Math.hypot(dx, dy);

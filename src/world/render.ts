@@ -993,7 +993,7 @@ export function paintGrass(P: Px, ox: number, oy: number, x0: number, y0: number
 
 // ====================================================================== constructions du joueur orientées
 /** Dessine une construction du joueur tournée d'un angle quelconque (mêmes règles que les bâtiments générés). */
-export function orientedStruct(style: string, cx: number, cy: number, len: number, dep: number, ang: number, rseed: number) {
+export function orientedStruct(style: string, cx: number, cy: number, len: number, dep: number, ang: number, rseed: number, floors = 1) {
   if (style === 'palisade') {
     const ux = Math.cos(ang), uy = Math.sin(ang), HL = len * T / 2, H = 13;
     const xs = [cx - ux * HL, cx + ux * HL], ys = [cy - uy * HL, cy + uy * HL];
@@ -1012,7 +1012,7 @@ export function orientedStruct(style: string, cx: number, cy: number, len: numbe
   const o = { cx: cx / T, cy: cy / T, len, dep, ang, front: 1 }, c = obCorners(o);
   const xs = [c[0], c[2], c[4], c[6]], ys = [c[1], c[3], c[5], c[7]];
   const poi: Poi = { id: 'struct', type: 'cabin', x: Math.floor(Math.min(...xs)), y: Math.floor(Math.min(...ys)), w: Math.ceil(Math.max(...xs) - Math.min(...xs)), h: Math.ceil(Math.max(...ys) - Math.min(...ys)),
-    name: '', roof: rseed, style: style as Poi['style'], floors: 1, ruin: 0, solid: true, ob: o };
+    name: '', roof: rseed, style: style as Poi['style'], floors, ruin: 0, solid: true, ob: o };
   const pr = buildingProp(poi), P = new Px(pr.bw, pr.bh);
   drawProp(P, pr, pr.bx, pr.by, true);
   return { data: P.d, bx: pr.bx, by: pr.by, bw: pr.bw, bh: pr.bh, foot: pr.y, poi };
@@ -1027,4 +1027,11 @@ export function padded(px: Uint8ClampedArray): ImageData {
   const W = Math.sqrt(px.length / 4), P = W + 1, out = new Uint8ClampedArray(P * P * 4);
   for (let y = 0; y < P; y++) { const sy = Math.min(y, W - 1); out.set(px.subarray(sy * W * 4, sy * W * 4 + W * 4), y * P * 4); out.set(px.subarray(sy * W * 4 + (W - 1) * 4, sy * W * 4 + W * 4), y * P * 4 + W * 4); }
   return new ImageData(out, P, P);
+}
+
+/** Bâtiment du monde redessiné seul (par ex. réparé : ruine effacée), sur fond transparent. */
+export function poiPixels(poi: Poi) {
+  const pr = buildingProp(poi), P = new Px(pr.bw, pr.bh);
+  drawProp(P, pr, pr.bx, pr.by, true);
+  return { data: P.d, bx: pr.bx, by: pr.by, bw: pr.bw, bh: pr.bh, foot: pr.y };
 }

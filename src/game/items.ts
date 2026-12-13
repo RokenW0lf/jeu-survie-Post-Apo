@@ -1,5 +1,5 @@
 export type ItemId = 'conserve' | 'biscuits' | 'baies' | 'eau_sale' | 'eau_propre' | 'chiffon' | 'bandage' | 'medicaments' | 'bois' | 'pierre'
-  | 'ferraille' | 'notes' | 'patate' | 'patate_cuite' | 'tisane' | 'manteau' | 'armure_cuir' | 'pioche' | 'viande_crue' | 'viande_cuite' | 'peau' | 'baton' | 'hache' | 'fusil' | 'munitions' | 'couteau_pierre' | 'couteau' | 'allumettes' | 'casserole' | 'lampe' | 'piles' | 'vodka';
+  | 'ferraille' | 'notes' | 'patate' | 'patate_cuite' | 'tisane' | 'manteau' | 'armure_cuir' | 'pioche' | 'viande_crue' | 'viande_cuite' | 'peau' | 'baton' | 'hache' | 'fusil' | 'munitions' | 'couteau_pierre' | 'couteau' | 'allumettes' | 'casserole' | 'lampe' | 'piles' | 'vodka' | 'poisson' | 'poisson_grille' | 'canne' | 'barque';
 
 export interface ItemDef {
   id: ItemId; name: string; weight: number; cat: 'vivres' | 'soins' | 'materiaux' | 'outils';
@@ -87,6 +87,12 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     icon: ['......Y.', '.mmmmMY.', '.mMMMMY.', '.mmmmMY.', '......Y.', '........', '........', '........'], pal: { m: '#3a3a3a', M: '#6a6a6a', Y: '#e8c860' } },
   piles: { id: 'piles', name: 'Piles', weight: 0.05, cat: 'materiaux', desc: 'Peut-être encore chargées.',
     icon: ['........', '..k..k..', '.cYc.cYc', '.cYc.cYc', '.cYc.cYc', '.ccc.ccc', '........', '........'], pal: { k: '#aaaaaa', c: '#3a3a3a', Y: '#c8a040' } },
+  poisson: { id: 'poisson', name: 'Poisson frais', weight: 0.4, cat: 'vivres', desc: 'À griller sur un feu. Cru, il rend souvent malade.', icon: [], pal: {},
+    use: { hunger: 12, sickChance: 0.35, verb: 'Manger cru' } },
+  poisson_grille: { id: 'poisson_grille', name: 'Poisson grillé', weight: 0.3, cat: 'vivres', desc: 'Nourrissant et sain.', icon: [], pal: {},
+    use: { hunger: 32, verb: 'Manger' } },
+  canne: { id: 'canne', name: 'Canne à pêche', weight: 0.6, cat: 'outils', desc: 'Pour pêcher au bord de l\'eau ou depuis une barque.', icon: [], pal: {} },
+  barque: { id: 'barque', name: 'Barque', weight: 0, cat: 'outils', desc: 'Tirée derrière toi : traverse rivières, lacs et mer. Les voyages sur la carte peuvent passer par l\'eau.', icon: [], pal: {} },
 };
 
 export interface LootEntry { id: ItemId; p: number; n: [number, number]; }
@@ -124,6 +130,9 @@ export const RECIPES: Recipe[] = [
   { id: 'armure', name: 'Armure de cuir', needs: { peau: 4, ferraille: 2 }, gives: { id: 'armure_cuir', n: 1 }, minutes: 80, desc: 'À porter en combat.', tech: 'tannerie' },
   { id: 'couteau', name: 'Couteau d\'acier', needs: { ferraille: 2, bois: 1 }, gives: { id: 'couteau', n: 1 }, minutes: 40, desc: 'Forgé : à faire près de la forge.', tech: 'forge', at: 'forge' },
   { id: 'cartouches', name: 'Cartouches artisanales', needs: { ferraille: 1, allumettes: 1 }, gives: { id: 'munitions', n: 4 }, minutes: 30, desc: 'À faire près de la forge.', tech: 'forge', at: 'forge' },
+  { id: 'canne', name: 'Canne à pêche', needs: { bois: 2, chiffon: 1 }, gives: { id: 'canne', n: 1 }, minutes: 20, desc: 'Une branche, du fil tiré d\'un chiffon, un hameçon tordu.' },
+  { id: 'poisson', name: 'Griller du poisson', needs: { poisson: 1, bois: 1 }, gives: { id: 'poisson_grille', n: 1 }, minutes: 15, desc: 'Demande un feu.', fire: true },
+  { id: 'barque', name: 'Barque', needs: { bois: 24, chiffon: 6, peau: 2 }, gives: { id: 'barque', n: 1 }, minutes: 240, desc: 'Coque de planches calfatée. Permet de naviguer.', tech: 'navigation' },
   { id: 'baton', name: 'Gourdin', needs: { bois: 2 }, gives: { id: 'baton', n: 1 }, minutes: 15, desc: 'Arme de fortune.' },
   { id: 'hache', name: 'Hache', needs: { bois: 1, pierre: 1, ferraille: 2 }, gives: { id: 'hache', n: 1 }, minutes: 40, desc: 'Arme solide ; accélère la récolte du bois.' },
   { id: 'pioche', name: 'Pioche', needs: { bois: 2, pierre: 2, ferraille: 3 }, gives: { id: 'pioche', n: 1 }, minutes: 45, desc: 'Pour creuser un passage dans la roche des hauts sommets.' },

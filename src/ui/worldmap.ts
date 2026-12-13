@@ -194,8 +194,8 @@ export class WorldMap {
     this.refreshInfo('Calcul de l\'itinéraire…');
     if (!this.dest) return;
     if (this.worker && this.workerOk)
-    this.worker.postMessage({ t: 'route', sx: p.x, sy: p.y, gx: this.dest.x, gy: this.dest.y, seed, id, dig: !!st.inv.pioche });
-    else setTimeout(() => this.onWorker({ t: 'route', id, route: planRoute(p.x, p.y, this.dest!.x, this.dest!.y, seed, !!st.inv.pioche) }), 30);
+    this.worker.postMessage({ t: 'route', sx: p.x, sy: p.y, gx: this.dest.x, gy: this.dest.y, seed, id, dig: !!st.inv.pioche, boat: !!st.inv.barque });
+    else setTimeout(() => this.onWorker({ t: 'route', id, route: planRoute(p.x, p.y, this.dest!.x, this.dest!.y, seed, !!st.inv.pioche, !!st.inv.barque) }), 30);
     this.dirty = true;
   }
   private onWorker(m: any) {

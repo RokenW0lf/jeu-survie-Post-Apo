@@ -11,7 +11,8 @@ export interface Route { ok: boolean; why?: string; pts: number[]; mins: number[
 const COST: Record<string, number> = { grass: 1, dry: 1, field: 1.05, urban: 1.15, sand: 1.15, tundra: 1.15, forest: 1.4, pine: 1.35, swamp: 2.3, rock: 1.8, snow: 1.6, toxic: 1.3, ash: 1.5 };
 
 /** dig : la joueuse a une pioche et peut se frayer un passage dans les hauts sommets (très lent). */
-export function planRoute(sx: number, sy: number, gx: number, gy: number, seed: number, dig = false): Route {
+/** boat : la joueuse a une barque, l'eau devient praticable (et rapide). */
+export function planRoute(sx: number, sy: number, gx: number, gy: number, seed: number, dig = false, boat = false): Route {
   const span = Math.max(Math.abs(gx - sx), Math.abs(gy - sy));
   const cs = Math.max(3, Math.ceil((span + 160) / 380));
   const pad = Math.max(60, span * 0.35);
@@ -20,7 +21,7 @@ export function planRoute(sx: number, sy: number, gx: number, gy: number, seed: 
   const cost = new Float32Array(W * H);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const b = biomeOf(fields(bx0 + (i + 0.5) * cs, by0 + (j + 0.5) * cs, seed));
-    cost[j * W + i] = b === 'peak' ? (dig ? 9 : Infinity) : COST[b] ?? Infinity;
+    cost[j * W + i] = b === 'peak' ? (dig ? 9 : Infinity) : (b === 'deep' || b === 'shallow') ? (boat ? 0.8 : Infinity) : COST[b] ?? Infinity;
   }
   const cellsNear = (pts: number[], w: number, fn: (k: number, d: number) => void) => {
     let mnx = Infinity, mny = Infinity, mxx = -Infinity, mxy = -Infinity;
@@ -38,9 +39,9 @@ export function planRoute(sx: number, sy: number, gx: number, gy: number, seed: 
       for (let j = Math.max(0, Math.floor((L.y - L.r * 1.4 - by0) / cs)); j <= Math.min(H - 1, Math.floor((L.y + L.r * 1.4 - by0) / cs)); j++)
         for (let i = Math.max(0, Math.floor((L.x - L.r * 1.4 - bx0) / cs)); i <= Math.min(W - 1, Math.floor((L.x + L.r * 1.4 - bx0) / cs)); i++) {
           const x = bx0 + (i + 0.5) * cs, y = by0 + (j + 0.5) * cs;
-          if (Math.hypot(x - L.x, y - L.y) < lakeR(L, x, y, seed)) cost[j * W + i] = Infinity;
+          if (Math.hypot(x - L.x, y - L.y) < lakeR(L, x, y, seed)) cost[j * W + i] = boat ? 0.8 : Infinity;
         }
-    } else if (s.w >= 1) cellsNear(s.pts, s.w, k => { cost[k] = s.deep ? Infinity : Math.max(cost[k], 3.2); });
+    } else if (s.w >= 1) cellsNear(s.pts, s.w, k => { cost[k] = boat ? Math.min(cost[k], 0.8) : s.deep ? Infinity : Math.max(cost[k], 3.2); });
   }
   for (const r of roadsIn(bx0, by0, bx1, by1, seed, false)) cellsNear(r.pts, r.w, k => { if (cost[k] !== Infinity || true) cost[k] = r.kind === 'dirt' ? 0.75 : 0.6; });
   // le départ et l'arrivée doivent être accessibles
@@ -52,7 +53,7 @@ export function planRoute(sx: number, sy: number, gx: number, gy: number, seed: 
     let best = -1, bd = Infinity;
     for (let j = Math.max(0, gj - 4); j <= Math.min(H - 1, gj + 4); j++) for (let i = Math.max(0, gi - 4); i <= Math.min(W - 1, gi + 4); i++)
       if (isFinite(cost[j * W + i])) { const d = (i - gi) ** 2 + (j - gj) ** 2; if (d < bd) { bd = d; best = j * W + i; } }
-    if (best < 0) return { ok: false, why: dig ? 'Impossible d\'aller là : il faudrait traverser la mer (bateau pas encore disponible).' : 'Impossible d\'aller là : mer ou hauts sommets. Avec une pioche, tu pourrais creuser un passage.', pts: [], mins: [], dist: 0, minutes: 0 };
+    if (best < 0) return { ok: false, why: boat ? 'Impossible d\'aller là : hauts sommets infranchissables.' : dig ? 'Impossible d\'aller là : il faudrait traverser la mer (fabrique une barque, technologie Navigation).' : 'Impossible d\'aller là : mer ou hauts sommets. Avec une pioche, tu pourrais creuser un passage.', pts: [], mins: [], dist: 0, minutes: 0 };
     gi = best % W; gj = Math.floor(best / W);
   }
   // A* avec tas binaire

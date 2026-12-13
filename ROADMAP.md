@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.12 — Habiter**
+Version en ligne : **0.13 — Pêche, barque et colonie vivante**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -29,7 +29,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Relief façon Minecraft 1.18 (continentalité, érosion, pics et vallées combinés par des courbes) et déformation de l'espace façon No Man's Sky : côtes, massifs et lisières de biomes organiques
 - [x] Continents et vrais océans, grandes chaînes de montagnes ; seuls les plus hauts sommets (falaises sombres) sont infranchissables
 - [x] Pioche (fabrication ou butin d'usine/ferme) : creuser un passage dans les hauts sommets, aussi pris en compte par les itinéraires de la carte
-- [ ] Bateau pour traverser la mer et les grands lacs
+- [x] Barque (tech Navigation) : naviguer sur rivières, lacs et mer, plus rapide sur l'eau ; les voyages sur la carte passent par l'eau
 - [x] Réseau hydrographique réaliste : ruisseaux qui se rejoignent en rivières de plus en plus larges jusqu'à la mer, lacs dans les cuvettes
 - [x] Routes entre localités (grandes routes, routes, chemins de terre) avec ponts sur les rivières, jamais à travers la mer
 - [x] Cratères contaminés
@@ -106,7 +106,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Démontage d'objets
 - [ ] Péremption de la nourriture
 - [x] Viande crue (risque de maladie) et viande grillée au feu ; peaux de bêtes
-- [ ] Cuisine élaborée, pêche, pièges de chasse
+- [x] Pêche (canne, bord de l'eau ou en barque, meilleure en eau profonde), poisson grillé, métier de pêcheur
+- [ ] Cuisine élaborée, pièges de chasse
 
 ## 5. Construction (§8)
 - [x] Constructions infranchissables (sauf potager et champ)
@@ -225,7 +226,11 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Habitat, 1re étape : cabane, isba, maison de briques, grange et entrepôt constructibles (orientables), avec lits et rangement ; techs Charpente et Maçonnerie
 - [x] S'installer dans un bâtiment du monde (maison, isba, immeuble, ferme…) : drapeau, lits selon sa taille, rangement ; réparation s'il est en ruine
 - [x] Dormir dans n'importe quel logement ; les lits (et non plus le nombre d'abris) décident du moral et du recrutement
-- [ ] **Tous les bâtiments existants doivent pouvoir être construits par le joueur, habitables et gérables** : reste immeubles, usines, bâtiments publics, attribution des lits à des habitants, réparation visible (toit refait), intérieur
+- [x] Lits attribués automatiquement à chaque résident ; la nuit, ils rentrent chez eux (disparaissent dans le logement) ; moral selon leur lit
+- [x] Bâtiments occupés et réparés redessinés intacts (toit refait, fenêtres)
+- [x] Immeuble (14 lits, tech Urbanisme), infirmerie (sommeil qui soigne et guérit, résidents soignés), atelier (fabrication 35 % plus rapide)
+- [x] Rangements partagés : granges, entrepôts, maisons et coffres servent aux résidents
+- [ ] **Tous les bâtiments existants doivent pouvoir être construits par le joueur, habitables et gérables** : reste usines productives, bâtiments publics (école, mairie, église…), intérieur
 
 ## 14. Questions ouvertes (§17)
 - [ ] Titre du jeu

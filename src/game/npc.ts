@@ -1,15 +1,16 @@
 import { hash2, hashStr, RNG } from '../core/rng';
 import type { ItemId } from './items';
 import type { Structure } from './structures';
-import { STRUCTS, bedCount } from './structures';
+import { STRUCTS, bedCount, bedsOf, isStore } from './structures';
 
-export type Job = 'repos' | 'bois' | 'pierre' | 'eau' | 'baies' | 'chantier';
+export type Job = 'repos' | 'bois' | 'pierre' | 'eau' | 'baies' | 'peche' | 'chantier';
 export const JOBS: Record<Job, { name: string; skill: SkillId; desc: string }> = {
   repos: { name: 'Repos', skill: 'recolte', desc: 'Ne travaille pas, récupère du moral.' },
   bois: { name: 'Bûcheron', skill: 'recolte', desc: 'Rapporte du bois au coffre.' },
   pierre: { name: 'Carrier', skill: 'recolte', desc: 'Rapporte des pierres au coffre.' },
   eau: { name: 'Porteur d\'eau', skill: 'recolte', desc: 'Rapporte de l\'eau non traitée au coffre.' },
   baies: { name: 'Cueilleur', skill: 'recolte', desc: 'Rapporte des baies au coffre.' },
+  peche: { name: 'Pêcheur', skill: 'recolte', desc: 'Rapporte du poisson frais au rangement.' },
   chantier: { name: 'Bâtisseur', skill: 'construction', desc: 'Fait avancer les chantiers en cours.' },
 };
 export type SkillId = 'recolte' | 'construction' | 'cuisine' | 'garde';
@@ -35,6 +36,14 @@ export interface Npc {
   gifts: number; lastAsk: number;
   follow?: boolean;   // compagnon : suit la joueuse en exploration
   hp?: number;        // santé (combat), 100 par défaut
+  home?: string;      // logement attribué (id de la construction)
+}
+/** Attribue un lit à chaque résident (garde son logement s'il y a encore de la place). */
+export function assignHomes(list: Npc[], structures: Structure[]) {
+  const homes = structures.filter(s => bedsOf(s) > 0), used = new Map<string, number>();
+  const res = list.filter(n => n.status === 'resident');
+  for (const n of res) { const h = homes.find(s => s.id === n.home); if (h && (used.get(h.id) || 0) < bedsOf(h)) used.set(h.id, (used.get(h.id) || 0) + 1); else n.home = undefined; }
+  for (const n of res) if (!n.home) { const h = homes.find(s => (used.get(s.id) || 0) < bedsOf(s)); if (h) { n.home = h.id; used.set(h.id, (used.get(h.id) || 0) + 1); } }
 }
 
 const F_NAMES = ['Anya', 'Galina', 'Katya', 'Marta', 'Olga', 'Rina', 'Tanya', 'Zoya', 'Vera', 'Lidia', 'Nadia', 'Irina', 'Polina', 'Darya', 'Sveta', 'Inna'];
@@ -101,12 +110,14 @@ export function recruitChance(n: Npc, hasShelter: boolean, campSize: number, bon
   return Math.max(0.05, Math.min(0.95, p));
 }
 
-const FOODS: [ItemId, number][] = [['conserve', 35], ['biscuits', 20], ['baies', 8]];
+const FOODS: [ItemId, number][] = [['viande_cuite', 40], ['poisson_grille', 32], ['patate_cuite', 30], ['conserve', 35], ['biscuits', 20], ['poisson', 10], ['baies', 8]];
 
 export interface CampEvents { msg: (s: string) => void; morale?: number; prod?: number; loyal?: boolean; }
 /** Simulation d'une heure de jeu pour les résidents. */
 export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[], fireLit: boolean, ev: CampEvents): Npc[] {
-  const chests = structures.filter(s => s.type === 'coffre' && s.built);
+  assignHomes(list, structures);
+  // rangements : entrepôts et granges d'abord, puis coffres et logements
+  const chests = structures.filter(s => isStore(s)).sort((a, b) => Number(b.type === 'entrepot' || b.type === 'grange') - Number(a.type === 'entrepot' || a.type === 'grange'));
   const beds = bedCount(structures);
   const take = (id: ItemId) => { for (const c of chests) if ((c.store?.[id] || 0) > 0) { c.store![id]! -= 1; if (!c.store![id]) delete c.store![id]; return true; } return false; };
   const put = (id: ItemId, n: number) => { const c = chests[0]; if (!c) return false; c.store = c.store || {}; c.store[id] = (c.store[id] || 0) + n; return true; };
@@ -115,7 +126,8 @@ export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[],
   const night = hourOfDay < 7 || hourOfDay >= 21;
   for (const n of list) {
     if (n.status !== 'resident' || n.follow) { stay.push(n); continue; } // les compagnons sont gérés avec la joueuse
-    if ((n.hp ?? 100) < 100) n.hp = Math.min(100, (n.hp ?? 100) + 5);
+    const clinic = structures.some(s => s.type === 'infirmerie' && s.built);
+    if ((n.hp ?? 100) < 100) n.hp = Math.min(100, (n.hp ?? 100) + (clinic ? 12 : 5));
     n.hunger = Math.max(0, n.hunger - (night ? 1.5 : 3.2) * (n.traits.includes('glouton') ? 1.5 : 1));
     n.thirst = Math.max(0, n.thirst - (night ? 2 : 4.5));
     if (n.hunger < 50) for (const [id, v] of FOODS) if (take(id)) { n.hunger = Math.min(100, n.hunger + v); break; }
@@ -138,7 +150,7 @@ export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[],
           if (site.progress >= d.minutes) { site.built = true; ev.msg(`${n.name} a terminé : ${d.name}.`); }
         }
       } else {
-        const rate: Record<string, [ItemId, number]> = { bois: ['bois', 0.5], pierre: ['pierre', 0.4], eau: ['eau_sale', 0.6], baies: ['baies', 0.35] };
+        const rate: Record<string, [ItemId, number]> = { bois: ['bois', 0.5], pierre: ['pierre', 0.4], eau: ['eau_sale', 0.6], baies: ['baies', 0.35], peche: ['poisson', 0.3] };
         const [id, r] = rate[n.job];
         n.acc += r * eff;
         if (n.acc >= 1 && chests.length) { const k = Math.floor(n.acc); n.acc -= k; put(id, k); }
@@ -146,7 +158,7 @@ export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[],
       }
     }
     // moral et loyauté
-    let target = 50 + (ev.morale || 0) + (structures.some(s => s.type === 'dortoir' && s.built) ? 5 : 0) + (beds >= residents.length ? 12 : -15) + (fireLit ? 6 : 0) + (n.job === 'repos' ? 8 : 0);
+    let target = 50 + (ev.morale || 0) + (structures.some(s => s.type === 'dortoir' && s.built) ? 5 : 0) + (beds >= residents.length ? 8 : -10) + (n.home ? 4 : -8) + (fireLit ? 6 : 0) + (n.job === 'repos' ? 8 : 0);
     if (n.hunger < 20) target -= 20; if (n.thirst < 20) target -= 25;
     if (n.traits.includes('optimiste')) target += 10; if (n.traits.includes('pessimiste')) target -= 10;
     if (n.traits.includes('solitaire') && residents.length > 4) target -= 12;

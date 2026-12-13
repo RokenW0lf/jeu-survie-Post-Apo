@@ -1,7 +1,7 @@
 import type { ItemId } from './items';
 
 export type StructType = 'abri' | 'coffre' | 'foyer' | 'collecteur' | 'potager' | 'etabli' | 'champ' | 'clapier' | 'puits' | 'dortoir' | 'palissade' | 'tour' | 'forge' | 'radio'
-  | 'cabane' | 'isba' | 'maison' | 'grange' | 'entrepot' | 'logis';
+  | 'cabane' | 'isba' | 'maison' | 'grange' | 'entrepot' | 'logis' | 'immeuble' | 'infirmerie' | 'atelier';
 export interface Structure {
   id: string; type: StructType; x: number; y: number;   // x, y : pied de la structure, en pixels monde
   built: boolean; progress: number;                       // minutes de chantier déjà faites
@@ -22,11 +22,12 @@ export const bedCount = (list: Structure[]) => list.reduce((a, st) => a + bedsOf
 /** Construction qui sert de stockage (coffre, grange, entrepôt, maison occupée…). */
 export const isStore = (st: Structure) => st.built && !!STRUCTS[st.type].store;
 /** Constructions qu'on peut tourner librement, comme les bâtiments du monde (longueur, profondeur en tuiles). */
-export const ORIENTED: Partial<Record<StructType, { len: number; dep: number; style: string }>> = {
+export const ORIENTED: Partial<Record<StructType, { len: number; dep: number; style: string; floors?: number }>> = {
   abri: { len: 2.6, dep: 1.8, style: 'shack' }, dortoir: { len: 3.8, dep: 2.4, style: 'izba' }, forge: { len: 2.6, dep: 1.9, style: 'brick' },
   clapier: { len: 1.9, dep: 1.2, style: 'hutch' },
   cabane: { len: 3, dep: 2.2, style: 'shack' }, isba: { len: 3.6, dep: 2.8, style: 'izba' }, maison: { len: 4.2, dep: 3, style: 'brick' },
-  grange: { len: 4.6, dep: 3, style: 'barn' }, entrepot: { len: 5, dep: 3.2, style: 'warehouse' }, palissade: { len: 2.2, dep: 0.45, style: 'palisade' },
+  grange: { len: 4.6, dep: 3, style: 'barn' }, entrepot: { len: 5, dep: 3.2, style: 'warehouse' },
+  immeuble: { len: 5, dep: 3, style: 'panel', floors: 3 }, infirmerie: { len: 4, dep: 2.8, style: 'hospital', floors: 1 }, atelier: { len: 4.4, dep: 3, style: 'factory', floors: 1 }, palissade: { len: 2.2, dep: 0.45, style: 'palisade' },
 };
 export interface StructDef {
   type: StructType; name: string; cost: Partial<Record<ItemId, number>>; minutes: number;
@@ -72,6 +73,12 @@ export const STRUCTS: Record<StructType, StructDef> = {
     desc: 'Grand stockage pour les récoltes et les matériaux.' },
   entrepot: { type: 'entrepot', name: 'Entrepôt', cost: { ferraille: 12, pierre: 12, bois: 10 }, minutes: 360, w: 80, h: 52, store: true, tech: 'maconnerie',
     desc: 'Stockage sans limite pour toute la colonie.' },
+  immeuble: { type: 'immeuble', name: 'Immeuble', cost: { pierre: 60, ferraille: 18, bois: 16 }, minutes: 720, w: 80, h: 60, beds: 14, store: true, tech: 'urbanisme',
+    desc: 'Trois étages : 14 lits. De quoi loger une vraie colonie.' },
+  infirmerie: { type: 'infirmerie', name: 'Infirmerie', cost: { pierre: 20, bois: 12, chiffon: 8, medicaments: 1 }, minutes: 300, w: 66, h: 48, beds: 2, store: true, tech: 'herbes',
+    desc: 'Dormir ici soigne beaucoup mieux et guérit la maladie. Les résidents malades s\'y rétablissent.' },
+  atelier: { type: 'atelier', name: 'Atelier', cost: { bois: 16, pierre: 10, ferraille: 6 }, minutes: 300, w: 72, h: 48, store: true, tech: 'forge',
+    desc: 'Fabriquer à côté de l\'atelier va 35 % plus vite.' },
   logis: { type: 'logis', name: 'Bâtiment occupé', cost: { bois: 6, chiffon: 2 }, minutes: 120, w: 16, h: 20, store: true, hidden: true,
     desc: 'Bâtiment du monde réparé et habité : lits et rangement.' },
 };
