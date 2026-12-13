@@ -277,7 +277,7 @@ export interface Poi { id: string; type: PoiType; x: number; y: number; w: numbe
 // ====================================================================== localités
 export type SetKind = 'village' | 'town' | 'city' | 'metro';
 export const SET_FR: Record<SetKind, string> = { village: 'village', town: 'bourg', city: 'ville', metro: 'grande ville' };
-export interface Road { id: string; pts: number[]; w: number; kind: 'highway' | 'road' | 'dirt' | 'street'; minX: number; minY: number; maxX: number; maxY: number; }
+export interface Road { id: string; pts: number[]; w: number; kind: 'highway' | 'road' | 'dirt' | 'street'; minX: number; minY: number; maxX: number; maxY: number; ends?: [string, string]; }
 export type DistrictType = 'center' | 'panels' | 'houses' | 'industry' | 'park';
 export interface District { x: number; y: number; r: number; type: DistrictType; ang: number; }
 export interface Settlement { id: string; kind: SetKind; name: string; x: number; y: number; r: number; buildings: Poi[]; streets: Road[]; districts: District[]; }
@@ -444,14 +444,33 @@ function makeRoad(A: Settlement, B: Settlement, seed: number): Road | null {
       pts.push(P.x + dx * t + nx * off, P.y + dy * t + ny * off);
     }
     if (!roadValid(pts, seed)) continue;
+    // la route s'arrête à l'entrée des bourgs et des villes : une avenue prend le relais jusqu'au centre
+    let cut = clipAt(pts, P, false);
+    cut = clipAt(cut, Q, true);
+    if (cut.length < 4 || Math.hypot(cut[cut.length - 2] - cut[0], cut[cut.length - 1] - cut[1]) < 8) continue;
+    pts.length = 0; pts.push(...cut);
     const ra = KIND_RANK[A.kind], rb = KIND_RANK[B.kind], lo = Math.min(ra, rb), hi = Math.max(ra, rb);
     const kind = lo >= 2 ? 'highway' : lo >= 1 || hi >= 2 ? 'road' : 'dirt';
-    road = withBox({ id, pts, w: kind === 'highway' ? 3.4 : kind === 'road' ? 2.6 : 2, kind, minX: 0, minY: 0, maxX: 0, maxY: 0 });
+    road = withBox({ id, pts, w: kind === 'highway' ? 3.4 : kind === 'road' ? 2.6 : 2, kind, minX: 0, minY: 0, maxX: 0, maxY: 0, ends: [P.id, Q.id] });
     break;
   }
   roadCache.set(id, road);
   return road;
 }
+/** Coupe une ligne au bord d'une localité (bourg et plus) : point d'entrée exact sur le cercle. fromEnd = côté fin. */
+function clipAt(pts: number[], S: Settlement, fromEnd: boolean): number[] {
+  if (S.kind === 'village') return pts;
+  const P = fromEnd ? reversePts(pts) : pts, R = S.r * 0.95;
+  let q = 0;
+  while (q < P.length && Math.hypot(P[q] - S.x, P[q + 1] - S.y) < R) q += 2;
+  if (q === 0 || q >= P.length) return pts;
+  const ax = P[q - 2], ay = P[q - 1], bx = P[q], by = P[q + 1];
+  let lo = 0, hi = 1;
+  for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; if (Math.hypot(ax + (bx - ax) * m - S.x, ay + (by - ay) * m - S.y) < R) lo = m; else hi = m; }
+  const out = [ax + (bx - ax) * hi, ay + (by - ay) * hi, ...P.slice(q)];
+  return fromEnd ? reversePts(out) : out;
+}
+function reversePts(p: number[]) { const o: number[] = []; for (let q = p.length - 2; q >= 0; q -= 2) o.push(p[q], p[q + 1]); return o; }
 function roadValid(pts: number[], seed: number) {
   let wet = 0;
   for (let q = 0; q + 3 < pts.length; q += 2) {
@@ -486,7 +505,8 @@ export function roadsIn(x0: number, y0: number, x1: number, y1: number, seed: nu
 }
 /** Routes qui arrivent à une localité. */
 export function roadsOf(S: Settlement, seed: number): Road[] {
-  return roadsIn(S.x - 1, S.y - 1, S.x + 1, S.y + 1, seed, false).filter(r => (r.pts[0] === S.x && r.pts[1] === S.y) || (r.pts[r.pts.length - 2] === S.x && r.pts[r.pts.length - 1] === S.y));
+  const R = S.r * 1.2 + 4;
+  return roadsIn(S.x - R, S.y - R, S.x + R, S.y + R, seed, false).filter(r => r.ends?.includes(S.id));
 }
 export function roadDist(x: number, y: number, seed: number): { d: number; road: Road | null } {
   let best = Infinity, road: Road | null = null;
@@ -573,10 +593,14 @@ export function layout(S: Settlement, seed: number): Settlement {
   const rng = new RNG(hashStr(S.id) ^ seed);
   const roads = roadsOf(S, seed);
   const B: Poi[] = [], streets: Road[] = [], occ = new Occ();
-  const axes = roads.map(r => {
-    const first = r.pts[0] === S.x && r.pts[1] === S.y, k = first ? 2 : r.pts.length - 4;
-    return Math.atan2(r.pts[k + 1] - S.y, r.pts[k] - S.x);
+  // point d'entrée de chaque route (le bout le plus proche du centre) et direction d'arrivée
+  const entries = roads.map(r => {
+    const n = r.pts.length, d0 = Math.hypot(r.pts[0] - S.x, r.pts[1] - S.y), d1 = Math.hypot(r.pts[n - 2] - S.x, r.pts[n - 1] - S.y);
+    const P = d0 <= d1 ? r.pts : reversePts(r.pts);
+    let k = 2; while (k < P.length - 2 && Math.hypot(P[k] - P[0], P[k + 1] - P[1]) < 6) k += 2;
+    return { x: P[0], y: P[1], inx: P[0] - P[k], iny: P[1] - P[k + 1], w: r.w, ang: Math.atan2(P[k + 1] - S.y, P[k] - S.x) };
   });
+  const axes = entries.map(e => e.ang);
   if (!axes.length) axes.push(rng.next() * Math.PI * 2);
   const street = (pts: number[], w: number, kind: Road['kind'], id: string) => { for (const run of splitDry(pts, seed)) streets.push(withBox({ id: `${id}:${streets.length}`, pts: run, w, kind, minX: 0, minY: 0, maxX: 0, maxY: 0 })); };
   const place = (style: BStyle, x: number, y: number, w: number, h: number, floors?: number) => {
@@ -644,13 +668,28 @@ export function layout(S: Settlement, seed: number): Settlement {
       D.push({ x, y, r: S.r * (i === 0 ? 0.42 : rng.range(0.32, 0.5)), type, ang });
     }
     S.districts = D;
+    // ---- place centrale et avenues : chaque route se prolonge en courbe douce depuis l'entrée jusqu'à la place
+    const plazaR = S.kind === 'town' ? 5 : S.kind === 'city' ? 8 : 11;
+    { const pts: number[] = []; for (let k = 0; k <= 16; k++) { const a = k / 16 * Math.PI * 2; pts.push(S.x + Math.cos(a) * plazaR, S.y + Math.sin(a) * plazaR); }
+      streets.push(withBox({ id: `st:${S.id}:place`, pts, w: 2.4, kind: 'street', minX: 0, minY: 0, maxX: 0, maxY: 0 })); }
+    entries.forEach((e, i) => {
+      const L = Math.hypot(e.inx, e.iny) || 1, ux = e.inx / L, uy = e.iny / L;
+      const ca = Math.atan2(e.y - S.y, e.x - S.x) + rng.range(-0.35, 0.35);
+      const cx = S.x + Math.cos(ca) * plazaR, cy = S.y + Math.sin(ca) * plazaR;
+      const len = Math.hypot(e.x - cx, e.y - cy), kx = e.x + ux * len * 0.45, ky = e.y + uy * len * 0.45;
+      const pts: number[] = [];
+      for (let k = 0; k <= 12; k++) { const t = k / 12, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t; pts.push(a * e.x + b * kx + c * cx, a * e.y + b * ky + c * cy); }
+      streets.push(withBox({ id: `st:${S.id}:av${i}`, pts, w: Math.max(2.6, e.w), kind: 'street', minX: 0, minY: 0, maxX: 0, maxY: 0 }));
+    });
     // ---- périphérique (villes)
-    if (S.kind !== 'town') {
+    if (S.kind === 'metro') {
       const rr = S.r * 0.62, pts: number[] = [];
       for (let k = 0; k <= 32; k++) { const a = k / 32 * Math.PI * 2, r = rr * (0.85 + 0.3 * vnoise(Math.cos(a) * 2 + 7, Math.sin(a) * 2, seed + 240)); pts.push(S.x + Math.cos(a) * r, S.y + Math.sin(a) * r); }
       street(pts, S.kind === 'metro' ? 3 : 2.6, 'street', `st:${S.id}:ring`);
     }
-    // ---- rues secondaires de chaque quartier, dans son propre repère
+    // ---- rues secondaires de chaque quartier, dans son propre repère ; elles s'arrêtent au bord des avenues (carrefours en T)
+    const majors = streets.slice();
+    const nearMajor = (x: number, y: number) => majors.some(m => x > m.minX - 2 && x < m.maxX + 2 && y > m.minY - 2 && y < m.maxY + 2 && distPoly(x, y, m.pts) < m.w / 2 + 1.4);
     const SP: Record<DistrictType, [number, number]> = { center: [12, 15], panels: [16, 22], houses: [11, 17], industry: [17, 22], park: [0, 0] };
     for (const d of D) {
       if (d.type === 'park') continue;
@@ -664,7 +703,7 @@ export function layout(S: Settlement, seed: number): Settlement {
             const u = along ? t : off, v = along ? off : t;
             const wob = d.type === 'houses' ? Math.sin(t / 9 + k) * 1.2 : 0;
             const x = d.x + cu * u - su * (v + wob), y = d.y + su * u + cu * (v + wob);
-            if (districtAt(S, x, y, seed) === d) run.push(x, y); else flush();
+            if (districtAt(S, x, y, seed) === d && !nearMajor(x, y)) run.push(x, y); else flush();
           }
           flush();
         }
@@ -690,8 +729,7 @@ export function layout(S: Settlement, seed: number): Settlement {
         default: return null;
       }
     };
-    const axesRoads = roads.map(r => withBox({ ...r, pts: r.pts.slice() }));
-    for (const r of streets.concat(axesRoads)) alongStreet(r, pick);
+    for (const r of streets) alongStreet(r, pick);
   }
   S.buildings = B; S.streets = streets;
   return S;

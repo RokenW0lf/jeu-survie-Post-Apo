@@ -94,6 +94,19 @@ export class Hud {
       const pal = id === 'bNpc' ? { ...IP, c: '#5e6e3e' } : IP;
       ($(id).querySelector('canvas') as HTMLCanvasElement).getContext('2d')!.drawImage(bitmap(rows, pal, 1), 0, 0);
     }
+    // Boutons recréés souvent (actions, barre rapide) : on écoute le conteneur et on réagit au relâchement,
+    // même si le bouton a été remplacé entre l'appui et le relâchement.
+    const delegate = (id: string, fn: (b: HTMLElement) => void) => {
+      let downAt = 0;
+      $(id).addEventListener('pointerdown', () => { downAt = Date.now(); });
+      $(id).addEventListener('pointerup', e => {
+        const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+        if (!b || b.disabled || Date.now() - downAt > 1500) return;
+        downAt = 0; fn(b);
+      });
+    };
+    delegate('actions', b => { if (b.dataset.id) this.cb.action(b.dataset.id); });
+    delegate('hotbar', b => { if (b.dataset.item) this.cb.useItem(b.dataset.item as ItemId); });
     $('bMenu').onclick = () => this.openMenu();
     $('bPerso').onclick = () => this.group('perso');
     $('bCamp').onclick = () => this.group('camp');
@@ -172,15 +185,16 @@ export class Hud {
       hb.querySelectorAll('.slot').forEach(e => e.remove());
       quick.forEach((id, i) => {
         const b = document.createElement('button'); b.className = 'slot'; b.title = `${ITEMS[id].use!.verb} : ${ITEMS[id].name}`;
-        b.appendChild(icon(id));
+        b.appendChild(icon(id)); b.dataset.item = id;
         b.insertAdjacentHTML('beforeend', `<span class="k">${i + 1}</span><span class="n">${s.inv[id]}</span>`);
-        b.onclick = () => this.cb.useItem(id);
         hb.appendChild(b);
       });
       if (!quick.length) hb.insertAdjacentHTML('beforeend', '<div class="slot muted" style="width:auto;padding:0 10px">Rien à consommer</div>');
     }
-    if (this.modalOpen === 'inv') this.renderInventory();
+    const isig = JSON.stringify(s.inv) + (s.prog?.wear || '');
+    if (this.modalOpen === 'inv' && isig !== this.lastInvSig) this.renderInventory();
   }
+  private lastInvSig = '';
   quickItems(s: GameState) { return (Object.keys(s.inv) as ItemId[]).filter(id => ITEMS[id].use).slice(0, 6); }
 
   setActions(list: Action[]) {
@@ -196,7 +210,6 @@ export class Hud {
       b.disabled = !!a.disabled;
       b.dataset.id = a.id;
       b.innerHTML = `${a.key ? `<kbd>${a.key}</kbd>` : ''}${a.label}`;
-      b.onclick = () => this.cb.action(a.id);
       el.appendChild(b);
     }
   }
@@ -223,6 +236,7 @@ export class Hud {
   openInventory() { this.modalOpen = 'inv'; this.renderInventory(); $('modal').style.display = 'block'; }
   private renderInventory() {
     const s = this.getState(), m = $('modal');
+    this.lastInvSig = JSON.stringify(s.inv) + (s.prog?.wear || '');
     const ids = Object.keys(s.inv) as ItemId[];
     m.innerHTML = `<div class="title">Sac · ${weight(s).toFixed(1).replace('.', ',')} / ${CARRY_MAX} kg <span style="float:right;cursor:pointer" id="mclose">✕</span></div>` +
       (prog(s).wear ? `<div class="row"><div class="grow">Porté : <b>${ITEMS[prog(s).wear!].name}</b> <span class="muted">· ${ITEMS[prog(s).wear!].desc}</span></div><button id="unwear">Retirer</button></div>` : '') +
@@ -268,8 +282,8 @@ export class Hud {
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         <button id="mSave">Sauvegarder maintenant</button><button id="mExp">Exporter la sauvegarde</button>
         <button id="mImp">Importer une sauvegarde</button><button id="mNew">Nouvelle partie</button><button id="mFs">Plein écran</button></div>
-      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller / interagir, E récolter, R dormir. Fenêtre Personnage : I sac, C fabriquer, K compétences. Fenêtre Camp : B construire, T recherche, P survivants. M carte, Espace pause, 1-6 objets rapides, Échap fermer.<br>
-      Téléphone : toucher pour se déplacer, boutons d'action à droite.</p>`;
+      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer (ou ZQSD / WASD / flèches, ou clic maintenu), F fouiller / interagir, E récolter, R dormir. Fenêtre Personnage : I sac, C fabriquer, K compétences. Fenêtre Camp : B construire, T recherche, P survivants. M carte, Espace pause, 1-6 objets rapides, Échap fermer.<br>
+      Téléphone : toucher pour aller quelque part, ou garder le doigt appuyé pour marcher dans sa direction ; boutons d'action à droite.</p>`;
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();
     $('mSave').onclick = () => this.cb.menu('save'); $('mExp').onclick = () => this.cb.menu('export');

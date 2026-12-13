@@ -51,6 +51,10 @@ export class WorldScene extends Phaser.Scene {
   private travel: { route: Route; name: string; t: number; lastHour: number } | null = null;
   private arriving = false;
   private dugSet = new Set<string>();
+  // déplacement libre : appui maintenu (doigt ou souris) et clavier
+  private press: { t0: number; x: number; y: number; hold: boolean; tap: Phaser.Input.Pointer } | null = null;
+  private keysDown = new Set<string>();
+  private freeMoving = false;
   private bands = new Map<string, { band: Band; sprs: Phaser.GameObjects.Image[]; x: number; y: number; tx: number; ty: number; wait: number; cool: number }>();
   private combat: Combat | null = null;
   private evClock = 0;
@@ -104,7 +108,18 @@ export class WorldScene extends Phaser.Scene {
     } catch { this.noWorker = true; }
     const pcx = Math.floor(this.s.player.x / CHUNK_PX), pcy = Math.floor(this.s.player.y / CHUNK_PX);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.requestChunk(pcx + i, pcy + j);
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onTap(p));
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      // fenêtre ouverte, placement, mort : réaction immédiate ; sinon on attend de savoir si c'est un toucher ou un appui maintenu
+      if ((this.hud.modalOpen && this.hud.modalOpen !== 'dead') || this.placing || this.s.dead || this.combat) { this.onTap(p); return; }
+      this.press = { t0: this.time.now, x: p.x, y: p.y, hold: false, tap: p };
+    });
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      const pr = this.press; this.press = null;
+      if (pr && !pr.hold) this.onTap(p);
+      if (pr?.hold) { this.freeMoving = false; this.player.setTexture(`pl-${this.s.player.dir}-0`); this.refreshActions(); }
+    });
+    this.input.keyboard?.on('keyup', (e: KeyboardEvent) => this.keysDown.delete(e.key.toLowerCase()));
+    this.game.events.on('blur', () => { this.keysDown.clear(); this.press = null; });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) { if (this.placing) this.moveGhost(p.worldX, p.worldY); else this.onHover(p); } });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => this.onKey(e));
     this.rainGfx = this.add.graphics().setDepth(1002);
@@ -461,13 +476,32 @@ export class WorldScene extends Phaser.Scene {
     if (poi && p.wasTouch) this.hud.tooltip(this.poiInfo(poi), p.event instanceof MouseEvent || (p.event as any)?.clientX ? (p.event as any).clientX : p.x, (p.event as any)?.clientY ?? p.y);
     const goal = poi ? this.poiGoal(poi) : { x: tx, y: ty };
     if (!goal) { this.hud.toast('Impossible d\'approcher de ce bâtiment'); return; }
-    this.goTo(goal.x, goal.y);
+    this.goTo(goal.x, goal.y, poi ? undefined : { x: p.worldX, y: p.worldY + 4 });
   }
-  private goTo(gx: number, gy: number) {
+  private goTo(gx: number, gy: number, exact?: { x: number; y: number }) {
     const st = this.playerTile();
     const path = findPath(st.x, st.y, gx, gy, this.walkable, this.tileCost, 6000);
     if (!path) { this.hud.toast('Impossible d\'aller là-bas'); return; }
-    this.path = path.slice(1).map(n => ({ x: n.x * TILE + 8, y: n.y * TILE + 12 }));
+    const pts = path.map(n => ({ x: n.x * TILE + 8, y: n.y * TILE + 12 }));
+    pts[0] = { x: this.player.x, y: this.player.y };
+    if (exact && Math.floor(exact.x / TILE) === gx && Math.floor((exact.y - 4) / TILE) === gy) pts[pts.length - 1] = exact;
+    // lissage : on saute les étapes intermédiaires quand la ligne droite est praticable (trajets à n'importe quel angle)
+    const clear = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4);
+      for (let k = 1; k < n; k++) {
+        const x = a.x + (b.x - a.x) * k / n, y = a.y + (b.y - a.y) * k / n, tx = Math.floor(x / TILE), ty = Math.floor((y - 2) / TILE);
+        if (!this.walkable(tx, ty) || this.tileCost(tx, ty) > 1.5) return false;
+      }
+      return true;
+    };
+    const out: { x: number; y: number }[] = [];
+    let i = 0;
+    while (i < pts.length - 1) {
+      let j = pts.length - 1;
+      while (j > i + 1 && !clear(pts[i], pts[j])) j--;
+      out.push(pts[j]); i = j;
+    }
+    this.path = out;
   }
   private onHover(p: Phaser.Input.Pointer) {
     const st = this.s.structures.find(x => Math.abs(x.x - p.worldX) < STRUCTS[x.type].w / 2 + 2 && p.worldY < x.y + 2 && p.worldY > x.y - STRUCTS[x.type].h - 2);
@@ -489,7 +523,36 @@ export class WorldScene extends Phaser.Scene {
     const min = Math.round(SEARCH_MIN[p.type] * (has(this.s, 'lampe') ? 0.75 : 1));
     return `<b>${p.name}</b><br>${done ? '<span class="muted">Déjà fouillé</span>' : `Fouille ~${min} min`}${p.solid && darkness(this.s) > 0.6 && !has(this.s, 'lampe') ? '<br><span style="color:var(--red)">Trop sombre sans lampe</span>' : ''}`;
   }
+  private static MOVE_KEYS: Record<string, [number, number]> = { arrowup: [0, -1], z: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1], arrowleft: [-1, 0], q: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0] };
+  /** Direction voulue par le clavier ou l'appui maintenu (vecteur normalisé), ou null. */
+  private moveIntent(): { x: number; y: number } | null {
+    let x = 0, y = 0;
+    for (const k of this.keysDown) { const v = WorldScene.MOVE_KEYS[k]; if (v) { x += v[0]; y += v[1]; } }
+    if (this.press) {
+      const p = this.input.activePointer;
+      if (!this.press.hold && (this.time.now - this.press.t0 > 260 || Math.hypot(p.x - this.press.x, p.y - this.press.y) > 14)) this.press.hold = true;
+      if (this.press.hold) {
+        const w = p.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+        x = w.x - this.player.x; y = w.y - this.player.y;
+        if (Math.hypot(x, y) < 6) return { x: 0, y: 0 };
+      }
+    }
+    const L = Math.hypot(x, y);
+    return L > 0 ? { x: x / L, y: y / L } : null;
+  }
+  /** Marche directe dans une direction, en glissant le long des obstacles. */
+  private freeStep(v: { x: number; y: number }, step: number) {
+    const ok = (x: number, y: number) => this.walkable(Math.floor(x / TILE), Math.floor((y - 2) / TILE));
+    const nx = this.player.x + v.x * step, ny = this.player.y + v.y * step;
+    if (ok(nx, ny)) this.player.setPosition(nx, ny);
+    else if (v.x && ok(nx, this.player.y)) this.player.x = nx;
+    else if (v.y && ok(this.player.x, ny)) this.player.y = ny;
+    else return 0;
+    return step;
+  }
   private onKey(e: KeyboardEvent) {
+    const mk = e.key.toLowerCase();
+    if (WorldScene.MOVE_KEYS[mk] && !this.hud.modalOpen && !this.map.isOpen) { this.keysDown.add(mk); return; }
     const k = e.key.toLowerCase();
     if (k === 'escape') { if (this.map.isOpen) { this.map.close(); return; } if (this.placing) this.cancelPlace(); this.hud.close(); return; }
     if (this.map.isOpen) return;
@@ -997,7 +1060,18 @@ export class WorldScene extends Phaser.Scene {
         }
       } else {
         let minutes = dt * GAME_MIN_PER_SEC;
-        if (this.path.length) {
+        const intent = this.moveIntent();
+        if (intent) {
+          // déplacement libre (clavier ou appui maintenu) : on oublie le trajet en cours
+          this.path = []; this.targetPoi = null;
+          const onRoad = (this.flagAt(t.x, t.y) & (FLAG_ROAD | FLAG_BRIDGE)) !== 0;
+          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : 1);
+          const moved = intent.x || intent.y ? this.freeStep(intent, WALK_SPEED * slow * dt) : 0;
+          if (Math.abs(intent.x) > Math.abs(intent.y)) s.player.dir = intent.x > 0 ? 'right' : 'left'; else if (intent.y) s.player.dir = intent.y > 0 ? 'down' : 'up';
+          if (moved) { this.walkDist += moved; minutes *= 1.15; this.freeMoving = true; this.player.setTexture(`pl-${s.player.dir}-${Math.floor(this.walkDist / 6) % 4}`); }
+          else this.player.setTexture(`pl-${s.player.dir}-0`);
+        } else if (this.freeMoving) { this.freeMoving = false; this.player.setTexture(`pl-${s.player.dir}-0`); this.refreshActions(); }
+        if (!intent && this.path.length) {
           const onRoad = (this.flagAt(t.x, t.y) & (FLAG_ROAD | FLAG_BRIDGE)) !== 0; // routes et ponts : jamais ralentis
           const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : 1);
           let step = WALK_SPEED * slow * dt;
