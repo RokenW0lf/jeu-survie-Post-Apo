@@ -1,8 +1,9 @@
+import { hash2 } from '../core/rng';
 import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
 import { Biome, BIOME_LIST, inBuilding, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
-import { setSeason, poiPixels, padded, PAL, orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
+import { setSeason, poiPixels, padded, PAL, orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_FRESH, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
@@ -14,9 +15,9 @@ import { biomeOf, fields, roadDist, SEA } from '../world/gen';
 import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
 import { bitmap, charBitmap, shadeSprite, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
-import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds, season, SEASON_DAYS, snowing, winter } from './state';
+import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds, fog, season, SEASON_DAYS, snowing, winter } from './state';
 import { bedCount, bedsOf, isStore, ORIENTED, STRUCTS, StructType, Structure, structCanvas, structName, tickStructures } from './structures';
-import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance, assignHomes } from './npc';
+import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance, assignHomes, chunkTrader, traderStock } from './npc';
 import type { Action, Hud } from '../ui/hud';
 import { saveLocal } from '../save/save';
 
@@ -89,9 +90,9 @@ export class WorldScene extends Phaser.Scene {
   }
   private updateImmersion() {
     const t = this.playerTile(), fl = this.flagAt(t.x, t.y), b = this.biomeAt(t.x, t.y);
-    const onWater = (b === 'shallow' || b === 'deep') && !(fl & FLAG_BRIDGE);
+    const onWater = (b === 'shallow' || b === 'deep') && !(fl & FLAG_BRIDGE) && !this.iceAt(t.x, t.y);
     const boat = onWater && this.hasBoat();
-    const water = b === 'shallow' && !(fl & FLAG_BRIDGE) && !this.travel && !boat;
+    const water = b === 'shallow' && !(fl & FLAG_BRIDGE) && !this.travel && !boat && !this.iceAt(t.x, t.y);
     if (!this.boatImg) this.boatImg = this.add.image(0, 0, 'boat').setOrigin(0.5, 0.5);
     this.boatImg.setVisible(boat);
     if (boat) {
@@ -338,6 +339,18 @@ export class WorldScene extends Phaser.Scene {
       const b = this.biomeAt(w.tx, w.ty);
       if (b !== 'deep' && b !== 'shallow' && b !== 'ash' && b !== 'toxic' && b !== 'peak' && this.walkable(w.tx, w.ty)) this.wild.set(w.id, makeNpc(w.id, w.tx * TILE + 8, w.ty * TILE + 12));
     }
+    const tr = chunkTrader(cx, cy, this.s.seed);
+    if (tr && !this.wild.has(tr.id) && !this.s.npcs.some(n => n.id === tr.id)) {
+      let { tx, ty } = tr;
+      for (let k = 0; k < 40 && !(this.flagAt(tx, ty) & FLAG_ROAD); k++) { tx = tr.tx + ((k * 7) % 13) - 6; ty = tr.ty + ((k * 5) % 11) - 5; } // près d'une route si possible
+      const b = this.biomeAt(tx, ty);
+      if (b !== 'deep' && b !== 'shallow' && b !== 'peak' && this.walkable(tx, ty)) {
+        const n = makeNpc(tr.id, tx * TILE + 8, ty * TILE + 12);
+        n.name = `${n.name} (marchand)`;
+        n.trader = { stock: traderStock(tr.id, Math.floor(this.s.time / 1440), this.s.seed), day: Math.floor(this.s.time / 1440) };
+        this.wild.set(tr.id, n);
+      }
+    }
     const band = chunkBand(cx, cy, this.s.seed, (x, y) => this.biomeAt(x, y), (x, y) => this.walkable(x, y));
     if (band && !this.bands.has(band.id) && !(this.s.cleared[band.id] && this.s.time < this.s.cleared[band.id] + 4 * 1440)) {
       const sprs = band.kinds.map(k => this.add.image(band.x, band.y, `foe:${k}`).setOrigin(0.5, 0.9));
@@ -445,13 +458,17 @@ export class WorldScene extends Phaser.Scene {
     if (this.dugSet.has(tx + ',' + ty)) return true;
     if (fl & FLAG_BRIDGE) return true;
     const b = this.biomeAt(tx, ty);
+    if (b === 'deep' && this.iceAt(tx, ty)) return true;
     return (b !== 'deep' || this.hasBoat()) && b !== 'peak';
   };
+  /** L'hiver, rivières et lacs (eau douce) sont gelés : on marche dessus. */
+  iceAt(tx: number, ty: number) { return winter(this.s) && this.shownSeason === 3 && (this.flagAt(tx, ty) & FLAG_FRESH) !== 0; }
   /** Barque possédée : l'eau profonde devient praticable, et rapide. */
   hasBoat() { return (this.s.inv.barque || 0) > 0; }
   private tileCost = (tx: number, ty: number) => {
     if (this.flagAt(tx, ty) & FLAG_ROAD) return 0.8;
     const b = this.biomeAt(tx, ty);
+    if ((b === 'shallow' || b === 'deep') && this.iceAt(tx, ty)) return 1.2;
     if ((b === 'shallow' || b === 'deep') && this.hasBoat()) return 0.85;
     return b === 'shallow' ? 2.6 : b === 'swamp' ? 2.2 : b === 'snow' || b === 'rock' ? 1.4 : b === 'forest' || b === 'pine' ? 1.15 : 1;
   };
@@ -639,6 +656,14 @@ export class WorldScene extends Phaser.Scene {
     if (this.wild.has(n.id)) { this.wild.delete(n.id); this.s.npcs.push(n); }
   }
   private foodInInv(): ItemId | null { for (const id of ['conserve', 'biscuits', 'baies'] as ItemId[]) if (has(this.s, id)) return id; return null; }
+  /** Troc : prix de reprise selon la compétence Commandement. */
+  trade(n: Npc) {
+    if (!n.trader) return;
+    const day = Math.floor(this.s.time / 1440);
+    if (n.trader.day !== day) { n.trader.stock = traderStock(n.id, day, this.s.seed); n.trader.day = day; } // nouvel arrivage chaque jour
+    const rate = Math.min(0.85, 0.6 + 0.025 * level(this.s, 'commandement'));
+    this.hud.openTrade(n, rate, (gave, got) => { this.xp('commandement', 2 + Math.round((gave + got) / 15)); this.log(`Troc avec ${n.name} : ${gave} contre ${got}.`, 2500); this.hud.update(this.s, this.placeName()); });
+  }
   private talk(n: Npc) {
     this.persistWild(n);
     const resident = n.status === 'resident';
@@ -668,7 +693,7 @@ export class WorldScene extends Phaser.Scene {
     if (act === 'dismiss') {
       s.npcs = s.npcs.filter(x => x.id !== n.id); s.gone.push(n.id);
       this.npcSpr.get(n.id)?.spr.destroy(); this.npcSpr.delete(n.id);
-      this.hud.close(); this.hud.toast(`${n.name} quitte le camp.`); return;
+      this.hud.close(); this.log(`${n.name} quitte le camp.`); return;
     }
     if (act === 'recruit') {
       const shelter = bedCount(s.structures) > 0;
@@ -677,7 +702,7 @@ export class WorldScene extends Phaser.Scene {
         const c = this.campCenter(); if (c) { n.x = c.x; n.y = c.y; }
         this.npcSpr.get(n.id)?.spr.destroy(); this.npcSpr.delete(n.id);
         this.hud.close();
-        this.hud.toast(c ? `${n.name} rejoint ton camp ! Donne-lui une tâche dans « Survivants ».` : `${n.name} te suivra dès que tu auras construit un camp.`, 4500);
+        this.log(c ? `${n.name} rejoint ton camp ! Donne-lui une tâche dans « Survivants ».` : `${n.name} te suivra dès que tu auras construit un camp.`, 4500);
       } else {
         n.lastAsk = s.time;
         this.hud.toast(`${n.name} refuse pour l'instant.`); this.talk(n);
@@ -693,7 +718,7 @@ export class WorldScene extends Phaser.Scene {
       s.lastHour++;
       const fire = s.structures.some(x => x.type === 'foyer' && (x.fuelUntil || 0) > s.lastHour * 60);
       const cm = campMods(s);
-      s.npcs = npcHour(s.npcs, s.lastHour % 24, s.structures, fire, { msg: m => this.hud.toast(m, 4500), morale: cm.morale, prod: cm.prod, loyal: cm.loyal });
+      s.npcs = npcHour(s.npcs, s.lastHour % 24, s.structures, fire, { msg: m => this.log(m), morale: cm.morale, prod: cm.prod, loyal: cm.loyal });
       for (const n of s.npcs.filter(x => x.follow && x.status === 'resident')) {
         n.hunger = Math.max(0, n.hunger - 3.2); n.thirst = Math.max(0, n.thirst - 4.5);
         if (n.hunger < 45) for (const [id, v] of [['conserve', 35], ['viande_cuite', 40], ['patate_cuite', 30], ['biscuits', 20], ['baies', 8]] as [ItemId, number][]) if (take(s, id)) { n.hunger = Math.min(100, n.hunger + v); break; }
@@ -702,10 +727,59 @@ export class WorldScene extends Phaser.Scene {
         if ((n.hp ?? 100) < 100) n.hp = Math.min(100, (n.hp ?? 100) + 2);
         if (n.hunger <= 0 && n.thirst <= 0) { n.follow = false; this.hud.toast(`${n.name}, affamé et assoiffé, rentre au camp.`, 4500); }
       }
+      for (const n of s.npcs) if (n.trader?.leaveAt && s.lastHour * 60 > n.trader.leaveAt) { s.npcs = s.npcs.filter(x => x !== n); this.log(`${n.name} reprend la route.`, 3000); break; }
       if (s.lastHour % 24 === 0) this.newDay();
+      if (s.lastHour % 24 === 2) this.nightRaid(k === 1 && H === s.lastHour);
     }
     if (s.lastHour < H) s.lastHour = H;
     for (const id of before) if (!s.npcs.some(n => n.id === id)) { s.gone.push(id); this.npcSpr.get(id)?.spr.destroy(); this.npcSpr.delete(id); }
+  }
+  /**
+   * Raid de pillards sur le camp (la nuit). Défense : gardes, palissades, tour de guet.
+   * Si la joueuse est au camp et éveillée, c'est un vrai combat avec les gardes à ses côtés ; sinon le résultat est calculé.
+   */
+  private nightRaid(live: boolean) {
+    const s = this.s, res = this.residents().filter(n => !n.follow), day = Math.floor(s.time / 1440), c = this.campCenter();
+    if (!c || res.length < 2 || day < 5) return;
+    const p = Math.min(0.28, 0.05 + 0.025 * res.length) * (s.structures.some(x => x.type === 'tour' && x.built) ? 0.7 : 1);
+    if (hash2(day, 77, s.seed + 990) > p) return;
+    const guards = res.filter(n => n.job === 'garde');
+    const walls = s.structures.filter(x => x.type === 'palissade' && x.built).length;
+    const defense = guards.reduce((a, n) => a + 4 + n.skills.garde * 1.5, 0) + (res.length - guards.length) * 0.8 + Math.min(12, walls * 1.5) + (s.structures.some(x => x.type === 'tour' && x.built) ? 3 : 0);
+    const attack = 3 + day / 8 + hash2(day, 78, s.seed + 991) * 5;
+    const n = Math.min(4, 2 + Math.floor(day / 12));
+    const kinds: FoeKind[] = (['raider', 'raider', 'gunner', 'raider'] as FoeKind[]).slice(0, n);
+    const near = Math.hypot(this.player.x - c.x, this.player.y - c.y) < 500;
+    if (live && near && !this.task && !this.travel && !this.combat && !s.dead) {
+      this.log('Alerte ! Des pillards attaquent le camp !', 3000);
+      this.startCombat(kinds, `Raid sur le camp : ${kinds.length} pillards`, null, { allies: guards.slice(0, 3), after: r => {
+        if (r === 'win') { this.storeAdd('ferraille', 2); this.storeAdd('munitions', 3); this.log('Le raid est repoussé ! Les pillards laissent de la ferraille et des cartouches au camp.'); }
+        else this.raidLoss(guards);
+      } });
+      return;
+    }
+    if (defense >= attack) {
+      this.storeAdd('ferraille', 1 + Math.floor(defense / 8));
+      for (const g of guards) g.skills.garde = Math.min(5, g.skills.garde + (Math.random() < 0.15 ? 1 : 0));
+      this.log(`Cette nuit, des pillards ont tenté un raid : ${guards.length ? `tes gardes (${guards.map(g => g.name).join(', ')}) les ont repoussés` : 'les palissades les ont arrêtés'}.`, 5000);
+    } else this.raidLoss(guards);
+  }
+  /** Raid perdu : une partie des réserves est volée, quelqu'un est blessé, le moral baisse. */
+  private raidLoss(guards: Npc[]) {
+    const s = this.s, stores = s.structures.filter(x => isStore(x));
+    let stolen = 0;
+    for (const st of stores) for (const [id, q] of Object.entries(st.store || {}) as [ItemId, number][]) {
+      const k = Math.floor(q * 0.3); if (k > 0) { st.store![id] = q - k; if (!st.store![id]) delete st.store![id]; stolen += k; }
+    }
+    const res = this.residents().filter(n => !n.follow), hurt = (guards[0] || res[Math.floor(Math.random() * res.length)]);
+    if (hurt) { hurt.hp = Math.max(10, (hurt.hp ?? 100) - 45); }
+    for (const n of res) n.morale = Math.max(0, n.morale - 12);
+    this.log(`Raid de pillards ! ${stolen ? `${stolen} objet${stolen > 1 ? 's' : ''} volé${stolen > 1 ? 's' : ''} dans les réserves` : 'Ils n\'ont rien trouvé à voler'}${hurt ? `, ${hurt.name} est blessé(e)` : ''}. Des gardes et des palissades aideraient.`, 6000);
+  }
+  /** Dépose des objets dans le premier rangement du camp (sinon dans le sac). */
+  private storeAdd(id: ItemId, n: number) {
+    const st = this.s.structures.find(x => isStore(x));
+    if (st) { st.store = st.store || {}; st.store[id] = (st.store[id] || 0) + n; } else add(this.s, id, n);
   }
   /** Chaque jour : expérience de commandement, radio, tour de guet. */
   private newDay() {
@@ -725,6 +799,16 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     for (const t of s.structures) if (t.type === 'tour' && t.built) this.fog.reveal(t.x / TILE, t.y / TILE, 160);
+    const day = Math.floor(s.time / 1440), c = this.campCenter();
+    if (c && res >= 1 && day % 5 === 2 && !s.npcs.some(n => n.trader?.leaveAt)) {
+      const n = makeNpc(`caravane:${day}`, c.x + 40, c.y + 24);
+      n.name = `${n.name} (caravane)`;
+      n.trader = { stock: traderStock(n.id, day, s.seed), day, leaveAt: s.time + 30 * 60 };
+      // une caravane apporte plus de choses
+      for (const [id, q] of [['conserve', 3], ['eau_propre', 4], ['munitions', 6], ['medicaments', 1]] as [ItemId, number][]) n.trader.stock[id] = (n.trader.stock[id] || 0) + q;
+      s.npcs.push(n);
+      this.log(`Une caravane de marchands fait halte au camp jusqu'à demain : ${n.name.replace(' (caravane)', '')} propose du troc.`, 6000);
+    }
   }
   private onBuilt(t: StructType) {
     if (t === 'tour') { const st = this.s.structures.find(x => x.type === 'tour' && x.built)!; this.fog.reveal(st.x / TILE, st.y / TILE, 160); this.hud.toast('Depuis la tour, tu découvres les environs (carte).', 4000); }
@@ -933,6 +1017,12 @@ export class WorldScene extends Phaser.Scene {
     }
     this.path = []; this.task = t; this.hud.tooltip(null);
   }
+  /** Événement marquant : message à l'écran et ligne dans le journal du camp. */
+  log(msg: string, ms = 4500) {
+    const j = this.s.journal = this.s.journal || [];
+    j.push({ t: this.s.time, msg }); if (j.length > 80) j.splice(0, j.length - 80);
+    this.hud.toast(msg, ms);
+  }
   /** Gagne de l'expérience ; annonce les niveaux gagnés. */
   xp(k: SkillKey, n: number) {
     const up = gainXp(this.s, k, n);
@@ -951,7 +1041,7 @@ export class WorldScene extends Phaser.Scene {
     if (id === 'site' && near && !near.built) {
       const d = STRUCTS[near.type], mult = timeMult(s, 'artisanat', 'build');
       this.startTask({ label: `Chantier : ${d.name}`, total: (d.minutes - near.progress) * mult, done: 0, speed: 30, skill: 'artisanat', xp: 6 + Math.round(d.minutes / 15), noScale: true, onDone: () => {
-        near.built = true; near.progress = d.minutes; this.syncStructures(); this.hud.toast(`${d.name} terminé !`); this.onBuilt(near.type);
+        near.built = true; near.progress = d.minutes; this.syncStructures(); this.log(`${structName(near)} terminé !`); this.onBuilt(near.type);
       } });
       const tk = this.task!; const base = near.progress;
       (tk as any).onTick = (done: number) => { near.progress = Math.min(d.minutes, base + done / mult); };
@@ -1326,7 +1416,7 @@ export class WorldScene extends Phaser.Scene {
     this.startCombat(foes, `Embuscade en chemin : ${foes.length > 1 ? `${foes.length} ${d.plural.toLowerCase()}` : d.name.toLowerCase()}`, null);
   }
   /** Lance un combat ; le temps du monde s'arrête pendant l'affrontement. */
-  startCombat(kinds: FoeKind[], title: string, bandId: string | null) {
+  startCombat(kinds: FoeKind[], title: string, bandId: string | null, extra?: { allies?: Npc[]; after?: (r: 'win' | 'lose' | 'fled') => void }) {
     if (this.combat || this.s.dead) return;
     this.path = []; this.task = null; this.hud.progress(null); this.hud.close();
     this.combat = new Combat(this.s, kinds, title, e => {
@@ -1349,8 +1439,9 @@ export class WorldScene extends Phaser.Scene {
       } else {
         this.s.dead = true; this.hud.showDeath(this.s); saveLocal(this.s);
       }
+      extra?.after?.(e.result);
       this.refreshActions();
-    }, combatMods(this.s), this.followers().filter(n => (n.hp ?? 100) > 0).map(n => {
+    }, combatMods(this.s), (extra?.allies || this.followers()).filter(n => (n.hp ?? 100) > 0).map(n => {
       const g = n.skills.garde;
       return { id: n.id, name: n.name, hp: Math.min(n.hp ?? 100, 60 + 8 * g), max: 60 + 8 * g, dmg: [3 + g, 6 + 2 * g] as [number, number], acc: 0.68 + 0.04 * g, pal: n.pal };
     }));
@@ -1362,7 +1453,7 @@ export class WorldScene extends Phaser.Scene {
       const far = e.x < v.x - 600 || e.x > v.right + 600 || e.y < v.y - 600 || e.y > v.bottom + 600;
       if (far) { if (Math.hypot(e.x - px, e.y - py) > 4000) { e.sprs.forEach(x => x.destroy()); this.bands.delete(id); } continue; }
       const lead = FOES[e.band.kinds[0]];
-      const aggro = Math.max(...e.band.kinds.map(k => FOES[k].aggro)) * TILE * (darkness(this.s) > 0.5 ? 1.3 : 1) * (perk(this.s, 'pas_leger') ? 0.65 : 1) * (this.inTallGrass ? 0.6 : 1);
+      const aggro = Math.max(...e.band.kinds.map(k => FOES[k].aggro)) * TILE * (darkness(this.s) > 0.5 ? 1.3 : 1) * (perk(this.s, 'pas_leger') ? 0.65 : 1) * (this.inTallGrass ? 0.6 : 1) * (1 - 0.45 * fog(this.s));
       const d = Math.hypot(px - e.x, py - e.y);
       e.cool = Math.max(0, e.cool - dt);
       let speed = 14;
@@ -1451,7 +1542,7 @@ export class WorldScene extends Phaser.Scene {
           // déplacement libre (clavier ou appui maintenu) : on oublie le trajet en cours
           this.path = []; this.targetPoi = null;
           const onRoad = (this.flagAt(t.x, t.y) & (FLAG_ROAD | FLAG_BRIDGE)) !== 0;
-          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : (b === 'shallow' || b === 'deep') && this.hasBoat() ? 1.25 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : this.inTallGrass ? 0.85 : 1);
+          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : (b === 'shallow' || b === 'deep') && this.iceAt(t.x, t.y) ? 0.8 : (b === 'shallow' || b === 'deep') && this.hasBoat() ? 1.25 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : this.inTallGrass ? 0.85 : 1);
           const moved = intent.x || intent.y ? this.freeStep(intent, WALK_SPEED * slow * dt) : 0;
           if (Math.abs(intent.x) > Math.abs(intent.y)) s.player.dir = intent.x > 0 ? 'right' : 'left'; else if (intent.y) s.player.dir = intent.y > 0 ? 'down' : 'up';
           if (moved) { this.walkDist += moved; minutes *= 1.15; this.freeMoving = true; this.player.setTexture(`pl-${s.player.dir}-${Math.floor(this.walkDist / 6) % 4}`); }
@@ -1459,7 +1550,7 @@ export class WorldScene extends Phaser.Scene {
         } else if (this.freeMoving) { this.freeMoving = false; this.player.setTexture(`pl-${s.player.dir}-0`); this.refreshActions(); }
         if (!intent && this.path.length) {
           const onRoad = (this.flagAt(t.x, t.y) & (FLAG_ROAD | FLAG_BRIDGE)) !== 0; // routes et ponts : jamais ralentis
-          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : (b === 'shallow' || b === 'deep') && this.hasBoat() ? 1.25 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : 1);
+          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : (b === 'shallow' || b === 'deep') && this.iceAt(t.x, t.y) ? 0.8 : (b === 'shallow' || b === 'deep') && this.hasBoat() ? 1.25 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : 1);
           let step = WALK_SPEED * slow * dt;
           while (step > 0 && this.path.length) {
             const n = this.path[0], dx = n.x - this.player.x, dy = n.y - this.player.y, d = Math.hypot(dx, dy);
@@ -1555,10 +1646,36 @@ export class WorldScene extends Phaser.Scene {
     else r.setFillStyle(0xffffff, 0);
     void fade;
   }
+  private fogSpr: Phaser.GameObjects.TileSprite | null = null;
+  /** Bancs de brouillard qui dérivent (au-dessus du décor et de la nuit, sous la pluie). */
+  private drawFog() {
+    const f = fog(this.s);
+    if (!this.fogSpr) {
+      const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!;
+      let sd = 7; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+      for (let k = 0; k < 46; k++) { // nappes douces, répétées sur les bords pour que la texture se raccorde
+        const x = rnd() * 256, y = rnd() * 256, r = 30 + rnd() * 70;
+        for (const [ox, oy] of [[0, 0], [256, 0], [-256, 0], [0, 256], [0, -256], [256, 256], [-256, -256], [256, -256], [-256, 256]]) {
+          const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); gr.addColorStop(0, 'rgba(222,228,232,0.26)'); gr.addColorStop(1, 'rgba(222,228,232,0)');
+          g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+        }
+      }
+      this.textures.addCanvas('fogtex', c);
+      this.fogSpr = this.add.tileSprite(0, 0, 10, 10, 'fogtex').setOrigin(0).setDepth(1001);
+    }
+    const v = this.cameras.main.worldView, sp = this.fogSpr;
+    sp.setVisible(f > 0.01);
+    if (f <= 0.01) return;
+    // posé sur le monde (le brouillard reste en place quand on marche) et qui dérive lentement avec le vent
+    sp.setPosition(Math.floor(v.x) - 4, Math.floor(v.y) - 4).setSize(Math.ceil(v.width) + 8, Math.ceil(v.height) + 8);
+    sp.setTilePosition(Math.floor(v.x) - 4 + this.time.now / 160, Math.floor(v.y) - 4 + this.time.now / 400);
+    sp.setAlpha(Math.min(0.85, f * 0.85));
+  }
   private drawRain(rdt: number) {
     const g = this.rainGfx;
     g.clear();
     this.drawSeason();
+    this.drawFog();
     if (snowing(this.s)) { // flocons qui tombent en tourbillonnant
       const v = this.cameras.main.worldView, now = this.time.now / 1000, n = Math.floor(v.width * v.height / 1300);
       g.fillStyle(0xf4f8fc, 0.85);

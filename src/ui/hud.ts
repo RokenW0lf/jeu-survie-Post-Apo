@@ -1,8 +1,8 @@
 import { itemIcon } from './icons';
 import './style.css';
-import { ITEMS, ItemId, RECIPES, Recipe } from '../game/items';
+import { ITEMS, ItemId, RECIPES, Recipe, VALUE } from '../game/items';
 import { bitmap, charBitmap } from '../game/sprites';
-import { capacity, clock, GameState, has, phase, raining, weight, season, SEASONS, snowing } from '../game/state';
+import { add, take, capacity, clock, GameState, has, phase, raining, weight, fog, season, SEASONS, snowing } from '../game/state';
 import { bedsOf, STRUCTS, StructType, Structure, structName } from '../game/structures';
 import { JOBS, Job, Npc, quote, SKILL_FR, SkillId, TRAITS } from '../game/npc';
 import { CHAR, npcPal } from '../game/sprites';
@@ -26,6 +26,7 @@ export interface HudCallbacks {
   learn(p: Perk): void;
   research(t: Tech): void;
   wear(id: ItemId | null): void;
+  trade(n: Npc): void;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -47,7 +48,7 @@ export class Hud {
     g.clearRect(0, 0, 9, 9);
     g.drawImage(bitmap(rows[k], { y: '#e8b040', Y: '#f8e070', m: '#c8d0dc', g: '#6a727c', G: '#8a929c', b: '#5aa8e0' }, 1), 0, 0);
   }
-  modalOpen: '' | 'inv' | 'craft' | 'menu' | 'dead' | 'build' | 'chest' | 'map' | 'more' | 'npcs' | 'talk' | 'perso' | 'tech' = '';
+  modalOpen: '' | 'inv' | 'craft' | 'menu' | 'dead' | 'build' | 'chest' | 'map' | 'more' | 'npcs' | 'talk' | 'perso' | 'tech' | 'journal' | 'trade' = '';
   private chestSt: Structure | null = null;
   constructor(private cb: HudCallbacks, private getState: () => GameState) {
     const RC = ['#c8443a', '#c98a4a', '#4a8ec4', '#c8b040'], RN = ['Santé', 'Faim', 'Soif', 'Énergie'];
@@ -115,7 +116,7 @@ export class Hud {
     document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.onclick = () => this.cb.setSpeed(Number(b.dataset.sp)));
   }
   // ---- deux fenêtres à onglets : Personnage (sac, fabrication, compétences) et Camp (construction, recherche, survivants)
-  private static GROUPS = { perso: [['inv', 'Sac'], ['craft', 'Fabriquer'], ['perso', 'Compétences']], camp: [['build', 'Construire'], ['tech', 'Recherche'], ['npcs', 'Survivants']] } as const;
+  private static GROUPS = { perso: [['inv', 'Sac'], ['craft', 'Fabriquer'], ['perso', 'Compétences']], camp: [['build', 'Construire'], ['tech', 'Recherche'], ['npcs', 'Survivants'], ['journal', 'Journal']] } as const;
   private lastTab: Record<'perso' | 'camp', string> = { perso: 'inv', camp: 'build' };
   private groupOf(tab: string): 'perso' | 'camp' | null { for (const g of ['perso', 'camp'] as const) if (Hud.GROUPS[g].some(([t]) => t === tab)) return g; return null; }
   /** Bouton d'une fenêtre : la ferme si elle est ouverte, sinon rouvre son dernier onglet. */
@@ -137,10 +138,62 @@ export class Hud {
     }
     m.insertBefore(bar, m.firstElementChild);
   }
-  toggle(which: 'inv' | 'craft' | 'build' | 'map' | 'npcs' | 'perso' | 'tech') {
+  toggle(which: 'inv' | 'craft' | 'build' | 'map' | 'npcs' | 'perso' | 'tech' | 'journal') {
     if (this.modalOpen === which) return this.close();
     if (which === 'map') { this.close(); this.cb.openMap(); return; }
-    ({ inv: () => this.openInventory(), craft: () => this.openCraft(), build: () => this.openBuild(), npcs: () => this.cb.openNpcs(), perso: () => this.openPerso(), tech: () => this.openTech() })[which]();
+    ({ inv: () => this.openInventory(), craft: () => this.openCraft(), build: () => this.openBuild(), npcs: () => this.cb.openNpcs(), perso: () => this.openPerso(), tech: () => this.openTech(), journal: () => this.openJournal() })[which]();
+  }
+  /** Troc avec un marchand : on compose son offre et sa demande, l'échange se fait si la valeur suffit. */
+  openTrade(n: Npc, sellRate: number, onDone: (gave: number, got: number) => void) {
+    this.modalOpen = 'trade';
+    const s = this.getState(), stock = n.trader!.stock, give: Partial<Record<ItemId, number>> = {}, get: Partial<Record<ItemId, number>> = {}, m = $('modal');
+    const sum = (o: Partial<Record<ItemId, number>>, k: number) => Object.entries(o).reduce((a, [id, q]) => a + VALUE[id as ItemId] * (q || 0) * k, 0);
+    const render = () => {
+      const offer = Math.floor(sum(give, sellRate)), ask = sum(get, 1), ok = (offer > 0 || ask > 0) && offer >= ask;
+      m.innerHTML = `<div class="title">Troc · ${n.name} <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
+        <p class="muted" style="margin:0 0 6px">Le marchand reprend tes objets à ${Math.round(sellRate * 100)} % de leur valeur (mieux avec la compétence Commandement).</p>
+        <div class="trade"><div><div class="muted">Ton sac</div><div id="tGive"></div></div><div><div class="muted">Marchand</div><div id="tGet"></div></div></div>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><b>Ton offre : ${offer}</b><b>Sa marchandise : ${ask}</b>
+        <span class="muted" style="flex:1">${ok ? (offer > ask ? 'Il garde la différence.' : '') : ask > offer ? `Il manque ${Math.ceil(ask - offer)} de valeur.` : ''}</span><button id="tOk" class="main" ${ok ? '' : 'disabled'}>Échanger</button></div>`;
+      const col = (box: HTMLElement, inv: Partial<Record<ItemId, number>>, sel: Partial<Record<ItemId, number>>, k: number) => {
+        const ids = (Object.keys(inv) as ItemId[]).filter(id => (inv[id] || 0) > 0 && VALUE[id] > 0);
+        if (!ids.length) box.innerHTML = '<div class="muted">Rien</div>';
+        for (const id of ids) {
+          const row = document.createElement('div'); row.className = 'row';
+          row.appendChild(itemIcon(id));
+          const q = sel[id] || 0;
+          row.insertAdjacentHTML('beforeend', `<div class="grow"><b>${ITEMS[id].name}</b> <span class="muted">×${inv[id]} · ${Math.round(VALUE[id] * k * 10) / 10}</span></div>`);
+          const bm = document.createElement('button'); bm.textContent = '−'; bm.disabled = q <= 0; bm.onclick = () => { sel[id] = q - 1; if (!sel[id]) delete sel[id]; render(); };
+          const lab = document.createElement('b'); lab.textContent = String(q); lab.style.minWidth = '18px'; lab.style.textAlign = 'center';
+          const bp = document.createElement('button'); bp.textContent = '+'; bp.disabled = q >= (inv[id] || 0); bp.onclick = () => { sel[id] = q + 1; render(); };
+          row.append(bm, lab, bp); box.appendChild(row);
+        }
+      };
+      col($('tGive'), s.inv, give, sellRate); col($('tGet'), stock, get, 1);
+      $('mclose').onclick = () => this.close();
+      $('tOk').onclick = () => {
+        if (!ok) return;
+        for (const [id, q] of Object.entries(give) as [ItemId, number][]) { take(s, id, q); stock[id] = (stock[id] || 0) + q; }
+        for (const [id, q] of Object.entries(get) as [ItemId, number][]) { stock[id] = (stock[id] || 0) - q; if (!stock[id]) delete stock[id]; add(s, id, q); }
+        onDone(offer, ask);
+        for (const k of Object.keys(give)) delete give[k as ItemId]; for (const k of Object.keys(get)) delete get[k as ItemId];
+        render();
+      };
+    };
+    render();
+    m.style.display = 'block';
+  }
+  /** Journal du camp : les derniers événements, les plus récents en haut. */
+  openJournal() {
+    this.modalOpen = 'journal';
+    const s = this.getState(), m = $('modal'), list = (s.journal || []).slice().reverse();
+    m.innerHTML = `<div class="title">Journal <span style="float:right;cursor:pointer" id="mclose">✕</span></div>` +
+      (list.length ? list.map(e => { const d = Math.floor(e.t / 1440) + 1, h = Math.floor(e.t % 1440 / 60), mi = Math.floor(e.t % 60);
+        return `<div class="row"><span class="muted" style="min-width:92px">Jour ${d} · ${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}</span><div class="grow">${e.msg}</div></div>`; }).join('')
+        : '<p class="muted">Rien de notable pour l\'instant. Les événements du camp (arrivées, départs, raids, marchands, constructions) s\'inscrivent ici.</p>');
+    m.style.display = 'block';
+    $('mclose').onclick = () => this.close();
+    this.addTabs();
   }
   openMore() {
     this.modalOpen = 'more';
@@ -163,7 +216,7 @@ export class Hud {
     if (st.sick > 0) eff.push('Malade'); if (st.hunger < 15) eff.push('Affamée'); if (st.thirst < 15) eff.push('Assoiffée'); if (st.energy < 15) eff.push('Épuisée');
     $('effects').textContent = eff.join(' · ');
     const c = clock(s);
-    $('clk').textContent = c.label.replace('  ·  ', ' · '); $('phase').textContent = SEASONS[season(s)] + ' · ' + phase(s) + (raining(s) ? ' · pluie' : snowing(s) ? ' · neige' : '') + (s.speed === 0 ? ' · PAUSE' : s.speed > 1 ? ` · ×${s.speed}` : '');
+    $('clk').textContent = c.label.replace('  ·  ', ' · '); $('phase').textContent = SEASONS[season(s)] + ' · ' + phase(s) + (raining(s) ? ' · pluie' : snowing(s) ? ' · neige' : '') + (fog(s) > 0.3 ? ' · brouillard' : '') + (s.speed === 0 ? ' · PAUSE' : s.speed > 1 ? ` · ×${s.speed}` : '');
     const wkey = (raining(s) || snowing(s) ? 'r' : 's') + (phase(s) === 'Nuit' ? 'n' : 'd');
     if (wkey !== this.lastWx) { this.lastWx = wkey; this.drawWeather(wkey); }
     document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.classList.toggle('on', Number(b.dataset.sp) === s.speed));
@@ -408,7 +461,10 @@ export class Hud {
     $('tp').appendChild(this.npcPortrait(n));
     const btns = $('tbtns');
     const mk = (label: string, fn: () => void, main = false, dis = false) => { const b = document.createElement('button'); b.textContent = label; b.className = main ? 'main' : ''; b.disabled = dis; b.onclick = fn; btns.appendChild(b); };
-    if (!resident) {
+    if (n.trader) {
+      mk('Commercer', () => this.cb.trade(n), true);
+      btns.insertAdjacentHTML('beforeend', '<div class="muted" style="width:100%;font-size:.85em">Marchand ambulant : il troque nourriture, munitions, outils… contre ce que tu portes.</div>');
+    } else if (!resident) {
       mk(`Proposer de rejoindre le camp (${Math.round(info.chance * 100)} %)`, () => this.cb.npcAction(n, 'recruit'), true, !info.canAsk);
       mk('Donner à manger', () => this.cb.npcAction(n, 'gift'), false, !info.food);
       if (info.why) btns.insertAdjacentHTML('beforeend', `<div class="muted" style="width:100%;font-size:.85em">${info.why}</div>`);

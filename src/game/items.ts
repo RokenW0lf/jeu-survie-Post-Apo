@@ -151,3 +151,10 @@ export const WEAPONS: Weapon[] = [
   { id: 'poings', name: 'Poings', dmg: [3, 6], acc: 0.85 },
 ];
 export const GUN: Weapon = { id: 'fusil', name: 'Fusil de chasse', dmg: [18, 30], acc: 0.72, range: 6 };
+
+/** Valeur de troc d'un objet (les marchands échangent selon ces valeurs, avec leur marge). */
+export const VALUE: Record<ItemId, number> = {
+  conserve: 6, biscuits: 4, baies: 1, eau_sale: 1, eau_propre: 3, vodka: 8, chiffon: 2, bandage: 4, medicaments: 12, bois: 1, pierre: 1, ferraille: 3,
+  viande_crue: 3, viande_cuite: 5, peau: 4, baton: 3, hache: 14, fusil: 40, munitions: 3, notes: 6, patate: 2, patate_cuite: 3, tisane: 5, manteau: 18,
+  armure_cuir: 22, pioche: 16, couteau_pierre: 4, couteau: 12, allumettes: 3, casserole: 6, lampe: 10, piles: 4, poisson: 3, poisson_grille: 5, canne: 4, barque: 60,
+};

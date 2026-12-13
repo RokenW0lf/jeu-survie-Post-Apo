@@ -6,6 +6,12 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.15 — Monde vivant : commerce, raids, météo
+- Marchands ambulants près des routes et caravanes au camp tous les 5 jours : troc objet contre objet selon leur valeur.
+- Raids de pillards la nuit sur le camp : nomme des gardes, construis palissades et tour de guet. Si tu es au camp, tu te bats avec tes gardes.
+- Rivières et lacs gelés l'hiver (on marche dessus), brouillard du matin qui cache aussi des ennemis.
+- Onglet Journal : tout ce qui se passe au camp.
+
 ## Nouveautés 0.14.1
 - Les bâtiments occupés et réparés logent les survivants immédiatement ; le panneau Survivants affiche les lits occupés et les bâtiments encore à réparer.
 

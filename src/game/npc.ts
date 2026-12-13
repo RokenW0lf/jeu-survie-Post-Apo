@@ -3,7 +3,7 @@ import type { ItemId } from './items';
 import type { Structure } from './structures';
 import { STRUCTS, bedCount, bedsOf, isStore } from './structures';
 
-export type Job = 'repos' | 'bois' | 'pierre' | 'eau' | 'baies' | 'peche' | 'chantier';
+export type Job = 'repos' | 'bois' | 'pierre' | 'eau' | 'baies' | 'peche' | 'garde' | 'chantier';
 export const JOBS: Record<Job, { name: string; skill: SkillId; desc: string }> = {
   repos: { name: 'Repos', skill: 'recolte', desc: 'Ne travaille pas, récupère du moral.' },
   bois: { name: 'Bûcheron', skill: 'recolte', desc: 'Rapporte du bois au coffre.' },
@@ -11,6 +11,7 @@ export const JOBS: Record<Job, { name: string; skill: SkillId; desc: string }> =
   eau: { name: 'Porteur d\'eau', skill: 'recolte', desc: 'Rapporte de l\'eau non traitée au coffre.' },
   baies: { name: 'Cueilleur', skill: 'recolte', desc: 'Rapporte des baies au coffre.' },
   peche: { name: 'Pêcheur', skill: 'recolte', desc: 'Rapporte du poisson frais au rangement.' },
+  garde: { name: 'Garde', skill: 'garde', desc: 'Veille sur le camp : repousse les pillards la nuit, se bat à tes côtés.' },
   chantier: { name: 'Bâtisseur', skill: 'construction', desc: 'Fait avancer les chantiers en cours.' },
 };
 export type SkillId = 'recolte' | 'construction' | 'cuisine' | 'garde';
@@ -37,6 +38,21 @@ export interface Npc {
   follow?: boolean;   // compagnon : suit la joueuse en exploration
   hp?: number;        // santé (combat), 100 par défaut
   home?: string;      // logement attribué (id de la construction)
+  trader?: { stock: Partial<Record<ItemId, number>>; day: number; leaveAt?: number };   // marchand ambulant
+}
+/** Stock d'un marchand, renouvelé chaque jour (déterministe). */
+export function traderStock(id: string, day: number, seed: number): Partial<Record<ItemId, number>> {
+  const r = new RNG(hashStr(id) ^ (day * 7919) ^ seed), out: Partial<Record<ItemId, number>> = {};
+  const pool: [ItemId, number, number][] = [['conserve', 0.8, 4], ['biscuits', 0.6, 4], ['eau_propre', 0.8, 5], ['medicaments', 0.45, 2], ['bandage', 0.6, 3], ['munitions', 0.5, 8],
+    ['allumettes', 0.6, 3], ['piles', 0.5, 4], ['ferraille', 0.6, 8], ['chiffon', 0.6, 6], ['vodka', 0.4, 2], ['lampe', 0.2, 1], ['couteau', 0.2, 1], ['hache', 0.15, 1],
+    ['casserole', 0.3, 1], ['manteau', 0.12, 1], ['fusil', 0.06, 1], ['pioche', 0.1, 1], ['notes', 0.35, 2], ['canne', 0.25, 1], ['peau', 0.4, 3]];
+  for (const [it, p, mx] of pool) if (r.chance(p)) out[it] = 1 + r.int(0, mx - 1);
+  return out;
+}
+/** Marchand ambulant posté dans ce chunk (près des routes), ou rien. */
+export function chunkTrader(cx: number, cy: number, seed: number): { id: string; tx: number; ty: number } | null {
+  if (hash2(cx, cy, seed + 911) > 0.035) return null;
+  return { id: `m:${cx}:${cy}`, tx: cx * 32 + 6 + Math.floor(hash2(cx, cy, seed + 912) * 20), ty: cy * 32 + 6 + Math.floor(hash2(cx, cy, seed + 913) * 20) };
 }
 /** Attribue un lit à chaque résident (garde son logement s'il y a encore de la place). */
 export function assignHomes(list: Npc[], structures: Structure[]) {
@@ -149,7 +165,7 @@ export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[],
           site.progress = Math.min(d.minutes, site.progress + 40 * eff * (n.traits.includes('habile') ? 1.5 : 1));
           if (site.progress >= d.minutes) { site.built = true; ev.msg(`${n.name} a terminé : ${d.name}.`); }
         }
-      } else {
+      } else if (n.job !== 'garde') {
         const rate: Record<string, [ItemId, number]> = { bois: ['bois', 0.5], pierre: ['pierre', 0.4], eau: ['eau_sale', 0.6], baies: ['baies', 0.35], peche: ['poisson', 0.3] };
         const [id, r] = rate[n.job];
         n.acc += r * eff;

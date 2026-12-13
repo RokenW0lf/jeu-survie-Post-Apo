@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.14.1 — Lits immédiats**
+Version en ligne : **0.15 — Monde vivant : commerce, raids, météo**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -56,7 +56,9 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Ressources naturelles qui repoussent
 - [x] Pluie (épisodes déterministes, particules, assombrissement, froid)
 - [x] Saisons de 12 jours : printemps, été (peu de pluie), automne (feuillage roux, pluies), hiver (neige au sol et sur les toits, arbres nus, flocons, froid permanent sans manteau ni toit, rien ne pousse ni ne se cueille)
-- [ ] Autres météos : brouillard, tempêtes, canicule ; rivières gelées praticables l'hiver
+- [x] Rivières et lacs gelés l'hiver : glace dessinée, on marche dessus
+- [x] Brouillard du matin (printemps, automne surtout) : nappes qui dérivent, les ennemis te repèrent moins loin
+- [ ] Tempêtes, canicule
 - [ ] Note de qualité d'un site d'installation
 
 ## 2. Survivant (§5)
@@ -140,7 +142,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Mode Colonie (interface, calques)
 - [ ] Chaînes de production automatisées, quotas
 - [ ] Entrepôts, porteurs, convois entre colonies
-- [ ] Rapport de la colonie, journal des événements
+- [x] Journal du camp (onglet Journal) : arrivées, départs, chantiers, raids, caravanes, troc
+- [ ] Rapport de la colonie (production, consommation)
 
 ## 8. Société (§10)
 - [ ] Indicateurs : moral, ordre, confiance, inégalités, corruption, tensions
@@ -153,8 +156,10 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 ## 9. Monde vivant (§11)
 - [ ] Groupes (pacifiques, marchands, pillards, seigneurs de guerre, sectes)
 - [ ] Réputation et diplomatie
-- [ ] Commerce et caravanes
-- [ ] Raids, défense, guerre
+- [x] Marchands ambulants dans le monde (près des routes) et caravanes qui font halte au camp tous les 5 jours ; troc par valeur, meilleur avec Commandement
+- [ ] Commerce entre colonies, monnaie, comptoirs dans les villes
+- [x] Raids de pillards sur le camp la nuit (dès 2 résidents, à partir du jour 5) : défense par les gardes (nouveau métier), palissades, tour ; combat réel si tu es au camp, sinon résultat calculé ; vols et blessés en cas d'échec
+- [ ] Guerre, sièges, réputation auprès des groupes
 - [ ] Catastrophes et épidémies
 
 ## 10. Temps et simulation (§12)

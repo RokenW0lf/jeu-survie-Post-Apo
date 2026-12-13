@@ -31,7 +31,7 @@ export const PAL: Record<Biome, [C3, C3]> = {
 let SEASON = 0;
 export function setSeason(se: number) { SEASON = se; }
 const SNOW = hex('#e4eaf0'), SNOW2 = hex('#c8d2dc');
-export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4, FLAG_FIELD = 8, FLAG_TALL = 16, FLAG_GRASS = 32; // champ cultivé (aménagement) ; hautes herbes ; tuile où des brins peuvent pousser (bords doux)
+export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4, FLAG_FIELD = 8, FLAG_TALL = 16, FLAG_GRASS = 32, FLAG_FRESH = 64; // champ cultivé (aménagement) ; hautes herbes ; tuile où des brins peuvent pousser (bords doux)
 
 /** Objet haut, redessinable seul (coordonnées en pixels du monde). y = ligne de pied (profondeur). */
 export interface Prop { id: string; k: string; x: number; y: number; r: number; bx: number; by: number; bw: number; bh: number; poi?: Poi; }
@@ -154,7 +154,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
     const pk = (j * TILE + 8) * EPX + i * TILE + 8;
     const fwater = wN[pk] < 1;
     const road = rN[pk] < 1;
-    if (b !== 'deep' && b !== 'shallow' && fwater) b = wDeep[pk] ? 'deep' : 'shallow';
+    if (b !== 'deep' && b !== 'shallow' && fwater) { b = wDeep[pk] ? 'deep' : 'shallow'; tflag[k] |= FLAG_FRESH; }
     else if (b !== 'deep' && b !== 'shallow' && b !== 'peak' && b !== 'ash' && b !== 'toxic' && b !== 'rock' && b !== 'snow') {
       const hg = humanGround(wx, wy, seed, towns, sites);
       if (hg === 'urban') zone[k] = 1;
@@ -345,7 +345,11 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
       if (SEASON === 3) { // hiver : neige au sol (moins sur les routes), rivières prises par la glace près des berges
         const cover = 0.55 + 0.4 * sample(NZ23, px, py) + (gr - 0.5) * 0.1;
         if (!(ocean || fresh)) col = mix(col, gr < 0.5 ? SNOW : SNOW2, Math.min(0.92, rn < 1 ? cover * 0.45 : cover));
-        else if (fresh && wn > 0.55) col = mix(col, hex('#b8c8d4'), 0.7);
+        else if (fresh) { // rivières et lacs gelés : glace bleutée, fissures
+          col = mix(col, hex('#c4d4de'), wn > 0.55 ? 0.8 : 0.62);
+          if (hash2(gx >> 1, gy, seed + 150) < 0.04 || (pm(gx + gy * 3, 23) === 0 && gr < 0.4)) col = mul(col, 0.82);
+          if (gr > 0.93) col = mix(col, hex('#f4f8fc'), 0.6);
+        }
       } else if (SEASON === 2 && !(ocean || fresh) && rn >= 1) col = mix(col, hex('#8a7438'), 0.18 * (0.6 + 0.8 * sample(NZ23, px, py)));
       const o = (py * CHUNK_PX + px) * 4;
       img[o] = col[0]; img[o + 1] = col[1]; img[o + 2] = col[2]; img[o + 3] = 255;

@@ -78,6 +78,7 @@ const hud = new Hud({
   learn: p => { if (learn(state, p)) hud.toast(`Talent acquis : <b>${p.name}</b>`); },
   research: t => { if (research(state, t)) hud.toast(`Découverte : <b>${t.name}</b>. ${t.desc}`, 5500); },
   wear: id => scene.wear(id),
+  trade: n => scene.trade(n),
   menu: async cmd => {
     if (cmd === 'save') { saveLocal(state); hud.toast('Partie sauvegardée'); }
     if (cmd === 'export') exportFile(state);

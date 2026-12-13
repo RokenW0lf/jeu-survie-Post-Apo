@@ -192,3 +192,11 @@ button.perk.owned em { color: var(--green); }
 .tabs button.on { opacity: 1; background: linear-gradient(180deg, #8a7a3e, #5e5226 55%, #4a401c); box-shadow: inset 0 0 0 1px #d8c070, 0 2px 0 #000; color: #fff6dc; }
 
 .wm-btns button.on { background: linear-gradient(180deg, #8a7a3e, #5e5226); box-shadow: inset 0 0 0 1px #d8c070; }
+
+/* troc : deux colonnes qui tiennent dans la fenêtre, empilées sur petit écran */
+.trade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.trade .row { gap: 4px; padding: 3px 0; }
+.trade .row .grow { min-width: 0; font-size: .85em; line-height: 1.15; }
+.trade .row button { padding: 2px 0; min-width: 26px; }
+.trade .row canvas { width: 24px; flex: none; }
+@media (max-width: 760px) { .trade { grid-template-columns: minmax(0, 1fr); } }

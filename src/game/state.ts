@@ -7,6 +7,7 @@ import { vnoise } from '../world/noise';
 export interface Camp { x: number; y: number; until: number; }
 export interface GameState {
   version: number;
+  journal?: { t: number; msg: string }[];   // événements marquants (camp, raids, commerce…)
   seed: number;
   name: string;
   time: number;           // minutes de jeu depuis le début (jour 1, 08:00 = 480)
@@ -104,6 +105,15 @@ export const winter = (s: GameState) => season(s) === 3;
 function precip(s: GameState) {
   const h = s.time / 60, se = season(s);
   return vnoise(h / 7, 3.3, s.seed + 500) > [0.64, 0.74, 0.56, 0.62][se];
+}
+/** Brouillard du matin (0..1) : fréquent au printemps et à l'automne, se lève vers 10 h. */
+export function fog(s: GameState) {
+  const day = Math.floor(s.time / 1440), h = (s.time % 1440) / 60, se = season(s);
+  if (h < 4 || h > 11) return 0;
+  const p = [0.45, 0.2, 0.55, 0.3][se];
+  const v = vnoise(day * 1.37, 7.7, s.seed + 610);
+  if (v < 1 - p) return 0;
+  return Math.max(0, Math.min(1, h < 6 ? (h - 4) / 2 : h > 9 ? (11 - h) / 2 : 1)) * Math.min(1, 0.6 + (v - (1 - p)) / p);
 }
 /** Pluie (hors hiver). */
 export function raining(s: GameState) { return !winter(s) && precip(s); }
