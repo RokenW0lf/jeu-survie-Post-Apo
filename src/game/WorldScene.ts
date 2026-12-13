@@ -211,7 +211,7 @@ export class WorldScene extends Phaser.Scene {
 
   private onResize() {
     const w = this.scale.width, h = this.scale.height, cam = this.cameras.main;
-    cam.setZoom(Math.max(1, h / this.H0));
+    cam.setZoom(Math.max(1, Math.round(h / this.H0 * 16) / 16));
     const vw = Math.ceil(w / cam.zoom) + 8, vh = Math.ceil(h / cam.zoom) + 8;
     this.light?.destroy();
     this.light = this.add.renderTexture(0, 0, vw, vh).setOrigin(0).setDepth(1000);
@@ -266,11 +266,12 @@ export class WorldScene extends Phaser.Scene {
     const [cx, cy] = this.fallbackQueue.shift()!;
     this.onChunk({ cx, cy, ...paintChunk(cx, cy, this.s.seed) });
   }
+  private showQueue: (ChunkData & { cx: number; cy: number })[] = [];
   private onChunk(data: ChunkData & { cx: number; cy: number }) {
     const { cx, cy } = data, k = this.key(cx, cy);
     this.pending.delete(k);
     this.chunkCache.delete(k); this.chunkCache.set(k, data);
-    if (this.chunkCache.size > 28) this.chunkCache.delete(this.chunkCache.keys().next().value!);
+    if (this.chunkCache.size > 24) this.chunkCache.delete(this.chunkCache.keys().next().value!);
     this.biomeMaps.set(k, data.biomes);
     this.flagMaps.set(k, data.flags);
     this.propMaps.set(k, data.props);
@@ -291,12 +292,31 @@ export class WorldScene extends Phaser.Scene {
     }
     const v = this.cameras.main.worldView;
     if (cx * CPX > v.right + 4 * CPX || (cx + 1) * CPX < v.x - 4 * CPX || cy * CPX > v.bottom + 4 * CPX || (cy + 1) * CPX < v.y - 4 * CPX) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = CPX;
-    canvas.getContext('2d')!.putImageData(new ImageData(data.pixels as Uint8ClampedArray<ArrayBuffer>, CPX, CPX), 0, 0);
+    if (this.ready) { if (!this.showQueue.includes(data)) this.showQueue.push(data); this.pending.add(k); return; }
+    this.showChunk(data);
+  }
+  /** Envoie l'image d'un chunk à la carte graphique (étalé : une par image affichée, la plus proche d'abord). */
+  private flushShowQueue() {
+    if (!this.showQueue.length) return;
+    const pcx = this.player.x / CPX, pcy = this.player.y / CPX;
+    this.showQueue.sort((a, b) => ((a.cx + 0.5 - pcx) ** 2 + (a.cy + 0.5 - pcy) ** 2) - ((b.cx + 0.5 - pcx) ** 2 + (b.cy + 0.5 - pcy) ** 2));
+    const d = this.showQueue.shift()!;
+    this.pending.delete(this.key(d.cx, d.cy));
+    this.showChunk(d);
+  }
+  private showChunk(data: ChunkData & { cx: number; cy: number }) {
+    const { cx, cy } = data, k = this.key(cx, cy);
+    if (this.chunks.has(k)) return;
     const tex = `ch:${k}`;
     if (this.textures.exists(tex)) this.textures.remove(tex);
-    this.textures.addCanvas(tex, canvas);
+    if (data.bmp && data.bmp.width) this.textures.addImage(tex, data.bmp as unknown as HTMLImageElement);
+    else {
+      if (!data.pixels.length) { this.chunkCache.delete(k); this.requestChunk(cx, cy); return; } // image libérée : on régénère
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = CPX;
+      canvas.getContext('2d')!.putImageData(new ImageData(data.pixels as Uint8ClampedArray<ArrayBuffer>, CPX, CPX), 0, 0);
+      this.textures.addCanvas(tex, canvas);
+    }
     const img = this.add.image(cx * CHUNK_PX, cy * CHUNK_PX, tex).setOrigin(0).setDepth(0);
     this.chunks.set(k, { img, data });
     this.dropPlaceholder(k);
@@ -306,11 +326,20 @@ export class WorldScene extends Phaser.Scene {
     }
   }
   private streamChunks() {
+    if (this.travel) {
+      // voyage rapide : inutile de générer ce qu'on survole (trop rapide) ; on prépare l'arrivée
+      const r = this.travel.route, n = r.pts.length, dx = r.pts[n - 2] * TILE, dy = r.pts[n - 1] * TILE;
+      const acx = Math.floor(dx / CHUNK_PX), acy = Math.floor(dy / CHUNK_PX);
+      if (this.pending.size < Math.max(3, this.workers.length * 2 + 1))
+        for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) this.requestChunk(acx + i, acy + j);
+      return;
+    }
     const v = this.cameras.main.worldView;
     // vitesse lissée : on charge en avance dans la direction du déplacement (indispensable en ×4 et en voyage)
-    const dtv = Math.max(1, this.game.loop.delta) / 1000, L = this.lastPos;
-    L.vx = L.vx * 0.9 + (this.player.x - L.x) / dtv * 0.1; L.vy = L.vy * 0.9 + (this.player.y - L.y) / dtv * 0.1; L.x = this.player.x; L.y = this.player.y;
-    if (Math.abs(L.vx) > 4000 || Math.abs(L.vy) > 4000) { L.vx = 0; L.vy = 0; } // téléportation
+    const dtv = Math.max(1, this.game.loop.delta) / 1000, L = this.lastPos, jx = this.player.x - L.x, jy = this.player.y - L.y;
+    if (Math.abs(jx) > 1500 || Math.abs(jy) > 1500) { L.vx = 0; L.vy = 0; } // téléportation (nouvelle partie, déplacement du camp)
+    else { L.vx = L.vx * 0.85 + jx / dtv * 0.15; L.vy = L.vy * 0.85 + jy / dtv * 0.15; }
+    L.x = this.player.x; L.y = this.player.y;
     const ax = Math.max(-3 * CHUNK_PX, Math.min(3 * CHUNK_PX, L.vx * 2.5)), ay = Math.max(-3 * CHUNK_PX, Math.min(3 * CHUNK_PX, L.vy * 2.5));
     const x0 = Math.floor((Math.min(v.x, v.x + ax) - 64) / CHUNK_PX), x1 = Math.floor((Math.max(v.right, v.right + ax) + 64) / CHUNK_PX);
     const y0 = Math.floor((Math.min(v.y, v.y + ay) - 64) / CHUNK_PX), y1 = Math.floor((Math.max(v.bottom, v.bottom + ay) + 64) / CHUNK_PX);
@@ -329,10 +358,10 @@ export class WorldScene extends Phaser.Scene {
       }
       want.sort((a, b) => a[2] - b[2]).slice(0, 3).forEach(([cx, cy]) => this.requestChunk(cx, cy));
     }
-    for (const k of [...this.placeholders.keys()]) { const [cx, cy] = k.split(',').map(Number); if (cx < x0 - 2 || cx > x1 + 2 || cy < y0 - 2 || cy > y1 + 2) this.dropPlaceholder(k); }
+    for (const k of [...this.placeholders.keys()]) { const [cx, cy] = k.split(',').map(Number); if (this.chunks.has(k) || cx < x0 - 2 || cx > x1 + 2 || cy < y0 - 2 || cy > y1 + 2) this.dropPlaceholder(k); }
     for (const [k, c] of this.chunks) {
       const [cx, cy] = k.split(',').map(Number);
-      if (cx < x0 - 2 || cx > x1 + 2 || cy < y0 - 2 || cy > y1 + 2) { c.img.destroy(); this.textures.remove(`ch:${k}`); this.chunks.delete(k); }
+      if (cx < x0 - 1 || cx > x1 + 1 || cy < y0 - 1 || cy > y1 + 1) { c.img.destroy(); this.textures.remove(`ch:${k}`); this.chunks.delete(k); }
     }
     // les données de terrain des chunks lointains sont libérées aussi
     if (this.biomeMaps.size > 120) for (const k of [...this.biomeMaps.keys()]) {
@@ -1343,6 +1372,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.fogTimer > 1) { this.fogTimer = 0; this.revealAround(); }
     this.runFallback();
     this.streamChunks();
+    this.flushShowQueue();
     this.drawLight();
     this.drawRain(rdt);
     this.uiTimer += rdt; this.miniTimer += rdt; this.saveTimer += rdt;

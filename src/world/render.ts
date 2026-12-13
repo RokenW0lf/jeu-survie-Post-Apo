@@ -12,7 +12,9 @@ import {
 
 export { BIOME_LIST };
 type C3 = [number, number, number];
-const hex = (h: string): C3 => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const HEXC = new Map<string, C3>();
+/** Couleur depuis « #rrggbb », mémorisée (appelée des millions de fois par chunk ; les couleurs ne sont jamais modifiées sur place). */
+const hex = (h: string): C3 => { let c = HEXC.get(h); if (!c) { c = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; HEXC.set(h, c); } return c; };
 const mul = (c: C3, k: number): C3 => [c[0] * k, c[1] * k, c[2] * k];
 const pm = (v: number, m: number) => ((v % m) + m) % m;
 const mix = (a: C3, b: C3, t: number): C3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -29,7 +31,7 @@ export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4, FLAG_FIELD = 8, FLA
 
 /** Objet haut, redessinable seul (coordonnées en pixels du monde). y = ligne de pied (profondeur). */
 export interface Prop { id: string; k: string; x: number; y: number; r: number; bx: number; by: number; bw: number; bh: number; poi?: Poi; }
-export interface ChunkData { pixels: Uint8ClampedArray; biomes: Uint8Array; flags: Uint8Array; pois: Poi[]; props: Prop[]; }
+export interface ChunkData { bmp?: ImageBitmap; pixels: Uint8ClampedArray; biomes: Uint8Array; flags: Uint8Array; pois: Poi[]; props: Prop[]; }
 
 /** Tampon de pixels RGBA (opaque pour les chunks, transparent pour les props redessinés). */
 export class Px {
@@ -169,6 +171,13 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
     if ((b === 'grass' || b === 'dry' || b === 'swamp' || b === 'tundra' || b === 'forest' || b === 'pine') && !(tflag[k] & (FLAG_ROAD | FLAG_FIELD | FLAG_SOLID))
       && (tflag[k - 1] | tflag[k + 1] | tflag[k - NE] | tflag[k + NE] | tflag[k - NE - 1] | tflag[k - NE + 1] | tflag[k + NE - 1] | tflag[k + NE + 1]) & FLAG_TALL) tflag[k] |= FLAG_GRASS;
   }
+  // tuiles proches d'un autre biome (seules celles-là ont besoin du fondu, coûteux) ; parcelles par tuile (112 et 96 px = 7 et 6 tuiles)
+  const border = new Uint8Array(NE * NE), pfT = new Uint8Array(NE * NE);
+  for (let j = 0; j < NE; j++) for (let i = 0; i < NE; i++) {
+    const k = j * NE + i; let diff = 0;
+    for (let dj = -3; dj <= 3 && !diff; dj++) for (let di = -3; di <= 3; di++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NE || jj >= NE) continue; if (tb[jj * NE + ii] !== tb[k]) { diff = 1; break; } }
+    border[k] = diff; pfT[k] = parcelField((ex0 + i) * TILE + 8, (ey0 + j) * TILE + 8) ? 1 : 0;
+  }
   // ---------- sol, pixel par pixel ----------
   const N = CHUNK + 3;
   const G: Fields[] = new Array(N * N);
@@ -223,7 +232,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
         hu = urb ? 1 : 0;
       }
       if (hu === 1 && bio !== 'deep' && bio !== 'shallow') bio = 'urban';
-      const paintField = hu !== 1 && parcelField(gx, gy) && (bio === 'grass' || bio === 'dry') && !block[tk];
+      const paintField = hu !== 1 && pfT[tk] === 1 && (bio === 'grass' || bio === 'dry') && !block[tk];
       const ek = (py + M * TILE) * EPX + px + M * TILE;
       const wn = wN[ek], rn = rN[ek];
       const ocean = f.e < SEA;
@@ -253,7 +262,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
       } else {
         let [c1, c2] = PAL[bio];
         col = mix(c1, c2, n);
-        if (!hu && bio !== 'peak' && bio !== 'urban') {
+        if (!hu && bio !== 'peak' && bio !== 'urban' && border[tk]) {
           // biomes voisins qui s'interpénètrent : on bruite humidité et température pour la couleur
           const jm = (sample(NZ11, px, py) - 0.5) * 0.06 + (gr - 0.5) * 0.03, jt = (sample(NZ13, px, py) - 0.5) * 0.06 + (hash2(gx, gy, seed + 122) - 0.5) * 0.03;
           const fA = { e: Math.max(f.e, SEA + 0.005), m: f.m + jm, t: f.t + jt, tox: f.tox }, fB = { e: fA.e, m: f.m - jm * 0.7, t: f.t - jt * 0.7, tox: f.tox };

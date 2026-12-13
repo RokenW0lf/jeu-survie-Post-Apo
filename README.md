@@ -6,6 +6,10 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.11.1 — Fluidité
+- Plus de ligne parasite entre deux morceaux du monde ; chargement plus fluide (images préparées hors du fil principal, affichage étalé, moins de mémoire graphique).
+- Pendant un voyage rapide, le jeu prépare directement la zone d'arrivée.
+
 ## Nouveautés 0.11 — Embouchures, icônes et fluidité
 - Les rivières se jettent dans la mer sans coupure, avec un dégradé continu jusqu'aux eaux profondes.
 - Nouvelles icônes d'objets ombrées ; personnages et animaux ombrés, avec une ombre au sol.
