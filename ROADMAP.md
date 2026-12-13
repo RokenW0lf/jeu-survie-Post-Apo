@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.8 — Bâtiments orientés**
+Version en ligne : **0.9 — Compagnons**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -45,7 +45,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Routes hiérarchisées (grandes routes entre villes, routes vers les bourgs, chemins entre villages), nombre de routes limité par localité, détours autour de la mer et des sommets
 - [x] Les routes s'arrêtent à l'entrée des bourgs et des villes, prolongées par des avenues courbes jusqu'à une place centrale ; rues de quartier en T sur les avenues ; rocade pour les grandes villes
 - [x] Bâtiments orientés le long des rues (n'importe quel angle) : façade, côtés, arrière et pignons dessinés, toits à deux pans éclairés, porte côté rue, collisions exactes
-- [x] Hautes herbes : grandes taches dans les prairies, steppes, marais, toundras ; on y disparaît jusqu'aux genoux, un peu plus lent, moins repérée par les animaux
+- [x] Hautes herbes : grandes taches dans les prairies, steppes, marais, toundras ; herbes qui ondulent devant les jambes au rythme des pas, un peu plus lent, moins repérée par les animaux
 - [x] Embouchures en estuaire ; plus de rivière dessinée sur la mer
 - [x] Champs cultivés = aménagement (plus un biome), pour pouvoir en créer plus tard
 - [ ] États variés des localités (pillée, brûlée, inondée, occupée)
@@ -92,7 +92,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Correctif 0.5.1 : on n'est plus bloquée sur l'écran de combat après la victoire
 - [x] Armes : poings, couteaux, gourdin, hache, fusil de chasse et cartouches
 - [ ] Armures et vêtements de protection ; durabilité des armes
-- [ ] Viser une partie du corps, couverts sur la grille, compagnons au combat
+- [x] Compagnons au combat (jouent avant les ennemis)
+- [ ] Viser une partie du corps, couverts sur la grille
 - [ ] Transports : charrette, vélo, bateau, moto, voiture, camion, train
 
 ## 4. Ressources et fabrication (§7)
@@ -128,7 +129,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Tâches : bûcheron, carrier, porteur d'eau, cueilleur, bâtisseur, repos (7 h – 19 h, dépôt au coffre)
 - [x] Besoins pris dans les coffres, moral (abri, feu, faim), départ si moral au plus bas
 - [ ] Priorités automatiques, porteurs, cuisine
-- [ ] Compagnons d'exploration (jusqu'à 3)
+- [x] Compagnons d'exploration (jusqu'à 3) : suivent la joueuse, +8 kg de port chacun, fouille plus rapide, mangent et boivent dans le sac, combattent sur la grille, rentrent au camp blessés s'ils tombent
+- [ ] Ordres aux compagnons (attendre ici, garder, porter un objet précis), équipement propre
 - [ ] Expéditions sans le joueur
 - [ ] Naissances, vieillissement, départs
 
@@ -200,6 +202,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Ancienne partie : vérifier que tout le camp replacé est bien sur la terre ferme (seule la position de la joueuse est contrôlée)
 - [ ] Itinéraires : préférer les cols aux sommets, éviter les zones contaminées
 - [ ] Carte : regrouper les noms quand on dézoome beaucoup
+- [x] Caches de survivants bien plus rares, et elles disparaissent une fois fouillées
+- [ ] **Tous les bâtiments existants doivent pouvoir être construits par le joueur, habitables et gérables** (dormir dedans, stocker, affecter des habitants) : maisons, immeubles, fermes, usines, bâtiments publics…
 
 ## 14. Questions ouvertes (§17)
 - [ ] Titre du jeu

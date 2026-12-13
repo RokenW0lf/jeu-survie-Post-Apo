@@ -33,6 +33,8 @@ export interface Npc {
   hunger: number; thirst: number; morale: number; loyalty: number;
   job: Job; acc: number; lowMoraleH: number;
   gifts: number; lastAsk: number;
+  follow?: boolean;   // compagnon : suit la joueuse en exploration
+  hp?: number;        // santé (combat), 100 par défaut
 }
 
 const F_NAMES = ['Anya', 'Galina', 'Katya', 'Marta', 'Olga', 'Rina', 'Tanya', 'Zoya', 'Vera', 'Lidia', 'Nadia', 'Irina', 'Polina', 'Darya', 'Sveta', 'Inna'];
@@ -112,7 +114,8 @@ export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[],
   const stay: Npc[] = [];
   const night = hourOfDay < 7 || hourOfDay >= 21;
   for (const n of list) {
-    if (n.status !== 'resident') { stay.push(n); continue; }
+    if (n.status !== 'resident' || n.follow) { stay.push(n); continue; } // les compagnons sont gérés avec la joueuse
+    if ((n.hp ?? 100) < 100) n.hp = Math.min(100, (n.hp ?? 100) + 5);
     n.hunger = Math.max(0, n.hunger - (night ? 1.5 : 3.2) * (n.traits.includes('glouton') ? 1.5 : 1));
     n.thirst = Math.max(0, n.thirst - (night ? 2 : 4.5));
     if (n.hunger < 50) for (const [id, v] of FOODS) if (take(id)) { n.hunger = Math.min(100, n.hunger + v); break; }

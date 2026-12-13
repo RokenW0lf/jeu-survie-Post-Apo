@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
 import { Biome, BIOME_LIST, inBuilding, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
-import { ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, Prop, propPixels, wallH } from '../world/render';
+import { crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, Prop, propPixels, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
@@ -51,7 +51,8 @@ export class WorldScene extends Phaser.Scene {
   private travel: { route: Route; name: string; t: number; lastHour: number } | null = null;
   private arriving = false;
   private dugSet = new Set<string>();
-  private solidStruct = new Set<string>(); // cases occupées par les constructions de la joueuse
+  private solidStruct = new Set<string>();
+  private crateImgs = new Map<string, Phaser.GameObjects.Image>(); // cases occupées par les constructions de la joueuse
   // déplacement libre : appui maintenu (doigt ou souris) et clavier
   private press: { t0: number; x: number; y: number; hold: boolean; tap: Phaser.Input.Pointer } | null = null;
   private keysDown = new Set<string>();
@@ -66,7 +67,6 @@ export class WorldScene extends Phaser.Scene {
     this.inTallGrass = !water && (fl & FLAG_TALL) !== 0;
     const fh = this.player.frame.height;
     if (water) this.player.setCrop(0, 0, 16, fh - 10);
-    else if (this.inTallGrass) this.player.setCrop(0, 0, 16, fh - 5);
     else if (this.player.isCropped) this.player.setCrop();
     if (!this.wade) this.wade = this.add.graphics();
     this.wade.clear();
@@ -77,8 +77,10 @@ export class WorldScene extends Phaser.Scene {
       this.wade.fillStyle(0x2c4c58, 0.55); this.wade.fillEllipse(this.player.x, wy + 1, 12, 2.5);
     }
     if (this.inTallGrass) {
-      if (!this.grassFront) this.grassFront = this.add.image(0, 0, 'tallgrass').setOrigin(0.5, 1);
-      this.grassFront.setVisible(true).setPosition(Math.round(this.player.x), Math.round(this.player.y - 24 * 0.9 + fh + 1)).setDepth(this.player.depth + 0.00001);
+      // pas de découpe : de vrais brins passent devant les jambes et ondulent quand on marche
+      const dryG = b === 'dry' || b === 'tundra', f = this.freeMoving || this.path.length ? Math.floor(this.walkDist / 5) % 3 : Math.floor(this.time.now / 700) % 2 === 0 ? 1 : 0;
+      if (!this.grassFront) this.grassFront = this.add.image(0, 0, 'tallgrass1').setOrigin(0.5, 1);
+      this.grassFront.setTexture(`tallgrass${dryG ? 'D' : ''}${f}`).setVisible(true).setPosition(Math.round(this.player.x), Math.round(this.player.y - 24 * 0.9 + fh + 2)).setDepth(this.player.depth + 0.00001);
     } else this.grassFront?.setVisible(false);
   }
   private bands = new Map<string, { band: Band; sprs: Phaser.GameObjects.Image[]; x: number; y: number; tx: number; ty: number; wait: number; cool: number }>();
@@ -115,11 +117,27 @@ export class WorldScene extends Phaser.Scene {
     this.textures.addCanvas('glow', radial(64, 'rgba(255,150,60,0.55)', 'rgba(255,120,40,0)'));
     this.textures.addCanvas('fire', campfireCanvas());
     for (const k of Object.keys(FOES) as FoeKind[]) this.textures.addCanvas(`foe:${k}`, foeCanvas(k));
-    { // touffe de hautes herbes dessinée devant les jambes
-      const c = document.createElement('canvas'); c.width = 20; c.height = 9; const g = c.getContext('2d')!;
-      const cols = ['#5e6e32', '#7a8a40', '#4a5a2a', '#8a8a48'];
-      for (let i = 0; i < 26; i++) { const x = (i * 7) % 20, h = 4 + (i * 5) % 5; g.fillStyle = cols[i % 4]; g.fillRect(x, 9 - h, 1, h); if (i % 3 === 0) g.fillRect(x + (i % 2 ? 1 : -1), 9 - h - 1, 1, 1); }
-      this.textures.addCanvas('tallgrass', c); }
+    this.textures.addCanvas('crate', crateCanvas());
+    // hautes herbes devant les jambes : 3 images qui ondulent, version verte et version sèche
+    for (const dry of [false, true]) for (let f = 0; f < 3; f++) {
+      const W = 26, H = 15, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!;
+      const base = dry ? ['#5e5430', '#7a6e3e', '#948650', '#b0a064'] : ['#2e3e1c', '#46592a', '#5e7434', '#7c9046'];
+      let sd = 1234 + f * 7;
+      const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+      // ombre douce au pied
+      g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(W / 2, H - 2, 10, 2.5, 0, 0, 7); g.fill();
+      for (let i = 0; i < 46; i++) {
+        const x0 = 1 + rnd() * (W - 2), h = 5 + rnd() * 9 * (1 - Math.abs(x0 - W / 2) / W), sway = (f - 1) * (0.6 + rnd() * 0.8) + (rnd() - 0.5);
+        for (let k = 0; k < h; k++) {
+          const t = k / h, x = Math.round(x0 + sway * t * t * 2), y = H - 1 - k;
+          g.globalAlpha = t > 0.75 ? 0.75 : 1;
+          g.fillStyle = base[Math.min(3, Math.floor(t * 3.2 + rnd() * 0.6))];
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+      g.globalAlpha = 1;
+      this.textures.addCanvas(`tallgrass${dry ? 'D' : ''}${f}`, c);
+    }
     this.player = this.add.sprite(this.s.player.x, this.s.player.y, `pl-${this.s.player.dir}-0`).setOrigin(0.5, 0.9).setDepth(10);
     this.lightImg = this.make.image({ key: 'light', add: false });
     this.H0 = window.matchMedia('(pointer: coarse)').matches ? 230 : 360;
@@ -215,7 +233,11 @@ export class WorldScene extends Phaser.Scene {
     this.biomeMaps.set(k, data.biomes);
     this.flagMaps.set(k, data.flags);
     this.propMaps.set(k, data.props);
-    for (const p of data.pois) this.pois.set(p.id, p);
+    for (const p of data.pois) {
+      if (p.type === 'crate' && this.s.searched.includes(p.id)) continue; // cache vidée : disparue
+      this.pois.set(p.id, p);
+      if (p.type === 'crate' && !this.crateImgs.has(p.id)) this.crateImgs.set(p.id, this.add.image(p.x * TILE + 2, p.y * TILE + 3, 'crate').setOrigin(0).setDepth(10 + (p.y * TILE + 14) / 10000));
+    }
     const w = chunkWanderer(cx, cy, this.s.seed);
     if (w && !this.wild.has(w.id) && !this.s.npcs.some(n => n.id === w.id) && !this.s.gone.includes(w.id)) {
       const b = this.biomeAt(w.tx, w.ty);
@@ -264,7 +286,7 @@ export class WorldScene extends Phaser.Scene {
       const [cx, cy] = k.split(',').map(Number);
       if (cx < x0 - 6 || cx > x1 + 6 || cy < y0 - 6 || cy > y1 + 6) {
         this.biomeMaps.delete(k); this.flagMaps.delete(k); this.propMaps.delete(k);
-        for (const [id, p] of this.pois) if (Math.floor(p.x / CHUNK) === cx && Math.floor(p.y / CHUNK) === cy) this.pois.delete(id);
+        for (const [id, p] of this.pois) if (Math.floor(p.x / CHUNK) === cx && Math.floor(p.y / CHUNK) === cy) { this.pois.delete(id); this.crateImgs.get(id)?.destroy(); this.crateImgs.delete(id); }
       }
     }
   }
@@ -359,11 +381,35 @@ export class WorldScene extends Phaser.Scene {
     const frames = charFrames();
     (Object.keys(frames) as Dir[]).forEach(d => frames[d].forEach((rows, i) => this.textures.addCanvas(`npc:${n.id}:${d}:${i}`, bitmap(rows, npcPal(n.pal), 1))));
   }
+  /** Un compagnon suit la joueuse à quelques pas, en file. */
+  private followStep(n: Npc, idx: number, dt: number) {
+    let e = this.npcSpr.get(n.id);
+    const ang = Math.PI / 2 + (idx - 1) * 0.9, back = 18 + idx * 6;
+    const dir = this.s.player.dir, bx = dir === 'left' ? 1 : dir === 'right' ? -1 : 0, by = dir === 'up' ? 1 : dir === 'down' ? -1 : 0;
+    const tx = this.player.x + (bx ? bx * back : Math.cos(ang) * 14 * (idx - 1)), ty = this.player.y + (by ? by * back : Math.sin(ang) * 8 + 6);
+    if (!e) {
+      this.npcTextures(n);
+      e = { spr: this.add.sprite(tx, ty, `npc:${n.id}:down:0`).setOrigin(0.5, 0.9), tx, ty, wait: 0, walk: 0, dir: 'down', hx: tx, hy: ty };
+      this.npcSpr.set(n.id, e);
+    }
+    const dx = tx - e.spr.x, dy = ty - e.spr.y, d = Math.hypot(dx, dy);
+    if (d > 260) e.spr.setPosition(tx, ty); // trop loin (après un voyage) : il rejoint
+    else if (d > 4) {
+      const step = Math.min(d, (d > 40 ? 70 : 54) * dt), nx = e.spr.x + dx / d * step, ny = e.spr.y + dy / d * step;
+      if (this.walkable(Math.floor(nx / TILE), Math.floor((ny - 2) / TILE))) e.spr.setPosition(nx, ny); else e.spr.setPosition(nx, ny);
+      e.walk += step; e.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      e.spr.setTexture(`npc:${n.id}:${e.dir}:${Math.floor(e.walk / 6) % 4}`);
+    } else e.spr.setTexture(`npc:${n.id}:${e.dir}:0`);
+    e.spr.setDepth(10 + e.spr.y / 10000);
+    n.x = e.spr.x; n.y = e.spr.y;
+  }
   private updateNpcs(dt: number) {
     const v = this.cameras.main.worldView, camp = this.campCenter(), night = darkness(this.s) > 0.5;
     const keep = new Set<string>();
+    const fol = this.followers();
     for (const n of this.allNpcs()) {
       const resident = n.status === 'resident';
+      if (n.follow && resident) { keep.add(n.id); this.followStep(n, fol.indexOf(n), dt); continue; }
       const hx = resident && camp ? camp.x : n.x, hy = resident && camp ? camp.y : n.y;
       let e = this.npcSpr.get(n.id);
       const px = e ? e.spr.x : hx, py = e ? e.spr.y : hy;
@@ -407,12 +453,19 @@ export class WorldScene extends Phaser.Scene {
     const shelter = this.s.structures.some(x => (x.type === 'abri' || x.type === 'dortoir') && x.built);
     const wait = this.s.time - n.lastAsk < 720;
     this.hud.openTalk(n, resident, {
-      chance: recruitChance(n, shelter, this.residents().length, recruitBonus(this.s)), canAsk: !wait, food: !!this.foodInInv(),
+      chance: recruitChance(n, shelter, this.residents().length, recruitBonus(this.s)), canAsk: !wait, food: !!this.foodInInv(), followers: this.followers().length,
       why: wait ? 'Tu lui as déjà demandé récemment : reviens dans quelques heures.' : !shelter ? 'Sans abri construit au camp, peu de survivants acceptent de venir.' : undefined,
     });
   }
-  npcAction(n: Npc, act: 'recruit' | 'gift' | 'dismiss' | 'job', job?: Job) {
+  followers() { return this.s.npcs.filter(n => n.status === 'resident' && n.follow); }
+  npcAction(n: Npc, act: 'recruit' | 'gift' | 'dismiss' | 'job' | 'follow' | 'unfollow', job?: Job) {
     const s = this.s;
+    if (act === 'follow') {
+      if (this.followers().length >= 3) return;
+      n.follow = true; this.hud.close(); this.xp('commandement', 3);
+      this.hud.toast(`${n.name} t'accompagne : il porte 8 kg, aide à fouiller et se bat à tes côtés.`, 4500); return;
+    }
+    if (act === 'unfollow') { n.follow = false; const c = this.campCenter(); if (c) { n.x = c.x; n.y = c.y; } this.hud.close(); this.hud.toast(`${n.name} rentre au camp.`); return; }
     if (act === 'gift') {
       const f = this.foodInInv(); if (!f || !take(s, f)) return;
       n.gifts++; n.hunger = Math.min(100, n.hunger + (f === 'conserve' ? 35 : f === 'biscuits' ? 20 : 8)); n.morale = Math.min(100, n.morale + 5);
@@ -449,6 +502,14 @@ export class WorldScene extends Phaser.Scene {
       const fire = s.structures.some(x => x.type === 'foyer' && (x.fuelUntil || 0) > s.lastHour * 60);
       const cm = campMods(s);
       s.npcs = npcHour(s.npcs, s.lastHour % 24, s.structures, fire, { msg: m => this.hud.toast(m, 4500), morale: cm.morale, prod: cm.prod, loyal: cm.loyal });
+      for (const n of s.npcs.filter(x => x.follow && x.status === 'resident')) {
+        n.hunger = Math.max(0, n.hunger - 3.2); n.thirst = Math.max(0, n.thirst - 4.5);
+        if (n.hunger < 45) for (const [id, v] of [['conserve', 35], ['viande_cuite', 40], ['patate_cuite', 30], ['biscuits', 20], ['baies', 8]] as [ItemId, number][]) if (take(s, id)) { n.hunger = Math.min(100, n.hunger + v); break; }
+        if (n.thirst < 45) { if (take(s, 'eau_propre')) n.thirst = Math.min(100, n.thirst + 35); else if (take(s, 'eau_sale')) n.thirst = Math.min(100, n.thirst + 25); }
+        n.morale = Math.max(0, Math.min(100, n.morale + (n.hunger < 20 || n.thirst < 20 ? -3 : 0.5)));
+        if ((n.hp ?? 100) < 100) n.hp = Math.min(100, (n.hp ?? 100) + 2);
+        if (n.hunger <= 0 && n.thirst <= 0) { n.follow = false; this.hud.toast(`${n.name}, affamé et assoiffé, rentre au camp.`, 4500); }
+      }
       if (s.lastHour % 24 === 0) this.newDay();
     }
     if (s.lastHour < H) s.lastHour = H;
@@ -715,10 +776,11 @@ export class WorldScene extends Phaser.Scene {
       const poi = this.poiAt(t.x, t.y, 1);
       if (!poi || s.searched.includes(poi.id)) return;
       if (poi.solid && darkness(s) > 0.6 && !has(s, 'lampe')) { this.hud.toast('Trop sombre pour fouiller à l\'intérieur sans lampe.'); return; }
-      const min = (SEARCH_MIN[poi.type] ?? 40) * (has(s, 'lampe') ? 0.75 : 1) * (poi.floors && poi.floors > 2 ? 1.5 : 1);
+      const min = (SEARCH_MIN[poi.type] ?? 40) * (has(s, 'lampe') ? 0.75 : 1) * (poi.floors && poi.floors > 2 ? 1.5 : 1) * (1 - 0.12 * this.followers().length);
       const fb = 0.03 * level(s, 'fouille');
       this.startTask({ label: `Fouille : ${poi.name}`, total: min, done: 0, speed: 30, skill: 'fouille', xp: poi.solid ? 8 : 4, onDone: () => {
         s.searched.push(poi.id);
+        if (poi.type === 'crate') { this.crateImgs.get(poi.id)?.destroy(); this.crateImgs.delete(poi.id); this.pois.delete(poi.id); }
         const lr = new RNG(hashStr(poi.id) ^ s.seed);
         const got: string[] = [];
         for (const e of LOOT[poi.type] || LOOT.house) if (lr.chance(Math.min(0.95, e.p + fb))) { const n = lr.int(e.n[0], e.n[1]); add(s, e.id, n); got.push(`+${n} ${ITEMS[e.id].name}`); }
@@ -1007,6 +1069,11 @@ export class WorldScene extends Phaser.Scene {
       this.combat = null;
       if (e.secondWind) prog(this.s).secondWindDay = Math.floor(this.s.time / 1440);
       if (e.result !== 'lose') this.xp('combat', e.hits * 3 + e.kills * 12);
+      for (const a of e.allies) {
+        const n = this.s.npcs.find(x => x.id === a.id); if (!n) continue;
+        n.hp = a.hp;
+        if (a.hp <= 0) { n.hp = 10; n.follow = false; n.morale = Math.max(0, n.morale - 20); const c = this.campCenter(); if (c) { n.x = c.x; n.y = c.y; } this.npcSpr.get(n.id)?.spr.destroy(); this.npcSpr.delete(n.id); this.hud.toast(`${n.name} est gravement blessé et rentre au camp se soigner.`, 5000); }
+      }
       this.s.time += 10;
       const bd = bandId ? this.bands.get(bandId) : null;
       if (e.result === 'win') {
@@ -1019,7 +1086,10 @@ export class WorldScene extends Phaser.Scene {
         this.s.dead = true; this.hud.showDeath(this.s); saveLocal(this.s);
       }
       this.refreshActions();
-    }, combatMods(this.s));
+    }, combatMods(this.s), this.followers().filter(n => (n.hp ?? 100) > 0).map(n => {
+      const g = n.skills.garde;
+      return { id: n.id, name: n.name, hp: Math.min(n.hp ?? 100, 60 + 8 * g), max: 60 + 8 * g, dmg: [3 + g, 6 + 2 * g] as [number, number], acc: 0.68 + 0.04 * g, pal: n.pal };
+    }));
   }
   /** Bandes d'animaux et de pillards : errent autour de leur repaire, poursuivent la joueuse si elle s'approche. */
   private updateBands(dt: number) {

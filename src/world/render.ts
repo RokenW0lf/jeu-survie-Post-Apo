@@ -326,7 +326,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
     if (fl & FLAG_ROAD && h < (bio === 'urban' ? 0.016 : 0.007) && !(tflag[k + 1] & FLAG_SOLID)) {
       const rr = hash2(wx, wy, seed + 402);
       pois.push({ id: `c:${wx}:${wy}`, type: 'car', x: wx, y: wy, w: 2, h: 1, name: rr < 0.4 ? 'Lada rouillée' : rr < 0.7 ? 'Voiture abandonnée' : rr < 0.85 ? 'Épave de camionnette' : 'Bus calciné', roof: rr });
-    } else if (!(fl & FLAG_ROAD) && !block[k] && h > 0.9982) {
+    } else if (!(fl & FLAG_ROAD) && !block[k] && h > 0.99968) { // rares : ~1 cache pour 3 chunks
       const rr = hash2(wx, wy, seed + 403);
       pois.push({ id: `x:${wx}:${wy}`, type: 'crate', x: wx, y: wy, w: 1, h: 1, name: rr < 0.4 ? 'Caisse abandonnée' : rr < 0.7 ? 'Sac de voyageur' : 'Cache de survivant', roof: rr });
     }
@@ -335,7 +335,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
   props.sort((a, b) => a.y - b.y || (a.id < b.id ? -1 : 1));
   for (const p of pois) if (p.type === 'car') drawCar(P, p.x * TILE - X0, p.y * TILE - Y0 + 3, p.roof);
   for (const pr of props) drawProp(P, pr, X0, Y0, true);
-  for (const p of pois) if (p.type === 'crate') drawCrate(P, p.x * TILE - X0 + 4, p.y * TILE - Y0 + 5);
+  // les caches ne sont pas peintes dans le sol : la scène les affiche et les retire une fois fouillées
   for (const b of allB) if (inChunk(b.x, b.y)) pois.push(b);
   const myProps = props.filter(p => p.y >= Y0 && p.y < Y0 + CHUNK_PX && Math.floor(p.x / CHUNK_PX) === chx);
   return { pixels: img, biomes, flags, pois, props: myProps };
@@ -799,6 +799,11 @@ export function drawCar(P: Px, x: number, y: number, r: number) {
   P.rect(x + 2, y + 9, 4, 2, hex('#141414')); P.rect(x + w - 6, y + 9, 4, 2, hex('#141414'));
   for (let k = 0; k < 30; k++) P.blend(x + rng.int(1, w - 2), y + rng.int(1, h - 2), mul(hex('#6a3a22'), 0.7 + rng.next() * 0.5));
   P.rect(x - 1, y, 1, h, OUT, 0.5); P.rect(x + w, y, 1, h, OUT, 0.5);
+}
+/** Image d'une cache (affichée par la scène). */
+export function crateCanvas(): HTMLCanvasElement {
+  const P = new Px(12, 12); drawCrate(P, 2, 2);
+  const c = document.createElement('canvas'); c.width = 12; c.height = 12; c.getContext('2d')!.putImageData(new ImageData(P.d as Uint8ClampedArray<ArrayBuffer>, 12, 12), 0, 0); return c;
 }
 function drawCrate(P: Px, x: number, y: number) {
   const s = 8;

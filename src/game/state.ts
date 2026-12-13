@@ -49,7 +49,9 @@ export function weight(s: GameState) {
   for (const [id, n] of Object.entries(s.inv)) w += ITEMS[id as ItemId].weight * (n || 0);
   return Math.round(w * 10) / 10;
 }
-export const overloaded = (s: GameState) => weight(s) > CARRY_MAX;
+/** Poids transportable : chaque compagnon porte 8 kg de plus. */
+export const capacity = (s: GameState) => CARRY_MAX + 8 * s.npcs.filter(n => n.follow).length;
+export const overloaded = (s: GameState) => weight(s) > capacity(s);
 export function add(s: GameState, id: ItemId, n = 1) { s.inv[id] = (s.inv[id] || 0) + n; }
 export function take(s: GameState, id: ItemId, n = 1): boolean {
   if ((s.inv[id] || 0) < n) return false;

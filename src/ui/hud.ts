@@ -1,11 +1,10 @@
 import './style.css';
 import { ITEMS, ItemId, RECIPES, Recipe } from '../game/items';
 import { bitmap } from '../game/sprites';
-import { clock, GameState, has, phase, raining, weight } from '../game/state';
+import { capacity, clock, GameState, has, phase, raining, weight } from '../game/state';
 import { STRUCTS, StructType, Structure } from '../game/structures';
 import { JOBS, Job, Npc, quote, SKILL_FR, SkillId, TRAITS } from '../game/npc';
 import { CHAR, npcPal } from '../game/sprites';
-import { CARRY_MAX } from '../config';
 import { BRANCHES, canLearn, canResearch, level, MAX_LVL, Perk, PERKS, prog, SKILL_KEYS, SKILLS, Tech, TECH_BRANCHES, TECHS, xpFor } from '../game/progress';
 
 export interface Action { id: string; label: string; key?: string; main?: boolean; disabled?: boolean; }
@@ -21,7 +20,7 @@ export interface HudCallbacks {
   chestMove(st: Structure, id: ItemId, toChest: boolean, all: boolean): void;
   setSpeed(n: number): void;
   openNpcs(): void;
-  npcAction(n: Npc, act: 'recruit' | 'gift' | 'dismiss' | 'job', job?: Job): void;
+  npcAction(n: Npc, act: 'recruit' | 'gift' | 'dismiss' | 'job' | 'follow' | 'unfollow', job?: Job): void;
   openMap(): void;
   learn(p: Perk): void;
   research(t: Tech): void;
@@ -175,7 +174,7 @@ export class Hud {
     document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.classList.toggle('on', Number(b.dataset.sp) === s.speed));
     $('place').textContent = place;
     const w = weight(s);
-    $('weight').innerHTML = `Sac ${w.toFixed(1).replace('.', ',')} / ${CARRY_MAX} kg${w > CARRY_MAX ? ' · <span style="color:var(--red)">surchargée</span>' : ''}`;
+    $('weight').innerHTML = `Sac ${w.toFixed(1).replace('.', ',')} / ${capacity(s)} kg${w > capacity(s) ? ' · <span style="color:var(--red)">surchargée</span>' : ''}`;
     // barre rapide : consommables possédés
     const quick = (Object.keys(s.inv) as ItemId[]).filter(id => ITEMS[id].use).slice(0, 6);
     const sig = quick.map(id => id + s.inv[id]).join('|');
@@ -238,7 +237,7 @@ export class Hud {
     const s = this.getState(), m = $('modal');
     this.lastInvSig = JSON.stringify(s.inv) + (s.prog?.wear || '');
     const ids = Object.keys(s.inv) as ItemId[];
-    m.innerHTML = `<div class="title">Sac · ${weight(s).toFixed(1).replace('.', ',')} / ${CARRY_MAX} kg <span style="float:right;cursor:pointer" id="mclose">✕</span></div>` +
+    m.innerHTML = `<div class="title">Sac · ${weight(s).toFixed(1).replace('.', ',')} / ${capacity(s)} kg <span style="float:right;cursor:pointer" id="mclose">✕</span></div>` +
       (prog(s).wear ? `<div class="row"><div class="grow">Porté : <b>${ITEMS[prog(s).wear!].name}</b> <span class="muted">· ${ITEMS[prog(s).wear!].desc}</span></div><button id="unwear">Retirer</button></div>` : '') +
       (ids.length ? '' : '<div class="muted">Le sac est vide.</div>');
     for (const id of ids) {
@@ -392,7 +391,7 @@ export class Hud {
       return box;
     };
     m.innerHTML = `<div class="title">Coffre <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="muted">Sac · ${weight(s).toFixed(1).replace('.', ',')} / ${CARRY_MAX} kg</div><div id="cSac"></div></div><div><div class="muted">Coffre</div><div id="cBox"></div></div></div>`;
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="muted">Sac · ${weight(s).toFixed(1).replace('.', ',')} / ${capacity(s)} kg</div><div id="cSac"></div></div><div><div class="muted">Coffre</div><div id="cBox"></div></div></div>`;
     $('cSac').appendChild(list(s.inv, true)); $('cBox').appendChild(list(st.store, false));
     $('mclose').onclick = () => this.close();
   }
@@ -401,7 +400,7 @@ export class Hud {
     return [['Faim', n.hunger, '#c48c46'], ['Soif', n.thirst, '#4682b0'], ['Moral', n.morale, '#8ab060'], ['Loyauté', n.loyalty, '#b08ac0']]
       .map(([l, v, c]) => `<div class="stat"><span>${l}</span><div class="bar"><i style="--c:${c};width:${Math.round(v as number)}%"></i></div></div>`).join('');
   }
-  openTalk(n: Npc, resident: boolean, info: { chance: number; canAsk: boolean; why?: string; food: boolean }) {
+  openTalk(n: Npc, resident: boolean, info: { chance: number; canAsk: boolean; why?: string; food: boolean; followers: number }) {
     this.modalOpen = 'talk';
     const m = $('modal');
     const traits = n.traits.map(t => `<span title="${TRAITS[t].desc}">${TRAITS[t].name}</span>`).join(' · ');
@@ -424,6 +423,8 @@ export class Hud {
       sel.onchange = () => this.cb.npcAction(n, 'job', sel.value as Job);
       const lab = document.createElement('label'); lab.textContent = 'Tâche : '; lab.appendChild(sel); btns.appendChild(lab);
       mk('Donner à manger', () => this.cb.npcAction(n, 'gift'), false, !info.food);
+      if (n.follow) mk('Renvoyer au camp', () => this.cb.npcAction(n, 'unfollow'));
+      else mk(`Emmener avec moi (${info.followers}/3)`, () => this.cb.npcAction(n, 'follow'), true, info.followers >= 3 || (n.hp ?? 100) < 40);
       mk('Renvoyer du camp', () => { if (confirm(`Renvoyer ${n.name} ?`)) this.cb.npcAction(n, 'dismiss'); });
     }
     m.style.display = 'block';
@@ -437,7 +438,7 @@ export class Hud {
     for (const n of list) {
       const row = document.createElement('div'); row.className = 'row';
       row.appendChild(this.npcPortrait(n));
-      row.insertAdjacentHTML('beforeend', `<div class="grow"><b>${n.name}</b> <span class="muted">· ${JOBS[n.job].name} · ${n.traits.map(t => TRAITS[t].name).join(', ')}</span><div style="max-width:320px">${this.npcBars(n)}</div></div>`);
+      row.insertAdjacentHTML('beforeend', `<div class="grow"><b>${n.name}</b> <span class="muted">· ${n.follow ? 'Compagnon' : JOBS[n.job].name} · ${n.traits.map(t => TRAITS[t].name).join(', ')}</span><div style="max-width:320px">${this.npcBars(n)}</div></div>`);
       const sel = document.createElement('select');
       sel.innerHTML = (Object.keys(JOBS) as Job[]).map(j => `<option value="${j}" ${j === n.job ? 'selected' : ''}>${JOBS[j].name}</option>`).join('');
       sel.onchange = () => this.cb.npcAction(n, 'job', sel.value as Job);

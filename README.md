@@ -6,6 +6,12 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.9 — Compagnons
+- Emmène jusqu'à 3 habitants du camp (fenêtre de dialogue → « Emmener avec moi ») : ils te suivent, portent 8 kg chacun, accélèrent les fouilles et se battent à tes côtés.
+- Ils mangent et boivent dans ton sac ; s'ils tombent au combat, ils rentrent au camp se soigner.
+- Caches de survivants bien plus rares ; elles disparaissent une fois fouillées.
+- Nouvel effet des hautes herbes : des brins qui ondulent devant les jambes au rythme des pas.
+
 ## Nouveautés 0.8 — Bâtiments orientés
 
 - **Bâtiments tournés le long des rues**, à n'importe quel angle : on voit leurs côtés, leur arrière, leurs pignons ; la porte donne sur la rue.
