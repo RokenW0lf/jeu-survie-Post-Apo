@@ -7,6 +7,9 @@ import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
 import type { Route } from '../world/route';
+import { Band, chunkBand, FOES, FoeKind, foeCanvas, travelEncounter } from './fauna';
+import { Combat } from '../ui/combat';
+import { biomeOf, fields, roadDist } from '../world/gen';
 import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
 import { bitmap, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
@@ -46,6 +49,9 @@ export class WorldScene extends Phaser.Scene {
   private travel: { route: Route; name: string; t: number; lastHour: number } | null = null;
   private arriving = false;
   private dugSet = new Set<string>();
+  private bands = new Map<string, { band: Band; sprs: Phaser.GameObjects.Image[]; x: number; y: number; tx: number; ty: number; wait: number; cool: number }>();
+  private combat: Combat | null = null;
+  private evClock = 0;
   private dugImgs = new Map<string, Phaser.GameObjects.Image>();
   private pois = new Map<string, Poi>();
   private player!: Phaser.GameObjects.Sprite;
@@ -75,6 +81,7 @@ export class WorldScene extends Phaser.Scene {
     this.textures.addCanvas('light', radial(64));
     this.textures.addCanvas('glow', radial(64, 'rgba(255,150,60,0.55)', 'rgba(255,120,40,0)'));
     this.textures.addCanvas('fire', campfireCanvas());
+    for (const k of Object.keys(FOES) as FoeKind[]) this.textures.addCanvas(`foe:${k}`, foeCanvas(k));
     this.player = this.add.sprite(this.s.player.x, this.s.player.y, `pl-${this.s.player.dir}-0`).setOrigin(0.5, 0.9).setDepth(10);
     this.lightImg = this.make.image({ key: 'light', add: false });
     this.H0 = window.matchMedia('(pointer: coarse)').matches ? 230 : 360;
@@ -163,6 +170,11 @@ export class WorldScene extends Phaser.Scene {
     if (w && !this.wild.has(w.id) && !this.s.npcs.some(n => n.id === w.id) && !this.s.gone.includes(w.id)) {
       const b = this.biomeAt(w.tx, w.ty);
       if (b !== 'deep' && b !== 'shallow' && b !== 'ash' && b !== 'toxic' && b !== 'peak' && this.walkable(w.tx, w.ty)) this.wild.set(w.id, makeNpc(w.id, w.tx * TILE + 8, w.ty * TILE + 12));
+    }
+    const band = chunkBand(cx, cy, this.s.seed, (x, y) => this.biomeAt(x, y), (x, y) => this.walkable(x, y));
+    if (band && !this.bands.has(band.id) && !(this.s.cleared[band.id] && this.s.time < this.s.cleared[band.id] + 4 * 1440)) {
+      const sprs = band.kinds.map(k => this.add.image(band.x, band.y, `foe:${k}`).setOrigin(0.5, 0.9));
+      this.bands.set(band.id, { band, sprs, x: band.x, y: band.y, tx: band.x, ty: band.y, wait: 2, cool: 0 });
     }
     const v = this.cameras.main.worldView;
     if (cx * CPX > v.right + 2 * CPX || (cx + 1) * CPX < v.x - 2 * CPX || cy * CPX > v.bottom + 2 * CPX || (cy + 1) * CPX < v.y - 2 * CPX) return;
@@ -557,7 +569,7 @@ export class WorldScene extends Phaser.Scene {
         }
       } });
     } else if (id === 'wood') {
-      this.startTask({ label: 'Ramasser du bois', total: has(s, 'couteau') || has(s, 'couteau_pierre') ? 14 : 20, done: 0, speed: 30, onDone: () => { const n = rng.int(1, 2); add(s, 'bois', n); this.hud.toast(`+${n} Bois`); } });
+      this.startTask({ label: 'Ramasser du bois', total: has(s, 'hache') ? 9 : has(s, 'couteau') || has(s, 'couteau_pierre') ? 14 : 20, done: 0, speed: 30, onDone: () => { const n = rng.int(1, 2); add(s, 'bois', n); this.hud.toast(`+${n} Bois`); } });
     } else if (id === 'dig') {
       const cells = this.peakNear();
       if (!cells.length || !has(s, 'pioche')) return;
@@ -597,7 +609,7 @@ export class WorldScene extends Phaser.Scene {
   canCraft(r: Recipe): { ok: boolean; why?: string } {
     for (const [id, n] of Object.entries(r.needs)) if (!has(this.s, id as ItemId, n!)) return { ok: false, why: `Il manque : ${ITEMS[id as ItemId].name}` };
     for (const t of r.tools || []) if (!has(this.s, t)) return { ok: false, why: `Outil requis : ${ITEMS[t].name}` };
-    if (r.id === 'eau' && !this.nearFire()) return { ok: false, why: 'Il faut un feu de camp allumé à proximité.' };
+    if ((r.id === 'eau' || r.id === 'viande') && !this.nearFire()) return { ok: false, why: 'Il faut un feu de camp allumé à proximité.' };
     return { ok: true };
   }
   craft(r: Recipe) {
@@ -767,6 +779,14 @@ export class WorldScene extends Phaser.Scene {
     if (Math.floor(s.time / 60) > s.lastHour) this.simulateCamp();
     this.fogTimer += minutes;
     if (this.fogTimer > 6) { this.fogTimer = 0; this.revealAround(); }
+    this.evClock += minutes;
+    if (this.evClock > 45 && tr.t > 20 && tr.t < r.minutes - 10) {
+      this.evClock = 0;
+      const b = biomeOf(fields(x, y, s.seed));
+      const near = settlementsNear(x, y, s.seed, 30).length > 0 || roadDist(x, y, s.seed).d < 15;
+      const ev = travelEncounter(b, near, Math.random);
+      if (ev) { this.travelEvent(ev, tr.name); return; }
+    }
     this.map.travelTick();
     if (s.stats.health <= 0) { this.travel = null; return; }
     if (tr.t >= r.minutes) { this.travel = null; this.hud.toast(`Arrivée : <b>${tr.name}</b>`, 4000); this.arrive(); return; }
@@ -774,11 +794,83 @@ export class WorldScene extends Phaser.Scene {
     else if (s.stats.energy <= 1) this.stopTravel('Épuisée, tu dois t\'arrêter pour dormir.');
   }
 
+  private travelEvent(ev: { foes?: FoeKind[]; cache?: boolean; survivor?: boolean }, dest: string) {
+    const s = this.s;
+    if (ev.cache) {
+      const lr = new RNG((Math.random() * 1e9) | 0), got: string[] = [];
+      for (const e of LOOT.crate) if (lr.chance(e.p)) { const n = lr.int(e.n[0], e.n[1]); add(s, e.id, n); got.push(`+${n} ${ITEMS[e.id].name}`); }
+      this.hud.toast(`En chemin, tu trouves une cache abandonnée : ${got.join(' · ') || 'vide, hélas.'}`, 5000);
+      return;
+    }
+    this.travel = null;
+    this.arrive();
+    if (ev.survivor) {
+      const n = makeNpc(`t:${Math.floor(s.time)}`, this.player.x + 18, this.player.y + 4);
+      this.wild.set(n.id, n);
+      this.hud.toast(`En route vers ${dest}, tu croises un survivant : ${n.name}. Va lui parler.`, 5000);
+      return;
+    }
+    const foes = ev.foes!, d = FOES[foes[0]];
+    this.startCombat(foes, `Embuscade en chemin : ${foes.length > 1 ? `${foes.length} ${d.plural.toLowerCase()}` : d.name.toLowerCase()}`, null);
+  }
+  /** Lance un combat ; le temps du monde s'arrête pendant l'affrontement. */
+  startCombat(kinds: FoeKind[], title: string, bandId: string | null) {
+    if (this.combat || this.s.dead) return;
+    this.path = []; this.task = null; this.hud.progress(null); this.hud.close();
+    this.combat = new Combat(this.s, kinds, title, e => {
+      this.combat = null;
+      this.s.time += 10;
+      const bd = bandId ? this.bands.get(bandId) : null;
+      if (e.result === 'win') {
+        if (bandId) { this.s.cleared[bandId] = this.s.time; bd?.sprs.forEach(x => x.destroy()); this.bands.delete(bandId); }
+        this.hud.toast(`Victoire. ${e.loot.join(' · ')}`, 4500);
+      } else if (e.result === 'fled') {
+        if (bd) bd.cool = 15;
+        this.hud.toast('Tu t\'es échappée. Éloigne-toi vite.', 3500);
+      } else {
+        this.s.dead = true; this.hud.showDeath(this.s); saveLocal(this.s);
+      }
+      this.refreshActions();
+    });
+  }
+  /** Bandes d'animaux et de pillards : errent autour de leur repaire, poursuivent la joueuse si elle s'approche. */
+  private updateBands(dt: number) {
+    const v = this.cameras.main.worldView, px = this.player.x, py = this.player.y;
+    for (const [id, e] of this.bands) {
+      const far = e.x < v.x - 600 || e.x > v.right + 600 || e.y < v.y - 600 || e.y > v.bottom + 600;
+      if (far) { if (Math.hypot(e.x - px, e.y - py) > 4000) { e.sprs.forEach(x => x.destroy()); this.bands.delete(id); } continue; }
+      const lead = FOES[e.band.kinds[0]];
+      const aggro = Math.max(...e.band.kinds.map(k => FOES[k].aggro)) * TILE * (darkness(this.s) > 0.5 ? 1.3 : 1);
+      const d = Math.hypot(px - e.x, py - e.y);
+      e.cool = Math.max(0, e.cool - dt);
+      let speed = 14;
+      if (!this.s.dead && e.cool <= 0 && d < aggro && dt > 0) {
+        e.tx = px; e.ty = py; speed = lead.speed; e.wait = 0;
+        if (d < 14) {
+          const n = e.band.kinds.length, nm = n > 1 ? `${n} ${lead.plural.toLowerCase()}` : lead.name.toLowerCase();
+          this.startCombat(e.band.kinds, `Attaque : ${nm}`, id);
+          return;
+        }
+      } else if (e.wait > 0) { e.wait -= dt; }
+      else if (Math.hypot(e.tx - e.x, e.ty - e.y) < 2) { e.tx = e.band.x + (Math.random() - 0.5) * 120; e.ty = e.band.y + (Math.random() - 0.5) * 90; e.wait = 2 + Math.random() * 5; }
+      const dx = e.tx - e.x, dy = e.ty - e.y, dd = Math.hypot(dx, dy);
+      if (dd > 1 && e.wait <= 0 && dt > 0) {
+        const st = Math.min(dd, speed * dt), nx = e.x + dx / dd * st, ny = e.y + dy / dd * st;
+        if (this.walkable(Math.floor(nx / TILE), Math.floor(ny / TILE))) { e.x = nx; e.y = ny; } else { e.tx = e.x; e.ty = e.y; e.wait = 1; }
+      }
+      e.sprs.forEach((sp, i) => {
+        const ox = i === 0 ? 0 : (i % 2 ? -12 : 12), oy = i === 0 ? 0 : -6 - (i >> 1) * 6;
+        sp.setPosition(Math.round(e.x + ox), Math.round(e.y + oy)).setFlipX(dx < -0.5).setDepth(10 + (e.y + oy) / 10000);
+      });
+    }
+  }
+
   // ---------------- passer derrière les objets ----------------
   /** Redessine par-dessus les personnages les arbres et bâtiments situés devant eux. */
   private updateOverlays() {
     const chars: { x: number; y: number }[] = [{ x: this.player.x, y: this.player.y }];
     for (const e of this.npcSpr.values()) chars.push({ x: e.spr.x, y: e.spr.y });
+    for (const b of this.bands.values()) for (const sp of b.sprs) if (Math.abs(sp.x - this.player.x) < 300 && Math.abs(sp.y - this.player.y) < 200) chars.push({ x: sp.x, y: sp.y });
     const need = new Map<string, Prop>();
     const near = (pr: Prop, c: { x: number; y: number }) => pr.y > c.y && c.x + 7 > pr.bx && c.x - 7 < pr.bx + pr.bw && c.y > pr.by && c.y - 22 < pr.by + pr.bh;
     const cand: Prop[] = [];
@@ -803,6 +895,7 @@ export class WorldScene extends Phaser.Scene {
 
   update(_t: number, delta: number) {
     const rdt = Math.min(0.1, delta / 1000), s = this.s;
+    if (this.combat) return;
     if (this.travel && !s.dead) {
       this.stepTravel(rdt);
       this.uiTimer += rdt;
@@ -858,6 +951,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.player.setDepth(10 + this.player.y / 10000);
     this.updateNpcs(dt);
+    this.updateBands(dt);
     this.ovTimer += rdt; this.fogTimer += rdt;
     if (this.ovTimer > 0.08) { this.ovTimer = 0; this.updateOverlays(); }
     if (this.fogTimer > 1) { this.fogTimer = 0; this.revealAround(); }

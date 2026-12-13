@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.4 — Nouveau monde**
+Version en ligne : **0.5 — Dangers**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -70,11 +70,14 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Voyage façon Day R sur la grande carte : destination, itinéraire, coûts (distance, durée, faim, soif, énergie, heure d'arrivée), arrêt possible
 - [x] Coûts du trajet affichés avant de partir
 - [x] Bâtiments infranchissables : on fouille depuis la porte
-- [ ] Événements en route (rencontres, embuscades, survivants)
-- [ ] Animaux et faune (loups, sangliers, ours)
-- [ ] Ennemis (pillards, mutants)
-- [ ] Combat au tour par tour sur grille
-- [ ] Armes, munitions, armures
+- [x] Événements pendant les voyages : embuscades (loups, ours, pillards près des routes et des villes), caches trouvées, survivants croisés
+- [x] Faune : meutes de loups, sangliers, ours, selon le biome ; plus agressifs la nuit ; reviennent quelques jours après avoir été vaincus
+- [x] Pillards (dont pillards armés) dans les ruines des villes
+- [ ] Mutants, chiens errants, animaux paisibles à chasser (cerfs, lièvres)
+- [x] Combat au tour par tour sur grille 9 × 5 : 4 points d'action (avancer, frapper, tirer, se soigner), fuite, butin
+- [x] Armes : poings, couteaux, gourdin, hache, fusil de chasse et cartouches
+- [ ] Armures et vêtements de protection ; durabilité des armes
+- [ ] Viser une partie du corps, couverts sur la grille, compagnons au combat
 - [ ] Transports : charrette, vélo, bateau, moto, voiture, camion, train
 
 ## 4. Ressources et fabrication (§7)
@@ -85,7 +88,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Durabilité et réparation des objets
 - [ ] Démontage d'objets
 - [ ] Péremption de la nourriture
-- [ ] Cuisine, chasse, pêche
+- [x] Viande crue (risque de maladie) et viande grillée au feu ; peaux de bêtes
+- [ ] Cuisine élaborée, pêche, pièges de chasse
 
 ## 5. Construction (§8)
 - [x] Placement avec aperçu (vert/rouge), chantier sur place, avancement conservé si interrompu

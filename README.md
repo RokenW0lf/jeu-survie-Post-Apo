@@ -6,6 +6,14 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.5 — Dangers
+
+- **Faune** : meutes de loups, sangliers et ours selon le biome, plus agressifs la nuit.
+- **Pillards** dans les ruines des villes, certains armés de fusils.
+- **Combat au tour par tour** sur une grille : 4 points d'action pour avancer, frapper, tirer ou se soigner ; on peut tenter de fuir.
+- **Événements en voyage** sur la grande carte : embuscades, caches abandonnées, survivants croisés.
+- **Armes** : gourdin, hache (récolte du bois plus rapide), fusil de chasse et cartouches. **Viande** à faire griller au feu, **peaux** de bêtes.
+
 ## Nouveautés 0.4 — Nouveau monde
 
 - **Monde plus réaliste** : continents et océans, grandes chaînes de montagnes, rivières qui naissent en ruisseaux et grossissent jusqu'à la mer, lacs, champs cultivés autour des villages.

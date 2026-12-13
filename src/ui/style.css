@@ -159,3 +159,13 @@ select { font-family: var(--font); background: #2a241c; color: var(--ink); borde
   .wm-btns button { min-width: 44px; height: 44px; }
   .wm-info { width: min(560px, 70vw); left: auto; right: calc(env(safe-area-inset-right, 0px) + 10px); transform: none; font-size: 12px; }
 }
+
+/* Combat */
+#combat { position: fixed; inset: 0; z-index: 60; display: none; place-items: center; background: rgba(5,4,3,.6); }
+.cb-box { width: min(560px, 96vw); text-shadow: 0 1px 0 #000; }
+#cbc { width: 100%; image-rendering: pixelated; border: 2px solid #120f0b; border-radius: 4px; box-shadow: inset 0 0 0 1px #8a7652; display: block; cursor: pointer; touch-action: none; }
+.cb-info { display: flex; justify-content: space-between; gap: 10px; margin: 6px 0; font-size: .95em; }
+.apdot { color: var(--amber); } .apdot.off { color: #4a4030; }
+.cb-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
+.cb-log { margin-top: 6px; font-size: .9em; min-height: 3.6em; color: var(--ink); }
+@media (pointer: coarse) { .cb-box { width: min(640px, 92vw); padding: 6px 10px; font-size: 12px; } #cbc { max-height: 52vh; width: auto; margin: 0 auto; } .cb-btns button { padding: 9px 12px; } }
