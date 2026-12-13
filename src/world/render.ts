@@ -179,6 +179,18 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
     SH[j * (CHUNK + 1) + i] = 1 + Math.max(-0.3, Math.min(0.3, ((g(i - 1, j).e - g(i + 1, j).e) * 0.8 + (g(i, j - 1).e - g(i, j + 1).e)) * 55));
   const P = new Px(CHUNK_PX, CHUNK_PX);
   const img = P.d;
+  // bruits basse fréquence échantillonnés tous les 4 px puis interpolés (bien plus rapide, rendu identique à l'œil)
+  const CG = CHUNK_PX / 4 + 2, CGY = (CHUNK_PX + 16) / 4 + 2;
+  const coarse = (sc: number, so: number) => {
+    const a = new Float32Array(CG * CGY);
+    for (let j = 0; j < CGY; j++) for (let i = 0; i < CG; i++) a[j * CG + i] = vnoise((X0 + i * 4) / sc, (Y0 - 12 + j * 4) / sc, seed + so);
+    return a;
+  };
+  const sample = (a: Float32Array, px: number, py: number) => {
+    const fx = px / 4, fy = (py + 12) / 4, i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * CG + i;
+    return a[k] * (1 - u) * (1 - v) + a[k + 1] * u * (1 - v) + a[k + CG] * (1 - u) * v + a[k + CG + 1] * u * v;
+  };
+  const NZ26 = coarse(26, 95), NZ80 = coarse(80, 61), NZ70 = coarse(70, 6), NZ23 = coarse(23, 7), NZ11 = coarse(11, 120), NZ13 = coarse(13, 121), NZ7 = coarse(7, 63);
   // niveaux de relief (terrasses) : altitude au pixel, de 3 px au-dessus à 4 px en dessous du chunk
   const LV = new Int16Array(CHUNK_PX * (CHUNK_PX + 13));
   for (let ry = 0; ry < CHUNK_PX + 13; ry++) {
@@ -186,7 +198,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
     for (let px = 0; px < CHUNK_PX; px++) {
       const fx = px / TILE, i = Math.floor(fx), u = fx - i;
       const e = g(i, j).e * (1 - u) * (1 - v) + g(i + 1, j).e * u * (1 - v) + g(i, j + 1).e * (1 - u) * v + g(i + 1, j + 1).e * u * v;
-      LV[ry * CHUNK_PX + px] = e < SEA ? -1 : Math.floor((e - SEA + (vnoise((X0 + px) / 26, (Y0 + py) / 26, seed + 95) - 0.5) * 0.007 + (vnoise((X0 + px) / 5, (Y0 + py) / 5, seed + 96) - 0.5) * 0.0012) / RELIEF_STEP);
+      LV[ry * CHUNK_PX + px] = e < SEA ? -1 : Math.floor((e - SEA + (sample(NZ26, px, py) - 0.5) * 0.007 + (vnoise((X0 + px) / 5, (Y0 + py) / 5, seed + 96) - 0.5) * 0.0012) / RELIEF_STEP);
     }
   }
   const lv = (px: number, py: number) => LV[(py + 9) * CHUNK_PX + Math.max(0, Math.min(CHUNK_PX - 1, px))];
@@ -207,7 +219,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
       const ekk = (py + M * TILE) * EPX + px + M * TILE;
       // béton au pixel près, bord irrégulier (la tuile de jeu reste celle calculée plus haut)
       if (zone[tk] && bio !== 'deep' && bio !== 'shallow' && bio !== 'peak') {
-        const urb = block[tk] || rD[ekk] < 3.6 + 1.2 * vnoise(gx / 80, gy / 80, seed + 61) + (hash2(gx >> 1, gy >> 1, seed + 62) - 0.5) * 0.9 + (vnoise(gx / 7, gy / 7, seed + 63) - 0.5) * 1.2;
+        const urb = block[tk] || rD[ekk] < 3.6 + 1.2 * sample(NZ80, px, py) + (hash2(gx >> 1, gy >> 1, seed + 62) - 0.5) * 0.9 + (sample(NZ7, px, py) - 0.5) * 1.2;
         hu = urb ? 1 : 0;
       }
       if (hu === 1 && bio !== 'deep' && bio !== 'shallow') bio = 'urban';
@@ -220,11 +232,17 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
       let col: C3;
       if (ocean || fresh) {
         const deep = ocean ? f.e < SEA - 0.03 : wDeep[ek] === 1;
-        const [c1, c2] = PAL[deep ? 'deep' : 'shallow'];
-        col = mix(c1, c2, n);
-        if (ocean) col = mix(col, PAL.deep[0], Math.min(1, (SEA - f.e) * 6));
+        const shc = mix(PAL.shallow[0], PAL.shallow[1], n), dpc = mix(PAL.deep[0], PAL.deep[1], n);
+        if (ocean) { // dégradé continu de la côte vers le large (plus de marche entre eau peu profonde et profonde)
+          const d0 = Math.min(1, (SEA - f.e) / 0.05), t = d0 * d0 * (3 - 2 * d0);
+          col = mix(mix(shc, dpc, t), PAL.deep[0], Math.min(1, Math.max(0, (SEA - 0.05 - f.e) * 6)));
+        } else col = deep ? dpc : shc;
+        // embouchure : pas de bord net, le chenal profond de la rivière s'éteint avant la côte et l'écume ne barre pas l'embouchure
+        if (!ocean && deep && f.e < SEA + 0.012) col = mix(col, mix(PAL.shallow[0], PAL.shallow[1], n), 1 - (f.e - SEA) / 0.012);
+        const mouth = ocean && wn < 1.4 ? Math.max(0, 1 - (SEA - f.e) / 0.03) * Math.min(1, (1.4 - wn) / 1.1) : 0;
+        if (mouth > 0) col = mix(col, mix(PAL.shallow[0], PAL.shallow[1], n), mouth * 0.6); // eau douce qui se mêle doucement à la mer
         const sh = ocean ? (SEA - f.e) : (1 - wn) * 0.05;
-        if (sh < 0.006) col = mix(col, hex('#5f7c84'), 0.45);
+        if (sh < (ocean ? 0.0015 : 0.006) && wn > 1.3 && !(fresh && f.e < SEA + 0.012)) col = mix(col, hex('#5f7c84'), ocean ? 0.35 : 0.45);
         if (pm(gy, 5) === 2 && hash2(Math.floor(gx / 6), gy, seed + 3) < 0.22) col = mul(col, 1.28);
         if (rn < 1) { // pont
           const k = rK[ek];
@@ -237,7 +255,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
         col = mix(c1, c2, n);
         if (!hu && bio !== 'peak' && bio !== 'urban') {
           // biomes voisins qui s'interpénètrent : on bruite humidité et température pour la couleur
-          const jm = (vnoise(gx / 11, gy / 11, seed + 120) - 0.5) * 0.06 + (gr - 0.5) * 0.03, jt = (vnoise(gx / 13, gy / 13, seed + 121) - 0.5) * 0.06 + (hash2(gx, gy, seed + 122) - 0.5) * 0.03;
+          const jm = (sample(NZ11, px, py) - 0.5) * 0.06 + (gr - 0.5) * 0.03, jt = (sample(NZ13, px, py) - 0.5) * 0.06 + (hash2(gx, gy, seed + 122) - 0.5) * 0.03;
           const fA = { e: Math.max(f.e, SEA + 0.005), m: f.m + jm, t: f.t + jt, tox: f.tox }, fB = { e: fA.e, m: f.m - jm * 0.7, t: f.t - jt * 0.7, tox: f.tox };
           const bA = biomeOf(fA), bB = biomeOf(fB), okB = (x: Biome) => x !== 'deep' && x !== 'shallow' && x !== 'peak' && x !== 'urban' && x !== 'sand';
           const ca = okB(bA) ? mix(PAL[bA][0], PAL[bA][1], n) : col, cb = okB(bB) ? mix(PAL[bB][0], PAL[bB][1], n) : col;
@@ -245,7 +263,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
           if (okB(bA)) bio = bA === 'grass' || bA === 'dry' || bA === 'tundra' ? bA : bio;
         }
         // grandes taches de teinte : herbe plus verte, plus sèche, plus sombre
-        const n2 = vnoise(gx / 70, gy / 70, seed + 6), n3 = vnoise(gx / 23, gy / 23, seed + 7);
+        const n2 = sample(NZ70, px, py), n3 = sample(NZ23, px, py);
         if (bio === 'grass' || bio === 'dry' || bio === 'tundra') col = mix(col, n2 > 0.5 ? hex('#5e6a36') : hex('#76693e'), Math.abs(n2 - 0.5) * 0.9);
         col = mul(col, (0.9 + 0.2 * gr) * (0.93 + 0.14 * n3));
         if (paintField) {
@@ -942,7 +960,13 @@ export function paintGrass(P: Px, ox: number, oy: number, x0: number, y0: number
   for (let gy = Math.max(y0, Math.floor(minBase) + 1); gy < y1; gy++) for (let gx = x0; gx < x1; gx++) {
     const h = hash2(gx, gy, seed + 81); if (h > 0.085) continue;
     const kd = kind(Math.floor(gx / TILE), Math.floor(gy / TILE)); if (!kd) continue;
-    const d = grassDens(gx, gy, seed, kd === 3); if (h > 0.085 * d) continue;
+    let d = grassDens(gx, gy, seed, kd === 3);
+    { // fondu vers les tuiles sans herbe : pas de bord en escalier
+      const tx = Math.floor(gx / TILE), ty = Math.floor(gy / TILE), fx = gx / TILE - tx, fy = gy / TILE - ty, jt = hash2(gx, gy, seed + 83) * 0.5;
+      if (!kind(tx - 1, ty)) d *= Math.min(1, fx * 1.6 + jt); if (!kind(tx + 1, ty)) d *= Math.min(1, (1 - fx) * 1.6 + jt);
+      if (!kind(tx, ty - 1)) d *= Math.min(1, fy * 1.6 + jt); if (!kind(tx, ty + 1)) d *= Math.min(1, (1 - fy) * 1.6 + jt);
+    }
+    if (h > 0.085 * d) continue;
     const pal = kd === 2 ? GR_D : GR_G, r = new RNG(Math.floor(hash2(gx, gy, seed + 82) * 1e9));
     const wind = (vnoise(gx / 40, gy / 40, seed + 90) - 0.5) * 3;
     const n = r.int(3, 5), H = (7 + r.int(0, 5)) * (0.5 + 0.5 * d);

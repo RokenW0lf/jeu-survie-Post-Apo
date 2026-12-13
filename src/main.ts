@@ -87,7 +87,7 @@ const hud = new Hud({
 }, () => state);
 scene.s = state; scene.hud = hud;
 (window as any).__state = state; // aide au débogage (console)
-(window as any).__debug = { scene, makeNpc, fields };
+(window as any).__debug = { scene, makeNpc, fields, terrainAt };
 
 new Phaser.Game({
   type: Phaser.AUTO,

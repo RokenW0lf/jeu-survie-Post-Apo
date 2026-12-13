@@ -1,6 +1,7 @@
+import { itemIcon } from './icons';
 import './style.css';
 import { ITEMS, ItemId, RECIPES, Recipe } from '../game/items';
-import { bitmap } from '../game/sprites';
+import { bitmap, charBitmap } from '../game/sprites';
 import { capacity, clock, GameState, has, phase, raining, weight } from '../game/state';
 import { STRUCTS, StructType, Structure } from '../game/structures';
 import { JOBS, Job, Npc, quote, SKILL_FR, SkillId, TRAITS } from '../game/npc';
@@ -28,13 +29,7 @@ export interface HudCallbacks {
 }
 
 const $ = (id: string) => document.getElementById(id)!;
-const iconCache = new Map<string, HTMLCanvasElement>();
-function icon(id: ItemId) {
-  if (!iconCache.has(id)) iconCache.set(id, bitmap(ITEMS[id].icon, ITEMS[id].pal, 1));
-  const src = iconCache.get(id)!, c = document.createElement('canvas');
-  c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0);
-  return c;
-}
+const icon = (id: ItemId) => itemIcon(id);
 
 export class Hud {
   private toastTimer = 0;
@@ -395,7 +390,7 @@ export class Hud {
     $('cSac').appendChild(list(s.inv, true)); $('cBox').appendChild(list(st.store, false));
     $('mclose').onclick = () => this.close();
   }
-  private npcPortrait(n: Npc) { const c = bitmap(CHAR.down.slice(0, 14), npcPal(n.pal), 1); c.className = 'npcp'; return c; }
+  private npcPortrait(n: Npc) { const c = charBitmap(CHAR.down.slice(0, 14), npcPal(n.pal)); c.className = 'npcp'; return c; }
   private npcBars(n: Npc) {
     return [['Faim', n.hunger, '#c48c46'], ['Soif', n.thirst, '#4682b0'], ['Moral', n.morale, '#8ab060'], ['Loyauté', n.loyalty, '#b08ac0']]
       .map(([l, v, c]) => `<div class="stat"><span>${l}</span><div class="bar"><i style="--c:${c};width:${Math.round(v as number)}%"></i></div></div>`).join('');

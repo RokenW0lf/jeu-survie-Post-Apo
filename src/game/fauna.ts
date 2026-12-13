@@ -1,3 +1,4 @@
+import { shadeSprite } from './sprites';
 /**
  * Dangers du monde : animaux sauvages et pillards.
  * Des « bandes » apparaissent de façon déterministe selon le chunk et le biome ; une bande vaincue
@@ -62,7 +63,8 @@ export function travelEncounter(b: Biome, nearRoadOrTown: boolean, rnd: () => nu
 type G = CanvasRenderingContext2D;
 const px = (g: G, c: string, x: number, y: number, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 /** Sprite d'un ennemi tourné vers la droite. */
-export function foeCanvas(kind: FoeKind): HTMLCanvasElement {
+export function foeCanvas(kind: FoeKind): HTMLCanvasElement { return shadeSprite(foeCanvasFlat(kind)); }
+function foeCanvasFlat(kind: FoeKind): HTMLCanvasElement {
   const c = document.createElement('canvas');
   const g = c.getContext('2d')!;
   if (kind === 'wolf') {

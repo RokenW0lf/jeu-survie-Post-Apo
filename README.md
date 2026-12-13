@@ -6,6 +6,11 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.11 — Embouchures, icônes et fluidité
+- Les rivières se jettent dans la mer sans coupure, avec un dégradé continu jusqu'aux eaux profondes.
+- Nouvelles icônes d'objets ombrées ; personnages et animaux ombrés, avec une ombre au sol.
+- Chargement du monde anticipé (plus de zones noires en ×4) et aperçu instantané des zones pas encore prêtes.
+
 ## Nouveautés 0.10 — Nature et échelles
 - Arbres redessinés et plus grands, sous-bois (fougères, souches, troncs, champignons, baies), fleurs, lichens.
 - Biomes qui se fondent les uns dans les autres, villes aux bords irréguliers, champs en parcelles.

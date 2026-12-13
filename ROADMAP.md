@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.10 — Nature et échelles**
+Version en ligne : **0.11 — Embouchures, icônes et fluidité**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -213,6 +213,11 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Constructions du joueur orientables librement (abri, dortoir, forge, clapier, palissade) : « Tourner » ou T pendant le placement
 - [ ] Orienter aussi les petites constructions (établi, puits, coffre, tour…) et les dessiner sous tous les angles
 - [ ] Toits percés : dessin plus varié (tuiles arrachées, charpente)
+- [x] Embouchures fluides : chenal qui s'éteint avant la côte, eau douce qui se mêle à la mer, dégradé continu vers le large
+- [x] Icônes d'objets redessinées en 24 × 24 ombrées (32 objets) ; personnages et animaux ombrés, ombres au sol
+- [ ] Redessiner entièrement les personnages (plus de détails, animations, variantes)
+- [x] Performances : chargement anticipé dans la direction du déplacement, 4 fils de génération, chunks gardés en mémoire, aperçu immédiat (plus d'écran noir), bruits basse fréquence précalculés
+- [x] Hautes herbes : fondu vers les tuiles voisines (plus d'escaliers)
 - [x] Caches de survivants bien plus rares, et elles disparaissent une fois fouillées
 - [ ] **Tous les bâtiments existants doivent pouvoir être construits par le joueur, habitables et gérables** (dormir dedans, stocker, affecter des habitants) : maisons, immeubles, fermes, usines, bâtiments publics…
 

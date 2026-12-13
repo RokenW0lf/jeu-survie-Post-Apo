@@ -6,7 +6,7 @@
 import { FOES, FoeKind, foeCanvas } from '../game/fauna';
 import { GUN, ITEMS, ItemId, Weapon, WEAPONS } from '../game/items';
 import { add, GameState, has, take } from '../game/state';
-import { bitmap, CHAR, CHAR_PAL, npcPal } from '../game/sprites';
+import { bitmap, charBitmap, CHAR, CHAR_PAL, npcPal } from '../game/sprites';
 
 interface Unit { id: number; kind: FoeKind | 'player' | 'ally'; name: string; hp: number; max: number; x: number; y: number; ally?: Ally; }
 /** Compagnon qui combat aux côtés de la joueuse. */
@@ -36,9 +36,9 @@ export class Combat {
     this.units.push({ id: 0, kind: 'player', name: s.name, hp: s.stats.health, max: 100, x: 1, y: 2 });
     const rows = [2, 1, 3, 0, 4];
     kinds.forEach((k, i) => this.units.push({ id: i + 1, kind: k, name: FOES[k].name, hp: FOES[k].hp, max: FOES[k].hp, x: 7 + (i % 2), y: rows[i % 5] }));
-    this.sprites.set('player', bitmap(CHAR.right, CHAR_PAL, 1));
+    this.sprites.set('player', charBitmap(CHAR.right, CHAR_PAL));
     const arow = [1, 3, 0];
-    allies.slice(0, 3).forEach((a, i) => { const id = 100 + i; this.units.push({ id, kind: 'ally', name: a.name, hp: a.hp, max: a.max, x: i === 2 ? 1 : 0, y: arow[i], ally: a }); this.sprites.set(`ally:${id}`, bitmap(CHAR.right, npcPal(a.pal), 1)); });
+    allies.slice(0, 3).forEach((a, i) => { const id = 100 + i; this.units.push({ id, kind: 'ally', name: a.name, hp: a.hp, max: a.max, x: i === 2 ? 1 : 0, y: arow[i], ally: a }); this.sprites.set(`ally:${id}`, charBitmap(CHAR.right, npcPal(a.pal))); });
     for (const k of new Set(kinds)) { const c = foeCanvas(k), m = document.createElement('canvas'); m.width = c.width; m.height = c.height; const g = m.getContext('2d')!; g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); this.sprites.set(k, m); }
     let root = document.getElementById('combat');
     if (!root) { root = document.createElement('div'); root.id = 'combat'; document.body.appendChild(root); }

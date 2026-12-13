@@ -66,3 +66,34 @@ export function campfireCanvas(): HTMLCanvasElement {
   g.fillStyle = '#ff7a20'; g.fillRect(6, 4, 5, 4); g.fillStyle = '#ffb040'; g.fillRect(7, 5, 3, 3); g.fillStyle = '#fff0b0'; g.fillRect(8, 6, 1, 1);
   return c;
 }
+
+/**
+ * Ombrage automatique d'un sprite plat : bords éclairés en haut à gauche, bords ombrés en bas à droite,
+ * contour teinté (couleur voisine très assombrie) plutôt que noir pur, pour coller au rendu du monde.
+ */
+export function shadeSprite(c: HTMLCanvasElement): HTMLCanvasElement {
+  const g = c.getContext('2d')!, W = c.width, H = c.height, im = g.getImageData(0, 0, W, H), d = im.data, src = new Uint8ClampedArray(d);
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H) ? -1 : (y * W + x) * 4;
+  const outl = (k: number) => k < 0 || src[k + 3] === 0 || src[k] + src[k + 1] + src[k + 2] < 90;
+  const same = (k: number, i: number) => k >= 0 && src[k] === src[i] && src[k + 1] === src[i + 1] && src[k + 2] === src[i + 2] && src[k + 3] > 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (src[i + 3] === 0) continue;
+    if (outl(i)) { // contour : teinte de la couleur voisine la plus claire, assombrie
+      let best = -1, r = 0, gg = 0, b = 0;
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = at(x + ox, y + oy); if (k < 0 || outl(k)) continue; const l = src[k] + src[k + 1] + src[k + 2]; if (l > best) { best = l; r = src[k]; gg = src[k + 1]; b = src[k + 2]; } }
+      if (best >= 0) { d[i] = r * 0.32 + 6; d[i + 1] = gg * 0.32 + 5; d[i + 2] = b * 0.32 + 4; }
+      continue;
+    }
+    let l = 1.04 - 0.1 * (x / W) - 0.06 * (y / H);
+    const L = at(x - 1, y), U = at(x, y - 1), R = at(x + 1, y), D = at(x, y + 1);
+    if (!same(L, i) || !same(U, i)) l += 0.13;
+    if (!same(R, i) || !same(D, i)) l -= 0.14;
+    if (((x + y) & 1) === 0 && !same(D, i) && !same(R, i)) l -= 0.05;
+    d[i] = Math.min(255, src[i] * l); d[i + 1] = Math.min(255, src[i + 1] * l); d[i + 2] = Math.min(255, src[i + 2] * l);
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+/** Sprite de personnage : bitmap + ombrage. */
+export const charBitmap = (rows: string[], pal: Record<string, string>) => shadeSprite(bitmap(rows, pal, 1));

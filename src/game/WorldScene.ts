@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
 import { Biome, BIOME_LIST, inBuilding, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
-import { orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
+import { PAL, orientedStruct, crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
@@ -10,10 +10,10 @@ import type { Route } from '../world/route';
 import { Band, chunkBand, FOES, FoeKind, foeCanvas, travelEncounter } from './fauna';
 import { Combat } from '../ui/combat';
 import { campMods, combatMods, gainXp, level, needsMods, perk, prog, recruitBonus, SKILLS, SkillKey, tech, timeMult } from './progress';
-import { biomeOf, fields, roadDist } from '../world/gen';
+import { biomeOf, fields, roadDist, SEA } from '../world/gen';
 import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
-import { bitmap, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
+import { bitmap, charBitmap, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
 import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds } from './state';
 import { ORIENTED, STRUCTS, StructType, Structure, structCanvas, tickStructures } from './structures';
 import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance } from './npc';
@@ -61,11 +61,21 @@ export class WorldScene extends Phaser.Scene {
   private wade: Phaser.GameObjects.Graphics | null = null;
   private grassFront: Phaser.GameObjects.Image | null = null;
   /** Personnage à moitié dans l'eau (jambes cachées, remous) ou dans les hautes herbes (herbes devant les jambes). */
+  private shadowGfx: Phaser.GameObjects.Graphics | null = null;
+  /** Ombres douces au sol sous les personnages (comme les arbres et les bâtiments). */
+  private drawShadows(water: boolean) {
+    if (!this.shadowGfx) this.shadowGfx = this.add.graphics().setDepth(5);
+    const g = this.shadowGfx; g.clear();
+    const fh = 24 * 0.1;
+    if (!water && !this.travel) { g.fillStyle(0x000000, 0.22); g.fillEllipse(this.player.x + 1, this.player.y + fh, 15, 5); g.fillStyle(0x000000, 0.24); g.fillEllipse(this.player.x + 1, this.player.y + fh, 10, 3); }
+    for (const e of this.npcSpr.values()) if (e.spr.visible) { g.fillStyle(0x000000, 0.22); g.fillEllipse(e.spr.x + 1, e.spr.y + fh, 15, 5); g.fillStyle(0x000000, 0.24); g.fillEllipse(e.spr.x + 1, e.spr.y + fh, 10, 3); }
+  }
   private updateImmersion() {
     const t = this.playerTile(), fl = this.flagAt(t.x, t.y), b = this.biomeAt(t.x, t.y);
     const water = b === 'shallow' && !(fl & FLAG_BRIDGE) && !this.travel;
     this.inTallGrass = !water && (fl & FLAG_TALL) !== 0;
     const fh = this.player.frame.height;
+    this.drawShadows(water);
     if (water) this.player.setCrop(0, 0, 16, fh - 10);
     else if (this.player.isCropped) this.player.setCrop();
     if (!this.wade) this.wade = this.add.graphics();
@@ -137,7 +147,7 @@ export class WorldScene extends Phaser.Scene {
 
   create() {
     const frames = charFrames();
-    (Object.keys(frames) as Dir[]).forEach(d => frames[d].forEach((rows, i) => this.textures.addCanvas(`pl-${d}-${i}`, bitmap(rows, CHAR_PAL, 1))));
+    (Object.keys(frames) as Dir[]).forEach(d => frames[d].forEach((rows, i) => this.textures.addCanvas(`pl-${d}-${i}`, charBitmap(rows, CHAR_PAL))));
     this.textures.addCanvas('light', radial(64));
     this.textures.addCanvas('glow', radial(64, 'rgba(255,150,60,0.55)', 'rgba(255,120,40,0)'));
     this.textures.addCanvas('fire', campfireCanvas());
@@ -152,7 +162,7 @@ export class WorldScene extends Phaser.Scene {
     cam.startFollow(this.player, true, 0.2, 0.2);
     this.scale.on('resize', () => this.onResize());
     this.onResize();
-    const nw = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
+    const nw = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
     try {
       for (let k = 0; k < nw; k++) {
         const wk = new Worker(new URL('../world/chunkWorker.ts', import.meta.url), { type: 'module' });
@@ -209,9 +219,32 @@ export class WorldScene extends Phaser.Scene {
 
   // ---------------- monde ----------------
   private key(cx: number, cy: number) { return cx + ',' + cy; }
+  /** Chunks déjà générés gardés en mémoire (retour en arrière instantané). */
+  private chunkCache = new Map<string, ChunkData & { cx: number; cy: number }>();
+  private placeholders = new Map<string, Phaser.GameObjects.Image>();
+  private lastPos = { x: 0, y: 0, vx: 0, vy: 0 };
+  /** Aperçu immédiat d'un chunk pas encore prêt : couleurs du terrain tuile par tuile, lissées (jamais d'écran noir). */
+  private placeholder(cx: number, cy: number) {
+    const k = this.key(cx, cy);
+    if (this.placeholders.has(k) || this.chunks.has(k)) return;
+    const c = document.createElement('canvas'); c.width = c.height = CHUNK / 2;
+    const g = c.getContext('2d')!, im = g.createImageData(CHUNK / 2, CHUNK / 2);
+    for (let j = 0; j < CHUNK / 2; j++) for (let i = 0; i < CHUNK / 2; i++) {
+      const f = fields(cx * CHUNK + i * 2 + 1, cy * CHUNK + j * 2 + 1, this.s.seed), b = f.e < SEA ? 'deep' : biomeOf(f), col = PAL[b === 'field' || b === 'urban' ? 'grass' : b][0], o = (j * CHUNK / 2 + i) * 4;
+      im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    const tex = `ph:${k}`;
+    if (this.textures.exists(tex)) this.textures.remove(tex);
+    this.textures.addCanvas(tex, c)?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.placeholders.set(k, this.add.image(cx * CHUNK_PX, cy * CHUNK_PX, tex).setOrigin(0).setScale(32).setDepth(-1));
+  }
+  private dropPlaceholder(k: string) { const p = this.placeholders.get(k); if (p) { p.destroy(); this.textures.remove(`ph:${k}`); this.placeholders.delete(k); } }
   private requestChunk(cx: number, cy: number) {
     const k = this.key(cx, cy);
     if (this.chunks.has(k) || this.pending.has(k)) return;
+    const cached = this.chunkCache.get(k);
+    if (cached) { this.onChunk(cached); return; }
     this.pending.add(k);
     if (!this.firstAsk) this.firstAsk = performance.now();
     if (this.noWorker || !this.workers.length) { this.fallbackQueue.push([cx, cy]); return; }
@@ -236,6 +269,8 @@ export class WorldScene extends Phaser.Scene {
   private onChunk(data: ChunkData & { cx: number; cy: number }) {
     const { cx, cy } = data, k = this.key(cx, cy);
     this.pending.delete(k);
+    this.chunkCache.delete(k); this.chunkCache.set(k, data);
+    if (this.chunkCache.size > 28) this.chunkCache.delete(this.chunkCache.keys().next().value!);
     this.biomeMaps.set(k, data.biomes);
     this.flagMaps.set(k, data.flags);
     this.propMaps.set(k, data.props);
@@ -255,7 +290,7 @@ export class WorldScene extends Phaser.Scene {
       this.bands.set(band.id, { band, sprs, x: band.x, y: band.y, tx: band.x, ty: band.y, wait: 2, cool: 0 });
     }
     const v = this.cameras.main.worldView;
-    if (cx * CPX > v.right + 2 * CPX || (cx + 1) * CPX < v.x - 2 * CPX || cy * CPX > v.bottom + 2 * CPX || (cy + 1) * CPX < v.y - 2 * CPX) return;
+    if (cx * CPX > v.right + 4 * CPX || (cx + 1) * CPX < v.x - 4 * CPX || cy * CPX > v.bottom + 4 * CPX || (cy + 1) * CPX < v.y - 4 * CPX) return;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = CPX;
     canvas.getContext('2d')!.putImageData(new ImageData(data.pixels as Uint8ClampedArray<ArrayBuffer>, CPX, CPX), 0, 0);
@@ -264,6 +299,7 @@ export class WorldScene extends Phaser.Scene {
     this.textures.addCanvas(tex, canvas);
     const img = this.add.image(cx * CHUNK_PX, cy * CHUNK_PX, tex).setOrigin(0).setDepth(0);
     this.chunks.set(k, { img, data });
+    this.dropPlaceholder(k);
     if (!this.ready) {
       const pcx = Math.floor(this.player.x / CPX), pcy = Math.floor(this.player.y / CPX);
       if (this.chunks.has(this.key(pcx, pcy))) { this.ready = true; document.getElementById('loading')?.remove(); this.drawMinimap(); this.refreshActions(); }
@@ -271,18 +307,29 @@ export class WorldScene extends Phaser.Scene {
   }
   private streamChunks() {
     const v = this.cameras.main.worldView;
-    const x0 = Math.floor((v.x - 64) / CHUNK_PX), x1 = Math.floor((v.right + 64) / CHUNK_PX);
-    const y0 = Math.floor((v.y - 64) / CHUNK_PX), y1 = Math.floor((v.bottom + 64) / CHUNK_PX);
-    if (this.pending.size < Math.max(2, this.workers.length * 2)) {
+    // vitesse lissée : on charge en avance dans la direction du déplacement (indispensable en ×4 et en voyage)
+    const dtv = Math.max(1, this.game.loop.delta) / 1000, L = this.lastPos;
+    L.vx = L.vx * 0.9 + (this.player.x - L.x) / dtv * 0.1; L.vy = L.vy * 0.9 + (this.player.y - L.y) / dtv * 0.1; L.x = this.player.x; L.y = this.player.y;
+    if (Math.abs(L.vx) > 4000 || Math.abs(L.vy) > 4000) { L.vx = 0; L.vy = 0; } // téléportation
+    const ax = Math.max(-3 * CHUNK_PX, Math.min(3 * CHUNK_PX, L.vx * 2.5)), ay = Math.max(-3 * CHUNK_PX, Math.min(3 * CHUNK_PX, L.vy * 2.5));
+    const x0 = Math.floor((Math.min(v.x, v.x + ax) - 64) / CHUNK_PX), x1 = Math.floor((Math.max(v.right, v.right + ax) + 64) / CHUNK_PX);
+    const y0 = Math.floor((Math.min(v.y, v.y + ay) - 64) / CHUNK_PX), y1 = Math.floor((Math.max(v.bottom, v.bottom + ay) + 64) / CHUNK_PX);
+    // aperçus immédiats pour ce qui est visible et pas encore prêt
+    let made = 0;
+    for (let cy = Math.floor(v.y / CHUNK_PX); cy <= Math.floor(v.bottom / CHUNK_PX) && made < 2; cy++)
+      for (let cx = Math.floor(v.x / CHUNK_PX); cx <= Math.floor(v.right / CHUNK_PX) && made < 2; cx++)
+        if (!this.chunks.has(this.key(cx, cy)) && !this.placeholders.has(this.key(cx, cy))) { this.placeholder(cx, cy); made++; }
+    if (this.pending.size < Math.max(3, this.workers.length * 2 + 1)) {
       const want: [number, number, number][] = [];
-      const pcx = this.player.x / CHUNK_PX, pcy = this.player.y / CHUNK_PX;
+      const pcx = (this.player.x + ax * 0.4) / CHUNK_PX, pcy = (this.player.y + ay * 0.4) / CHUNK_PX;
       for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
         const k = this.key(cx, cy);
         if (this.chunks.has(k) || this.pending.has(k)) continue;
         want.push([cx, cy, (cx + 0.5 - pcx) ** 2 + (cy + 0.5 - pcy) ** 2]);
       }
-      want.sort((a, b) => a[2] - b[2]).slice(0, 2).forEach(([cx, cy]) => this.requestChunk(cx, cy));
+      want.sort((a, b) => a[2] - b[2]).slice(0, 3).forEach(([cx, cy]) => this.requestChunk(cx, cy));
     }
+    for (const k of [...this.placeholders.keys()]) { const [cx, cy] = k.split(',').map(Number); if (cx < x0 - 2 || cx > x1 + 2 || cy < y0 - 2 || cy > y1 + 2) this.dropPlaceholder(k); }
     for (const [k, c] of this.chunks) {
       const [cx, cy] = k.split(',').map(Number);
       if (cx < x0 - 2 || cx > x1 + 2 || cy < y0 - 2 || cy > y1 + 2) { c.img.destroy(); this.textures.remove(`ch:${k}`); this.chunks.delete(k); }
@@ -423,7 +470,7 @@ export class WorldScene extends Phaser.Scene {
   private npcTextures(n: Npc) {
     if (this.textures.exists(`npc:${n.id}:down:0`)) return;
     const frames = charFrames();
-    (Object.keys(frames) as Dir[]).forEach(d => frames[d].forEach((rows, i) => this.textures.addCanvas(`npc:${n.id}:${d}:${i}`, bitmap(rows, npcPal(n.pal), 1))));
+    (Object.keys(frames) as Dir[]).forEach(d => frames[d].forEach((rows, i) => this.textures.addCanvas(`npc:${n.id}:${d}:${i}`, charBitmap(rows, npcPal(n.pal)))));
   }
   /** Un compagnon suit la joueuse à quelques pas, en file. */
   private followStep(n: Npc, idx: number, dt: number) {
