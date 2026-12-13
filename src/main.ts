@@ -1,3 +1,4 @@
+import { fields } from './world/gen';
 import { learn, research } from './game/progress';
 import Phaser from 'phaser';
 import { WorldScene } from './game/WorldScene';
@@ -86,7 +87,7 @@ const hud = new Hud({
 }, () => state);
 scene.s = state; scene.hud = hud;
 (window as any).__state = state; // aide au débogage (console)
-(window as any).__debug = { scene, makeNpc };
+(window as any).__debug = { scene, makeNpc, fields };
 
 new Phaser.Game({
   type: Phaser.AUTO,

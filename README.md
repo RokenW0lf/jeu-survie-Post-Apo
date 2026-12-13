@@ -6,6 +6,10 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.9.1 — Relief et hautes herbes
+- Le relief se voit : terrasses d'altitude avec rebords, petites falaises et ombres ; plus on monte, plus le sol s'éclaircit.
+- Hautes herbes refaites : touffes en volume, bords organiques, et les herbes devant les jambes sont les mêmes que celles du sol.
+
 ## Nouveautés 0.9 — Compagnons
 - Emmène jusqu'à 3 habitants du camp (fenêtre de dialogue → « Emmener avec moi ») : ils te suivent, portent 8 kg chacun, accélèrent les fouilles et se battent à tes côtés.
 - Ils mangent et boivent dans ton sac ; s'ils tombent au combat, ils rentrent au camp se soigner.

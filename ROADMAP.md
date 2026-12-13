@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.9 — Compagnons**
+Version en ligne : **0.9.1 — Relief et hautes herbes**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -202,6 +202,9 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Ancienne partie : vérifier que tout le camp replacé est bien sur la terre ferme (seule la position de la joueuse est contrôlée)
 - [ ] Itinéraires : préférer les cols aux sommets, éviter les zones contaminées
 - [ ] Carte : regrouper les noms quand on dézoome beaucoup
+- [x] Relief lisible : terrasses d'altitude avec rebords éclairés, parois et ombres portées, terrain plus clair en hauteur
+- [x] Hautes herbes en volume, bords doux sans coupure de tuile ; les touffes devant le personnage sont exactement celles du sol
+- [ ] Relief aussi sur la grande carte (ombrage, courbes de niveau)
 - [x] Caches de survivants bien plus rares, et elles disparaissent une fois fouillées
 - [ ] **Tous les bâtiments existants doivent pouvoir être construits par le joueur, habitables et gérables** (dormir dedans, stocker, affecter des habitants) : maisons, immeubles, fermes, usines, bâtiments publics…
 

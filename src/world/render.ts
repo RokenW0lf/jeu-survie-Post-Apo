@@ -25,7 +25,7 @@ export const PAL: Record<Biome, [C3, C3]> = {
   peak: [hex('#8c8a84'), hex('#b4b4b0')], field: [hex('#6a5a3a'), hex('#7a6a44')], urban: [hex('#4b4943'), hex('#5a5750')],
   tundra: [hex('#6a6951'), hex('#7c795d')],
 };
-export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4, FLAG_FIELD = 8, FLAG_TALL = 16; // champ cultivé (aménagement) ; hautes herbes
+export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4, FLAG_FIELD = 8, FLAG_TALL = 16, FLAG_GRASS = 32; // champ cultivé (aménagement) ; hautes herbes ; tuile où des brins peuvent pousser (bords doux)
 
 /** Objet haut, redessinable seul (coordonnées en pixels du monde). y = ligne de pied (profondeur). */
 export interface Prop { id: string; k: string; x: number; y: number; r: number; bx: number; by: number; bw: number; bh: number; poi?: Poi; }
@@ -149,6 +149,13 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
       && vnoise(wx / 11, wy / 11, seed + 71) + (vnoise(wx / 3, wy / 3, seed + 72) - 0.5) * 0.16 > (b === 'swamp' ? 0.55 : 0.64)) tflag[k] |= FLAG_TALL;
     tb[k] = BIOME_LIST.indexOf(b);
   }
+  // tuiles où l'herbe haute peut déborder (bords doux, sans coupure aux limites des tuiles)
+  for (let j = 1; j < NE - 1; j++) for (let i = 1; i < NE - 1; i++) {
+    const k = j * NE + i, b = BIOME_LIST[tb[k]];
+    if (tflag[k] & FLAG_TALL) { tflag[k] |= FLAG_GRASS; continue; }
+    if ((b === 'grass' || b === 'dry' || b === 'swamp' || b === 'tundra' || b === 'forest' || b === 'pine') && !(tflag[k] & (FLAG_ROAD | FLAG_FIELD | FLAG_SOLID))
+      && (tflag[k - 1] | tflag[k + 1] | tflag[k - NE] | tflag[k + NE] | tflag[k - NE - 1] | tflag[k - NE + 1] | tflag[k + NE - 1] | tflag[k + NE + 1]) & FLAG_TALL) tflag[k] |= FLAG_GRASS;
+  }
   // ---------- sol, pixel par pixel ----------
   const N = CHUNK + 3;
   const G: Fields[] = new Array(N * N);
@@ -156,9 +163,20 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
   const g = (i: number, j: number) => G[(j + 1) * N + (i + 1)];
   const SH = new Float32Array((CHUNK + 1) * (CHUNK + 1));
   for (let j = 0; j <= CHUNK; j++) for (let i = 0; i <= CHUNK; i++)
-    SH[j * (CHUNK + 1) + i] = 1 + ((g(i - 1, j).e - g(i + 1, j).e) + (g(i, j - 1).e - g(i, j + 1).e)) * 5;
+    SH[j * (CHUNK + 1) + i] = 1 + Math.max(-0.3, Math.min(0.3, ((g(i - 1, j).e - g(i + 1, j).e) * 0.8 + (g(i, j - 1).e - g(i, j + 1).e)) * 55));
   const P = new Px(CHUNK_PX, CHUNK_PX);
   const img = P.d;
+  // niveaux de relief (terrasses) : altitude au pixel, de 3 px au-dessus à 4 px en dessous du chunk
+  const LV = new Int16Array(CHUNK_PX * (CHUNK_PX + 13));
+  for (let ry = 0; ry < CHUNK_PX + 13; ry++) {
+    const py = ry - 9, fy = py / TILE, j = Math.floor(fy), v = fy - j;
+    for (let px = 0; px < CHUNK_PX; px++) {
+      const fx = px / TILE, i = Math.floor(fx), u = fx - i;
+      const e = g(i, j).e * (1 - u) * (1 - v) + g(i + 1, j).e * u * (1 - v) + g(i, j + 1).e * (1 - u) * v + g(i + 1, j + 1).e * u * v;
+      LV[ry * CHUNK_PX + px] = e < SEA ? -1 : Math.floor((e - SEA + (vnoise((X0 + px) / 26, (Y0 + py) / 26, seed + 95) - 0.5) * 0.007 + (vnoise((X0 + px) / 5, (Y0 + py) / 5, seed + 96) - 0.5) * 0.0012) / RELIEF_STEP);
+    }
+  }
+  const lv = (px: number, py: number) => LV[(py + 9) * CHUNK_PX + Math.max(0, Math.min(CHUNK_PX - 1, px))];
   const f: Fields = { e: 0, m: 0, t: 0, tox: 0 };
   const ASPH = hex('#3b3a36'), HWY = hex('#35342f'), DIRT = hex('#5f4f37'), PLANK = hex('#6a5038'), CONC = hex('#6c6a64');
   for (let py = 0; py < CHUNK_PX; py++) {
@@ -228,6 +246,34 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
           col = mul(col, Math.min(1.35, Math.max(0.55, sh)));
           if (f.e - SEA > 0.55 + 0.04 * cr) col = mix(col, hex('#dfe3e3'), 0.8);
         }
+        // terrasses : rebord éclairé en haut, petite falaise sombre en dessous → impression de hauteur
+        if (bio !== 'peak' && !(rn < 1)) {
+          const L = lv(px, py);
+          if (L >= 0) {
+            // distance (en px) au rebord du niveau supérieur situé juste au-dessus
+            let d = 0;
+            for (let k = 1; k <= 8; k++) if (lv(px, py - k) > L) { d = k; break; }
+            const FH = 5;
+            if (d && d <= FH) { // paroi : terre et roche, stries verticales, plus sombre en bas
+              const st = hash2(gx >> 1, Math.floor((gy - d) / 3), seed + 97);
+              col = mix(col, st < 0.3 ? hex('#3c342a') : hex('#5a4c3a'), 0.6);
+              col = mul(col, 0.92 - d * 0.06 + (pm(gx, 3) === 0 ? -0.06 : 0));
+              if (d === 1) col = mul(col, 0.85);
+            } else if (d) col = mul(col, d === FH + 1 ? 0.72 : d === FH + 2 ? 0.82 : 0.9); // ombre portée
+            else if (lv(px, py + 1) < L) col = mul(mix(col, hex('#d8d0a0'), 0.12), 1.22); // rebord éclairé (au-dessus d'une paroi)
+            else if (lv(px, py + 2) < L) col = mul(col, 1.1);
+            else if (lv(px, py - 1) < L) col = mul(mix(col, hex('#d8d0a0'), 0.1), 1.2);  // rebord du plateau vu de face (pente montant vers le sud)
+            else if (lv(px, py - 2) < L) col = mul(col, 1.08);
+            else if (lv(px, py + 1) > L) col = mul(col, 0.62);                            // pied du talus : ombre au contact
+            else if (lv(px, py + 2) > L) col = mul(col, 0.76);
+            else if (lv(px, py + 3) > L) col = mul(col, 0.88);
+            else if (lv(px - 1, py) > L || lv(px + 1, py) > L) col = mul(col, 0.68);      // talus de côté
+            else if (lv(px - 2, py) > L || lv(px + 2, py) > L) col = mul(col, 0.84);
+            else if (lv(px - 1, py) < L || lv(px + 1, py) < L) col = mul(col, 1.12);
+            // plus clair à mesure qu'on monte : chaque terrasse se lit comme un étage
+            col = mul(col, 0.86 + Math.min(0.26, L * 0.026));
+          }
+        }
         if (bio === 'toxic' && gr > 0.985) col = hex('#8fbf3a');
         if (rn < 1) { // route
           const k = rK[ek];
@@ -251,18 +297,13 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
   // ---------- tuiles du chunk ----------
   const biomes = new Uint8Array(CHUNK * CHUNK), flags = new Uint8Array(CHUNK * CHUNK);
   for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) { const k = (j + M) * NE + i + M; biomes[j * CHUNK + i] = tb[k]; flags[j * CHUNK + i] = tflag[k]; }
-  // ---------- hautes herbes : brins serrés ----------
-  for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
-    if (!(tflag[(j + M) * NE + i + M] & FLAG_TALL)) continue;
-    const r2 = new RNG(Math.floor(hash2(x0 + i, y0 + j, seed + 73) * 1e9));
-    const dry = BIOME_LIST[tb[(j + M) * NE + i + M]] === 'dry' || BIOME_LIST[tb[(j + M) * NE + i + M]] === 'tundra';
-    P.rect(i * TILE, j * TILE, TILE, TILE, dry ? hex('#5a5432') : hex('#34431f'), 0.35);
-    for (let k = 0; k < 22; k++) {
-      const bx = i * TILE + r2.int(0, 15), by = j * TILE + r2.int(3, 17), h = r2.int(3, 6);
-      const c = dry ? r2.pick([hex('#8a7e48'), hex('#a8985a'), hex('#6e6438')]) : r2.pick([hex('#5e7434'), hex('#76883e'), hex('#4a5e2a'), hex('#8a9446')]);
-      P.line(bx, by, bx + r2.int(-1, 1), by - h, c);
-    }
-  }
+  // ---------- hautes herbes : touffes en volume (le même dessin sert devant les jambes du personnage) ----------
+  paintGrass(P, X0, Y0, X0 - 3, Y0, X0 + CHUNK_PX + 3, Y0 + CHUNK_PX + 12, seed, (tx, ty) => {
+    const li = tx - ex0, lj = ty - ey0;
+    if (li < 0 || lj < 0 || li >= NE || lj >= NE) return 0;
+    const k = lj * NE + li; if (!(tflag[k] & FLAG_GRASS)) return 0;
+    const b = BIOME_LIST[tb[k]]; return b === 'dry' || b === 'tundra' ? 2 : b === 'swamp' ? 3 : 1;
+  });
   // ---------- petit décor au sol ----------
   const rng = new RNG(Math.floor(hash2(chx, chy, seed + 77) * 1e9));
   const tbAt = (px: number, py: number) => BIOME_LIST[tb[((py >> 4) + M) * NE + (px >> 4) + M]];
@@ -814,3 +855,43 @@ function drawCrate(P: Px, x: number, y: number) {
 
 // exposé pour la carte
 export { freshWater };
+
+// ====================================================================== hautes herbes
+export const RELIEF_STEP = 0.028;
+/** Densité continue des hautes herbes au pixel (0..1), indépendante des tuiles. */
+function grassDens(gx: number, gy: number, seed: number, swamp: boolean) {
+  const wx = gx / TILE, wy = gy / TILE;
+  const m = vnoise(wx / 11, wy / 11, seed + 71) + (vnoise(wx / 3, wy / 3, seed + 72) - 0.5) * 0.16 - (swamp ? 0.55 : 0.64);
+  return Math.max(0, Math.min(1, 0.25 + m / 0.05));
+}
+const GR_G = [hex('#26331a'), hex('#3a4c22'), hex('#52682c'), hex('#6c8238'), hex('#8c9e4a')];
+const GR_D = [hex('#4a4126'), hex('#635734'), hex('#7d7042'), hex('#978952'), hex('#b4a466')];
+/**
+ * Peint les touffes d'herbe haute dont le pied est dans [x0,x1[ × [y0,y1[ (pixels monde), ligne par ligne
+ * pour que les touffes du bas recouvrent celles du haut. kind(tx,ty) : 0 rien, 1 vert, 2 sec, 3 marais.
+ * minBase : ne dessine que les touffes dont le pied est sous cette ligne (herbes devant le personnage).
+ */
+export function paintGrass(P: Px, ox: number, oy: number, x0: number, y0: number, x1: number, y1: number, seed: number,
+  kind: (tx: number, ty: number) => number, minBase = -Infinity, shade = true) {
+  if (shade) for (let gy = Math.max(y0, oy); gy < Math.min(y1, oy + P.h); gy++) for (let gx = Math.max(x0, ox); gx < Math.min(x1, ox + P.w); gx++) {
+    const kd = kind(Math.floor(gx / TILE), Math.floor(gy / TILE)); if (!kd) continue;
+    const d = grassDens(gx, gy, seed, kd === 3); if (d > 0) P.darken(gx - ox, gy - oy, 0.4 * d); // masse sombre sous les brins
+  }
+  for (let gy = Math.max(y0, Math.floor(minBase) + 1); gy < y1; gy++) for (let gx = x0; gx < x1; gx++) {
+    const h = hash2(gx, gy, seed + 81); if (h > 0.085) continue;
+    const kd = kind(Math.floor(gx / TILE), Math.floor(gy / TILE)); if (!kd) continue;
+    const d = grassDens(gx, gy, seed, kd === 3); if (h > 0.085 * d) continue;
+    const pal = kd === 2 ? GR_D : GR_G, r = new RNG(Math.floor(hash2(gx, gy, seed + 82) * 1e9));
+    const wind = (vnoise(gx / 40, gy / 40, seed + 90) - 0.5) * 3;
+    const n = r.int(3, 5), H = (7 + r.int(0, 5)) * (0.5 + 0.5 * d);
+    P.blend(gx - ox, gy - oy, pal[0], 0.6); P.blend(gx - ox + 1, gy - oy, pal[0], 0.4);
+    for (let b = 0; b < n; b++) {
+      const hb = H * (0.6 + 0.4 * r.next()), lean = wind + (b - (n - 1) / 2) * 0.9 + (r.next() - 0.5);
+      const bx = gx + (b - (n - 1) / 2) * 0.7;
+      for (let k = 0; k < hb; k++) {
+        const t = k / hb, x = Math.round(bx + lean * t * t - ox), y = gy - k - oy;
+        P.blend(x, y, pal[Math.min(4, Math.floor(t * 3.6 + (b & 1) * 0.6))], t > 0.85 ? 0.8 : 1);
+      }
+    }
+  }
+}

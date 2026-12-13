@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
 import { Biome, BIOME_LIST, inBuilding, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
-import { crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, Prop, propPixels, wallH } from '../world/render';
+import { crateCanvas, ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_GRASS, FLAG_ROAD, FLAG_SOLID, FLAG_TALL, paintChunk, paintGrass, Prop, propPixels, Px, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
@@ -76,13 +76,26 @@ export class WorldScene extends Phaser.Scene {
       this.wade.lineStyle(1, 0xbfe0ee, 0.7); this.wade.strokeEllipse(this.player.x, wy, 13 + k * 4, 3 + k);
       this.wade.fillStyle(0x2c4c58, 0.55); this.wade.fillEllipse(this.player.x, wy + 1, 12, 2.5);
     }
-    if (this.inTallGrass) {
-      // pas de découpe : de vrais brins passent devant les jambes et ondulent quand on marche
-      const dryG = b === 'dry' || b === 'tundra', f = this.freeMoving || this.path.length ? Math.floor(this.walkDist / 5) % 3 : Math.floor(this.time.now / 700) % 2 === 0 ? 1 : 0;
-      if (!this.grassFront) this.grassFront = this.add.image(0, 0, 'tallgrass1').setOrigin(0.5, 1);
-      this.grassFront.setTexture(`tallgrass${dryG ? 'D' : ''}${f}`).setVisible(true).setPosition(Math.round(this.player.x), Math.round(this.player.y - 24 * 0.9 + fh + 2)).setDepth(this.player.depth + 0.00001);
-    } else this.grassFront?.setVisible(false);
+    // hautes herbes : on redessine exactement les touffes du sol dont le pied est devant les pieds du personnage
+    const footY = Math.floor(this.player.y - 24 * 0.9 + fh), ox = Math.round(this.player.x) - 14, oy = footY - 14;
+    const near = !water && !this.travel && ((fl | this.flagAt(t.x, t.y + 1) | this.flagAt(t.x - 1, t.y) | this.flagAt(t.x + 1, t.y)) & FLAG_GRASS) !== 0;
+    if (near) {
+      if (!this.grassFront) this.grassFront = this.add.image(0, 0, 'grassOv').setOrigin(0, 0);
+      const key = ox + ',' + footY;
+      if (key !== this.grassKey) {
+        this.grassKey = key;
+        const P = new Px(28, 26), seed = this.s.seed;
+        paintGrass(P, ox, oy, ox - 3, footY, ox + 31, footY + 13, seed, (tx, ty) => {
+          if (!(this.flagAt(tx, ty) & FLAG_GRASS)) return 0;
+          const bb = this.biomeAt(tx, ty); return bb === 'dry' || bb === 'tundra' ? 2 : bb === 'swamp' ? 3 : 1;
+        }, footY, false);
+        const ct = this.textures.get('grassOv') as Phaser.Textures.CanvasTexture;
+        ct.context.clearRect(0, 0, 28, 26); ct.context.putImageData(new ImageData(P.d as Uint8ClampedArray<ArrayBuffer>, 28, 26), 0, 0); ct.refresh();
+      }
+      this.grassFront.setVisible(true).setPosition(ox, oy).setDepth(this.player.depth + 0.00001);
+    } else { this.grassFront?.setVisible(false); this.grassKey = ''; }
   }
+  private grassKey = '';
   private bands = new Map<string, { band: Band; sprs: Phaser.GameObjects.Image[]; x: number; y: number; tx: number; ty: number; wait: number; cool: number }>();
   private combat: Combat | null = null;
   private evClock = 0;
@@ -118,26 +131,7 @@ export class WorldScene extends Phaser.Scene {
     this.textures.addCanvas('fire', campfireCanvas());
     for (const k of Object.keys(FOES) as FoeKind[]) this.textures.addCanvas(`foe:${k}`, foeCanvas(k));
     this.textures.addCanvas('crate', crateCanvas());
-    // hautes herbes devant les jambes : 3 images qui ondulent, version verte et version sèche
-    for (const dry of [false, true]) for (let f = 0; f < 3; f++) {
-      const W = 26, H = 15, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!;
-      const base = dry ? ['#5e5430', '#7a6e3e', '#948650', '#b0a064'] : ['#2e3e1c', '#46592a', '#5e7434', '#7c9046'];
-      let sd = 1234 + f * 7;
-      const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
-      // ombre douce au pied
-      g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(W / 2, H - 2, 10, 2.5, 0, 0, 7); g.fill();
-      for (let i = 0; i < 46; i++) {
-        const x0 = 1 + rnd() * (W - 2), h = 5 + rnd() * 9 * (1 - Math.abs(x0 - W / 2) / W), sway = (f - 1) * (0.6 + rnd() * 0.8) + (rnd() - 0.5);
-        for (let k = 0; k < h; k++) {
-          const t = k / h, x = Math.round(x0 + sway * t * t * 2), y = H - 1 - k;
-          g.globalAlpha = t > 0.75 ? 0.75 : 1;
-          g.fillStyle = base[Math.min(3, Math.floor(t * 3.2 + rnd() * 0.6))];
-          g.fillRect(x, y, 1, 1);
-        }
-      }
-      g.globalAlpha = 1;
-      this.textures.addCanvas(`tallgrass${dry ? 'D' : ''}${f}`, c);
-    }
+    this.textures.createCanvas('grassOv', 28, 26); // hautes herbes devant les jambes
     this.player = this.add.sprite(this.s.player.x, this.s.player.y, `pl-${this.s.player.dir}-0`).setOrigin(0.5, 0.9).setDepth(10);
     this.lightImg = this.make.image({ key: 'light', add: false });
     this.H0 = window.matchMedia('(pointer: coarse)').matches ? 230 : 360;
