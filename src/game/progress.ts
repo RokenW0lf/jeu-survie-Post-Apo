@@ -59,6 +59,8 @@ export const TECHS: Tech[] = [
   { id: 'tannerie', branch: 'Artisanat', cost: 15, req: [], name: 'Tannerie', desc: 'Recettes : manteau de fourrure (froid), armure de cuir (combat).' },
   { id: 'forge', branch: 'Artisanat', cost: 35, req: ['tannerie'], name: 'Forge', desc: 'Bâtiment : forge. Recettes : couteau d\'acier, cartouches artisanales.' },
   { id: 'dortoir', branch: 'Habitat et défense', cost: 20, req: [], name: 'Dortoir', desc: 'Bâtiment : dortoir (loge 4 résidents, moral et recrutement en hausse).' },
+  { id: 'charpente', branch: 'Habitat et défense', cost: 20, req: [], name: 'Charpente', desc: 'Bâtiments : isba (4 lits) et grange (stockage).' },
+  { id: 'maconnerie', branch: 'Habitat et défense', cost: 40, req: ['charpente'], name: 'Maçonnerie', desc: 'Bâtiments : maison de briques (6 lits) et entrepôt.' },
   { id: 'palissade', branch: 'Habitat et défense', cost: 25, req: [], name: 'Fortifications', desc: 'Bâtiments : palissade et tour de guet (explore la carte autour du camp).' },
   { id: 'radio', branch: 'Savoir', cost: 50, req: ['forge'], name: 'Radio de fortune', desc: 'Bâtiment : radio. Chaque jour, révèle des lieux lointains et attire des survivants.' },
 ];

@@ -1,7 +1,7 @@
 import { hash2, hashStr, RNG } from '../core/rng';
 import type { ItemId } from './items';
 import type { Structure } from './structures';
-import { STRUCTS } from './structures';
+import { STRUCTS, bedCount } from './structures';
 
 export type Job = 'repos' | 'bois' | 'pierre' | 'eau' | 'baies' | 'chantier';
 export const JOBS: Record<Job, { name: string; skill: SkillId; desc: string }> = {
@@ -107,7 +107,7 @@ export interface CampEvents { msg: (s: string) => void; morale?: number; prod?: 
 /** Simulation d'une heure de jeu pour les résidents. */
 export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[], fireLit: boolean, ev: CampEvents): Npc[] {
   const chests = structures.filter(s => s.type === 'coffre' && s.built);
-  const shelters = structures.filter(s => (s.type === 'abri' || s.type === 'dortoir') && s.built).reduce((a, s) => a + (s.type === 'dortoir' ? 2 : 1), 0);
+  const beds = bedCount(structures);
   const take = (id: ItemId) => { for (const c of chests) if ((c.store?.[id] || 0) > 0) { c.store![id]! -= 1; if (!c.store![id]) delete c.store![id]; return true; } return false; };
   const put = (id: ItemId, n: number) => { const c = chests[0]; if (!c) return false; c.store = c.store || {}; c.store[id] = (c.store[id] || 0) + n; return true; };
   const residents = list.filter(n => n.status === 'resident');
@@ -146,7 +146,7 @@ export function npcHour(list: Npc[], hourOfDay: number, structures: Structure[],
       }
     }
     // moral et loyauté
-    let target = 50 + (ev.morale || 0) + (structures.some(s => s.type === 'dortoir' && s.built) ? 5 : 0) + (shelters * 2 >= residents.length ? 12 : -15) + (fireLit ? 6 : 0) + (n.job === 'repos' ? 8 : 0);
+    let target = 50 + (ev.morale || 0) + (structures.some(s => s.type === 'dortoir' && s.built) ? 5 : 0) + (beds >= residents.length ? 12 : -15) + (fireLit ? 6 : 0) + (n.job === 'repos' ? 8 : 0);
     if (n.hunger < 20) target -= 20; if (n.thirst < 20) target -= 25;
     if (n.traits.includes('optimiste')) target += 10; if (n.traits.includes('pessimiste')) target -= 10;
     if (n.traits.includes('solitaire') && residents.length > 4) target -= 12;

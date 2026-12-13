@@ -6,6 +6,11 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.12 — Habiter
+- Nouvelles constructions orientables : cabane (2 lits), isba (4 lits), maison de briques (6 lits), grange et entrepôt (rangement). Techs : Charpente, Maçonnerie.
+- « S'installer » dans un bâtiment du monde : il devient ton logement (drapeau devant la porte), avec des lits selon sa taille et un rangement. S'il est en ruine, il faut d'abord le réparer.
+- On dort à l'abri dans n'importe quel logement ; le nombre de lits compte pour le moral et le recrutement.
+
 ## Nouveautés 0.11.2
 - Correction des fines lignes (souvent bleues) aux bords des morceaux du monde sur certains téléphones.
 

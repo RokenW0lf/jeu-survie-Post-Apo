@@ -15,12 +15,14 @@ import { ITEMS, ItemId, LOOT, Recipe, SEARCH_MIN } from './items';
 import { findPath } from './pathfind';
 import { bitmap, charBitmap, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
 import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds } from './state';
-import { ORIENTED, STRUCTS, StructType, Structure, structCanvas, tickStructures } from './structures';
+import { bedCount, bedsOf, isStore, ORIENTED, STRUCTS, StructType, Structure, structCanvas, structName, tickStructures } from './structures';
 import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance } from './npc';
 import type { Action, Hud } from '../ui/hud';
 import { saveLocal } from '../save/save';
 
 type Dir = 'down' | 'up' | 'left' | 'right';
+/** Bâtiments du monde où l'on peut s'installer. */
+const HABITABLE: Poi['type'][] = ['house', 'apart', 'farm', 'cabin', 'shop', 'medical', 'military', 'church'];
 interface Task { label: string; total: number; done: number; speed: number; sleeping?: boolean; onDone: () => void;
   skill?: SkillKey; xp?: number; kind?: 'craft' | 'build'; noScale?: boolean; }
 
@@ -153,6 +155,12 @@ export class WorldScene extends Phaser.Scene {
     this.textures.addCanvas('fire', campfireCanvas());
     for (const k of Object.keys(FOES) as FoeKind[]) this.textures.addCanvas(`foe:${k}`, foeCanvas(k));
     this.textures.addCanvas('crate', crateCanvas());
+    for (const [k, cl] of [['flag', ['#b8402e', '#d8604a']], ['flagG', ['#7a746a', '#9a948a']]] as [string, string[]][]) {
+      const c = document.createElement('canvas'); c.width = 10; c.height = 22; const g = c.getContext('2d')!;
+      g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(1, 20, 6, 2); g.fillStyle = '#3a2a1c'; g.fillRect(1, 2, 2, 19); g.fillStyle = '#5a4430'; g.fillRect(1, 2, 1, 19);
+      g.fillStyle = cl[0]; g.fillRect(3, 3, 6, 5); g.fillStyle = cl[1]; g.fillRect(3, 3, 6, 1); g.fillRect(3, 3, 1, 5);
+      this.textures.addCanvas(k, c);
+    }
     this.textures.createCanvas('grassOv', 28, 26); // hautes herbes devant les jambes
     this.player = this.add.sprite(this.s.player.x, this.s.player.y, `pl-${this.s.player.dir}-0`).setOrigin(0.5, 0.9).setDepth(10);
     this.lightImg = this.make.image({ key: 'light', add: false });
@@ -460,6 +468,7 @@ export class WorldScene extends Phaser.Scene {
   }
   /** Tuiles occupées par une construction. */
   private structTiles(t: StructType, x: number, y: number, ang?: number): string[] {
+    if (t === 'logis') return [];
     const out = new Set<string>(), sp = ORIENTED[t];
     if (ang !== undefined && sp) {
       const ux = Math.cos(ang), uy = Math.sin(ang), vx = -uy, vy = ux;
@@ -487,7 +496,7 @@ export class WorldScene extends Phaser.Scene {
   private allNpcs(): Npc[] { return [...this.wild.values(), ...this.s.npcs]; }
   private residents() { return this.s.npcs.filter(n => n.status === 'resident'); }
   private campCenter(): { x: number; y: number } | null {
-    const st = this.s.structures.find(x => (x.type === 'abri' || x.type === 'dortoir') && x.built) || this.s.structures.find(x => x.type === 'foyer') || this.s.structures[0];
+    const st = this.s.structures.find(x => bedsOf(x) > 0 && x.type !== 'logis') || this.s.structures.find(x => x.type === 'foyer') || this.s.structures.find(x => x.type !== 'logis') || this.s.structures[0];
     return st ? { x: st.x, y: st.y + 10 } : null;
   }
   private nearNpc(): Npc | null {
@@ -572,11 +581,11 @@ export class WorldScene extends Phaser.Scene {
   private talk(n: Npc) {
     this.persistWild(n);
     const resident = n.status === 'resident';
-    const shelter = this.s.structures.some(x => (x.type === 'abri' || x.type === 'dortoir') && x.built);
+    const shelter = bedCount(this.s.structures) > 0;
     const wait = this.s.time - n.lastAsk < 720;
     this.hud.openTalk(n, resident, {
       chance: recruitChance(n, shelter, this.residents().length, recruitBonus(this.s)), canAsk: !wait, food: !!this.foodInInv(), followers: this.followers().length,
-      why: wait ? 'Tu lui as déjà demandé récemment : reviens dans quelques heures.' : !shelter ? 'Sans abri construit au camp, peu de survivants acceptent de venir.' : undefined,
+      why: wait ? 'Tu lui as déjà demandé récemment : reviens dans quelques heures.' : !shelter ? 'Sans lit (abri, cabane, maison…), peu de survivants acceptent de venir.' : undefined,
     });
   }
   followers() { return this.s.npcs.filter(n => n.status === 'resident' && n.follow); }
@@ -601,7 +610,7 @@ export class WorldScene extends Phaser.Scene {
       this.hud.close(); this.hud.toast(`${n.name} quitte le camp.`); return;
     }
     if (act === 'recruit') {
-      const shelter = s.structures.some(x => (x.type === 'abri' || x.type === 'dortoir') && x.built);
+      const shelter = bedCount(s.structures) > 0;
       if (Math.random() < recruitChance(n, shelter, this.residents().length, recruitBonus(this.s))) {
         n.status = 'resident'; n.job = 'repos'; n.loyalty = 20; this.xp('commandement', 25);
         const c = this.campCenter(); if (c) { n.x = c.x; n.y = c.y; }
@@ -659,7 +668,13 @@ export class WorldScene extends Phaser.Scene {
   private onBuilt(t: StructType) {
     if (t === 'tour') { const st = this.s.structures.find(x => x.type === 'tour' && x.built)!; this.fog.reveal(st.x / TILE, st.y / TILE, 160); this.hud.toast('Depuis la tour, tu découvres les environs (carte).', 4000); }
   }
-  private sheltered() { return this.s.structures.some(st => { const a = this.anchor(st); return (st.type === 'abri' || st.type === 'dortoir') && st.built && Math.hypot(a.x - this.player.x, a.y - this.player.y) < 34; }); }
+  /** Logement (abri, maison construite ou occupée) tout proche : on y dort à l'abri. */
+  private homeNear(): Structure | null {
+    let best: Structure | null = null, bd = 36;
+    for (const st of this.s.structures) { if (bedsOf(st) <= 0) continue; const a = this.anchor(st), d = Math.hypot(a.x - this.player.x, a.y - this.player.y); if (d < bd) { bd = d; best = st; } }
+    return best;
+  }
+  private sheltered() { return !!this.homeNear(); }
   private placeCache = { k: '', v: '' };
   placeName() {
     const t = this.playerTile(), k = `${t.x >> 2},${t.y >> 2}`;
@@ -739,12 +754,14 @@ export class WorldScene extends Phaser.Scene {
   }
   private structInfo(st: Structure) {
     const d = STRUCTS[st.type], s = this.s;
-    if (!st.built) return `<b>${d.name}</b><br>Chantier : ${Math.round(st.progress)} / ${d.minutes} min`;
+    if (!st.built) return `<b>${structName(st)}</b><br>${st.type === 'logis' ? 'Réparation' : 'Chantier'} : ${Math.round(st.progress)} / ${d.minutes} min`;
     let extra = d.desc;
     if (st.type === 'foyer') extra = (st.fuelUntil || 0) > s.time ? `Allumé encore ${Math.round(((st.fuelUntil || 0) - s.time) / 60 * 10) / 10} h` : 'Éteint';
     if (d.cap) extra = `${Math.floor(st.stock || 0)} / ${d.cap} prêt(s) à récupérer`;
-    if (st.type === 'coffre') extra = `${Object.values(st.store || {}).reduce((a, b) => a + (b || 0), 0)} objet(s)`;
-    return `<b>${d.name}</b><br>${extra}`;
+    const nObj = Object.values(st.store || {}).reduce((a, b) => a + (b || 0), 0);
+    if (st.type === 'coffre') extra = `${nObj} objet(s)`;
+    else if (bedsOf(st) > 0 || isStore(st)) extra = [bedsOf(st) ? `${bedsOf(st)} lits` : '', isStore(st) ? `rangement : ${nObj} objet(s)` : ''].filter(Boolean).join(' · ');
+    return `<b>${structName(st)}</b><br>${extra}`;
   }
   private poiInfo(p: Poi) {
     const done = this.s.searched.includes(p.id);
@@ -815,8 +832,8 @@ export class WorldScene extends Phaser.Scene {
     const st = this.nearStruct();
     if (st) {
       const d = STRUCTS[st.type];
-      if (!st.built) out.push({ id: 'site', label: `Construire : ${d.name} (${Math.round(d.minutes - st.progress)} min)`, key: 'F', main: true });
-      else if (st.type === 'coffre') out.push({ id: 'chest', label: 'Ouvrir le coffre', key: 'F', main: true });
+      if (!st.built) out.push({ id: 'site', label: `${st.type === 'logis' ? 'Réparer' : 'Construire'} : ${structName(st)} (${Math.round(d.minutes - st.progress)} min)`, key: 'F', main: true });
+      else if (isStore(st) && (st.type === 'coffre' || !STRUCTS[st.type].cap)) out.push({ id: 'chest', label: st.type === 'coffre' ? 'Ouvrir le coffre' : `Rangement : ${structName(st)}`, key: 'F', main: true });
       else if (st.type === 'foyer') {
         const lit = (st.fuelUntil || 0) > s.time;
         out.push(lit ? { id: 'fuel', label: 'Ajouter du bois (+3 h)', key: 'F', main: true, disabled: !has(s, 'bois') }
@@ -828,10 +845,12 @@ export class WorldScene extends Phaser.Scene {
         out.push({ id: 'study', label: has(s, 'notes') ? `Étudier des documents (${s.inv.notes})` : 'Étudier (il faut des documents)', key: 'F', main: has(s, 'notes'), disabled: !has(s, 'notes') });
       }
     }
-    const poi = st ? null : this.poiAt(t.x, t.y, 1);
+    const poi = st && st.type !== 'logis' ? null : this.poiAt(t.x, t.y, 1);
     if (poi) {
       const done = this.s.searched.includes(poi.id);
       out.push({ id: 'search', label: done ? `${poi.name} (fouillé)` : `Fouiller : ${poi.name}`, key: 'F', main: !done, disabled: done });
+      if (HABITABLE.includes(poi.type) && poi.solid && !this.s.structures.some(x => x.poiId === poi.id))
+        out.push({ id: 'claim', label: `S'installer : ${poi.name}${(poi.ruin ?? 0) > 0.62 ? ' (à réparer)' : ''}` });
     }
     if (b === 'forest' || b === 'pine' || b === 'toxic' || b === 'swamp' || (b === 'snow' && !poi)) out.push({ id: 'wood', label: 'Ramasser du bois', key: 'E' });
     else if (b === 'rock' || b === 'sand' || b === 'dry' || b === 'tundra' || b === 'peak') out.push({ id: 'stone', label: 'Ramasser des pierres', key: 'E' });
@@ -840,7 +859,7 @@ export class WorldScene extends Phaser.Scene {
     if (b === 'forest' || b === 'grass' || b === 'swamp' || field) out.push({ id: 'berries', label: field ? 'Glaner dans les champs' : 'Chercher des baies' });
     if (this.nearWater()) out.push({ id: 'water', label: 'Puiser de l\'eau' });
     if (this.peakNear().length) out.push(has(s, 'pioche') ? { id: 'dig', label: 'Creuser la roche (pioche)', key: 'E' } : { id: 'dig', label: 'Montagne infranchissable : il faut une pioche', disabled: true });
-    out.push({ id: 'sleep', label: this.sheltered() ? 'Dormir dans l\'abri' : this.nearFire() ? 'Dormir près du feu' : 'Dormir', key: 'R' });
+    out.push({ id: 'sleep', label: this.homeNear() ? `Dormir : ${structName(this.homeNear()!)}` : this.nearFire() ? 'Dormir près du feu' : 'Dormir', key: 'R' });
     return out;
   }
   private refreshActions() { this.hud.setActions(this.actions()); }
@@ -877,6 +896,23 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     if (id === 'chest' && near) { this.hud.openChest(near); return; }
+    if (id === 'claim') {
+      const t = this.playerTile(), poi = this.poiAt(t.x, t.y, 1);
+      if (!poi || this.s.structures.some(x => x.poiId === poi.id)) return;
+      const broken = (poi.ruin ?? 0) > 0.62, cost = STRUCTS.logis.cost;
+      if (broken && !Object.entries(cost).every(([k, n]) => has(s, k as ItemId, n!))) { this.hud.toast(`Pour réparer ce bâtiment il faut : ${Object.entries(cost).map(([k, n]) => `${ITEMS[k as ItemId].name} ×${n}`).join(', ')}`, 4000); return; }
+      if (broken) for (const [k, n] of Object.entries(cost)) take(s, k as ItemId, n!);
+      const area = poi.ob ? poi.ob.len * poi.ob.dep : poi.w * poi.h;
+      const beds = Math.max(2, Math.min(10, Math.round(area / 3) * Math.max(1, Math.min(3, poi.floors || 1))));
+      // drapeau et point d'accès devant la porte
+      let dx = (poi.x + poi.w / 2) * TILE, dy = (poi.y + poi.h) * TILE + 6;
+      if (poi.ob) { const o = poi.ob, k = (o.dep / 2 + 0.5) * o.front; dx = (o.cx - Math.sin(o.ang) * k) * TILE; dy = (o.cy + Math.cos(o.ang) * k) * TILE + 4; }
+      if (!this.walkable(Math.floor(dx / TILE), Math.floor((dy - 2) / TILE))) { dx = this.player.x; dy = this.player.y; }
+      s.structures.push({ id: `lg:${poi.id}`, type: 'logis', x: Math.round(dx), y: Math.round(dy), built: !broken, progress: 0, beds, name: poi.name, poiId: poi.id, store: {} });
+      this.syncStructures(); this.refreshActions();
+      this.hud.toast(broken ? `${poi.name} t'appartient. Répare-le (bouton « Réparer ») pour y dormir : ${beds} lits.` : `Tu t'installes : ${poi.name} · ${beds} lits et un rangement.`, 4500);
+      return;
+    }
     if (id === 'study' && near) {
       if (!has(s, 'notes')) return;
       this.startTask({ label: 'Étude des documents', total: 30, done: 0, speed: 30, skill: 'artisanat', xp: 5, onDone: () => {
@@ -1060,6 +1096,13 @@ export class WorldScene extends Phaser.Scene {
     if (this.player) { const pt = this.playerTile(); if (this.solidStruct.has(pt.x + ',' + pt.y)) { let y = pt.y; while (this.solidStruct.has(pt.x + ',' + y)) y++; this.player.y = y * TILE + 12; } }
     for (const st of s.structures) {
       seen.add(st.id);
+      if (st.type === 'logis') { // drapeau devant la porte d'un bâtiment occupé
+        const key = st.built ? 'flag' : 'flagG';
+        let e = this.structImgs.get(st.id);
+        if (!e) { e = { img: this.add.image(st.x - 9, st.y + 2, key).setOrigin(0.5, 1), key }; this.structImgs.set(st.id, e); }
+        e.img.setTexture(key).setDepth(10 + st.y / 10000); e.key = key;
+        continue;
+      }
       if (this.isOb(st)) {
         const o = this.obTex(st.type, st.ang!);
         let e = this.structImgs.get(st.id);

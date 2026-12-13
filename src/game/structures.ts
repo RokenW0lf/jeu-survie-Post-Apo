@@ -1,6 +1,7 @@
 import type { ItemId } from './items';
 
-export type StructType = 'abri' | 'coffre' | 'foyer' | 'collecteur' | 'potager' | 'etabli' | 'champ' | 'clapier' | 'puits' | 'dortoir' | 'palissade' | 'tour' | 'forge' | 'radio';
+export type StructType = 'abri' | 'coffre' | 'foyer' | 'collecteur' | 'potager' | 'etabli' | 'champ' | 'clapier' | 'puits' | 'dortoir' | 'palissade' | 'tour' | 'forge' | 'radio'
+  | 'cabane' | 'isba' | 'maison' | 'grange' | 'entrepot' | 'logis';
 export interface Structure {
   id: string; type: StructType; x: number; y: number;   // x, y : pied de la structure, en pixels monde
   built: boolean; progress: number;                       // minutes de chantier déjà faites
@@ -8,20 +9,34 @@ export interface Structure {
   fuelUntil?: number;                                     // foyer : allumé jusqu'à (minutes de jeu)
   stock?: number;                                         // collecteur / potager : production accumulée
   ang?: number;                                           // construction orientée : angle (rad) ; x, y = centre au sol
+  beds?: number;                                          // logis : places pour dormir (sinon celles du type)
+  name?: string;                                          // logis : nom du bâtiment occupé
+  poiId?: string;                                         // logis : bâtiment du monde occupé
 }
+/** Nom affiché d'une construction. */
+export const structName = (st: Structure) => st.name || STRUCTS[st.type].name;
+/** Places pour dormir d'une construction terminée. */
+export const bedsOf = (st: Structure) => st.built ? (st.beds ?? STRUCTS[st.type].beds ?? 0) : 0;
+/** Total des places pour dormir au camp et dans les bâtiments occupés. */
+export const bedCount = (list: Structure[]) => list.reduce((a, st) => a + bedsOf(st), 0);
+/** Construction qui sert de stockage (coffre, grange, entrepôt, maison occupée…). */
+export const isStore = (st: Structure) => st.built && !!STRUCTS[st.type].store;
 /** Constructions qu'on peut tourner librement, comme les bâtiments du monde (longueur, profondeur en tuiles). */
 export const ORIENTED: Partial<Record<StructType, { len: number; dep: number; style: string }>> = {
   abri: { len: 2.6, dep: 1.8, style: 'shack' }, dortoir: { len: 3.8, dep: 2.4, style: 'izba' }, forge: { len: 2.6, dep: 1.9, style: 'brick' },
-  clapier: { len: 1.9, dep: 1.2, style: 'hutch' }, palissade: { len: 2.2, dep: 0.45, style: 'palisade' },
+  clapier: { len: 1.9, dep: 1.2, style: 'hutch' },
+  cabane: { len: 3, dep: 2.2, style: 'shack' }, isba: { len: 3.6, dep: 2.8, style: 'izba' }, maison: { len: 4.2, dep: 3, style: 'brick' },
+  grange: { len: 4.6, dep: 3, style: 'barn' }, entrepot: { len: 5, dep: 3.2, style: 'warehouse' }, palissade: { len: 2.2, dep: 0.45, style: 'palisade' },
 };
 export interface StructDef {
   type: StructType; name: string; cost: Partial<Record<ItemId, number>>; minutes: number;
   w: number; h: number; desc: string; cap?: number; period?: number; product?: ItemId; tech?: string;
+  beds?: number; store?: boolean; hidden?: boolean;
 }
 export const STRUCTS: Record<StructType, StructDef> = {
-  abri: { type: 'abri', name: 'Abri de fortune', cost: { bois: 6, chiffon: 2 }, minutes: 90, w: 40, h: 28,
+  abri: { type: 'abri', name: 'Abri de fortune', cost: { bois: 6, chiffon: 2 }, minutes: 90, w: 40, h: 28, beds: 2,
     desc: 'Dormir à l\'abri protège du froid et de la pluie, et repose mieux.' },
-  coffre: { type: 'coffre', name: 'Coffre', cost: { bois: 4 }, minutes: 30, w: 14, h: 10,
+  coffre: { type: 'coffre', name: 'Coffre', cost: { bois: 4 }, minutes: 30, w: 14, h: 10, store: true,
     desc: 'Stocke des objets sans limite de poids.' },
   foyer: { type: 'foyer', name: 'Foyer en pierre', cost: { pierre: 5, bois: 2 }, minutes: 40, w: 18, h: 14,
     desc: 'Feu permanent : 1 bois = 3 h de feu. Lumière, chaleur, eau bouillie.' },
@@ -37,7 +52,7 @@ export const STRUCTS: Record<StructType, StructDef> = {
     desc: '1 viande crue toutes les 16 h (3 max).', cap: 3, period: 960, product: 'viande_crue' },
   puits: { type: 'puits', name: 'Puits', cost: { pierre: 8, bois: 2 }, minutes: 120, w: 18, h: 16, tech: 'puits',
     desc: '1 bouteille d\'eau propre toutes les 90 min (10 max).', cap: 10, period: 90, product: 'eau_propre' },
-  dortoir: { type: 'dortoir', name: 'Dortoir', cost: { bois: 14, chiffon: 4, pierre: 4 }, minutes: 180, w: 48, h: 30, tech: 'dortoir',
+  dortoir: { type: 'dortoir', name: 'Dortoir', cost: { bois: 14, chiffon: 4, pierre: 4 }, minutes: 180, w: 48, h: 30, tech: 'dortoir', beds: 4,
     desc: 'Loge 4 résidents. Recrutement plus facile, meilleur moral.' },
   palissade: { type: 'palissade', name: 'Palissade', cost: { bois: 4 }, minutes: 25, w: 32, h: 12, tech: 'palissade',
     desc: 'Section de mur en rondins pour clore le camp.' },
@@ -47,6 +62,18 @@ export const STRUCTS: Record<StructType, StructDef> = {
     desc: 'Permet de forger couteaux et cartouches.' },
   radio: { type: 'radio', name: 'Radio de fortune', cost: { ferraille: 6, piles: 2, bois: 3 }, minutes: 120, w: 18, h: 20, tech: 'radio',
     desc: 'Chaque jour : révèle des lieux lointains sur la carte et attire parfois un survivant.' },
+  cabane: { type: 'cabane', name: 'Cabane en planches', cost: { bois: 12, chiffon: 2 }, minutes: 150, w: 48, h: 34, beds: 2, store: true,
+    desc: 'Petite maison : 2 lits et un coin de rangement. On y dort à l\'abri.' },
+  isba: { type: 'isba', name: 'Isba', cost: { bois: 26, pierre: 6, chiffon: 3 }, minutes: 280, w: 58, h: 44, beds: 4, store: true, tech: 'charpente',
+    desc: 'Maison de rondins : 4 lits, rangement. Comme les isbas des villages.' },
+  maison: { type: 'maison', name: 'Maison de briques', cost: { pierre: 34, bois: 14, ferraille: 3 }, minutes: 420, w: 66, h: 48, beds: 6, store: true, tech: 'maconnerie',
+    desc: 'Grande maison : 6 lits, rangement, solide. Comme celles des bourgs.' },
+  grange: { type: 'grange', name: 'Grange', cost: { bois: 22, pierre: 4 }, minutes: 240, w: 72, h: 48, store: true, tech: 'charpente',
+    desc: 'Grand stockage pour les récoltes et les matériaux.' },
+  entrepot: { type: 'entrepot', name: 'Entrepôt', cost: { ferraille: 12, pierre: 12, bois: 10 }, minutes: 360, w: 80, h: 52, store: true, tech: 'maconnerie',
+    desc: 'Stockage sans limite pour toute la colonie.' },
+  logis: { type: 'logis', name: 'Bâtiment occupé', cost: { bois: 6, chiffon: 2 }, minutes: 120, w: 16, h: 20, store: true, hidden: true,
+    desc: 'Bâtiment du monde réparé et habité : lits et rangement.' },
 };
 
 /** Fait avancer la production des structures de `minutes`. */

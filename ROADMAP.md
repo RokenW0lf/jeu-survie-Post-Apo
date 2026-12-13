@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.11.2 — Correctif des lignes**
+Version en ligne : **0.12 — Habiter**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -222,7 +222,10 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Garder les chunks générés entre deux sessions (IndexedDB)
 - [x] Hautes herbes : fondu vers les tuiles voisines (plus d'escaliers)
 - [x] Caches de survivants bien plus rares, et elles disparaissent une fois fouillées
-- [ ] **Tous les bâtiments existants doivent pouvoir être construits par le joueur, habitables et gérables** (dormir dedans, stocker, affecter des habitants) : maisons, immeubles, fermes, usines, bâtiments publics…
+- [x] Habitat, 1re étape : cabane, isba, maison de briques, grange et entrepôt constructibles (orientables), avec lits et rangement ; techs Charpente et Maçonnerie
+- [x] S'installer dans un bâtiment du monde (maison, isba, immeuble, ferme…) : drapeau, lits selon sa taille, rangement ; réparation s'il est en ruine
+- [x] Dormir dans n'importe quel logement ; les lits (et non plus le nombre d'abris) décident du moral et du recrutement
+- [ ] **Tous les bâtiments existants doivent pouvoir être construits par le joueur, habitables et gérables** : reste immeubles, usines, bâtiments publics, attribution des lits à des habitants, réparation visible (toit refait), intérieur
 
 ## 14. Questions ouvertes (§17)
 - [ ] Titre du jeu

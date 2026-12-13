@@ -3,7 +3,7 @@ import './style.css';
 import { ITEMS, ItemId, RECIPES, Recipe } from '../game/items';
 import { bitmap, charBitmap } from '../game/sprites';
 import { capacity, clock, GameState, has, phase, raining, weight } from '../game/state';
-import { STRUCTS, StructType, Structure } from '../game/structures';
+import { STRUCTS, StructType, Structure, structName } from '../game/structures';
 import { JOBS, Job, Npc, quote, SKILL_FR, SkillId, TRAITS } from '../game/npc';
 import { CHAR, npcPal } from '../game/sprites';
 import { BRANCHES, canLearn, canResearch, level, MAX_LVL, Perk, PERKS, prog, SKILL_KEYS, SKILLS, Tech, TECH_BRANCHES, TECHS, xpFor } from '../game/progress';
@@ -290,7 +290,7 @@ export class Hud {
     const s = this.getState(), m = $('modal');
     m.innerHTML = '<div class="title">Construire <span style="float:right;cursor:pointer" id="mclose">✕</span></div><p class="muted" style="margin:0 0 6px">Choisis une construction, puis touche ou clique l\'endroit où la placer. Les matériaux sont pris au placement, le chantier se fait sur place.</p>';
     const known = (t?: string) => !t || prog(s).techs.includes(t);
-    for (const d of Object.values(STRUCTS).sort((a, b) => Number(!known(a.tech)) - Number(!known(b.tech)))) {
+    for (const d of Object.values(STRUCTS).filter(d => !d.hidden).sort((a, b) => Number(!known(a.tech)) - Number(!known(b.tech)))) {
       const row = document.createElement('div'); row.className = 'row';
       if (!known(d.tech)) row.style.opacity = '.5';
       const req = Object.entries(d.cost).map(([id, n]) => `<span class="req ${has(s, id as ItemId, n!) ? 'ok' : 'no'}">${ITEMS[id as ItemId].name} ×${n}</span>`).join(' · ');
@@ -385,8 +385,8 @@ export class Hud {
       }
       return box;
     };
-    m.innerHTML = `<div class="title">Coffre <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="muted">Sac · ${weight(s).toFixed(1).replace('.', ',')} / ${capacity(s)} kg</div><div id="cSac"></div></div><div><div class="muted">Coffre</div><div id="cBox"></div></div></div>`;
+    m.innerHTML = `<div class="title">${structName(st)} <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="muted">Sac · ${weight(s).toFixed(1).replace('.', ',')} / ${capacity(s)} kg</div><div id="cSac"></div></div><div><div class="muted">Rangement</div><div id="cBox"></div></div></div>`;
     $('cSac').appendChild(list(s.inv, true)); $('cBox').appendChild(list(st.store, false));
     $('mclose').onclick = () => this.close();
   }
