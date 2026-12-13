@@ -6,6 +6,9 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.14.1
+- Les bâtiments occupés et réparés logent les survivants immédiatement ; le panneau Survivants affiche les lits occupés et les bâtiments encore à réparer.
+
 ## Nouveautés 0.14 — Saisons
 - Quatre saisons de 12 jours. L'hiver : neige au sol et sur les toits, arbres nus, flocons, froid permanent dehors sans manteau, potagers et champs à l'arrêt, plus de baies. L'automne : feuillages roux et pluies fréquentes. L'été : peu de pluie.
 

@@ -3,7 +3,7 @@ import './style.css';
 import { ITEMS, ItemId, RECIPES, Recipe } from '../game/items';
 import { bitmap, charBitmap } from '../game/sprites';
 import { capacity, clock, GameState, has, phase, raining, weight, season, SEASONS, snowing } from '../game/state';
-import { STRUCTS, StructType, Structure, structName } from '../game/structures';
+import { bedsOf, STRUCTS, StructType, Structure, structName } from '../game/structures';
 import { JOBS, Job, Npc, quote, SKILL_FR, SkillId, TRAITS } from '../game/npc';
 import { CHAR, npcPal } from '../game/sprites';
 import { BRANCHES, canLearn, canResearch, level, MAX_LVL, Perk, PERKS, prog, SKILL_KEYS, SKILLS, Tech, TECH_BRANCHES, TECHS, xpFor } from '../game/progress';
@@ -428,8 +428,10 @@ export class Hud {
   openNpcList(list: Npc[], onTalk: (n: Npc) => void) {
     this.modalOpen = 'npcs';
     const m = $('modal');
+    const sts = this.getState().structures, beds = sts.reduce((t, x) => t + bedsOf(x), 0), broken = sts.filter(x => x.type === 'logis' && !x.built).length;
     m.innerHTML = `<div class="title">Survivants du camp · ${list.length} <span style="float:right;cursor:pointer" id="mclose">✕</span></div>` +
-      (list.length ? '' : '<p class="muted">Personne pour l\'instant. Les survivants se cachent dans les maisons ou errent dans la nature : approche-toi et parle-leur. Construis un abri et un coffre pour les accueillir.</p>');
+      `<p class="muted" style="margin:0 0 6px">Lits : ${list.filter(n => n.home).length} occupés sur ${beds} (abris, maisons construites, bâtiments occupés et réparés)${broken ? ` · ${broken} bâtiment(s) occupé(s) à réparer avant d'y loger quelqu'un` : ''}</p>` +
+      (list.length ? '' : '<p class="muted">Personne pour l\'instant. Les survivants se cachent dans les maisons ou errent dans la nature : approche-toi et parle-leur. Il leur faut des lits (abri, maison, bâtiment occupé) et de quoi manger.</p>');
     for (const n of list) {
       const row = document.createElement('div'); row.className = 'row';
       row.appendChild(this.npcPortrait(n));

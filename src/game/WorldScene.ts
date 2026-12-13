@@ -16,7 +16,7 @@ import { findPath } from './pathfind';
 import { bitmap, charBitmap, shadeSprite, campfireCanvas, CHAR_PAL, charFrames, npcPal, radial } from './sprites';
 import { add, darkness, GameState, has, overloaded, raining, take, tickNeeds, season, SEASON_DAYS, snowing, winter } from './state';
 import { bedCount, bedsOf, isStore, ORIENTED, STRUCTS, StructType, Structure, structCanvas, structName, tickStructures } from './structures';
-import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance } from './npc';
+import { chunkWanderer, Job, JOBS, makeNpc, Npc, npcHour, recruitChance, assignHomes } from './npc';
 import type { Action, Hud } from '../ui/hud';
 import { saveLocal } from '../save/save';
 
@@ -673,7 +673,7 @@ export class WorldScene extends Phaser.Scene {
     if (act === 'recruit') {
       const shelter = bedCount(s.structures) > 0;
       if (Math.random() < recruitChance(n, shelter, this.residents().length, recruitBonus(this.s))) {
-        n.status = 'resident'; n.job = 'repos'; n.loyalty = 20; this.xp('commandement', 25);
+        n.status = 'resident'; n.job = 'repos'; n.loyalty = 20; this.xp('commandement', 25); assignHomes(s.npcs.includes(n) ? s.npcs : [...s.npcs, n], s.structures);
         const c = this.campCenter(); if (c) { n.x = c.x; n.y = c.y; }
         this.npcSpr.get(n.id)?.spr.destroy(); this.npcSpr.delete(n.id);
         this.hud.close();
@@ -821,7 +821,7 @@ export class WorldScene extends Phaser.Scene {
     if (d.cap) extra = `${Math.floor(st.stock || 0)} / ${d.cap} prêt(s) à récupérer`;
     const nObj = Object.values(st.store || {}).reduce((a, b) => a + (b || 0), 0);
     if (st.type === 'coffre') extra = `${nObj} objet(s)`;
-    else if (bedsOf(st) > 0 || isStore(st)) extra = [bedsOf(st) ? `${bedsOf(st)} lits` : '', isStore(st) ? `rangement : ${nObj} objet(s)` : ''].filter(Boolean).join(' · ');
+    else if (bedsOf(st) > 0 || isStore(st)) extra = [bedsOf(st) ? `Lits : ${s.npcs.filter(n => n.home === st.id).length} / ${bedsOf(st)} occupés${s.npcs.some(n => n.home === st.id) ? ` (${s.npcs.filter(n => n.home === st.id).map(n => n.name).join(', ')})` : ''}` : '', isStore(st) ? `rangement : ${nObj} objet(s)` : ''].filter(Boolean).join(' · ');
     return `<b>${structName(st)}</b><br>${extra}`;
   }
   private poiInfo(p: Poi) {
@@ -1160,6 +1160,7 @@ export class WorldScene extends Phaser.Scene {
   setSpeed(n: number) { this.s.speed = n; this.hud.update(this.s, this.placeName()); }
   private syncStructures() {
     const s = this.s, seen = new Set<string>();
+    assignHomes(s.npcs, s.structures); // les lits sont attribués tout de suite (pas seulement à l'heure suivante)
     this.syncRepaired();
     // emprise au sol des constructions terminées (les champs et potagers restent praticables)
     this.solidStruct.clear();
