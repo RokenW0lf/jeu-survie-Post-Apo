@@ -19,6 +19,7 @@ export class Combat {
   private ap = AP;
   private mode: 'act' | 'shoot' = 'act';
   private busy = false;
+  private over = false; // combat terminé : on n'affiche plus que « Continuer »
   private log: string[] = [];
   private cv!: HTMLCanvasElement;
   private sprites = new Map<string, HTMLCanvasElement>();
@@ -60,6 +61,7 @@ export class Combat {
   private roll(a: number, b: number) { return a + Math.floor(Math.random() * (b - a + 1)); }
 
   private refresh() {
+    if (this.over) { this.draw(); return; }
     const w = this.weapon();
     $('cb-ap').innerHTML = `Points d'action : ${'<b class="apdot">●</b>'.repeat(this.ap)}${'<b class="apdot off">●</b>'.repeat(AP - this.ap)}`;
     $('cb-wpn').textContent = `Arme : ${w.name}${has(this.s, 'fusil') ? ` · fusil (${this.s.inv.munitions || 0} cartouches)` : ''}`;
@@ -74,7 +76,7 @@ export class Combat {
   }
 
   private click(e: PointerEvent) {
-    if (this.busy) return;
+    if (this.busy || this.over) return;
     const c = this.cell(e); if (!c) return;
     const u = this.at(c.x, c.y);
     if (this.mode === 'shoot') {
@@ -122,7 +124,7 @@ export class Combat {
   private sync() { this.s.stats.health = this.me.hp; }
 
   private endTurn() {
-    if (this.busy) return;
+    if (this.busy || this.over) return;
     this.busy = true; this.mode = 'act'; this.refresh();
     const foes = this.foes();
     let i = 0;
@@ -163,7 +165,8 @@ export class Combat {
   }
 
   private finish(result: 'win' | 'lose' | 'fled') {
-    this.busy = true; this.sync();
+    if (this.over) return;
+    this.over = true; this.busy = true; this.sync();
     const loot: string[] = [];
     if (result === 'win') for (const u of this.units) if (u.kind !== 'player') for (const e of FOES[u.kind as FoeKind].loot) if (Math.random() < e.p) {
       const n = this.roll(e.n[0], e.n[1]); add(this.s, e.id, n); loot.push(`+${n} ${ITEMS[e.id].name}`);

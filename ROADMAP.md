@@ -75,6 +75,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Pillards (dont pillards armés) dans les ruines des villes
 - [ ] Mutants, chiens errants, animaux paisibles à chasser (cerfs, lièvres)
 - [x] Combat au tour par tour sur grille 9 × 5 : 4 points d'action (avancer, frapper, tirer, se soigner), fuite, butin
+- [x] Correctif 0.5.1 : on n'est plus bloquée sur l'écran de combat après la victoire
 - [x] Armes : poings, couteaux, gourdin, hache, fusil de chasse et cartouches
 - [ ] Armures et vêtements de protection ; durabilité des armes
 - [ ] Viser une partie du corps, couverts sur la grille, compagnons au combat
