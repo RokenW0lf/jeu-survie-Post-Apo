@@ -25,7 +25,7 @@ export const PAL: Record<Biome, [C3, C3]> = {
   peak: [hex('#8c8a84'), hex('#b4b4b0')], field: [hex('#6a5a3a'), hex('#7a6a44')], urban: [hex('#4b4943'), hex('#5a5750')],
   tundra: [hex('#6a6951'), hex('#7c795d')],
 };
-export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4;
+export const FLAG_ROAD = 1, FLAG_BRIDGE = 2, FLAG_SOLID = 4, FLAG_FIELD = 8; // FLAG_FIELD : champ cultivé (aménagement, pas un biome)
 
 /** Objet haut, redessinable seul (coordonnées en pixels du monde). y = ligne de pied (profondeur). */
 export interface Prop { id: string; k: string; x: number; y: number; r: number; bx: number; by: number; bw: number; bh: number; poi?: Poi; }
@@ -84,7 +84,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
   const roads = roadsIn(ex0 - 2, ey0 - 2, ex0 + NE + 2, ey0 + NE + 2, seed);
   // ---------- tramage eau / routes à l'échelle du pixel (zone étendue) ----------
   const wN = new Float32Array(EPX * EPX).fill(9), wDeep = new Uint8Array(EPX * EPX);
-  const rN = new Float32Array(EPX * EPX).fill(9), rK = new Uint8Array(EPX * EPX);
+  const rN = new Float32Array(EPX * EPX).fill(9), rK = new Uint8Array(EPX * EPX), rD = new Float32Array(EPX * EPX).fill(99);
   const polyRaster = (pts: number[], w1: number, onPx: (k: number, v: number, d: number, w: number) => void, w0 = w1) => {
     const nseg = pts.length / 2 - 1;
     for (let q = 0; q + 3 < pts.length; q += 2) {
@@ -102,18 +102,20 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
       }
     }
   };
-  for (const s of rivers) {
+  for (const s of [...rivers].sort((a, b) => Number(!!a.lake) - Number(!!b.lake))) { // les lacs en dernier : ils restent profonds
     if (s.lake) {
       const L = s.lake, rr = L.r * 1.35 * TILE, cx = (L.x - ex0) * TILE, cy = (L.y - ey0) * TILE;
       for (let py = Math.max(0, Math.floor(cy - rr)); py <= Math.min(EPX - 1, cy + rr); py++)
         for (let px = Math.max(0, Math.floor(cx - rr)); px <= Math.min(EPX - 1, cx + rr); px++) {
           const wx = ex0 + px / TILE, wy = ey0 + py / TILE, d = Math.hypot(wx - L.x, wy - L.y), r = lakeR(L, wx, wy, seed), v = d / r, k = py * EPX + px;
-          if (v < wN[k]) { wN[k] = v; wDeep[k] = d < r - 1.6 ? 1 : 0; }
+          if (v < 1 && d < r - 1.6) wDeep[k] = 1;
+          if (v < wN[k]) wN[k] = v;
         }
     } else polyRaster(s.pts, s.w, (k, v, d, w) => { if (v < wN[k]) { wN[k] = v; wDeep[k] = s.deep && d < w / 2 - 1 ? 1 : 0; } }, s.w0);
   }
   for (const r of roads) {
     const kind = r.kind === 'highway' ? 3 : r.kind === 'dirt' ? 1 : 2;
+    polyRaster(r.pts, r.w + (r.kind === 'street' ? 9 : 0), (k, v, d) => { if (r.kind === 'street' && d < rD[k]) rD[k] = d; });
     polyRaster(r.pts, r.w, (k, v) => { if (v < rN[k] || (v < 1 && kind > rK[k])) { if (v < rN[k]) rN[k] = v; if (v < 1) rK[k] = Math.max(rK[k], kind); } });
   }
   // ---------- champs à l'échelle des tuiles (zone étendue) ----------
@@ -137,8 +139,9 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
     if (b !== 'deep' && b !== 'shallow' && fwater) b = wDeep[pk] ? 'deep' : 'shallow';
     else if (b !== 'deep' && b !== 'shallow' && b !== 'peak' && b !== 'ash' && b !== 'toxic' && b !== 'rock' && b !== 'snow') {
       const hg = humanGround(wx, wy, seed, towns, sites);
-      if (hg === 'urban') { b = 'urban'; human[k] = 1; }
-      else if (hg === 'field' && (b === 'grass' || b === 'dry')) { b = 'field'; human[k] = 2; }
+      // béton seulement aux abords des rues et des bâtiments : le reste de la ville reste en cours et espaces verts
+      if (hg === 'urban' && (block[k] || rD[pk] < 3.6 + 1.2 * vnoise((ex0 + i) / 5, (ey0 + j) / 5, seed + 61))) { b = 'urban'; human[k] = 1; }
+      else if (hg === 'field' && (b === 'grass' || b === 'dry')) { tflag[k] |= FLAG_FIELD; human[k] = 2; }
     }
     if (road) { tflag[k] |= FLAG_ROAD; if (b === 'deep' || b === 'shallow') tflag[k] |= FLAG_BRIDGE; }
     tb[k] = BIOME_LIST.indexOf(b);
@@ -168,7 +171,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
       let bio = biomeOf(f);
       const hu = human[tk];
       if (hu === 1 && bio !== 'deep' && bio !== 'shallow') bio = 'urban';
-      else if (hu === 2 && (bio === 'grass' || bio === 'dry')) bio = 'field';
+      const paintField = hu === 2 && (bio === 'grass' || bio === 'dry');
       const ek = (py + M * TILE) * EPX + px + M * TILE;
       const wn = wN[ek], rn = rN[ek];
       const ocean = f.e < SEA;
@@ -196,7 +199,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
         const n2 = vnoise(gx / 70, gy / 70, seed + 6), n3 = vnoise(gx / 23, gy / 23, seed + 7);
         if (bio === 'grass' || bio === 'dry' || bio === 'tundra') col = mix(col, n2 > 0.5 ? hex('#5e6a36') : hex('#76693e'), Math.abs(n2 - 0.5) * 0.9);
         col = mul(col, (0.9 + 0.2 * gr) * (0.93 + 0.14 * n3));
-        if (bio === 'field') {
+        if (paintField) {
           const pc = Math.floor(gx / 112) * 7 + Math.floor(gy / 96) * 13, horiz = hash2(pc, 1, seed) < 0.5;
           const row = horiz ? pm(gy, 6) : pm(gx, 6), kind = Math.floor(hash2(pc, 2, seed) * 3);
           const fc = [hex('#5d4c32'), hex('#6c6a3a'), hex('#7a6c40')][kind];
@@ -278,7 +281,7 @@ export function paintChunk(chx: number, chy: number, seed: number): ChunkData {
   }
   for (let j = -1; j < CHUNK + M; j++) for (let i = -M; i < CHUNK + M; i++) {
     const li = i + M, lj = j + M, k = lj * NE + li;
-    if (block[k] || tflag[k] & FLAG_ROAD) continue;
+    if (block[k] || tflag[k] & FLAG_ROAD || (tflag[k] & FLAG_FIELD && hash2(x0 + i, y0 + j, seed + 59) > 0.02)) continue;
     const wx = x0 + i, wy = y0 + j, bio = BIOME_LIST[tb[k]], ff = tf[k];
     const h = hash2(wx, wy, seed + 55);
     const px = wx * TILE + 3 + hash2(wx, wy, seed + 56) * 10, py = wy * TILE + 5 + hash2(wx, wy, seed + 57) * 9;

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHUNK, CHUNK_PX, GAME_MIN_PER_SEC, TILE, WALK_SPEED } from '../config';
 import { hashStr, RNG } from '../core/rng';
 import { Biome, BIOME_LIST, layout, Poi, SET_FR, settlementsNear, sitesIn, terrainAt } from '../world/gen';
-import { ChunkData, FLAG_BRIDGE, FLAG_ROAD, FLAG_SOLID, paintChunk, Prop, propPixels, wallH } from '../world/render';
+import { ChunkData, FLAG_BRIDGE, FLAG_FIELD, FLAG_ROAD, FLAG_SOLID, paintChunk, Prop, propPixels, wallH } from '../world/render';
 import { CHUNK_PX as CPX } from '../config';
 import { Fog } from './fog';
 import { Found, WorldMap } from '../ui/worldmap';
@@ -543,7 +543,8 @@ export class WorldScene extends Phaser.Scene {
     if (b === 'forest' || b === 'pine' || b === 'toxic' || b === 'swamp' || (b === 'snow' && !poi)) out.push({ id: 'wood', label: 'Ramasser du bois', key: 'E' });
     else if (b === 'rock' || b === 'sand' || b === 'dry' || b === 'tundra' || b === 'peak') out.push({ id: 'stone', label: 'Ramasser des pierres', key: 'E' });
     else if (b === 'urban') out.push({ id: 'scrap', label: 'Récupérer de la ferraille', key: 'E' });
-    if (b === 'forest' || b === 'grass' || b === 'swamp' || b === 'field') out.push({ id: 'berries', label: b === 'field' ? 'Glaner dans les champs' : 'Chercher des baies' });
+    const field = (this.flagAt(t.x, t.y) & FLAG_FIELD) !== 0;
+    if (b === 'forest' || b === 'grass' || b === 'swamp' || field) out.push({ id: 'berries', label: field ? 'Glaner dans les champs' : 'Chercher des baies' });
     if (this.nearWater()) out.push({ id: 'water', label: 'Puiser de l\'eau' });
     if (this.peakNear().length) out.push(has(s, 'pioche') ? { id: 'dig', label: 'Creuser la roche (pioche)', key: 'E' } : { id: 'dig', label: 'Montagne infranchissable : il faut une pioche', disabled: true });
     out.push({ id: 'sleep', label: this.sheltered() ? 'Dormir dans l\'abri' : this.nearFire() ? 'Dormir près du feu' : 'Dormir', key: 'R' });
@@ -997,7 +998,8 @@ export class WorldScene extends Phaser.Scene {
       } else {
         let minutes = dt * GAME_MIN_PER_SEC;
         if (this.path.length) {
-          const slow = (overloaded(s) ? 0.6 : 1) * (b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : 1);
+          const onRoad = (this.flagAt(t.x, t.y) & (FLAG_ROAD | FLAG_BRIDGE)) !== 0; // routes et ponts : jamais ralentis
+          const slow = (overloaded(s) ? 0.6 : 1) * (onRoad ? 1 : b === 'shallow' || b === 'swamp' ? 0.5 : b === 'snow' ? 0.75 : 1);
           let step = WALK_SPEED * slow * dt;
           while (step > 0 && this.path.length) {
             const n = this.path[0], dx = n.x - this.player.x, dy = n.y - this.player.y, d = Math.hypot(dx, dy);
@@ -1087,7 +1089,7 @@ export class WorldScene extends Phaser.Scene {
         const k = (j * W + i) * 4;
         if (!m) { img.data[k] = 10; img.data[k + 1] = 11; img.data[k + 2] = 14; img.data[k + 3] = 255; continue; }
         const li = (ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK), fl = fm ? fm[li] : 0;
-        const hx = fl & FLAG_SOLID ? '#2a2420' : fl & FLAG_ROAD ? '#7a6a52' : MINI[BIOME_LIST[m[li]]];
+        const hx = fl & FLAG_SOLID ? '#2a2420' : fl & FLAG_ROAD ? '#7a6a52' : fl & FLAG_FIELD ? '#6e5e3a' : MINI[BIOME_LIST[m[li]]];
         img.data[k] = parseInt(hx.slice(1, 3), 16); img.data[k + 1] = parseInt(hx.slice(3, 5), 16); img.data[k + 2] = parseInt(hx.slice(5, 7), 16); img.data[k + 3] = 255;
       }
       ctx.putImageData(img, 0, 0);

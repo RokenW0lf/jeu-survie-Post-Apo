@@ -1,6 +1,6 @@
 # Feuille de route
 
-Version en ligne : **0.6 — Évolution**
+Version en ligne : **0.7 — Monde vivant**
 
 Liste de référence de tout ce qui reste à faire, tirée du document de conception.
 Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les numéros (§) renvoient aux sections du document.
@@ -26,6 +26,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 ## 1. Monde (§4)
 - [x] Monde infini par graine, chunks 32 × 32 tuiles
 - [x] Relief, climat, humidité ; 16 biomes (dont toundra, haute montagne, champs cultivés, ruines urbaines)
+- [x] Relief façon Minecraft 1.18 (continentalité, érosion, pics et vallées combinés par des courbes) et déformation de l'espace façon No Man's Sky : côtes, massifs et lisières de biomes organiques
 - [x] Continents et vrais océans, grandes chaînes de montagnes ; seuls les plus hauts sommets (falaises sombres) sont infranchissables
 - [x] Pioche (fabrication ou butin d'usine/ferme) : creuser un passage dans les hauts sommets, aussi pris en compte par les itinéraires de la carte
 - [ ] Bateau pour traverser la mer et les grands lacs
@@ -39,7 +40,10 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Transitions soignées entre biomes (autotiling)
 - [x] Lieux uniques (22 types) : station-service, relais routier, barrage militaire, phare, port de pêche, navire échoué, moulin, cabane de pêcheur, cabane de chasseur, tour de guet, campement, scierie, mine, station radio, kolkhoze, épave d'avion, église, poste électrique, base militaire, bunker, station météo, laboratoire
 - [ ] Autres lieux uniques : barrage hydraulique, centrale, aéroport, prison, hôpital isolé, gare de triage
-- [x] Localités de 4 tailles (village, bourg, ville, grande ville) avec rues, immeubles, maisons, quartier d'usines, hôpital, commissariat, école, église, gare
+- [x] Peuplement hiérarchique : grandes villes rares et lointaines (~3 h 30 de marche entre deux villes voisines), bourgs (~1 h 30), villages (~35 min)
+- [x] Villes organiques par quartiers (centre ancien, barres d'immeubles, pavillons, usines, parcs) aux orientations différentes, rues qui s'arrêtent à l'eau, bâtiments alignés sur les rues, espaces verts
+- [x] Routes hiérarchisées (grandes routes entre villes, routes vers les bourgs, chemins entre villages), nombre de routes limité par localité, détours autour de la mer et des sommets
+- [x] Champs cultivés = aménagement (plus un biome), pour pouvoir en créer plus tard
 - [ ] États variés des localités (pillée, brûlée, inondée, occupée)
 - [ ] Voies ferrées abandonnées entre les villes
 - [ ] Noms des rivières, lacs et massifs sur la carte
@@ -73,6 +77,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Voyage façon Day R sur la grande carte : destination, itinéraire, coûts (distance, durée, faim, soif, énergie, heure d'arrivée), arrêt possible
 - [x] Coûts du trajet affichés avant de partir
 - [x] Bâtiments infranchissables : on fouille depuis la porte
+- [x] Les ponts et les routes ne ralentissent plus la marche ; voyages sur la carte plus lents (~3,3 km/h)
 - [x] Événements pendant les voyages : embuscades (loups, ours, pillards près des routes et des villes), caches trouvées, survivants croisés
 - [x] Faune : meutes de loups, sangliers, ours, selon le biome ; plus agressifs la nuit ; reviennent quelques jours après avoir été vaincus
 - [x] Pillards (dont pillards armés) dans les ruines des villes
@@ -161,6 +166,7 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [x] Zoom à deux doigts corrigé (plus de saut quand on relève un doigt)
 - [x] Grande carte plein écran (M ou toucher la minicarte) : zoom, déplacement, relief, rivières, routes, localités, lieux découverts, camp, échelle, légende
 - [x] Brouillard d'exploration sur la carte (zones pâles non explorées), lieux ajoutés à la carte quand on les découvre
+- [x] Interface regroupée : 4 boutons (Personnage, Camp, Carte, Menu), fenêtres à onglets (Sac/Fabriquer/Compétences, Construire/Recherche/Survivants)
 - [x] Interface façon Day R : jauges chiffrées, panneaux de métal brun, gros boutons, emplacements beiges
 - [ ] Journal (quêtes, découvertes)
 - [ ] Réglages : taille du texte, son, commandes
@@ -178,6 +184,8 @@ Elle est mise à jour à chaque livraison : `[x]` fait, `[ ]` à faire. Les num�
 - [ ] Sons d'ambiance, effets sonores, musique
 
 ## 13. À reprendre (découvert en route)
+- [ ] Villes : encore un peu clairsemées par endroits ; places, marchés, voies ferrées urbaines
+- [ ] Créer ses propres champs (labourer, semer) maintenant que les champs sont un aménagement
 - [ ] Ancienne partie : vérifier que tout le camp replacé est bien sur la terre ferme (seule la position de la joueuse est contrôlée)
 - [ ] Itinéraires : préférer les cols aux sommets, éviter les zones contaminées
 - [ ] Carte : regrouper les noms quand on dézoome beaucoup

@@ -63,7 +63,7 @@ export class Hud {
       <div id="log"></div>
       <div id="vitals">${RN.map((n, i) => `<div class="vit" id="r${i}" style="--c:${RC[i]}" title="${n}"><canvas id="si${i}" width="7" height="7"></canvas><div class="vbar"><i></i></div><b>100</b></div>`).join('')}<div id="effects"></div></div>
       <div id="topright"><div id="mapbox" title="Ouvrir la carte (M)"><canvas id="minimap" width="120" height="120"></canvas><span class="north">N</span><span class="maptag">CARTE</span></div><div id="place"></div>
-        <div id="iconbar">${[['bInv', 'Sac', 'I'], ['bPerso', 'Personnage', 'K'], ['bCraft', 'Fabriquer', 'C'], ['bBuild', 'Construire', 'B'], ['bTech', 'Recherche', 'T'], ['bMap', 'Carte', 'M'], ['bNpc', 'Survivants', 'P'], ['bMenu', 'Menu', 'Échap']]
+        <div id="iconbar">${[['bPerso', 'Personnage : sac, fabrication, compétences', 'I'], ['bCamp', 'Camp : construction, recherche, survivants', 'B'], ['bMap', 'Carte', 'M'], ['bMenu', 'Menu', 'Échap']]
           .map(([id, t, k]) => `<button id="${id}" class="ib" title="${t} (${k})"><canvas width="9" height="9"></canvas><kbd>${k.length > 2 ? '' : k}</kbd></button>`).join('')}</div></div>
       <button id="bMore" class="ib" title="Menu">☰</button>
       <div id="hotbar"><div id="weight"></div></div>
@@ -83,25 +83,22 @@ export class Hud {
       bMap: ['ppp.ppp..', 'pqp.pqp.p', 'ppqpppqpp', 'pqppxpppq', 'ppppxxppp', 'pqpppxppq', 'ppqpppqpp', 'pqp.pqp.p', 'ppp.ppp..'],
       bNpc: ['..h...h..', '.hhh.hhh.', '.sss.sss.', '..s...s..', '.ccc.jjj.', 'ccccjjjjj', 'ccccjjjjj', '.c.c.j.j.', '.c.c.j.j.'],
       bPerso: ['...hhh...', '..hsssh..', '..sssss..', '...sss...', '.ccccccc.', 'cc.ccc.cc', 'c..ccc..c', '...c.c...', '..cc.cc..'],
-      bTech: ['...ggg...', '..g...g..', '..g...g..', '...g.g...', '...ggg...', '...xxx...', '...g.g...', '..ggggg..', '.........'],
+      bCamp: ['....r....', '...rrr...', '..rrrrr..', '.rrrrrrr.', 'rrrrrrrrr', '.wwwwwww.', '.wnwwwnw.', '.wwwddww.', '.wwwddww.'],
       bMenu: ['.........', 'ggggggggg', 'ggggggggg', '.........', 'ggggggggg', 'ggggggggg', '.........', 'ggggggggg', 'ggggggggg'],
     };
     const IP = { a: '#8a6a44', b: '#6a4a2a', B: '#8a6436', c: '#c8a050', m: '#c0c4c8', M: '#e8eaec', L: '#8a5a30', r: '#a84a2e', w: '#c8aa78', n: '#3a5a7a', d: '#4a3020',
       p: '#b8a47a', q: '#8a7a56', x: '#c84a3a', h: '#4a3020', s: '#d0a478', c2: '#4e5a36', j: '#5a6e8a', g: '#d6caac' } as Record<string, string>;
     IP['c'] = '#c8a050';
     for (const [id, rows] of Object.entries(IB)) {
+      if (!document.getElementById(id)) continue;
       const pal = id === 'bNpc' ? { ...IP, c: '#5e6e3e' } : IP;
       ($(id).querySelector('canvas') as HTMLCanvasElement).getContext('2d')!.drawImage(bitmap(rows, pal, 1), 0, 0);
     }
     $('bMenu').onclick = () => this.openMenu();
-    $('bInv').onclick = () => this.toggle('inv');
-    $('bCraft').onclick = () => this.toggle('craft');
-    $('bBuild').onclick = () => this.toggle('build');
+    $('bPerso').onclick = () => this.group('perso');
+    $('bCamp').onclick = () => this.group('camp');
     $('bMap').onclick = () => this.toggle('map');
     $('mapbox').onclick = () => this.toggle('map');
-    $('bNpc').onclick = () => this.toggle('npcs');
-    $('bPerso').onclick = () => this.toggle('perso');
-    $('bTech').onclick = () => this.toggle('tech');
     $('bMore').onclick = () => this.openMore();
     $('clock').onclick = (e) => {
       if ((e.target as HTMLElement).tagName === 'BUTTON') return;
@@ -109,6 +106,29 @@ export class Hud {
       this.cb.setSpeed(order[(order.indexOf(s.speed) + 1) % order.length]);
     };
     document.querySelectorAll<HTMLButtonElement>('#speed button').forEach(b => b.onclick = () => this.cb.setSpeed(Number(b.dataset.sp)));
+  }
+  // ---- deux fenêtres à onglets : Personnage (sac, fabrication, compétences) et Camp (construction, recherche, survivants)
+  private static GROUPS = { perso: [['inv', 'Sac'], ['craft', 'Fabriquer'], ['perso', 'Compétences']], camp: [['build', 'Construire'], ['tech', 'Recherche'], ['npcs', 'Survivants']] } as const;
+  private lastTab: Record<'perso' | 'camp', string> = { perso: 'inv', camp: 'build' };
+  private groupOf(tab: string): 'perso' | 'camp' | null { for (const g of ['perso', 'camp'] as const) if (Hud.GROUPS[g].some(([t]) => t === tab)) return g; return null; }
+  /** Bouton d'une fenêtre : la ferme si elle est ouverte, sinon rouvre son dernier onglet. */
+  group(g: 'perso' | 'camp') {
+    if (this.groupOf(this.modalOpen) === g) return this.close();
+    this.toggle(this.lastTab[g] as 'inv');
+  }
+  /** Ajoute la barre d'onglets sous le titre de la fenêtre ouverte. */
+  private addTabs() {
+    const g = this.groupOf(this.modalOpen), m = $('modal');
+    if (!g) return;
+    this.lastTab[g] = this.modalOpen;
+    m.querySelector('.tabs')?.remove();
+    const bar = document.createElement('div'); bar.className = 'tabs';
+    for (const [t, label] of Hud.GROUPS[g]) {
+      const b = document.createElement('button'); b.textContent = label; if (t === this.modalOpen) b.className = 'on';
+      b.onclick = () => { if (t !== this.modalOpen) this.toggle(t as 'inv'); };
+      bar.appendChild(b);
+    }
+    m.insertBefore(bar, m.firstElementChild);
   }
   toggle(which: 'inv' | 'craft' | 'build' | 'map' | 'npcs' | 'perso' | 'tech') {
     if (this.modalOpen === which) return this.close();
@@ -120,8 +140,8 @@ export class Hud {
     const m = $('modal');
     m.innerHTML = '<div class="title">Menu <span style="float:right;cursor:pointer" id="mclose">✕</span></div><div class="grid2"></div>';
     const g = m.querySelector('.grid2')!;
-    for (const [lbl, fn] of [['Sac', () => this.openInventory()], ['Personnage', () => this.openPerso()], ['Recherche', () => this.openTech()], ['Fabriquer', () => this.openCraft()], ['Construire', () => this.openBuild()],
-      ['Carte', () => { this.close(); this.cb.openMap(); }], ['Survivants', () => this.cb.openNpcs()], ['Options et sauvegarde', () => this.openMenu()]] as [string, () => void][]) {
+    for (const [lbl, fn] of [['Personnage', () => this.group('perso')], ['Camp', () => this.group('camp')],
+      ['Carte', () => { this.close(); this.cb.openMap(); }], ['Options et sauvegarde', () => this.openMenu()]] as [string, () => void][]) {
       const b = document.createElement('button'); b.textContent = lbl; b.onclick = fn; g.appendChild(b);
     }
     m.style.display = 'block';
@@ -218,6 +238,7 @@ export class Hud {
     }
     $('mclose').onclick = () => this.close();
     const uw = document.getElementById('unwear'); if (uw) uw.onclick = () => { this.cb.wear(null); this.renderInventory(); };
+    this.addTabs();
   }
   openCraft() {
     this.modalOpen = 'craft';
@@ -237,6 +258,7 @@ export class Hud {
     }
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();
+    this.addTabs();
   }
   openMenu() {
     this.modalOpen = 'menu';
@@ -246,7 +268,7 @@ export class Hud {
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         <button id="mSave">Sauvegarder maintenant</button><button id="mExp">Exporter la sauvegarde</button>
         <button id="mImp">Importer une sauvegarde</button><button id="mNew">Nouvelle partie</button><button id="mFs">Plein écran</button></div>
-      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller / interagir, E récolter, R dormir, C fabriquer, B construire, K personnage, T recherche, M carte, P survivants, I sac, Espace pause, 1-6 objets rapides, Échap fermer.<br>
+      <p class="muted" style="font-size:.85em;margin-top:12px">Commandes PC : clic pour se déplacer, F fouiller / interagir, E récolter, R dormir. Fenêtre Personnage : I sac, C fabriquer, K compétences. Fenêtre Camp : B construire, T recherche, P survivants. M carte, Espace pause, 1-6 objets rapides, Échap fermer.<br>
       Téléphone : toucher pour se déplacer, boutons d'action à droite.</p>`;
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();
@@ -272,6 +294,7 @@ export class Hud {
     }
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();
+    this.addTabs();
   }
   /** Personnage : compétences (par la pratique), talents (choix d'évolution), équipement. */
   openPerso() {
@@ -306,6 +329,7 @@ export class Hud {
     }
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();
+    this.addTabs();
   }
   /** Recherche : technologies à débloquer avec les points gagnés en étudiant des documents à l'établi. */
   openTech() {
@@ -313,7 +337,7 @@ export class Hud {
     const s = this.getState(), p = prog(s), m = $('modal');
     m.style.width = 'min(640px, 96vw)';
     m.innerHTML = `<div class="title">Recherche · <span style="color:var(--ink)">${p.rp} point${p.rp > 1 ? 's' : ''}</span> <span style="float:right;cursor:pointer" id="mclose">✕</span></div>
-      <div class="muted" style="font-size:.85em;margin-bottom:6px">Trouve des <b>documents</b> en fouillant (écoles, hôpitaux, bases militaires, églises, usines…), puis étudie-les à un <b>établi</b> (menu Construire) : chacun rapporte des points. Choisis ensuite ce que ta colonie apprend.</div>
+      <div class="muted" style="font-size:.85em;margin-bottom:6px">Trouve des <b>documents</b> en fouillant (écoles, hôpitaux, bases militaires, églises, usines…), puis étudie-les à un <b>établi</b> (onglet Construire) : chacun rapporte des points. Choisis ensuite ce que ta colonie apprend.</div>
       <div id="techs"></div>`;
     const box = $('techs');
     for (const br of TECH_BRANCHES) {
@@ -331,6 +355,7 @@ export class Hud {
     }
     m.style.display = 'block';
     $('mclose').onclick = () => this.close();
+    this.addTabs();
   }
   openChest(st: Structure) { this.modalOpen = 'chest'; this.chestSt = st; this.renderChest(); $('modal').style.display = 'block'; }
   renderChest() {
@@ -407,7 +432,7 @@ export class Hud {
     }
     m.insertAdjacentHTML('beforeend', '<p class="muted" style="font-size:.85em">Les résidents mangent et boivent dans les coffres, travaillent de 7 h à 19 h et déposent leur récolte dans le premier coffre. Sans abri ni nourriture, leur moral baisse et ils finissent par partir.</p>');
     m.style.display = 'block';
-    $('mclose').onclick = () => this.close();
+    $('mclose').onclick = () => this.close();  this.addTabs();
   }
   showDeath(s: GameState) {
     this.modalOpen = 'dead';

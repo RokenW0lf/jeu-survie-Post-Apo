@@ -5,7 +5,7 @@
  */
 import { biomeOf, distPoly, fields, lakeR, riversIn, roadsIn } from './gen';
 
-export const TRAVEL_TILES_PER_HOUR = 900;   // ~4,5 km/h sur terrain normal (1 tuile ≈ 5 m)
+export const TRAVEL_TILES_PER_HOUR = 650;   // ~3,3 km/h en moyenne avec les pauses (1 tuile ≈ 5 m)
 export interface Route { ok: boolean; why?: string; pts: number[]; mins: number[]; dist: number; minutes: number; }
 
 const COST: Record<string, number> = { grass: 1, dry: 1, field: 1.05, urban: 1.15, sand: 1.15, tundra: 1.15, forest: 1.4, pine: 1.35, swamp: 2.3, rock: 1.8, snow: 1.6, toxic: 1.3, ash: 1.5 };

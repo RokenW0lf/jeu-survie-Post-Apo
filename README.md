@@ -6,6 +6,16 @@ et on reconstruit une civilisation.
 
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (après activation de GitHub Pages)
 
+## Nouveautés 0.7 — Monde vivant
+
+- **Relief et biomes plus organiques**, en s'inspirant de Minecraft (plusieurs cartes de bruit combinées) et de No Man's Sky (déformation de l'espace).
+- **Distances réalistes** : grandes villes rares et éloignées (plusieurs heures de marche), bourgs et villages entre les deux.
+- **Villes organiques** découpées en quartiers (centre ancien, immeubles, pavillons, usines, parcs) qui s'adaptent aux rivières et au relief.
+- **Routes hiérarchisées** qui ne convergent plus toutes au centre des villes.
+- **Champs** devenus un aménagement (et non plus un biome).
+- **Interface regroupée** : 4 boutons, fenêtres à onglets.
+- Les ponts ne ralentissent plus.
+
 ## Nouveautés 0.6 — Évolution
 
 - **Compétences** qui progressent en pratiquant : Survie, Récolte, Fouille, Combat, Artisanat, Commandement.
