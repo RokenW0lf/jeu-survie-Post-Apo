@@ -1,0 +1,261 @@
+import Phaser from 'phaser';
+import { arrowSprite, buildingSprite, itemMini, nodeSprite, paintGround, pathSprite } from './art';
+import { BUILDINGS, BuildingId, ITEM_ORDER, ItemId, NODES } from './data';
+import { sfx } from './sfx';
+import { Building, Dir, DX, DY, Sim } from './sim';
+import { H, NODE_IDS, nodeAt, TILE, W, World } from './world';
+
+const CH = 32; // tuiles par morceau de sol
+export type Mode = { kind: 'harvest' } | { kind: 'build'; type: BuildingId } | { kind: 'remove' };
+
+/** Ce que la scène demande à l'interface. */
+export interface SceneHost {
+  select(b: Building | null): void;
+  toast(msg: string): void;
+  changed(): void;
+}
+
+export class GameScene extends Phaser.Scene {
+  sim!: Sim; world!: World; host!: SceneHost;
+  mode: Mode = { kind: 'harvest' };
+  dir: Dir = 0;
+  private bImgs = new Map<number, { img: Phaser.GameObjects.Image; key: string; arrow?: Phaser.GameObjects.Image }>();
+  private nodeImgs = new Map<number, Phaser.GameObjects.Image>();
+  private itemPool: Phaser.GameObjects.Image[] = [];
+  private ghost!: Phaser.GameObjects.Image;
+  private ghostArrow!: Phaser.GameObjects.Image;
+  private selected: Building | null = null;
+  private selRect!: Phaser.GameObjects.Graphics;
+  private fx!: Phaser.GameObjects.Graphics;
+  private flame: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+
+  constructor() { super('game'); }
+  private ready?: () => void;
+  init(d: { sim: Sim; world: World; host: SceneHost; ready?: () => void }) { this.sim = d.sim; this.world = d.world; this.host = d.host; this.ready = d.ready; }
+
+  create() {
+    const w = this.world;
+    // sol en morceaux de 32 × 32 tuiles (texture de 513 px : bord recopié, pas de ligne entre les morceaux)
+    for (let cy = 0; cy < Math.ceil(H / CH); cy++) for (let cx = 0; cx < Math.ceil(W / CH); cx++) {
+      const im = paintGround((x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 4 : w.ground[y * W + x], cx * CH, cy * CH, CH, w.seed);
+      const c = document.createElement('canvas'); c.width = c.height = im.width; c.getContext('2d')!.putImageData(im, 0, 0);
+      const key = `g${cx},${cy}`; this.textures.addCanvas(key, c); this.textures.get(key).add('c', 0, 0, 0, CH * TILE, CH * TILE);
+      this.add.image(cx * CH * TILE, cy * CH * TILE, key, 'c').setOrigin(0).setDepth(0);
+    }
+    // textures
+    for (const n of NODE_IDS) for (let v = 0; v < 4; v++) this.textures.addCanvas(`n:${n}:${v}`, nodeSprite(n, v));
+    for (const t of Object.keys(BUILDINGS) as BuildingId[]) for (let l = 1; l <= 3; l++) if (t !== 'camp' && t !== 'sentier') this.textures.addCanvas(`b:${t}:${l}`, buildingSprite(t, l));
+    for (let st = 0; st <= 4; st++) this.textures.addCanvas(`camp:${st}`, buildingSprite('camp', 1, st));
+    for (let l = 1; l <= 3; l++) this.textures.addCanvas(`p:${l}`, pathSprite(l));
+    this.textures.addCanvas('arrow', arrowSprite());
+    for (const it of ITEM_ORDER) this.textures.addCanvas(`i:${it}`, itemMini(it));
+    // ressources
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const n = nodeAt(w, x, y); if (!n) continue;
+      const v = Math.floor((x * 7 + y * 13) % 4);
+      this.nodeImgs.set(y * W + x, this.add.image(x * TILE + 8, y * TILE + 16, `n:${n}:${v}`).setOrigin(0.5, 28 / 32).setDepth(10 + y * TILE / 10000));
+    }
+    this.selRect = this.add.graphics().setDepth(5);
+    this.fx = this.add.graphics().setDepth(4);
+    this.ghost = this.add.image(0, 0, 'arrow').setAlpha(0.65).setDepth(900).setVisible(false);
+    this.ghostArrow = this.add.image(0, 0, 'arrow').setDepth(901).setVisible(false);
+    this.syncBuildings();
+    // flammes du feu sacré
+    this.textures.addCanvas('spark', (() => { const c = document.createElement('canvas'); c.width = c.height = 3; const g = c.getContext('2d')!; g.fillStyle = '#ffd070'; g.fillRect(0, 0, 3, 3); return c; })());
+    const cp = this.sim.camp;
+    this.flame = this.add.particles(cp.x * TILE + 26, cp.y * TILE + 28, 'spark', { speedY: { min: -26, max: -12 }, speedX: { min: -6, max: 6 }, lifespan: 900, scale: { start: 1, end: 0 }, alpha: { start: 0.9, end: 0 }, frequency: 120, tint: [0xffd070, 0xf08030, 0xffffff] }).setDepth(20);
+    // caméra
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, W * TILE, H * TILE); cam.setRoundPixels(true);
+    cam.centerOn(cp.x * TILE + 24, cp.y * TILE + 24);
+    this.fitZoom();
+    this.scale.on('resize', () => this.fitZoom());
+    this.setupInput();
+    this.ready?.();
+  }
+  private baseZoom = 2;
+  private fitZoom() {
+    const h = this.scale.height;
+    this.baseZoom = Math.max(1, Math.round(h / 260 * 4) / 4);
+    this.cameras.main.setZoom(this.baseZoom);
+  }
+
+  // ------------------------------------------------------------------------------------------ dessin
+  syncBuildings() {
+    const seen = new Set<number>();
+    for (const b of this.sim.s.buildings) {
+      seen.add(b.id);
+      const d = BUILDINGS[b.type];
+      const key = b.type === 'camp' ? `camp:${Math.min(4, this.sim.s.stage + (this.sim.projectDone ? 1 : 0))}` : b.type === 'sentier' ? `p:${b.level}` : `b:${b.type}:${b.level}`;
+      let e = this.bImgs.get(b.id);
+      if (!e) {
+        const img = this.add.image(0, 0, key);
+        e = { img, key }; this.bImgs.set(b.id, e);
+        if (d.kind === 'extractor' || d.kind === 'machine') e.arrow = this.add.image(0, 0, 'arrow').setAlpha(0.85);
+        this.tweens.add({ targets: img, scaleX: { from: 1.25, to: 1 }, scaleY: { from: 0.7, to: 1 }, duration: 260, ease: 'Back.out' });
+      }
+      e.img.setTexture(key); e.key = key;
+      if (b.type === 'camp') e.img.setOrigin(0, 0).setPosition(b.x * TILE - 4, b.y * TILE - 14).setDepth(10 + (b.y + 3) * TILE / 10000);
+      else if (b.type === 'sentier') e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(b.dir * 90).setDepth(2);
+      else e.img.setOrigin(0.5, 28 / 32).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
+      if (e.arrow) e.arrow.setPosition(b.x * TILE + 8 + DX[b.dir] * 9, b.y * TILE + 8 + DY[b.dir] * 9).setAngle(b.dir * 90).setDepth(3);
+    }
+    for (const [id, e] of this.bImgs) if (!seen.has(id)) { e.img.destroy(); e.arrow?.destroy(); this.bImgs.delete(id); }
+  }
+  /** Un bâtiment vient de produire : petit rebond. */
+  bump(b: Building) {
+    const e = this.bImgs.get(b.id); if (!e || this.tweens.isTweening(e.img)) return;
+    this.tweens.add({ targets: e.img, scaleY: { from: 0.9, to: 1 }, scaleX: { from: 1.08, to: 1 }, duration: 180 });
+  }
+  floatText(x: number, y: number, text: string, color = '#f0e0b0', icon?: ItemId) {
+    const t = this.add.text(x, y, text, { fontFamily: 'monospace', fontSize: '9px', color, stroke: '#1a1410', strokeThickness: 3, resolution: 3 }).setOrigin(0.5).setDepth(2000);
+    if (icon) { const i = this.add.image(x - t.width / 2 - 6, y, `i:${icon}`).setDepth(2000); this.tweens.add({ targets: i, y: y - 18, alpha: 0, duration: 900, onComplete: () => i.destroy() }); }
+    this.tweens.add({ targets: t, y: y - 18, alpha: 0, duration: 900, ease: 'Cubic.out', onComplete: () => t.destroy() });
+  }
+
+  update(_t: number, dtMs: number) {
+    const dt = Math.min(0.25, dtMs / 1000), s = this.sim.s;
+    const before = new Map<number, boolean>();
+    for (const b of s.buildings) if (b.out) before.set(b.id, true);
+    const stockBefore = { ...s.stock };
+    this.sim.tick(dt);
+    for (const b of s.buildings) if (b.out && !before.get(b.id)) this.bump(b);
+    // objets arrivés au camp : petit chiffre qui monte (au plus un par image)
+    for (const k of ITEM_ORDER) if ((s.stock[k] || 0) > (stockBefore[k] || 0) && Math.random() < 0.6) {
+      const c = this.sim.camp; this.floatText(c.x * TILE + 24 + (Math.random() - 0.5) * 20, c.y * TILE + 8, `+${Math.round((s.stock[k] || 0) - (stockBefore[k] || 0))}`, '#f0e0b0', k); break;
+    }
+    // objets sur les sentiers
+    let n = 0;
+    for (const b of s.buildings) {
+      if (!b.item) continue;
+      let img = this.itemPool[n];
+      if (!img) { img = this.add.image(0, 0, `i:${b.item}`).setDepth(6); this.itemPool.push(img); }
+      const p = (b.t || 0) - 0.5;
+      img.setTexture(`i:${b.item}`).setVisible(true).setPosition(b.x * TILE + 8 + DX[b.dir] * p * TILE, b.y * TILE + 8 + DY[b.dir] * p * TILE);
+      n++;
+    }
+    for (let i = n; i < this.itemPool.length; i++) this.itemPool[i].setVisible(false);
+    // flamme du feu sacré : plus vive avec le projet
+    if (this.flame) { const lit = s.stage >= 2 || this.sim.projectDone; this.flame.frequency = lit ? (s.flame > 0 || this.sim.projectDone ? 60 : 300) : 900; }
+    // sélection
+    this.selRect.clear();
+    if (this.selected) {
+      const sz = BUILDINGS[this.selected.type].size || 1;
+      this.selRect.lineStyle(1, 0xf0d070, 0.9).strokeRect(this.selected.x * TILE - 0.5, this.selected.y * TILE - 0.5, sz * TILE + 1, sz * TILE + 1);
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------ commandes
+  setMode(m: Mode) {
+    this.mode = m;
+    this.ghost.setVisible(false); this.ghostArrow.setVisible(false);
+    if (m.kind !== 'harvest') this.select(null);
+  }
+  rotate() { this.dir = ((this.dir + 1) % 4) as Dir; if (this.selected && this.mode.kind === 'harvest' && this.selected.type !== 'camp') { this.selected.dir = this.dir; this.syncBuildings(); this.host.changed(); } this.updateGhost(); }
+  select(b: Building | null) { this.selected = b; if (b) this.dir = b.dir; this.host.select(b); }
+  private lastHover: { x: number; y: number } | null = null;
+  private updateGhost() {
+    if (this.mode.kind !== 'build' || !this.lastHover) { this.ghost.setVisible(false); this.ghostArrow.setVisible(false); return; }
+    const { x, y } = this.lastHover, t = this.mode.type, ok = this.sim.canPlace(t, x, y).ok;
+    const key = t === 'sentier' ? 'p:1' : `b:${t}:1`;
+    this.ghost.setTexture(key).setVisible(true).setTint(ok ? 0xb0ffb0 : 0xff7070);
+    if (t === 'sentier') this.ghost.setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(this.dir * 90);
+    else this.ghost.setOrigin(0.5, 28 / 32).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
+    const hasOut = BUILDINGS[t].kind === 'extractor' || BUILDINGS[t].kind === 'machine' || t === 'sentier';
+    this.ghostArrow.setVisible(hasOut && t !== 'sentier').setPosition(x * TILE + 8 + DX[this.dir] * 9, y * TILE + 8 + DY[this.dir] * 9).setAngle(this.dir * 90);
+  }
+  /** Poser à la case (x, y). Renvoie vrai si posé. */
+  private tryPlace(x: number, y: number, quiet = false): boolean {
+    if (this.mode.kind !== 'build') return false;
+    const t = this.mode.type, c = this.sim.canPlace(t, x, y);
+    if (!c.ok) { if (!quiet) { this.host.toast(c.why!); sfx.deny(); } return false; }
+    const b = this.sim.place(t, x, y, this.dir)!;
+    t === 'sentier' ? sfx.path() : sfx.place();
+    this.syncBuildings(); this.host.changed();
+    if (t !== 'sentier' && BUILDINGS[t].kind === 'extractor') this.floatText(x * TILE + 8, y * TILE - 4, `${this.sim.nodesAround(t, x, y).count} ressource(s) autour`, '#d8f0b0');
+    void b;
+    return true;
+  }
+  private harvest(x: number, y: number) {
+    const n = nodeAt(this.world, x, y); if (!n) return false;
+    const it = NODES[n].gives, s = this.sim.s;
+    s.stock[it] = (s.stock[it] || 0) + 1; s.produced[it] = (s.produced[it] || 0) + 1;
+    sfx.harvest(it);
+    this.floatText(x * TILE + 8, y * TILE - 2, '+1', '#f0e0b0', it);
+    const img = this.nodeImgs.get(y * W + x);
+    if (img && !this.tweens.isTweening(img)) this.tweens.add({ targets: img, angle: { from: -6, to: 0 }, duration: 220, ease: 'Back.out' });
+    this.host.changed();
+    return true;
+  }
+
+  // ------------------------------------------------------------------------------------------ entrées
+  private setupInput() {
+    const cam = this.cameras.main;
+    let down: { x: number; y: number; sx: number; sy: number; moved: boolean; painting: boolean; last?: { x: number; y: number } } | null = null;
+    let pinch: { d: number; z: number } | null = null;
+    const tileAt = (p: Phaser.Input.Pointer) => { const wp = cam.getWorldPoint(p.x, p.y); return { x: Math.floor(wp.x / TILE), y: Math.floor(wp.y / TILE) }; };
+    this.input.addPointer(2);
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      const ps = [this.input.pointer1, this.input.pointer2].filter(q => q.isDown);
+      if (ps.length >= 2) { pinch = { d: Phaser.Math.Distance.Between(ps[0].x, ps[0].y, ps[1].x, ps[1].y), z: cam.zoom }; down = null; return; }
+      const painting = this.mode.kind === 'build' && this.mode.type === 'sentier';
+      down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, moved: false, painting };
+      if (painting) { const t = tileAt(p); down.last = t; this.tryPlace(t.x, t.y, true); }
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (!p.isDown || p.wasTouch === false) { this.lastHover = tileAt(p); this.updateGhost(); }
+      const ps = [this.input.pointer1, this.input.pointer2].filter(q => q.isDown);
+      if (pinch && ps.length >= 2) {
+        const d = Phaser.Math.Distance.Between(ps[0].x, ps[0].y, ps[1].x, ps[1].y);
+        cam.setZoom(Phaser.Math.Clamp(pinch.z * d / pinch.d, this.baseZoom * 0.5, this.baseZoom * 2.5)); return;
+      }
+      if (!down || !p.isDown) return;
+      if (Math.hypot(p.x - down.x, p.y - down.y) > 8) down.moved = true;
+      if (down.painting) {
+        // tracer un sentier au doigt : la direction suit le geste
+        const t = tileAt(p), l = down.last!;
+        if (t.x !== l.x || t.y !== l.y) {
+          const steps = Math.max(Math.abs(t.x - l.x), Math.abs(t.y - l.y));
+          let cx = l.x, cy = l.y;
+          for (let k = 0; k < steps; k++) {
+            const dx = Math.sign(t.x - cx), dy = Math.sign(t.y - cy);
+            const nd: Dir = Math.abs(t.x - cx) >= Math.abs(t.y - cy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+            const prev = this.sim.at(cx, cy); if (prev && prev.type === 'sentier') { prev.dir = nd; }
+            this.dir = nd;
+            if (nd === 0 || nd === 2) cx += dx; else cy += dy;
+            this.tryPlace(cx, cy, true);
+          }
+          this.syncBuildings(); down.last = { x: cx, y: cy };
+        }
+        return;
+      }
+      if (down.moved) cam.setScroll(down.sx - (p.x - down.x) / cam.zoom, down.sy - (p.y - down.y) / cam.zoom);
+    });
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (pinch) { if (![this.input.pointer1, this.input.pointer2].some(q => q.isDown)) pinch = null; return; }
+      if (!down) return;
+      const d = down; down = null;
+      if (d.painting) { this.host.changed(); return; }
+      if (d.moved) return;
+      const t = tileAt(p);
+      if (this.mode.kind === 'build') { this.tryPlace(t.x, t.y); return; }
+      const b = this.sim.at(t.x, t.y);
+      if (this.mode.kind === 'remove') {
+        if (b && b.type !== 'camp') { this.sim.remove(b); sfx.remove(); this.syncBuildings(); this.host.changed(); this.floatText(t.x * TILE + 8, t.y * TILE, 'Démoli : tout est rendu', '#f0c0a0'); }
+        return;
+      }
+      if (b) { this.select(b); return; }
+      if (this.harvest(t.x, t.y)) return;
+      this.select(null);
+    });
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.88 : 1.14), this.baseZoom * 0.5, this.baseZoom * 2.5));
+    });
+    // clavier (PC)
+    const k = this.input.keyboard!;
+    k.on('keydown-R', () => this.rotate());
+    k.on('keydown-ESC', () => { this.setMode({ kind: 'harvest' }); this.host.changed(); });
+    const pan = { W: [0, -1], Z: [0, -1], S: [0, 1], A: [-1, 0], Q: [-1, 0], D: [1, 0], UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] } as Record<string, [number, number]>;
+    for (const [key, [x, y]] of Object.entries(pan)) k.on(`keydown-${key}`, () => cam.setScroll(cam.scrollX + x * 48 / cam.zoom, cam.scrollY + y * 48 / cam.zoom));
+  }
+}

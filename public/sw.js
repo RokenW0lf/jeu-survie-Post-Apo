@@ -1,5 +1,5 @@
 // Service worker : jeu disponible hors ligne, mise à jour à chaque nouvelle version.
-const CACHE = 'survie-v__BUILD__';
+const CACHE = 'ages-v__BUILD__';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html', './manifest.webmanifest']))); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

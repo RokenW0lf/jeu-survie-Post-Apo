@@ -1,13 +1,13 @@
 {
-  "name": "Survie post-apo",
-  "short_name": "Survie",
-  "description": "Survivre seul, puis reconstruire le monde.",
+  "name": "Forge des Âges",
+  "short_name": "Forge des Âges",
+  "description": "Fais grandir ton usine à travers les âges, de la préhistoire aux étoiles.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#07080a",
-  "theme_color": "#07080a",
+  "background_color": "#1c2014",
+  "theme_color": "#1c2014",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
