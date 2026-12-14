@@ -2,7 +2,7 @@
  * Interface en HTML par-dessus le jeu : réserves, grand projet, barre de construction, fiche d'un bâtiment.
  */
 import { itemIcon } from '../game/art';
-import { BUILD_ORDER, BUILDINGS, BuildingId, Cost, ITEM_ORDER, ITEMS, ItemId, levelCap, MAX_LEVEL, PROJECTS, speedOf, upgradeCost } from '../game/data';
+import { BUILD_ORDER, BUILDINGS, BuildingId, Cost, ITEM_ORDER, ITEMS, ItemId, levelCap, MAX_LEVEL, PROJECTS, speedOf, UPGRADES, upgradeCost } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
 import { Building, hasAll, Sim } from '../game/sim';
@@ -38,6 +38,7 @@ export class Ui {
     mk('tHarvest', '<b>✋</b><span>Récolter</span>', m.kind === 'harvest', () => this.setMode({ kind: 'harvest' }), 'Toucher une ressource pour la ramasser, un bâtiment pour le voir');
     mk('tRotate', '<b>↻</b><span>Tourner</span>', false, () => { this.scene.rotate(); this.flash('tRotate'); }, 'R');
     mk('tRemove', '<b>✖</b><span>Démolir</span>', m.kind === 'remove', () => this.setMode(m.kind === 'remove' ? { kind: 'harvest' } : { kind: 'remove' }), 'Tout est rendu');
+    mk('tUp', '<b>✦</b><span>Savoir</span>', false, () => this.openUpgrades(), 'Améliorations permanentes du clan');
     mk('tMenu', '<b>≡</b><span>Menu</span>', false, () => this.openMenu());
   }
   private flash(id: string) { const e = $(id); e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 150); }
@@ -125,9 +126,9 @@ export class Ui {
     const s = this.sim.s, has = (t: BuildingId) => s.buildings.some(b => b.type === t);
     let h = '';
     if (!has('bucheron') && (s.stock.bois || 0) < 6) h = 'Touche les arbres pour ramasser du bois (il en faut 6 pour une hutte de bûcheron).';
-    else if (!has('bucheron')) h = 'Choisis « Hutte de bûcheron » en bas, puis touche une case libre juste à côté d\'arbres.';
+    else if (!has('bucheron')) h = 'Choisis « Hutte de bûcheron » en bas, puis touche une case à la lisière d\'un bois (plus d\'arbres autour = plus de bois).';
     else if (!s.hints.hub) h = 'Relie la hutte au camp : choisis « Sentier » et glisse le doigt de la hutte jusqu\'au camp. La flèche jaune de la hutte doit donner sur le sentier (bouton Tourner).';
-    else if (!has('carriere')) h = 'Il faut de la pierre : ramasse quelques pierres à la main, puis pose une Carrière à côté de rochers.';
+    else if (!has('carriere')) h = 'Il faut de la pierre : pose une Carrière SUR un gisement de pierres (taches grises au sol). Les gisements riches (★★★) sont plus loin.';
     else if (!this.sim.projectDone && this.sim.stageDef?.deliver && s.stage === 0) h = 'Quand le camp a assez de bois et de pierre, livre-les au grand projet (en haut à droite).';
     else if (s.stage === 1 && !has('taille')) h = 'Les outils : un Atelier de taille reçoit du silex ET du bois par des sentiers, et renvoie des outils.';
     else h = '';
@@ -160,7 +161,7 @@ export class Ui {
     let detail = '';
     if (d.kind === 'extractor') {
       const n = this.sim.nodesAround(b.type, b.x, b.y);
-      detail = `<p>${n.count} ressource(s) exploitée(s) autour · <b>${(this.sim.rate(b) * 60).toFixed(1).replace('.', ',')}</b> ${n.res ? ITEMS[n.res].name.toLowerCase() : ''} / min${b.out ? ' · <span style="color:var(--red)">sortie bloquée</span>' : ''}</p>`;
+      detail = `<p>${b.type === 'bucheron' ? `${n.count} arbre(s) autour` : `Gisement ${'★'.repeat(n.count)}`} · <b>${(this.sim.rate(b) * 60).toFixed(1).replace('.', ',')}</b> ${n.res ? ITEMS[n.res].name.toLowerCase() : ''} / min${b.out ? ' · <span style="color:var(--red)">sortie bloquée</span>' : ''}</p>`;
     } else if (d.kind === 'machine') {
       const r = d.recipe!;
       detail = `<p>${(Object.entries(r.inputs) as [ItemId, number][]).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' + ')} → ${r.n} <i data-ic="${r.output}"></i> · ${(this.sim.rate(b) * 60).toFixed(1).replace('.', ',')} / min</p>
@@ -199,6 +200,27 @@ export class Ui {
   }
   stageDone(title: string, story: string, unlocks: string) {
     this.modal(`<h2>Étape franchie !</h2><p><b>${title}</b></p><p>${story}</p><p class="unl">Nouveau : ${unlocks}</p>`, [['Continuer', () => {}, true]]);
+  }
+  /** Améliorations du clan : permanentes, sans fin, de plus en plus chères. */
+  private openUpgrades() {
+    const m = $('modal'), s = this.sim.s;
+    const render = () => {
+      m.innerHTML = `<div class="mbox"><h2>Savoir du clan <span class="x" id="uClose" style="float:right;cursor:pointer">✕</span></h2>
+        <p class="muted">Des améliorations permanentes qui accélèrent toute l'usine. Elles ne s'arrêtent jamais : chaque niveau coûte plus cher que le précédent.</p>
+        ${UPGRADES.map(u => { const lv = s.up[u.id] || 0, c = this.sim.canUpgradeClan(u.id), locked = c.why?.startsWith('Débloqué');
+          return `<div class="upg ${locked ? 'locked' : ''}"><div><b>${u.name}</b> <span class="lv">niv. ${lv}</span><div class="muted">${u.desc} Actuellement ×${this.sim.mult(u.id).toFixed(2).replace('.', ',')}.</div>
+            <div>${locked ? `<span class="muted">${c.why}</span>` : costHtml(c.cost, s.stock)}</div></div>
+            <button data-u="${u.id}" class="main ${c.ok ? '' : 'dim'}" ${locked ? 'disabled' : ''}>+${Math.round(u.per * 100)} %</button></div>`; }).join('')}
+        </div>`;
+      fillIcons(m);
+      $('uClose').onclick = () => { m.style.display = 'none'; };
+      m.querySelectorAll<HTMLButtonElement>('button[data-u]').forEach(b => b.onclick = () => {
+        if (this.sim.upgradeClan(b.dataset.u as never)) { sfx.upgrade(); this.toast('Le clan progresse !'); this.changed(); } else { sfx.deny(); this.toast(this.sim.canUpgradeClan(b.dataset.u as never).why || ''); }
+        render();
+      });
+    };
+    render(); m.style.display = 'flex';
+    m.onclick = e => { if (e.target === m) m.style.display = 'none'; };
   }
   private openMenu() {
     this.modal(`<h2>Menu</h2><p class="muted">La partie se sauvegarde toute seule sur cet appareil. Ton usine continue de produire quand tu ne joues pas (jusqu'à 12 h rattrapées).</p>`, [

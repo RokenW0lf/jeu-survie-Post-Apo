@@ -2,8 +2,8 @@
  * Simulation de l'usine : extraction, sentiers (tapis), ateliers, camp, grand projet.
  * Tout avance par pas de temps : la même boucle sert en jeu et pour rattraper le temps passé hors ligne.
  */
-import { BUILDINGS, BuildingId, Cost, ITEMS, ItemId, levelCap, NODES, NodeId, PATH_SPEED, PROJECTS, speedOf, upgradeCost } from './data';
-import { groundAt, H, isWater, nodeAt, W, World } from './world';
+import { BUILDINGS, BuildingId, Cost, ITEMS, ItemId, levelCap, NODES, NodeId, PATH_SPEED, PROJECTS, speedOf, UPGRADES, UpgradeId, upgradeCost } from './data';
+import { groundAt, H, isWater, nodeAt, richAt, W, World } from './world';
 
 export type Dir = 0 | 1 | 2 | 3; // est, sud, ouest, nord
 export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
@@ -20,13 +20,17 @@ export interface GameState {
   buildings: Building[]; nextId: number;
   project: number; stage: number; delivered: Cost; sustained: number; flame: number;
   hints: Record<string, boolean>;
+  felled: number[];                        // arbres abattus (index de tuile)
+  up: Partial<Record<UpgradeId, number>>;  // améliorations du clan
 }
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+/** Applique à la carte ce que la partie y a changé (arbres abattus). */
+export function applyWorldChanges(s: GameState, w: World) { for (const i of s.felled) w.node[i] = 0; }
 
 export function newState(seed: number, w: World): GameState {
   const s: GameState = {
     version: SAVE_VERSION, seed, created: Date.now(), lastSeen: Date.now(), playTime: 0,
-    stock: {}, produced: {}, buildings: [], nextId: 1, project: 0, stage: 0, delivered: {}, sustained: 0, flame: 0, hints: {},
+    stock: {}, produced: {}, buildings: [], nextId: 1, project: 0, stage: 0, delivered: {}, sustained: 0, flame: 0, hints: {}, felled: [], up: {},
   };
   s.buildings.push({ id: s.nextId++, type: 'camp', x: w.camp.x, y: w.camp.y, dir: 1, level: 1, prog: 0, out: null, buf: {} });
   return s;
@@ -53,9 +57,17 @@ export class Sim {
   get stageDef() { return PROJECTS[this.s.project]?.stages[this.s.stage]; }
   unlocked(t: BuildingId) { return BUILDINGS[t].unlock <= this.s.stage || this.s.project > 0; }
 
-  /** Ressources voisines exploitables par un extracteur (8 cases autour), et la ressource majoritaire. */
+  /**
+   * Ce qu'un extracteur exploiterait en (x, y) : la hutte de bûcheron compte les arbres autour (jusqu'à 4),
+   * les autres exploitent le gisement SOUS elles (richesse 1 à 3).
+   */
   nodesAround(type: BuildingId, x: number, y: number): { count: number; res: ItemId | null } {
-    const ok = BUILDINGS[type].nodes || [], tally = new Map<NodeId, number>();
+    const ok = BUILDINGS[type].nodes || [];
+    if (type !== 'bucheron') {
+      const n = nodeAt(this.w, x, y);
+      return n && ok.includes(n) ? { count: richAt(this.w, x, y), res: NODES[n].gives } : { count: 0, res: null };
+    }
+    const tally = new Map<NodeId, number>();
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       if (!i && !j) continue;
       const n = nodeAt(this.w, x + i, y + j); if (n && ok.includes(n)) tally.set(n, (tally.get(n) || 0) + 1);
@@ -68,16 +80,20 @@ export class Sim {
     for (const [tx, ty] of this.tiles(type, x, y)) {
       if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= H - 1) return { ok: false, why: 'Hors de la carte' };
       if (isWater(groundAt(this.w, tx, ty))) return { ok: false, why: 'Dans l\'eau' };
-      if (nodeAt(this.w, tx, ty)) return { ok: false, why: 'Une ressource occupe la case' };
       if (this.at(tx, ty)) return { ok: false, why: 'Case occupée' };
     }
-    if (BUILDINGS[type].kind === 'extractor' && !this.nodesAround(type, x, y).count) return { ok: false, why: `Aucune ressource adaptée autour` };
+    if (BUILDINGS[type].kind === 'extractor' && !this.nodesAround(type, x, y).count)
+      return { ok: false, why: type === 'bucheron' ? 'Il faut des arbres tout autour' : `À poser sur un gisement : ${(BUILDINGS[type].nodes || []).map(n => NODES[n].name.toLowerCase()).join(' ou ')}` };
     if (!hasAll(this.s.stock, BUILDINGS[type].cost)) return { ok: false, why: 'Pas assez de ressources' };
     return { ok: true };
   }
   place(type: BuildingId, x: number, y: number, dir: Dir): Building | null {
     if (!this.canPlace(type, x, y).ok) return null;
     pay(this.s.stock, BUILDINGS[type].cost);
+    // construire sur un arbre l'abat (et rend du bois) ; un gisement reste sous le bâtiment
+    for (const [tx, ty] of this.tiles(type, x, y)) if (nodeAt(this.w, tx, ty) === 'arbre') {
+      this.w.node[ty * W + tx] = 0; this.s.felled.push(ty * W + tx); add(this.s.stock, 'bois', 2); this.onFell?.(tx, ty);
+    }
     const b: Building = { id: this.s.nextId++, type, x, y, dir, level: 1, prog: 0, out: null, buf: {} };
     if (BUILDINGS[type].kind === 'path') { b.item = null; b.t = 0; }
     if (BUILDINGS[type].kind === 'extractor') b.res = this.nodesAround(type, x, y).res || undefined;
@@ -108,8 +124,8 @@ export class Sim {
   /** Production par seconde d'un extracteur ou d'un atelier (à plein régime). */
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
-    if (d.kind === 'extractor') return this.nodesAround(b.type, b.x, b.y).count / d.period! * speedOf(b.level);
-    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * speedOf(b.level);
+    if (d.kind === 'extractor') return this.nodesAround(b.type, b.x, b.y).count / d.period! * speedOf(b.level) * this.mult('extract');
+    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * speedOf(b.level) * this.mult('craft');
     return 0;
   }
   /** Un objet peut-il entrer dans la case (x, y), venant de la direction `from` ? */
@@ -149,7 +165,7 @@ export class Sim {
         if (!b.out) {
           const ready = (Object.entries(r.inputs) as [ItemId, number][]).every(([k, v]) => (b.buf[k] || 0) >= v);
           if (ready) {
-            b.prog += dt * speedOf(b.level) / r.seconds;
+            b.prog += dt * speedOf(b.level) * this.mult('craft') / r.seconds;
             if (b.prog >= 1) { b.prog = 0; for (const [k, v] of Object.entries(r.inputs) as [ItemId, number][]) b.buf[k]! -= v; b.out = r.output; }
           }
         }
@@ -159,7 +175,7 @@ export class Sim {
     // sentiers : les objets avancent, et passent à la case suivante quand ils arrivent au bout
     for (const b of s.buildings) {
       if (!b.item) continue;
-      b.t = Math.min(1, (b.t || 0) + dt * PATH_SPEED * speedOf(b.level));
+      b.t = Math.min(1, (b.t || 0) + dt * PATH_SPEED * speedOf(b.level) * this.mult('path'));
       if (b.t >= 1 && this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir)) { b.item = null; b.t = 0; }
     }
     this.tickProject(dt);
@@ -186,11 +202,20 @@ export class Sim {
     return out;
   }
   onStage: (() => void) | null = null;
+  onFell: ((x: number, y: number) => void) | null = null;
   private nextStage() {
     const s = this.s;
     s.stage++; s.delivered = {}; s.sustained = 0; s.flame = 0;
     this.onStage?.();
   }
+  /** Multiplicateur d'une amélioration du clan. */
+  mult(id: UpgradeId) { return 1 + (this.s.up[id] || 0) * UPGRADES.find(u => u.id === id)!.per; }
+  canUpgradeClan(id: UpgradeId): { ok: boolean; why?: string; cost: Cost } {
+    const u = UPGRADES.find(x => x.id === id)!, cost = u.cost(this.s.up[id] || 0);
+    if (u.unlock > this.s.stage && this.s.project === 0) return { ok: false, why: `Débloqué à l'étape ${u.unlock + 1}`, cost };
+    return hasAll(this.s.stock, cost) ? { ok: true, cost } : { ok: false, why: 'Pas assez de ressources', cost };
+  }
+  upgradeClan(id: UpgradeId) { const c = this.canUpgradeClan(id); if (!c.ok) return false; pay(this.s.stock, c.cost); this.s.up[id] = (this.s.up[id] || 0) + 1; return true; }
   get projectDone() { const p = PROJECTS[this.s.project]; return !p || this.s.stage >= p.stages.length; }
 }
 

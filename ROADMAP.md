@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **0.1 — Préhistoire (prototype)**
+Version en ligne : **0.2 — Nouveau monde et nouvelle allure**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -15,6 +15,17 @@ Version en ligne : **0.1 — Préhistoire (prototype)**
 - [ ] Séparateurs / fusions de sentiers, ponts, sentiers à étages
 - [ ] Statistiques de production (par minute), alertes (atelier en manque, sentier bloqué)
 - [ ] Annuler la dernière action, copier-coller de groupes de bâtiments
+
+## 1 bis. Ce qu'on reprend des grands jeux du genre (0.2)
+- [x] Gisements au sol, sur lesquels on construit (Mindustry, Shapez) ; richesse 1 à 3 visible
+- [x] Grande clairière autour du camp ; ressources en taches, de plus en plus loin et riches (Factorio, Shapez)
+- [x] Arbres abattus en construisant dessus (le bois est rendu) : plus de chemin bloqué
+- [x] Sentiers animés avec virages automatiques, objets qui suivent les courbes
+- [x] Améliorations du clan sans fin (Shapez) : sentiers, récolte, ateliers
+- [x] Sol texturé (brins, touffes, massifs de fleurs, nappes de teintes), rivages organiques, écume, plusieurs essences d'arbres, poussière de production, grille en mode construction
+- [ ] Dérivations / fusions de sentiers (Factorio : séparateurs), sentiers qui passent sous d'autres
+- [ ] Machines animées (fumée, outils qui bougent), sons d'ambiance
+- [ ] Statistiques de production
 
 ## 2. Les âges (chacun : nouvelles ressources, machines, améliorations sur place, grand projet)
 - [x] Préhistoire — le Feu sacré

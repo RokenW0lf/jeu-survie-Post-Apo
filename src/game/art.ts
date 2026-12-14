@@ -119,32 +119,51 @@ export function itemMini(id: ItemId): HTMLCanvasElement {
 // ---------------------------------------------------------------------------------------------- ressources
 /** Ressource de la carte : sprite plus haut qu'une tuile (16 × 28), pied en bas. */
 export function nodeSprite(n: NodeId, v: number): HTMLCanvasElement {
-  const g = new Spr(24, 32), r = (k: number) => hash(v, k, 41);
-  const cx = 12, by = 28;
-  if (n === 'arbre') {
-    g.shadow(cx + 3, by, 9, 3, 0.35);
-    g.line(cx, by, cx, by - 10, 3, '#4a3624');
-    const pal = r(1) < 0.5 ? ['#1e3020', '#2e4a28', '#456a34', '#6a8c48'] : ['#243220', '#3a4a26', '#566a30', '#7a8a44'];
-    const cy = by - 15;
-    for (let k = 0; k < 6; k++) { const a = k / 6 * 6.28 + r(k + 2), d = 3 + r(k + 9) * 2; g.ell(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.7, 4.2 + r(k + 5) * 1.5, 3.8, pal[1]); }
-    g.ell(cx - 1, cy - 2, 5.5, 4.5, pal[2], false, 0.4); g.ell(cx - 2, cy - 4, 3.2, 2.4, pal[3], false, 0.5);
-  } else if (n === 'rocher') {
-    g.shadow(cx + 2, by, 9, 3);
-    g.ell(cx - 2, by - 5, 6.5, 5, '#6a665e', true, 0.3); g.ell(cx + 4, by - 3, 4.5, 3.5, '#7a766c', true); g.ell(cx - 4, by - 8, 3, 2, '#8a867a');
-  } else if (n === 'silex') {
-    g.shadow(cx + 2, by, 8, 2.5);
-    g.ell(cx, by - 3, 7, 4, '#6a6458', false, 0.3);
-    g.poly([cx - 4, by - 4, cx - 2, by - 11, cx + 1, by - 6], '#3e4854'); g.poly([cx + 1, by - 3, cx + 4, by - 9, cx + 6, by - 4], '#4a5460'); g.dot(cx - 2, by - 9, '#a8b4c0'); g.dot(cx + 4, by - 7, '#a8b4c0');
-  } else if (n === 'buisson') {
-    g.shadow(cx + 2, by, 8, 2.5);
-    g.ell(cx, by - 5, 7, 5.5, '#2e4a26', false, 0.4); g.ell(cx - 2, by - 7, 4, 3, '#456a34');
-    for (let k = 0; k < 7; k++) g.ell(cx - 5 + r(k) * 10, by - 8 + r(k + 20) * 6, 1.2, 1.2, k % 3 ? '#5a3a9a' : '#b03a50', true);
-  } else if (n === 'herbes') {
-    for (let k = 0; k < 14; k++) { const x = cx - 7 + k, h = 7 + r(k) * 7; g.line(x, by, x + (r(k + 30) - 0.5) * 4, by - h, 1.2, k % 3 ? '#8a9a48' : '#6a7a38'); }
-  } else if (n === 'argile') {
-    g.ell(cx, by - 2, 8, 3.5, '#8a4e30', false, 0.3); g.ell(cx - 2, by - 3, 4, 1.6, '#b0704a'); g.dot(cx + 3, by - 2, '#6a3a22');
+  // seuls les arbres sont des objets debout ; les autres ressources sont peintes au sol (depositStamp)
+  const g = new Spr(28, 40), r = (k: number) => hash(v, k, 41), cx = 14, by = 37;
+  const kind = v % 3; // 0 chêne, 1 pin, 2 bouleau
+  g.shadow(cx + 4, by, 10, 3.5, 0.4);
+  if (kind === 1) {
+    g.line(cx, by, cx, by - 8, 2.6, '#4a3424');
+    const pal = r(1) < 0.5 ? ['#16281c', '#223a28', '#2e4e32', '#40663e'] : ['#1a2a1a', '#28402a', '#365834', '#4c7444'];
+    for (let t = 0; t < 4; t++) {
+      const top = by - 10 - t * 6.5, w = 9 - t * 1.8;
+      g.poly([cx - w, top + 2, cx, top - 8, cx + w, top + 2], pal[1]);
+      g.poly([cx - w * 0.9, top + 1, cx, top - 7, cx - 1, top + 1], pal[2], false);
+      g.line(cx - w + 1, top + 2, cx + w - 1, top + 2, 1, pal[0]);
+    }
+    g.dot(cx - 2, by - 33, pal[3]);
+  } else {
+    const birch = kind === 2;
+    g.line(cx, by, cx, by - 13, birch ? 2.4 : 3.2, birch ? '#d8d4c8' : '#4a3624');
+    if (birch) for (let k = 0; k < 3; k++) g.dot(cx, by - 3 - k * 4, '#2a2620');
+    const pal = birch ? ['#2e4424', '#4a6a30', '#6a8c44', '#90ac5c'] : r(1) < 0.5 ? ['#1e3020', '#2e4a28', '#456a34', '#6a8c48'] : ['#243220', '#3a4a26', '#566a30', '#7a8a44'];
+    const cy = by - 21;
+    for (let k = 0; k < 7; k++) { const a = k / 7 * 6.28 + r(k + 2), d = 4 + r(k + 9) * 2.5; g.ell(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.75, 4.6 + r(k + 5) * 1.6, 4.2, pal[1]); }
+    g.ell(cx - 1, cy - 2, 6.5, 5.5, pal[2], false, 0.4); g.ell(cx - 3, cy - 4, 3.6, 2.8, pal[3], false, 0.5);
+    g.ell(cx + 4, cy + 3, 3, 2, pal[0], false, 0.5);
   }
   return g.canvas();
+}
+/**
+ * Gisement peint au sol (16 × 16) : pierres, silex, baies, herbes, glaise. Plus il est riche, plus il est fourni.
+ * Les variantes (v) évitent l'effet « tous les mêmes ».
+ */
+export function depositStamp(n: NodeId, rich: number, v: number): Uint8ClampedArray {
+  const g = new Spr(16, 16), r = (k: number) => hash(v, k, 77);
+  const cnt = 1 + rich * 2;
+  if (n === 'rocher') {
+    for (let k = 0; k < cnt; k++) { const x = 3 + r(k) * 10, y = 4 + r(k + 9) * 9, s = 1.8 + r(k + 3) * (1 + rich * 0.4); g.ell(x, y, s * 1.2, s, k % 2 ? '#7a766c' : '#8e8a80', true); }
+  } else if (n === 'silex') {
+    for (let k = 0; k < cnt; k++) { const x = 3 + r(k) * 10, y = 5 + r(k + 9) * 8, s = 2 + r(k + 3) * 2; g.poly([x - s, y + 1, x - 0.5, y - s * 1.3, x + s * 0.8, y + 1], k % 2 ? '#3e4854' : '#4c5866'); g.dot(x - 0.5, y - s, '#b0c0d0'); }
+  } else if (n === 'buisson') {
+    for (let k = 0; k < Math.min(4, rich + 1); k++) { const x = 4 + r(k) * 8, y = 5 + r(k + 9) * 7; g.ell(x, y, 3.2, 2.6, '#2e4a26', false, 0.4); g.ell(x - 0.8, y - 0.8, 1.8, 1.2, '#46683a'); for (let j = 0; j < 3; j++) g.dot(x - 2 + r(k * 5 + j) * 4, y - 1 + r(k * 7 + j) * 2.5, j % 2 ? '#c03a54' : '#6a3aa8', 1.1); }
+  } else if (n === 'herbes') {
+    for (let k = 0; k < 6 + rich * 4; k++) { const x = 1 + r(k) * 14, h = 4 + r(k + 30) * (3 + rich * 1.5), y = 14 - r(k + 50) * 4; g.line(x, y, x + (r(k + 60) - 0.5) * 3, y - h, 1, k % 3 ? '#a8a850' : '#8a9040'); }
+  } else if (n === 'argile') {
+    g.ell(8, 9, 6 + rich * 0.6, 4 + rich * 0.4, '#9a5434', false, 0.5); g.ell(6, 8, 2.6, 1.4, '#b8704a'); if (rich > 1) g.ell(11, 11, 2, 1.2, '#7a3e24'); if (rich > 2) g.ell(4, 12, 2, 1, '#a86040');
+  }
+  const c = g.canvas(); return c.getContext('2d')!.getImageData(0, 0, 16, 16).data;
 }
 
 // ---------------------------------------------------------------------------------------------- bâtiments
@@ -206,12 +225,35 @@ export function campSprite(stage: number): HTMLCanvasElement {
   if (stage >= 4) for (let k = 0; k < 4; k++) { const a = k / 4 * 6.28 + 0.4; g.line(cx + 2 + Math.cos(a) * 12, fy + Math.sin(a) * 6, cx + 2 + Math.cos(a) * 12, fy + Math.sin(a) * 6 - 12, 1.8, '#7a5634'); g.box(cx + 1 + Math.cos(a) * 12, fy + Math.sin(a) * 6 - 13, 3, 3, '#b84a2a'); }
   return g.canvas();
 }
-/** Sentier vers l'est (on fait pivoter l'image selon la direction). */
-export function pathSprite(level: number): HTMLCanvasElement {
-  const g = new Spr(16, 16);
-  for (let y = 2; y < 14; y++) for (let x = 0; x < 16; x++) g.set(x, y, hex(level >= 2 ? '#8a7a5c' : '#7a6646'), 0.9 + 0.2 * hash(x, y, 5) - (y === 2 || y === 13 ? 0.15 : 0));
-  if (level >= 2) for (let x = 0; x < 16; x += 4) { g.box(x, 2, 3, 2, '#8a8478'); g.box(x + 2, 12, 3, 2, '#8a8478'); }
-  for (const x of [3, 10]) { g.line(x, 5, x + 3, 8, 1.3, '#5a4a30'); g.line(x + 3, 8, x, 11, 1.3, '#5a4a30'); }
+/**
+ * Sentier vers l'est (on fait pivoter l'image selon la direction).
+ * shape : 's' droit, 'l' arrive par la gauche (côté nord), 'r' arrive par la droite (côté sud).
+ * frame : 0 à 3, les traces de pas avancent dans le sens du sentier (animation).
+ */
+export function pathSprite(level: number, shape: 's' | 'l' | 'r' = 's', frame = 0): HTMLCanvasElement {
+  const g = new Spr(16, 16), base = level >= 3 ? '#8e8270' : level >= 2 ? '#86744e' : '#7a6444';
+  const inside = (x: number, y: number) => {
+    if (shape === 's') return y >= 3 && y <= 12;
+    // virage en quart de cercle centré sur le coin d'entrée
+    const cy = shape === 'l' ? 0 : 16, d = Math.hypot(x + 0.5 - 16, y + 0.5 - cy);
+    return d >= 3.5 && d <= 12.5;
+  };
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (inside(x, y)) {
+    const edge = !inside(x, y - 1) || !inside(x, y + 1) || !inside(x - 1, y) || !inside(x + 1, y);
+    g.set(x, y, hex(base), (edge ? 0.78 : 0.92) + 0.16 * hash(x, y, 5));
+  }
+  if (level >= 2) for (let k = 0; k < 16; k += 3) { // bordure de galets
+    for (const [x, y] of shape === 's' ? [[k, 2], [k + 1, 13]] : [[k, shape === 'l' ? 15 - k : k]]) if (x < 16 && y < 16 && !inside(x, y)) g.dot(x, y, '#9a9488');
+  }
+  // traces de pas qui avancent
+  const steps = shape === 's' ? [0, 8].map(o => (o + frame * 2) % 16) : [0, 1, 2].map(k => k / 3 + frame / 12);
+  if (shape === 's') for (const x of steps) { g.dot(x, 6, '#4a3a26', 1, 0.8); g.dot(x + 1, 6, '#4a3a26', 1, 0.6); g.dot(x + 4, 9, '#4a3a26', 1, 0.8); g.dot(x + 5, 9, '#4a3a26', 1, 0.6); }
+  else for (const t of steps) {
+    const a = (t % 1) * Math.PI / 2, cy = shape === 'l' ? 0 : 16;
+    const ang = shape === 'l' ? Math.PI - a * 1 : Math.PI + a; // de l'entrée vers la sortie
+    const x = 16 + Math.cos(ang) * 8, y = cy + (shape === 'l' ? Math.sin(Math.PI - ang) * 8 : -Math.sin(ang - Math.PI) * 8);
+    g.dot(x, y, '#4a3a26', 1, 0.8); g.dot(x + 1, y, '#4a3a26', 1, 0.6);
+  }
   return g.canvas(false);
 }
 /** Flèche de sortie (vers l'est). */
@@ -220,27 +262,75 @@ export function arrowSprite(): HTMLCanvasElement {
 }
 
 // ---------------------------------------------------------------------------------------------- sol
-const GROUND: Record<number, [string, string]> = { 0: ['#4a5a30', '#56683a'], 1: ['#6a5a3c', '#7a6844'], 2: ['#b8a878', '#c8b888'], 3: ['#3a6a7a', '#4a7a88'], 4: ['#24485a', '#2c5468'] };
-/** Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux). */
-export function paintGround(ground: (x: number, y: number) => number, x0: number, y0: number, n: number, seed: number): ImageData {
+const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1: ['#86764a', '#988656'], 2: ['#c2b080', '#d2c094'], 3: ['#3e7486', '#4a8494'], 4: ['#24506a', '#2e5e78'], 5: ['#425a28', '#4e6a30'] };
+const DEPOSIT_TINT: Record<string, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a' };
+/**
+ * Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux).
+ * node(x, y) / rich(x, y) : gisements à peindre au sol.
+ */
+export function paintGround(ground: (x: number, y: number) => number, x0: number, y0: number, n: number, seed: number,
+  node: (x: number, y: number) => NodeId | null = () => null, rich: (x: number, y: number) => number = () => 1): ImageData {
   const P = n * 16 + 1, d = new Uint8ClampedArray(P * P * 4);
+  const water = (g: number) => g === 3 || g === 4;
   for (let py = 0; py < P; py++) for (let px = 0; px < P; px++) {
-    const gx = x0 * 16 + Math.min(px, n * 16 - 1), gy = y0 * 16 + Math.min(py, n * 16 - 1), tx = Math.floor(gx / 16), ty = Math.floor(gy / 16);
+    const gx = x0 * 16 + Math.min(px, n * 16 - 1), gy = y0 * 16 + Math.min(py, n * 16 - 1);
+    // position légèrement « tordue » pour lire le type de sol : bords organiques au lieu d'escaliers de tuiles
+    const wxp = gx + (vnoise(gx / 11, gy / 11, seed + 70) - 0.5) * 15, wyp = gy + (vnoise(gx / 11, gy / 11, seed + 71) - 0.5) * 15;
+    const tx = Math.floor(wxp / 16), ty = Math.floor(wyp / 16);
     const g = ground(tx, ty), [a, b] = GROUND[g];
-    const nz = vnoise(gx / 7, gy / 7, seed + 50) * 0.6 + vnoise(gx / 23, gy / 23, seed + 51) * 0.4;
+    const nz = vnoise(gx / 7, gy / 7, seed + 50) * 0.55 + vnoise(gx / 23, gy / 23, seed + 51) * 0.45;
     let c = mixC(hex(a), hex(b), nz);
-    // bords doux entre types de sol : on mélange avec le voisin selon la distance au bord de la tuile
-    const fx = (gx % 16) / 16, fy = (gy % 16) / 16;
+    // bords doux entre types de sol
+    const fx = ((wxp % 16) + 16) % 16 / 16, fy = ((wyp % 16) + 16) % 16 / 16;
     for (const [ox, oy, w] of [[-1, 0, 1 - fx], [1, 0, fx], [0, -1, 1 - fy], [0, 1, fy]] as [number, number, number][]) {
       const g2 = ground(tx + ox, ty + oy); if (g2 === g) continue;
-      const k = Math.max(0, (w - 0.62) / 0.38) * 0.5 * (0.7 + 0.6 * hash(gx >> 1, gy >> 1, seed + 52));
+      const k = Math.max(0, (w - 0.6) / 0.4) * 0.55 * (0.7 + 0.6 * hash(gx >> 1, gy >> 1, seed + 52));
       if (k > 0) c = mixC(c, mixC(hex(GROUND[g2][0]), hex(GROUND[g2][1]), nz), k);
     }
+    // sol taché sous un gisement (bord diffus)
+    const dn = node(tx, ty);
+    if (dn && dn !== 'arbre') c = mixC(c, hex(DEPOSIT_TINT[dn]), 0.45 + 0.2 * hash(gx >> 1, gy >> 1, seed + 55));
+    else for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const n2 = node(tx + ox, ty + oy); if (n2 && n2 !== 'arbre' && hash(gx, gy, seed + 56) < 0.25) { c = mixC(c, hex(DEPOSIT_TINT[n2]), 0.3); break; } }
+    // lumière à grande échelle (vallons) et détails
+    c = mul(c, 0.9 + 0.2 * vnoise(gx / 90, gy / 90, seed + 57));
     const h = hash(gx, gy, seed + 53);
-    if (g === 0 && h > 0.93) c = mul(c, 1.18); else if (g === 0 && h < 0.05) c = mul(c, 0.82);
-    if (g >= 3) { const wave = Math.sin(gx * 0.35 + gy * 0.2 + vnoise(gx / 9, gy / 9, seed + 54) * 6); if (wave > 0.93) c = mul(c, 1.2); }
-    if (g === 2 && h > 0.9) c = mul(c, 0.9);
+    if (!water(g)) {
+      // grandes nappes de teintes (herbe jaunie, herbe drue) et brins d'herbe au pixel
+      if (g === 0 || g === 5) {
+        const m = vnoise(gx / 70, gy / 70, seed + 72);
+        c = mixC(c, m > 0.5 ? hex('#7a8a3a') : hex('#3e5a26'), Math.abs(m - 0.5) * 0.7);
+        const blade = hash(gx, Math.floor(gy / 3), seed + 73);
+        if (blade > 0.86) c = mul(c, 0.82); else if (blade < 0.08) c = mul(c, 1.14);
+      } else if (g === 1) { if (hash(gx >> 1, gy >> 1, seed + 74) > 0.9) c = mul(c, 0.88); }
+      if (h > 0.97) c = mul(c, 1.12); else if (h < 0.03) c = mul(c, 0.86);
+      // ombre au bord de l'eau
+      for (const [ox, oy] of [[0, -1], [-1, 0]]) if (water(ground(tx + ox, ty + oy)) && (ox ? fx : fy) < 0.15) c = mul(c, 0.8);
+    } else {
+      const wave = Math.sin(gx * 0.3 + gy * 0.18 + vnoise(gx / 9, gy / 9, seed + 54) * 6);
+      if (wave > 0.94) c = mul(c, 1.18);
+      for (const [ox, oy, w] of [[-1, 0, 1 - fx], [1, 0, fx], [0, -1, 1 - fy], [0, 1, fy]] as [number, number, number][])
+        if (!water(ground(tx + ox, ty + oy)) && w > 0.86 && hash(gx >> 1, gy, seed + 58) < 0.7) c = mixC(c, hex('#c8dce0'), 0.45); // écume
+    }
     const o = (py * P + px) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+  }
+  // petits détails par tuile (touffes, fleurs, cailloux) puis gisements tamponnés
+  const stamp = (data: Uint8ClampedArray, ox: number, oy: number) => {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const si = (y * 16 + x) * 4, a = data[si + 3] / 255; if (!a) continue;
+      const X = ox + x, Y = oy + y; if (X < 0 || Y < 0 || X >= P || Y >= P) continue;
+      const o = (Y * P + X) * 4; for (let k = 0; k < 3; k++) d[o + k] = d[o + k] * (1 - a) + data[si + k] * a;
+    }
+  };
+  for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
+    const X = x0 + tx, Y = y0 + ty, g = ground(X, Y), dn = node(X, Y), h = hash(X, Y, seed + 60);
+    if (dn && dn !== 'arbre') { stamp(depositStamp(dn, rich(X, Y), Math.floor(h * 6)), tx * 16, ty * 16); continue; }
+    if (water(g) || g === 2) continue;
+    const dots = (k: number, col: string) => { for (let j = 0; j < k; j++) { const px = tx * 16 + Math.floor(hash(X, Y * 7 + j, seed + 61) * 15), py = ty * 16 + Math.floor(hash(X * 3 + j, Y, seed + 62) * 15), o = (py * P + px) * 4; const cc = hex(col); d[o] = cc[0]; d[o + 1] = cc[1]; d[o + 2] = cc[2]; } };
+    if (h < 0.34 && g !== 1) { // touffe d'herbe
+      const bx = tx * 16 + 3 + Math.floor(hash(X, Y, seed + 63) * 9), by = ty * 16 + 12;
+      for (let k = 0; k < 5; k++) for (let j = 0; j < 3 + ((k * 7 + X) % 3); j++) { if (k % 2 && j === 0) continue; const o = ((by - j) * P + bx + k - (j > 2 ? 1 : 0)) * 4; const cc = mul(hex(GROUND[g][1]), 0.7 + j * 0.13); d[o] = cc[0]; d[o + 1] = cc[1]; d[o + 2] = cc[2]; }
+    } else if (h < 0.42 && g !== 1 && vnoise(X / 6, Y / 6, seed + 65) > 0.6) dots(3, ['#e8e0c0', '#e8c850', '#b890d8', '#e07a5a'][Math.floor(vnoise(X / 9, Y / 9, seed + 64) * 4)]); // fleurs en massifs
+    else if (h < 0.3 && g === 1) dots(2, '#6a604a');
   }
   return new ImageData(d, P, P);
 }

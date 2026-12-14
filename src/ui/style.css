@@ -103,3 +103,8 @@ i[data-ic] canvas { width: 18px; height: 18px; image-rendering: pixelated; }
 button.dim { opacity: .5; }
 
 body.sel #hint { display: none !important; }
+
+.upg { display: flex; gap: 10px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding: 8px 0; }
+.upg.locked { opacity: .55; }
+.upg .lv { color: var(--gold); font-size: .85em; }
+.upg button { min-width: 64px; }

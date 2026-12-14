@@ -4,7 +4,7 @@ import { PROJECTS } from './game/data';
 import { GameScene } from './game/GameScene';
 import { exportSave, importSave, load, save, wipe } from './game/save';
 import { sfx } from './game/sfx';
-import { Building, catchUp, GameState, newState, Sim } from './game/sim';
+import { applyWorldChanges, Building, catchUp, GameState, newState, Sim } from './game/sim';
 import { generate } from './game/world';
 import { Ui } from './ui/ui';
 
@@ -13,6 +13,12 @@ let state: GameState | null = load();
 const fresh = !state;
 if (!state) { const seed = Math.floor(Math.random() * 1e9); state = newState(seed, generate(seed)); }
 const world = generate(state.seed);
+state.felled = state.felled || []; state.up = state.up || {};
+if (state.hints.migrated02 && !state.hints.migrated02done) { // ancienne carte : le camp prend sa place sur la nouvelle
+  const c = state.buildings.find(b => b.type === 'camp'); if (c) { c.x = world.camp.x; c.y = world.camp.y; }
+  state.hints.migrated02done = true;
+}
+applyWorldChanges(state, world);
 const sim = new Sim(state, world);
 
 // production pendant l'absence (rattrapée avant d'afficher le jeu)
@@ -41,7 +47,10 @@ function onReady() {
     save(sim.s);
   };
   document.getElementById('loading')?.remove();
-  if (report) ui.offlineReport(report.seconds, report.gained);
+  if (sim.s.hints.migrated02 && !sim.s.hints.migrated02seen) {
+    sim.s.hints.migrated02seen = true;
+    ui.modal(`<h2>Nouvelle carte</h2><p>Le monde a été refait : les ressources sont maintenant des gisements au sol, plus loin et plus riches. Tout ce que tu avais construit t'a été rendu dans les réserves, et ton avancée du Feu sacré est conservée.</p>`, [['Reconstruire', () => {}, true]]);
+  } else if (report) ui.offlineReport(report.seconds, report.gained);
   else if (fresh) ui.modal(`<h2>Forge des Âges</h2><p>Ton clan vient de s'installer. Ramasse à la main, puis construis des huttes qui travaillent pour toi, relie-les au camp par des sentiers, et fais grandir ton usine à travers les âges.</p><p><b>Premier grand projet : le Feu sacré.</b></p><p class="muted">Ton usine continue de produire quand tu ne joues pas.</p>`, [['Commencer', () => {}, true]]);
 }
 game.scene.add('game', scene, true, {

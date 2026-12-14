@@ -13,6 +13,13 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 
 Commandes PC : clic, glisser pour déplacer la vue, molette pour zoomer, R pour tourner, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
 
+## Nouveautés 0.2 — Nouveau monde et nouvelle allure
+- Les ressources sont des gisements au sol : on construit dessus (★ à ★★★ selon leur richesse), plus loin = plus riche.
+- Grande clairière autour du camp ; construire sur un arbre l'abat et rend du bois.
+- Sentiers animés avec virages, nouvelles textures de sol, arbres variés.
+- « Savoir du clan » : améliorations permanentes sans fin (sentiers, récolte, ateliers).
+- Les parties 0.1 récupèrent tout ce qu'elles avaient construit dans leurs réserves.
+
 ## Nouveautés 0.1 — Préhistoire (prototype)
 - Premier âge jouable et premier grand projet : le Feu sacré.
 

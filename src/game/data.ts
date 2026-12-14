@@ -46,10 +46,10 @@ export interface BuildingDef {
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   camp: { id: 'camp', name: 'Camp du clan', desc: 'Tout ce qui arrive ici entre dans les réserves du clan.', cost: {}, kind: 'hub', size: 3, unlock: 99 },
   sentier: { id: 'sentier', name: 'Sentier', desc: 'Les porteurs y font avancer les objets dans le sens de la flèche.', cost: { pierre: 1 }, kind: 'path', unlock: 0 },
-  bucheron: { id: 'bucheron', name: 'Hutte de bûcheron', desc: 'À poser à côté d\'arbres. Plus il y a d\'arbres autour (jusqu\'à 4), plus elle produit.', cost: { bois: 6 }, kind: 'extractor', nodes: ['arbre'], period: 12, unlock: 0 },
-  carriere: { id: 'carriere', name: 'Carrière', desc: 'À poser à côté de rochers ou de silex.', cost: { bois: 10 }, kind: 'extractor', nodes: ['rocher', 'silex'], period: 14, unlock: 0 },
-  cueilleur: { id: 'cueilleur', name: 'Abri de cueilleur', desc: 'À poser à côté de buissons de baies ou de hautes herbes.', cost: { bois: 8 }, kind: 'extractor', nodes: ['buisson', 'herbes'], period: 12, unlock: 0 },
-  glaisiere: { id: 'glaisiere', name: 'Glaisière', desc: 'À poser à côté de glaise (au bord de l\'eau).', cost: { bois: 12, pierre: 6 }, kind: 'extractor', nodes: ['argile'], period: 16, unlock: 1 },
+  bucheron: { id: 'bucheron', name: 'Hutte de bûcheron', desc: 'À poser à la lisière d\'un bois : plus il y a d\'arbres autour (jusqu\'à 4), plus elle produit.', cost: { bois: 6 }, kind: 'extractor', nodes: ['arbre'], period: 10, unlock: 0 },
+  carriere: { id: 'carriere', name: 'Carrière', desc: 'À poser SUR un gisement de pierre ou de silex. Plus le gisement est riche, plus elle produit.', cost: { bois: 10 }, kind: 'extractor', nodes: ['rocher', 'silex'], period: 8, unlock: 0 },
+  cueilleur: { id: 'cueilleur', name: 'Abri de cueilleur', desc: 'À poser SUR des buissons de baies ou une prairie de hautes herbes.', cost: { bois: 8 }, kind: 'extractor', nodes: ['buisson', 'herbes'], period: 7, unlock: 0 },
+  glaisiere: { id: 'glaisiere', name: 'Glaisière', desc: 'À poser SUR la glaise, au bord de l\'eau.', cost: { bois: 12, pierre: 6 }, kind: 'extractor', nodes: ['argile'], period: 9, unlock: 1 },
   taille: { id: 'taille', name: 'Atelier de taille', desc: 'Taille le silex et l\'emmanche : 1 silex + 1 bois → 1 outil.', cost: { bois: 12, pierre: 12 }, kind: 'machine', recipe: { inputs: { silex: 1, bois: 1 }, output: 'outil', n: 1, seconds: 5 }, unlock: 1 },
   tresseur: { id: 'tresseur', name: 'Tresseur', desc: 'Tresse les fibres : 3 fibres → 1 corde.', cost: { bois: 16, outil: 4 }, kind: 'machine', recipe: { inputs: { fibres: 3 }, output: 'corde', n: 1, seconds: 4 }, unlock: 2 },
   four: { id: 'four', name: 'Four à poterie', desc: 'Cuit l\'argile au feu de bois : 2 argile + 1 bois → 1 poterie.', cost: { pierre: 24, argile: 10 }, kind: 'machine', recipe: { inputs: { argile: 2, bois: 1 }, output: 'poterie', n: 1, seconds: 7 }, unlock: 2 },
@@ -92,5 +92,20 @@ export const PROJECTS: Project[] = [{
   ],
   done: 'Le Feu sacré brûle au cœur du camp. Le clan est prêt pour l\'âge du bronze.',
 }];
+/**
+ * Améliorations du clan (façon Shapez) : permanentes, sans fin, de plus en plus chères.
+ * Elles accélèrent toute l'usine d'un coup et servent de grand puits à ressources sur la durée.
+ */
+export type UpgradeId = 'path' | 'extract' | 'craft';
+export interface UpgradeDef { id: UpgradeId; name: string; desc: string; per: number; unlock: number; cost: (n: number) => Cost }
+const g = (b: number, n: number) => Math.round(b * Math.pow(1.75, n));
+export const UPGRADES: UpgradeDef[] = [
+  { id: 'path', name: 'Porteurs aguerris', desc: 'Les objets avancent plus vite sur tous les sentiers.', per: 0.2, unlock: 0,
+    cost: n => n < 2 ? { pierre: g(25, n), bois: g(25, n) } : { pierre: g(25, n), outil: g(6, n - 2), ...(n >= 4 ? { corde: g(5, n - 4) } : {}) } },
+  { id: 'extract', name: 'Gestes de récolte', desc: 'Toutes les huttes et carrières produisent plus.', per: 0.25, unlock: 1,
+    cost: n => ({ bois: g(40, n), outil: g(6, n), ...(n >= 2 ? { poterie: g(4, n - 2) } : {}) }) },
+  { id: 'craft', name: 'Savoir-faire', desc: 'Tous les ateliers travaillent plus vite.', per: 0.25, unlock: 2,
+    cost: n => ({ outil: g(12, n), corde: g(6, n), ...(n >= 1 ? { poterie: g(5, n - 1) } : {}) }) },
+];
 /** Niveau d'amélioration autorisé selon l'avancée du projet. */
 export const levelCap = (stage: number) => stage >= 2 ? 3 : stage >= 1 ? 2 : 1;
