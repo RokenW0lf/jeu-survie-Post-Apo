@@ -39,13 +39,26 @@ export class GameScene extends Phaser.Scene {
 
   create() {
     const w = this.world;
-    // sol en morceaux de 32 × 32 tuiles (texture de 513 px : bord recopié, pas de ligne entre les morceaux)
+    // sol en morceaux de 32 × 32 tuiles (texture de 513 px : bord recopié, pas de ligne entre les morceaux).
+    // Peindre toute la carte prend plusieurs secondes sur téléphone : seuls les morceaux visibles au lancement sont
+    // peints tout de suite ; les autres sont peints en tâche de fond (Worker), du plus proche au plus lointain.
+    const cp0 = this.sim.camp, ccx = Math.floor(cp0.x / CH), ccy = Math.floor(cp0.y / CH);
+    const viewW = window.innerWidth / 1.5 / TILE / 2 + 4, viewH = window.innerHeight / 1.5 / TILE / 2 + 4; // demi-vue en tuiles (zoom minimal)
+    const visible = (cx: number, cy: number) => (cx + 1) * CH > cp0.x - viewW && cx * CH < cp0.x + viewW && (cy + 1) * CH > cp0.y - viewH && cy * CH < cp0.y + viewH;
     for (let cy = 0; cy < Math.ceil(H / CH); cy++) for (let cx = 0; cx < Math.ceil(W / CH); cx++) {
-      const im = paintGround((x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 4 : w.ground[y * W + x], cx * CH, cy * CH, CH, w.seed, (x, y) => nodeAt(w, x, y), (x, y) => richAt(w, x, y));
-      const c = document.createElement('canvas'); c.width = c.height = im.width; c.getContext('2d')!.putImageData(im, 0, 0);
-      const key = `g${cx},${cy}`; this.textures.addCanvas(key, c); this.textures.get(key).add('c', 0, 0, 0, CH * TILE, CH * TILE);
-      this.add.image(cx * CH * TILE, cy * CH * TILE, key, 'c').setOrigin(0).setDepth(0);
+      if (visible(cx, cy)) this.addChunk(cx, cy, this.paintLocal(cx, cy), false); else this.groundTodo.push([cx, cy]);
     }
+    const dist = (c: number[]) => Math.hypot(c[0] - ccx, c[1] - ccy);
+    this.groundTodo.sort((p, q) => dist(q) - dist(p)); // le plus proche en dernier (pop)
+    try {
+      this.worker = new Worker(new URL('./groundWorker.ts', import.meta.url), { type: 'module' });
+      this.worker.postMessage({ world: { seed: w.seed, ground: w.ground, node: w.node, rich: w.rich, camp: w.camp } });
+      this.worker.onmessage = (e: MessageEvent) => {
+        const { cx, cy, size, buf } = e.data; this.addChunk(cx, cy, new ImageData(new Uint8ClampedArray(buf), size, size), true); this.nextChunk();
+      };
+      this.worker.onerror = () => { this.worker?.terminate(); this.worker = undefined; }; // repli : peinture image par image
+      this.nextChunk();
+    } catch { this.worker = undefined; }
     // textures
     for (let v = 0; v < 6; v++) this.textures.addCanvas(`n:arbre:${v}`, nodeSprite('arbre', v));
     for (const t of Object.keys(BUILDINGS) as BuildingId[]) for (let l = 1; l <= 3; l++) for (let f = 0; f < 2; f++) if (t !== 'camp' && t !== 'sentier') this.textures.addCanvas(`b:${t}:${l}:${f}`, buildingSprite(t, l, f));
@@ -90,6 +103,21 @@ export class GameScene extends Phaser.Scene {
     this.ready?.();
   }
   private baseZoom = 2;
+  private groundTodo: number[][] = [];
+  private worker?: Worker;
+  private paintLocal(cx: number, cy: number) {
+    const w = this.world;
+    return paintGround((x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 4 : w.ground[y * W + x], cx * CH, cy * CH, CH, w.seed, (x, y) => nodeAt(w, x, y), (x, y) => richAt(w, x, y));
+  }
+  /** Demande le morceau suivant au peintre de fond. */
+  private nextChunk() { const c = this.groundTodo.pop(); if (c && this.worker) this.worker.postMessage({ chunk: [c[0], c[1], CH] }); else if (c) this.groundTodo.push(c); }
+  /** Ajoute un morceau de sol peint à la carte (fondu s'il arrive en cours de partie). */
+  private addChunk(cx: number, cy: number, im: ImageData, fade: boolean) {
+    const c = document.createElement('canvas'); c.width = c.height = im.width; c.getContext('2d')!.putImageData(im, 0, 0);
+    const key = `g${cx},${cy}`; this.textures.addCanvas(key, c); this.textures.get(key).add('c', 0, 0, 0, CH * TILE, CH * TILE);
+    const img = this.add.image(cx * CH * TILE, cy * CH * TILE, key, 'c').setOrigin(0).setDepth(0);
+    if (fade) { img.setAlpha(0); this.tweens.add({ targets: img, alpha: 1, duration: 300 }); }
+  }
   private fitZoom() {
     const h = this.scale.height;
     this.baseZoom = Math.max(1, Math.round(h / 260 * 4) / 4);
@@ -155,6 +183,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_t: number, dtMs: number) {
+    if (!this.worker && this.groundTodo.length) { const c = this.groundTodo.pop()!; this.addChunk(c[0], c[1], this.paintLocal(c[0], c[1]), true); }
     const dt = Math.min(0.25, dtMs / 1000), s = this.sim.s;
     const before = new Map<number, boolean>();
     for (const b of s.buildings) if (b.out) before.set(b.id, true);

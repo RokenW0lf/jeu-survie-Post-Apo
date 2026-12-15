@@ -6,7 +6,9 @@ import { BuildingId, ItemId, NodeId } from './data';
 import { hash2, vnoise } from './rng';
 
 export type C = [number, number, number];
-export const hex = (h: string): C => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const HEX = new Map<string, C>();
+/** Couleur « #rrggbb » → [r, g, b] (mémorisée : appelée des millions de fois en peignant le sol). */
+export const hex = (h: string): C => { let c = HEX.get(h); if (!c) { c = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; HEX.set(h, c); } return c; };
 const hash = (x: number, y: number, s: number) => hash2(x, y, s);
 
 /** Petite toile de dessin en flottants, avec contour automatique à la fin. */
@@ -69,7 +71,7 @@ export class Spr {
       this.d[i] = 10; this.d[i + 1] = 8; this.d[i + 2] = 6; this.d[i + 3] = a * (1 - r * 0.6);
     }
   }
-  canvas(outline = true): HTMLCanvasElement {
+  pixels(outline = true): Uint8ClampedArray<ArrayBuffer> {
     const out = new Uint8ClampedArray(this.w * this.h * 4), d = this.d, W = this.w, H = this.h;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
@@ -83,8 +85,11 @@ export class Spr {
       if (best >= 0) { out[i] = br * 0.3 + 8; out[i + 1] = bg * 0.3 + 6; out[i + 2] = bb * 0.3 + 5; out[i + 3] = 255; }
       else { out[i] = d[i]; out[i + 1] = d[i + 1]; out[i + 2] = d[i + 2]; out[i + 3] = Math.round(d[i + 3] * 255); }
     }
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    c.getContext('2d')!.putImageData(new ImageData(out, W, H), 0, 0);
+    return out;
+  }
+  canvas(outline = true): HTMLCanvasElement {
+    const c = document.createElement('canvas'); c.width = this.w; c.height = this.h;
+    c.getContext('2d')!.putImageData(new ImageData(this.pixels(outline), this.w, this.h), 0, 0);
     return c;
   }
 }
@@ -149,7 +154,7 @@ export function nodeSprite(n: NodeId, v: number): HTMLCanvasElement {
  * Gisement peint au sol (16 × 16) : pierres, silex, baies, herbes, glaise. Plus il est riche, plus il est fourni.
  * Les variantes (v) évitent l'effet « tous les mêmes ».
  */
-export function depositStamp(n: NodeId, rich: number, v: number): Uint8ClampedArray {
+export function depositStamp(n: NodeId, rich: number, v: number): Uint8ClampedArray<ArrayBuffer> {
   const g = new Spr(16, 16), r = (k: number) => hash(v, k, 77);
   const cnt = 1 + rich * 2;
   if (n === 'rocher') {
@@ -163,7 +168,7 @@ export function depositStamp(n: NodeId, rich: number, v: number): Uint8ClampedAr
   } else if (n === 'argile') {
     g.ell(8, 9, 6 + rich * 0.6, 4 + rich * 0.4, '#9a5434', false, 0.5); g.ell(6, 8, 2.6, 1.4, '#b8704a'); if (rich > 1) g.ell(11, 11, 2, 1.2, '#7a3e24'); if (rich > 2) g.ell(4, 12, 2, 1, '#a86040');
   }
-  const c = g.canvas(); return c.getContext('2d')!.getImageData(0, 0, 16, 16).data;
+  return g.pixels();
 }
 
 // ---------------------------------------------------------------------------------------------- bâtiments
@@ -343,29 +348,37 @@ const DEPOSIT_TINT: Record<string, string> = { rocher: '#7a7462', silex: '#646a6
  * Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux).
  * node(x, y) / rich(x, y) : gisements à peindre au sol.
  */
-export function paintGround(ground: (x: number, y: number) => number, x0: number, y0: number, n: number, seed: number,
-  node: (x: number, y: number) => NodeId | null = () => null, rich: (x: number, y: number) => number = () => 1): ImageData {
+export function paintGround(ground0: (x: number, y: number) => number, x0: number, y0: number, n: number, seed: number,
+  node0: (x: number, y: number) => NodeId | null = () => null, rich: (x: number, y: number) => number = () => 1): ImageData {
   const P = n * 16 + 1, d = new Uint8ClampedArray(P * P * 4);
   const water = (g: number) => g === 3 || g === 4;
+  // tuiles du morceau (avec une marge de 3) lues une seule fois : la boucle par pixel ne fait plus que des lectures de tableau
+  const M = 3, S = n + 2 * M, gT = new Int8Array(S * S), nT: (NodeId | null)[] = new Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { gT[y * S + x] = ground0(x0 - M + x, y0 - M + y); nT[y * S + x] = node0(x0 - M + x, y0 - M + y); }
+  const inT = (x: number, y: number) => x >= x0 - M && y >= y0 - M && x < x0 - M + S && y < y0 - M + S;
+  const ground = (x: number, y: number) => inT(x, y) ? gT[(y - y0 + M) * S + x - x0 + M] : ground0(x, y);
+  const node = (x: number, y: number) => inT(x, y) ? nT[(y - y0 + M) * S + x - x0 + M] : node0(x, y);
+  const G: C[][] = []; for (const k in GROUND) G[+k] = [hex(GROUND[+k][0]), hex(GROUND[+k][1])];
   for (let py = 0; py < P; py++) for (let px = 0; px < P; px++) {
     const gx = x0 * 16 + Math.min(px, n * 16 - 1), gy = y0 * 16 + Math.min(py, n * 16 - 1);
     // position légèrement « tordue » pour lire le type de sol : bords organiques au lieu d'escaliers de tuiles
     const wxp = gx + (vnoise(gx / 11, gy / 11, seed + 70) - 0.5) * 15, wyp = gy + (vnoise(gx / 11, gy / 11, seed + 71) - 0.5) * 15;
     const tx = Math.floor(wxp / 16), ty = Math.floor(wyp / 16);
-    const g = ground(tx, ty), [a, b] = GROUND[g];
+    const g = ground(tx, ty), [ca, cb] = G[g];
     const nz = vnoise(gx / 7, gy / 7, seed + 50) * 0.55 + vnoise(gx / 23, gy / 23, seed + 51) * 0.45;
-    let c = mixC(hex(a), hex(b), nz);
+    let c = mixC(ca, cb, nz);
     // bords doux entre types de sol
     const fx = ((wxp % 16) + 16) % 16 / 16, fy = ((wyp % 16) + 16) % 16 / 16;
-    for (const [ox, oy, w] of [[-1, 0, 1 - fx], [1, 0, fx], [0, -1, 1 - fy], [0, 1, fy]] as [number, number, number][]) {
-      const g2 = ground(tx + ox, ty + oy); if (g2 === g) continue;
-      const k = Math.max(0, (w - 0.6) / 0.4) * 0.55 * (0.7 + 0.6 * hash(gx >> 1, gy >> 1, seed + 52));
-      if (k > 0) c = mixC(c, mixC(hex(GROUND[g2][0]), hex(GROUND[g2][1]), nz), k);
+    for (let q = 0; q < 4; q++) {
+      const w = q === 0 ? 1 - fx : q === 1 ? fx : q === 2 ? 1 - fy : fy; if (w <= 0.6) continue;
+      const g2 = ground(tx + N4[q][0], ty + N4[q][1]); if (g2 === g) continue;
+      const k = (w - 0.6) / 0.4 * 0.55 * (0.7 + 0.6 * hash(gx >> 1, gy >> 1, seed + 52));
+      c = mixC(c, mixC(G[g2][0], G[g2][1], nz), k);
     }
     // sol taché sous un gisement (bord diffus)
     const dn = node(tx, ty);
     if (dn && dn !== 'arbre') c = mixC(c, hex(DEPOSIT_TINT[dn]), 0.45 + 0.2 * hash(gx >> 1, gy >> 1, seed + 55));
-    else for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const n2 = node(tx + ox, ty + oy); if (n2 && n2 !== 'arbre' && hash(gx, gy, seed + 56) < 0.25) { c = mixC(c, hex(DEPOSIT_TINT[n2]), 0.3); break; } }
+    else if (hash(gx, gy, seed + 56) < 0.25) for (const [ox, oy] of N4) { const n2 = node(tx + ox, ty + oy); if (n2 && n2 !== 'arbre') { c = mixC(c, hex(DEPOSIT_TINT[n2]), 0.3); break; } }
     // lumière à grande échelle (vallons) et détails
     c = mul(c, 0.9 + 0.2 * vnoise(gx / 90, gy / 90, seed + 57));
     const h = hash(gx, gy, seed + 53);
@@ -379,12 +392,13 @@ export function paintGround(ground: (x: number, y: number) => number, x0: number
       } else if (g === 1) { if (hash(gx >> 1, gy >> 1, seed + 74) > 0.9) c = mul(c, 0.88); }
       if (h > 0.97) c = mul(c, 1.12); else if (h < 0.03) c = mul(c, 0.86);
       // ombre au bord de l'eau
-      for (const [ox, oy] of [[0, -1], [-1, 0]]) if (water(ground(tx + ox, ty + oy)) && (ox ? fx : fy) < 0.15) c = mul(c, 0.8);
+      if (fy < 0.15 && water(ground(tx, ty - 1))) c = mul(c, 0.8);
+      if (fx < 0.15 && water(ground(tx - 1, ty))) c = mul(c, 0.8);
     } else {
       const wave = Math.sin(gx * 0.3 + gy * 0.18 + vnoise(gx / 9, gy / 9, seed + 54) * 6);
       if (wave > 0.94) c = mul(c, 1.18);
-      for (const [ox, oy, w] of [[-1, 0, 1 - fx], [1, 0, fx], [0, -1, 1 - fy], [0, 1, fy]] as [number, number, number][])
-        if (!water(ground(tx + ox, ty + oy)) && w > 0.86 && hash(gx >> 1, gy, seed + 58) < 0.7) c = mixC(c, hex('#c8dce0'), 0.45); // écume
+      for (let q = 0; q < 4; q++) { const w = q === 0 ? 1 - fx : q === 1 ? fx : q === 2 ? 1 - fy : fy;
+        if (w > 0.86 && !water(ground(tx + N4[q][0], ty + N4[q][1])) && hash(gx >> 1, gy, seed + 58) < 0.7) c = mixC(c, hex('#c8dce0'), 0.45); } // écume
     }
     const o = (py * P + px) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
   }
@@ -409,5 +423,6 @@ export function paintGround(ground: (x: number, y: number) => number, x0: number
   }
   return new ImageData(d, P, P);
 }
+const N4 = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 const mixC = (a: C, b: C, t: number): C => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const mul = (a: C, k: number): C => [Math.min(255, a[0] * k), Math.min(255, a[1] * k), Math.min(255, a[2] * k)];

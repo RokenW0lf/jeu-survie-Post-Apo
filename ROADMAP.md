@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **0.3 — Nouvelle direction artistique**
+Version en ligne : **0.3.1 — Lancement rapide et nouveau logo**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -31,6 +31,8 @@ Version en ligne : **0.3 — Nouvelle direction artistique**
 - [x] Jeu en pixel art fin et chaleureux (esprit Forager / Stardew), bâtiments détaillés animés au travail
 - [x] Améliorations visibles : socle (niv. 2), totem (niv. 3) ; camp agrandi, foyer animé
 - [x] Interface nette façon Shapez / Mindustry (panneaux sombres, accent ambré, barres fines)
+- [x] Logo de l'appli et écran de chargement
+- [x] Lancement rapide : sol peint en tâche de fond (Worker), plus de rechargement en pleine partie
 - [ ] Icônes de ressources redessinées dans le même style que les bâtiments
 - [ ] Petits personnages du clan qui vont et viennent au camp
 - [ ] Sons d'ambiance (vent, feu, oiseaux)

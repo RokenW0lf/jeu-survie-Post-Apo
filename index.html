@@ -12,9 +12,10 @@
   <link rel="icon" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>Forge des Âges</title>
+  <style>@keyframes lb { from { transform: translateX(-60%) } to { transform: translateX(210%) } }</style>
 </head>
 <body>
-  <div id="loading"><div style="text-align:center"><div>FORGE DES ÂGES</div><div id="lerr" style="color:#d0503e;max-width:80vw;margin-top:10px;font-size:12px;letter-spacing:0"></div>
+  <div id="loading"><div style="text-align:center"><img src="./icon-192.png" alt="" width="96" height="96" style="image-rendering:pixelated;border-radius:18px;display:block;margin:0 auto 14px" /><div>FORGE DES ÂGES</div><div id="lbar" style="width:140px;height:3px;margin:12px auto 0;background:#2a2c24;border-radius:2px;overflow:hidden"><div style="width:40%;height:100%;background:#f2b84b;border-radius:2px;animation:lb 1s ease-in-out infinite alternate"></div></div><div id="lerr" style="color:#d0503e;max-width:80vw;margin-top:10px;font-size:12px;letter-spacing:0"></div>
     <button id="lreset" style="display:none;margin-top:14px;padding:10px 14px;font:inherit;letter-spacing:0;color:#ddd2b4;background:#2a2620;border:1px solid #5e4c36">Réinitialiser l'appli (la partie est conservée)</button></div></div>
   <script>
     // Filet de sécurité : erreurs affichées à l'écran et réinitialisation du cache si le chargement bloque.

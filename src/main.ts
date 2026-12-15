@@ -9,6 +9,7 @@ import { generate } from './game/world';
 import { Ui } from './ui/ui';
 
 
+const T0 = performance.now();
 let state: GameState | null = load();
 const fresh = !state;
 if (!state) { const seed = Math.floor(Math.random() * 1e9); state = newState(seed, generate(seed)); }
@@ -20,10 +21,12 @@ if (state.hints.migrated02 && !state.hints.migrated02done) { // ancienne carte :
 }
 applyWorldChanges(state, world);
 const sim = new Sim(state, world);
+const T1 = performance.now();
 
 // production pendant l'absence (rattrapée avant d'afficher le jeu)
 const away = fresh ? 0 : (Date.now() - state.lastSeen) / 1000;
 const report = away > 30 ? catchUp(sim, away) : null;
+const T2 = performance.now();
 
 let resetting = false;
 const scene = new GameScene();
@@ -47,6 +50,7 @@ function onReady() {
     save(sim.s);
   };
   document.getElementById('loading')?.remove();
+  console.log(`démarrage : monde ${(T1 - T0) | 0} ms, rattrapage ${(T2 - T1) | 0} ms, scène ${(performance.now() - T2) | 0} ms`);
   if (sim.s.hints.migrated02 && !sim.s.hints.migrated02seen) {
     sim.s.hints.migrated02seen = true;
     ui.modal(`<h2>Nouvelle carte</h2><p>Le monde a été refait : les ressources sont maintenant des gisements au sol, plus loin et plus riches. Tout ce que tu avais construit t'a été rendu dans les réserves, et ton avancée du Feu sacré est conservée.</p>`, [['Reconstruire', () => {}, true]]);
@@ -71,16 +75,17 @@ console.log(`Forge des Âges ${__APP_VERSION__}`);
 
 // hors ligne et mises à jour automatiques
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // Une nouvelle version ne recharge plus la page en pleine partie (c'était l'écran de chargement qui « revenait pour
+  // rien ») : elle est simplement prête, et s'applique au prochain lancement du jeu.
   const hadController = !!navigator.serviceWorker.controller;
-  let reloading = false;
+  let told = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || reloading) return;
-    reloading = true; save(sim.s); ui?.toast('Nouvelle version installée, rechargement…');
-    setTimeout(() => location.reload(), 600);
+    if (!hadController || told) return;
+    told = true; ui?.toast('Nouvelle version prête : elle s\'appliquera au prochain lancement du jeu.');
   });
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
     const check = () => reg.update().catch(() => {});
-    setInterval(check, 5 * 60 * 1000);
+    setInterval(check, 30 * 60 * 1000);
     addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
   }).catch(() => {});
 }

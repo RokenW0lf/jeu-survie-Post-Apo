@@ -13,6 +13,11 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 
 Commandes PC : clic, glisser pour déplacer la vue, molette pour zoomer, R pour tourner, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
 
+## Nouveautés 0.3.1 — Lancement rapide
+- Le jeu démarre environ 10 fois plus vite : seule la partie visible de la carte est peinte au lancement, le reste se peint en tâche de fond.
+- Plus de rechargement en pleine partie quand une nouvelle version sort : elle s'applique au prochain lancement.
+- Nouveau logo (enclume, feu sacré et roue dentée) pour l'appli et l'écran de chargement.
+
 ## Nouveautés 0.3 — Nouvelle direction artistique
 - Bâtiments redessinés en pixel art fin et chaleureux : chaume, planches, peaux, pierre, argile.
 - Chaque bâtiment s'anime quand il travaille (hache, palan de la carrière, navette du tresseur, étincelles du silex, braises du four).
