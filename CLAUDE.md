@@ -10,6 +10,7 @@
   4. **Plaisant à manipuler** : retours visuels et sonores, objets qui circulent, poses rapides au doigt.
   5. **L'usine tourne hors ligne** (rattrapage au retour, avec bilan).
 - Stack : TypeScript + Phaser 3 + Vite, PWA, GitHub Pages (déploiement à chaque push sur `main`). Jouable sur PC et sur téléphone en paysage (Redmi Note 14 : textures non puissance de 2, voir `paintGround`).
+- Systèmes en place : bâtisseurs (chantiers), réserves du camp limitées, arbre du savoir (temps réel), brouillard + éclaireurs + lieux, carrefours et réserves. Phaser est allégé via `src/vendor/phaser-lite.js` (ajouter ici tout nouvel objet Phaser utilisé). Le sol peint est gardé en IndexedDB (`groundCache.ts` : changer `VERSION` si le dessin du sol change).
 - Contraintes : tout gratuit, monde déterministe (graine), sauvegardes versionnées avec migrations (ne jamais casser une ancienne partie).
 - Vérifier avec `npm run build` avant chaque push.
 - L'ancien jeu (survie type Day R) est conservé dans la branche `ancien-jeu-day-r`.

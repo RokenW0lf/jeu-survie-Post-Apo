@@ -1,353 +1,654 @@
 import Phaser from 'phaser';
-import { arrowSprite, B_FOOT, B_H, buildingSprite, CAMP_OX, CAMP_OY, itemMini, nodeSprite, paintGround, pathSprite } from './art';
-import { BUILDINGS, BuildingId, ITEM_ORDER, ITEMS, ItemId, NODES } from './data';
-import { sfx } from './sfx';
-import { Building, Dir, DX, DY, Sim } from './sim';
+import {
+  arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
+  nodeSprite, paintGround, pathSprite, personSprite, placeSprite, scaffoldSprite,
+} from './art';
+import { BUILDINGS, BuildingId, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
+import { getChunk, putChunk } from './groundCache';
+import { setFire, sfx, startAmbience } from './sfx';
+import { Building, Dir, DX, DY, Job, Sim } from './sim';
 import { H, nodeAt, richAt, TILE, W, World } from './world';
 
-const CH = 32; // tuiles par morceau de sol
-export type Mode = { kind: 'harvest' } | { kind: 'build'; type: BuildingId } | { kind: 'remove' };
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const FOG_SCALE = 4;
+const hash01 = (a: number, b: number) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+const CH = 32;   // tuiles par morceau de sol
+const TCH = 16;  // tuiles par morceau d'arbres (affichés seulement près de la caméra)
+export type Mode = { kind: 'harvest' } | { kind: 'build'; type: BuildingId } | { kind: 'remove' } | { kind: 'rotate' } | { kind: 'explore' };
 
 /** Ce que la scène demande à l'interface. */
 export interface SceneHost {
   select(b: Building | null): void;
   toast(msg: string): void;
   changed(): void;
+  removeSel(n: number): void;
+  explore(x: number, y: number): void;
+  found(id: PlaceId): void;
+  tech(id: TechId): void;
 }
+type BImg = { img: Phaser.GameObjects.Image; key: string; f?: number; arrow?: Phaser.GameObjects.Image; scaf?: Phaser.GameObjects.Image; badge?: Phaser.GameObjects.Image; had?: boolean };
+type Walker = { img: Phaser.GameObjects.Image; x: number; y: number; tx: number; ty: number; wait: number; kind: Folk; v: number };
 
 export class GameScene extends Phaser.Scene {
   sim!: Sim; world!: World; host!: SceneHost;
   mode: Mode = { kind: 'harvest' };
   dir: Dir = 0;
-  private bImgs = new Map<number, { img: Phaser.GameObjects.Image; key: string; arrow?: Phaser.GameObjects.Image }>();
-  private nodeImgs = new Map<number, Phaser.GameObjects.Image>();
+  private bImgs = new Map<number, BImg>();
+  private trees = new Map<number, Phaser.GameObjects.Image>();
+  private treePool: Phaser.GameObjects.Image[] = [];
+  private treeChunks = new Set<number>();
   private itemPool: Phaser.GameObjects.Image[] = [];
+  private unitPool: Phaser.GameObjects.Image[] = [];
+  private walkers: Walker[] = [];
   private ghost!: Phaser.GameObjects.Image;
   private ghostArrow!: Phaser.GameObjects.Image;
   private selected: Building | null = null;
-  private selRect!: Phaser.GameObjects.Graphics;
-  private fx!: Phaser.GameObjects.Graphics;
+  private selG!: Phaser.GameObjects.Graphics;
+  private jobG!: Phaser.GameObjects.Graphics;
   private flame: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private dust!: Phaser.GameObjects.Particles.ParticleEmitter;
   private grid!: Phaser.GameObjects.TileSprite;
+  private fog!: Phaser.GameObjects.Image;
+  private fogCanvas!: HTMLCanvasElement;
+  private fogDirty = true;
   private pathShape = new Map<number, 's' | 'l' | 'r'>();
   private pathFrame = 0;
+  private texts: Phaser.GameObjects.Text[] = [];
+  /** Démolition par zone : ce qui est sélectionné, en attente de validation. */
+  remSel = { b: new Set<number>(), t: new Set<number>() };
+  private remRect: { x0: number; y0: number; x1: number; y1: number } | null = null;
 
   constructor() { super('game'); }
   private ready?: () => void;
   init(d: { sim: Sim; world: World; host: SceneHost; ready?: () => void }) { this.sim = d.sim; this.world = d.world; this.host = d.host; this.ready = d.ready; }
 
+  /** Crée une texture à la première demande (rien n'est fabriqué d'avance : démarrage rapide). */
+  private tex(key: string, make: () => HTMLCanvasElement) { if (!this.textures.exists(key)) this.textures.addCanvas(key, make()); return key; }
+
   create() {
-    const w = this.world;
-    // sol en morceaux de 32 × 32 tuiles (texture de 513 px : bord recopié, pas de ligne entre les morceaux).
-    // Peindre toute la carte prend plusieurs secondes sur téléphone : seuls les morceaux visibles au lancement sont
-    // peints tout de suite ; les autres sont peints en tâche de fond (Worker), du plus proche au plus lointain.
-    const cp0 = this.sim.camp, ccx = Math.floor(cp0.x / CH), ccy = Math.floor(cp0.y / CH);
-    const viewW = window.innerWidth / 1.5 / TILE / 2 + 4, viewH = window.innerHeight / 1.5 / TILE / 2 + 4; // demi-vue en tuiles (zoom minimal)
-    const visible = (cx: number, cy: number) => (cx + 1) * CH > cp0.x - viewW && cx * CH < cp0.x + viewW && (cy + 1) * CH > cp0.y - viewH && cy * CH < cp0.y + viewH;
-    for (let cy = 0; cy < Math.ceil(H / CH); cy++) for (let cx = 0; cx < Math.ceil(W / CH); cx++) {
-      if (visible(cx, cy)) this.addChunk(cx, cy, this.paintLocal(cx, cy), false); else this.groundTodo.push([cx, cy]);
-    }
-    const dist = (c: number[]) => Math.hypot(c[0] - ccx, c[1] - ccy);
-    this.groundTodo.sort((p, q) => dist(q) - dist(p)); // le plus proche en dernier (pop)
-    try {
-      this.worker = new Worker(new URL('./groundWorker.ts', import.meta.url), { type: 'module' });
-      this.worker.postMessage({ world: { seed: w.seed, ground: w.ground, node: w.node, rich: w.rich, camp: w.camp } });
-      this.worker.onmessage = (e: MessageEvent) => {
-        const { cx, cy, size, buf } = e.data; this.addChunk(cx, cy, new ImageData(new Uint8ClampedArray(buf), size, size), true); this.nextChunk();
-      };
-      this.worker.onerror = () => { this.worker?.terminate(); this.worker = undefined; }; // repli : peinture image par image
-      this.nextChunk();
-    } catch { this.worker = undefined; }
-    // textures
-    for (let v = 0; v < 6; v++) this.textures.addCanvas(`n:arbre:${v}`, nodeSprite('arbre', v));
-    for (const t of Object.keys(BUILDINGS) as BuildingId[]) for (let l = 1; l <= 3; l++) for (let f = 0; f < 2; f++) if (t !== 'camp' && t !== 'sentier') this.textures.addCanvas(`b:${t}:${l}:${f}`, buildingSprite(t, l, f));
-    for (let st = 0; st <= 4; st++) for (let f = 0; f < 2; f++) this.textures.addCanvas(`camp:${st}:${f}`, buildingSprite('camp', 1, f, st));
-    for (let l = 1; l <= 3; l++) for (const sh of ['s', 'l', 'r'] as const) for (let f = 0; f < 4; f++) this.textures.addCanvas(`p:${l}:${sh}:${f}`, pathSprite(l, sh, f));
+    const w = this.world, sim = this.sim;
+    this.cameras.main.setBackgroundColor('#2e3a22');
+    this.setupGround();
     this.textures.addCanvas('arrow', arrowSprite());
     for (const it of ITEM_ORDER) this.textures.addCanvas(`i:${it}`, itemMini(it));
-    // ressources
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (nodeAt(w, x, y) !== 'arbre') continue; // les gisements sont peints au sol
-      const v = Math.floor((x * 7 + y * 13 + (x >> 2) * 5) % 6);
-      this.nodeImgs.set(y * W + x, this.add.image(x * TILE + 8 + (((x * 31 + y * 17) % 5) - 2), y * TILE + 16, `n:arbre:${v}`).setOrigin(0.5, 37 / 40).setDepth(10 + (y + 1) * TILE / 10000));
-    }
-    // arbre abattu en construisant : il disparaît en tombant
-    this.sim.onFell = (x, y) => {
-      const img = this.nodeImgs.get(y * W + x); this.nodeImgs.delete(y * W + x);
-      if (img) this.tweens.add({ targets: img, angle: 80, alpha: 0, duration: 450, ease: 'Quad.in', onComplete: () => img.destroy() });
-      this.floatText(x * TILE + 8, y * TILE - 4, '+2', '#f0e0b0', 'bois');
+    for (const k of ['full', 'need', 'cut', 'del'] as const) this.textures.addCanvas(`badge:${k}`, badgeSprite(k));
+    this.textures.addCanvas('scaf', scaffoldSprite());
+    // lieux des anciens
+    for (const p of w.places) this.add.image(p.x * TILE + 16, (p.y + 2) * TILE, this.tex(`place:${p.id}`, () => placeSprite(p.id))).setOrigin(0.5, 36 / 40).setDepth(10 + (p.y + 2) * TILE / 10000);
+    // arbres abattus et chantiers terminés
+    sim.onFell = (x, y) => {
+      const img = this.trees.get(y * W + x); this.trees.delete(y * W + x);
+      if (img) this.tweens.add({ targets: img, angle: 80, alpha: 0, duration: 450, ease: 'Quad.in', onComplete: () => { img.setVisible(false).setAngle(0).setAlpha(1).clearTint(); this.treePool.push(img); } });
+      if (this.near(x, y)) { sfx.chop(); this.floatText(x * TILE + 8, y * TILE - 4, '+3', '#f0e0b0', 'bois'); }
     };
-    // grille de construction (visible seulement en mode construction)
+    sim.onBuilt = (b, k) => {
+      this.syncBuildings();
+      if (k !== 'del' && this.near(b.x, b.y)) { sfx.built(); this.dust.setParticleTint(0xc8b48a); this.dust.explode(8, b.x * TILE + 8, b.y * TILE + 14); }
+      if (k === 'up' && this.near(b.x, b.y)) this.floatText(b.x * TILE + 8, b.y * TILE - 6, b.type === 'camp' ? 'Réserves agrandies !' : `Niveau ${b.level} !`, '#f0d070');
+      this.host.changed();
+    };
+    sim.onReveal = () => { this.fogDirty = true; };
+    sim.onFound = id => { sfx.discover(); this.host.found(id); };
+    sim.onTech = id => { sfx.upgrade(); this.host.tech(id); this.host.changed(); };
+    // grille de construction (visible seulement en construction)
     { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d')!; g.fillStyle = 'rgba(255,240,200,0.10)'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16); this.textures.addCanvas('grid', c); }
     this.grid = this.add.tileSprite(0, 0, W * TILE, H * TILE, 'grid').setOrigin(0).setDepth(1).setVisible(false);
-    // poussière quand un bâtiment produit
     this.textures.addCanvas('dot', (() => { const c = document.createElement('canvas'); c.width = c.height = 2; const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, 2, 2); return c; })());
     this.dust = this.add.particles(0, 0, 'dot', { speed: { min: 8, max: 26 }, angle: { min: 200, max: 340 }, lifespan: 500, gravityY: 40, scale: { start: 1, end: 0.3 }, alpha: { start: 0.9, end: 0 }, emitting: false }).setDepth(30);
-    this.selRect = this.add.graphics().setDepth(5);
-    this.fx = this.add.graphics().setDepth(4);
-    this.ghost = this.add.image(0, 0, 'arrow').setAlpha(0.65).setDepth(900).setVisible(false);
-    this.ghostArrow = this.add.image(0, 0, 'arrow').setDepth(901).setVisible(false);
+    this.selG = this.add.graphics().setDepth(1400);
+    this.jobG = this.add.graphics().setDepth(1300);
+    this.ghost = this.add.image(0, 0, 'arrow').setAlpha(0.65).setDepth(1350).setVisible(false);
+    this.ghostArrow = this.add.image(0, 0, 'arrow').setDepth(1351).setVisible(false);
     this.syncBuildings();
-    // flammes du feu sacré
+    // feu sacré
     this.textures.addCanvas('spark', (() => { const c = document.createElement('canvas'); c.width = c.height = 3; const g = c.getContext('2d')!; g.fillStyle = '#ffd070'; g.fillRect(0, 0, 3, 3); return c; })());
-    const cp = this.sim.camp;
+    const cp = sim.camp;
     this.flame = this.add.particles(cp.x * TILE - CAMP_OX + 36, cp.y * TILE - CAMP_OY + 44, 'spark', { speedY: { min: -26, max: -12 }, speedX: { min: -6, max: 6 }, lifespan: 900, scale: { start: 1, end: 0 }, alpha: { start: 0.9, end: 0 }, frequency: 120, tint: [0xffd070, 0xf08030, 0xffffff] }).setDepth(20);
+    // villageois qui vivent autour du camp
+    for (let k = 0; k < 4; k++) this.walkers.push(this.newWalker(k % 2 ? 'villageoise' : 'villageois', k));
+    // brouillard : une petite image (1 pixel par tuile) étirée et lissée
+    this.fogCanvas = document.createElement('canvas'); this.fogCanvas.width = W * FOG_SCALE; this.fogCanvas.height = H * FOG_SCALE;
+    this.textures.addCanvas('fog', this.fogCanvas); this.textures.get('fog').setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.fog = this.add.image(0, 0, 'fog').setOrigin(0).setScale(TILE / FOG_SCALE).setDepth(1500);
     // caméra
     const cam = this.cameras.main;
-    cam.setBounds(0, 0, W * TILE, H * TILE); cam.setRoundPixels(true);
+    cam.setBounds(-TILE * 8, -TILE * 8, (W + 16) * TILE, (H + 16) * TILE); cam.setRoundPixels(true);
     cam.centerOn(cp.x * TILE + 24, cp.y * TILE + 24);
     this.fitZoom();
     this.scale.on('resize', () => this.fitZoom());
     this.setupInput();
+    this.streamTrees(true);
     this.ready?.();
   }
-  private baseZoom = 2;
+  private near(x: number, y: number) { const v = this.cameras.main.worldView; return x * TILE > v.x - 64 && x * TILE < v.right + 64 && y * TILE > v.y - 64 && y * TILE < v.bottom + 64; }
+
+  // ------------------------------------------------------------------------------------------ sol
   private groundTodo: number[][] = [];
   private worker?: Worker;
+  /**
+   * Sol en morceaux de 32 × 32 tuiles (texture de 513 px : bord recopié, pas de ligne entre les morceaux).
+   * 1) déjà peint lors d'une partie précédente : relu dans le cache de l'appareil (instantané) ;
+   * 2) sinon, les morceaux visibles sont peints tout de suite, les autres en tâche de fond (Worker).
+   */
+  private setupGround() {
+    const cp0 = this.sim.camp, ccx = Math.floor(cp0.x / CH), ccy = Math.floor(cp0.y / CH), seed = this.world.seed;
+    const viewW = window.innerWidth / 1.5 / TILE / 2 + 4, viewH = window.innerHeight / 1.5 / TILE / 2 + 4;
+    const visible = (cx: number, cy: number) => (cx + 1) * CH > cp0.x - viewW && cx * CH < cp0.x + viewW && (cy + 1) * CH > cp0.y - viewH && cy * CH < cp0.y + viewH;
+    for (let cy = 0; cy < Math.ceil(H / CH); cy++) for (let cx = 0; cx < Math.ceil(W / CH); cx++) {
+      const cached = getChunk(seed, cx, cy);
+      if (cached) this.addChunk(cx, cy, cached, false);
+      else if (visible(cx, cy)) { const im = this.paintLocal(cx, cy); this.addChunk(cx, cy, im, false); putChunk(seed, cx, cy, im); }
+      else this.groundTodo.push([cx, cy]);
+    }
+    if (!this.groundTodo.length) return;
+    const dist = (c: number[]) => Math.hypot(c[0] - ccx, c[1] - ccy);
+    this.groundTodo.sort((p, q) => dist(q) - dist(p)); // le plus proche en dernier (pop)
+    try {
+      const w = this.world;
+      this.worker = new Worker(new URL('./groundWorker.ts', import.meta.url), { type: 'module' });
+      this.worker.postMessage({ world: { seed: w.seed, ground: w.ground, node: w.node, rich: w.rich, camp: w.camp, places: w.places } });
+      this.worker.onmessage = (e: MessageEvent) => {
+        const { cx, cy, size, buf } = e.data, im = new ImageData(new Uint8ClampedArray(buf), size, size);
+        this.addChunk(cx, cy, im, true); putChunk(seed, cx, cy, im); this.nextChunk();
+        if (!this.groundTodo.length) { this.worker?.terminate(); this.worker = undefined; }
+      };
+      this.worker.onerror = () => { this.worker?.terminate(); this.worker = undefined; }; // repli : peinture image par image
+      this.nextChunk();
+    } catch { this.worker = undefined; }
+  }
   private paintLocal(cx: number, cy: number) {
     const w = this.world;
     return paintGround((x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 4 : w.ground[y * W + x], cx * CH, cy * CH, CH, w.seed, (x, y) => nodeAt(w, x, y), (x, y) => richAt(w, x, y));
   }
-  /** Demande le morceau suivant au peintre de fond. */
   private nextChunk() { const c = this.groundTodo.pop(); if (c && this.worker) this.worker.postMessage({ chunk: [c[0], c[1], CH] }); else if (c) this.groundTodo.push(c); }
-  /** Ajoute un morceau de sol peint à la carte (fondu s'il arrive en cours de partie). */
-  private addChunk(cx: number, cy: number, im: ImageData, fade: boolean) {
-    const c = document.createElement('canvas'); c.width = c.height = im.width; c.getContext('2d')!.putImageData(im, 0, 0);
+  private addChunk(cx: number, cy: number, im: ImageData | CanvasImageSource, fade: boolean) {
+    const c = document.createElement('canvas'); c.width = c.height = CH * TILE + 1;
+    const g = c.getContext('2d')!;
+    if (im instanceof ImageData) g.putImageData(im, 0, 0); else g.drawImage(im, 0, 0);
     const key = `g${cx},${cy}`; this.textures.addCanvas(key, c); this.textures.get(key).add('c', 0, 0, 0, CH * TILE, CH * TILE);
     const img = this.add.image(cx * CH * TILE, cy * CH * TILE, key, 'c').setOrigin(0).setDepth(0);
     if (fade) { img.setAlpha(0); this.tweens.add({ targets: img, alpha: 1, duration: 300 }); }
   }
+  private baseZoom = 2;
   private fitZoom() {
-    const h = this.scale.height;
-    this.baseZoom = Math.max(1, Math.round(h / 260 * 4) / 4);
+    this.baseZoom = Math.max(1, Math.round(this.scale.height / 260 * 4) / 4);
     this.cameras.main.setZoom(this.baseZoom);
   }
 
-  // ------------------------------------------------------------------------------------------ dessin
+  // ------------------------------------------------------------------------------------------ arbres (seulement près de la caméra)
+  private lastStream = 0;
+  private streamTrees(force = false) {
+    const now = this.time.now; if (!force && now - this.lastStream < 200) return; this.lastStream = now;
+    const v = this.cameras.main.worldView, w = this.world;
+    const x0 = Math.max(0, Math.floor((v.x - 32) / TILE / TCH)), x1 = Math.min(W / TCH - 1, Math.floor((v.right + 32) / TILE / TCH));
+    const y0 = Math.max(0, Math.floor((v.y - 32) / TILE / TCH)), y1 = Math.min(H / TCH - 1, Math.floor((v.bottom + 64) / TILE / TCH));
+    const want = new Set<number>();
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) want.add(cy * 1000 + cx);
+    for (const k of this.treeChunks) if (!want.has(k)) { // morceau sorti de la vue : ses arbres retournent dans la réserve
+      const cx = k % 1000, cy = Math.floor(k / 1000);
+      for (let y = cy * TCH; y < (cy + 1) * TCH; y++) for (let x = cx * TCH; x < (cx + 1) * TCH; x++) {
+        const img = this.trees.get(y * W + x); if (img) { img.setVisible(false).clearTint(); this.treePool.push(img); this.trees.delete(y * W + x); }
+      }
+      this.treeChunks.delete(k);
+    }
+    for (const k of want) if (!this.treeChunks.has(k)) {
+      const cx = k % 1000, cy = Math.floor(k / 1000);
+      for (let y = cy * TCH; y < (cy + 1) * TCH; y++) for (let x = cx * TCH; x < (cx + 1) * TCH; x++) {
+        if (w.node[y * W + x] !== 1) continue;
+        const v2 = Math.floor((x * 7 + y * 13 + (x >> 2) * 5) % 6), key = this.tex(`n:arbre:${v2}`, () => nodeSprite('arbre', v2));
+        const img = (this.treePool.pop() || this.add.image(0, 0, key)).setTexture(key).setVisible(true)
+          .setPosition(x * TILE + 8 + (((x * 31 + y * 17) % 5) - 2), y * TILE + 16).setOrigin(0.5, 37 / 40).setDepth(10 + (y + 1) * TILE / 10000);
+        if (this.sim.isCut(y * W + x) || this.remSel.t.has(y * W + x)) img.setTint(0xff8a7a);
+        this.trees.set(y * W + x, img);
+      }
+      this.treeChunks.add(k);
+    }
+  }
+  private tintTree(i: number) { const img = this.trees.get(i); if (!img) return; if (this.sim.isCut(i) || this.remSel.t.has(i)) img.setTint(0xff8a7a); else img.clearTint(); }
+
+  // ------------------------------------------------------------------------------------------ brouillard
+  /** Brouillard : la carte des cases vues (1 pixel par case), agrandie 4 fois avec un flou pour des bords doux. */
+  private fogSmall?: HTMLCanvasElement;
+  private drawFog() {
+    this.fogDirty = false;
+    if (!this.fogSmall) { this.fogSmall = document.createElement('canvas'); this.fogSmall.width = W; this.fogSmall.height = H; }
+    const sg = this.fogSmall.getContext('2d')!, im = sg.createImageData(W, H), d = im.data, seen = this.sim.seen;
+    for (let i = 0; i < W * H; i++) { const o = i * 4; d[o] = 20; d[o + 1] = 23; d[o + 2] = 28; d[o + 3] = seen[i] ? 0 : 255; }
+    sg.putImageData(im, 0, 0);
+    const g = this.fogCanvas.getContext('2d')!, S = FOG_SCALE;
+    g.clearRect(0, 0, W * S, H * S);
+    g.imageSmoothingEnabled = true;
+    g.filter = `blur(${S * 0.9}px)`;
+    g.drawImage(this.fogSmall, 0, 0, W * S, H * S);
+    g.filter = 'none';
+    // nuages : quelques taches plus claires pour que l'inconnu ne soit pas un aplat
+    g.globalCompositeOperation = 'source-atop';
+    for (let k = 0; k < 140; k++) { const x = hash01(k, 1) * W * S, y = hash01(k, 2) * H * S, r = (6 + hash01(k, 3) * 14) * S; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(60,66,74,0.35)'); gr.addColorStop(1, 'rgba(60,66,74,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    g.globalCompositeOperation = 'source-over';
+    (this.textures.get('fog') as Phaser.Textures.CanvasTexture).refresh();
+  }
+
+  // ------------------------------------------------------------------------------------------ bâtiments
+  private stageVisual() { return Math.min(4, this.sim.s.stage + (this.sim.projectDone ? 1 : 0)); }
+  private cercleProgress() {
+    const s = this.sim.s, p = PROJECTS[s.project]; if (!p) return 8;
+    const idx = p.stages.findIndex(st => st.site?.building === 'cercle');
+    if (idx < 0 || s.stage > idx) return 8;
+    if (s.stage < idx) return 0;
+    const need = p.stages[idx].site!.need; let a = 0, t = 0;
+    for (const [k, v] of Object.entries(need) as [ItemId, number][]) { a += Math.min(v, s.delivered[k] || 0); t += v; }
+    return Math.floor(a / t * 8);
+  }
   /** Texture d'un bâtiment pour l'image d'animation f (0 repos, 1 travail). */
   private keyOf(b: Building, f: number) {
-    if (b.type === 'camp') return `camp:${Math.min(4, this.sim.s.stage + (this.sim.projectDone ? 1 : 0))}:${f}`;
-    if (b.type === 'sentier') return `p:${b.level}:${this.pathShape.get(b.id) || 's'}:${this.pathFrame}`;
-    return `b:${b.type}:${b.level}:${f}`;
+    switch (b.type) {
+      case 'camp': { const st = this.stageVisual(), l = b.level; return this.tex(`camp:${st}:${f}:${l}`, () => buildingSprite('camp', l, f, st)); }
+      case 'sentier': { const sh = this.pathShape.get(b.id) || 's', l = b.level, pf = this.pathFrame; return this.tex(`p:${l}:${sh}:${pf}`, () => pathSprite(l, sh, pf)); }
+      case 'cercle': { const p = this.cercleProgress(); return this.tex(`cercle:${p}`, () => cercleSprite(p)); }
+      case 'reserve': {
+        let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
+        const fill = n ? Math.min(3, 1 + Math.floor(n / (RESERVE_CAP * b.level) * 3)) : 0, l = b.level;
+        return this.tex(`b:reserve:${l}:${fill}`, () => buildingSprite('reserve', l, fill));
+      }
+      default: { const t = b.type, l = b.level; return this.tex(`b:${t}:${l}:${f}`, () => buildingSprite(t, l, f)); }
+    }
   }
-  /** Le bâtiment travaille-t-il (pour l'animer) ? */
   private working(b: Building) {
+    if (b.job?.k === 'build') return false;
     const k = BUILDINGS[b.type].kind;
     if (k === 'extractor') return !!b.res && !b.out;
     if (k === 'machine') return b.prog > 0 && !b.out;
-    if (k === 'hub') return true;
+    if (k === 'hub' || k === 'split') return true;
     return false;
   }
   /** Forme d'un sentier : droit, ou virage si rien n'arrive par l'arrière mais par un côté. */
   private shapeOf(b: Building): 's' | 'l' | 'r' {
-    const feeds = (d: number) => { const nx = b.x + DX[d], ny = b.y + DY[d], n = this.sim.at(nx, ny); if (!n || n.type === 'camp') return false; const k = BUILDINGS[n.type].kind; return (k === 'path' || k === 'extractor' || k === 'machine') && n.x + DX[n.dir] === b.x && n.y + DY[n.dir] === b.y; };
+    const feeds = (d: number) => {
+      const n = this.sim.at(b.x + DX[d], b.y + DY[d]); if (!n || n.type === 'camp') return false;
+      const k = BUILDINGS[n.type].kind;
+      if (k === 'split') return true;
+      return (k === 'path' || k === 'extractor' || k === 'machine' || k === 'store') && n.x + DX[n.dir] === b.x && n.y + DY[n.dir] === b.y;
+    };
     if (feeds((b.dir + 2) % 4)) return 's';
     if (feeds((b.dir + 3) % 4)) return 'l';
     if (feeds((b.dir + 1) % 4)) return 'r';
     return 's';
   }
   syncBuildings() {
-    const seen = new Set<number>();
-    for (const b of this.sim.s.buildings) if (b.type === 'sentier') this.pathShape.set(b.id, this.shapeOf(b));
-    for (const b of this.sim.s.buildings) {
+    const seen = new Set<number>(), s = this.sim.s;
+    for (const b of s.buildings) if (b.type === 'sentier') this.pathShape.set(b.id, this.shapeOf(b));
+    for (const b of s.buildings) {
       seen.add(b.id);
-      const d = BUILDINGS[b.type];
-      const key = this.keyOf(b, 0);
+      const d = BUILDINGS[b.type], key = this.keyOf(b, 0);
       let e = this.bImgs.get(b.id);
       if (!e) {
         const img = this.add.image(0, 0, key);
         e = { img, key }; this.bImgs.set(b.id, e);
-        if (d.kind === 'extractor' || d.kind === 'machine') e.arrow = this.add.image(0, 0, 'arrow').setAlpha(0.85);
+        if (d.kind === 'extractor' || d.kind === 'machine' || d.kind === 'store') e.arrow = this.add.image(0, 0, 'arrow').setAlpha(0.85);
         this.tweens.add({ targets: img, scaleX: { from: 1.25, to: 1 }, scaleY: { from: 0.7, to: 1 }, duration: 260, ease: 'Back.out' });
-        if (b.type !== 'sentier') { this.dust.setParticleTint(0xc8b48a); this.dust.explode(10, b.x * TILE + 8, b.y * TILE + 14); }
       }
-      e.img.setTexture(key); e.key = key;
+      e.img.setTexture(key); e.key = key; e.f = 0;
       if (b.type === 'camp') e.img.setOrigin(0, 0).setPosition(b.x * TILE - CAMP_OX, b.y * TILE - CAMP_OY).setDepth(10 + (b.y + 3) * TILE / 10000);
+      else if (b.type === 'cercle') e.img.setOrigin(0, 0).setPosition(b.x * TILE - CERCLE_OX, b.y * TILE - CERCLE_OY).setDepth(10 + (b.y + 3) * TILE / 10000);
       else if (b.type === 'sentier') e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(b.dir * 90).setDepth(2);
       else e.img.setOrigin(0.5, B_FOOT / B_H).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
       if (e.arrow) e.arrow.setPosition(b.x * TILE + 8 + DX[b.dir] * 9, b.y * TILE + 8 + DY[b.dir] * 9).setAngle(b.dir * 90).setDepth(3);
+      this.styleJob(b, e);
     }
-    for (const [id, e] of this.bImgs) if (!seen.has(id)) { e.img.destroy(); e.arrow?.destroy(); this.bImgs.delete(id); }
+    for (const [id, e] of this.bImgs) if (!seen.has(id)) { e.img.destroy(); e.arrow?.destroy(); e.scaf?.destroy(); e.badge?.destroy(); this.bImgs.delete(id); }
+  }
+  /** Chantier : bâtiment transparent sous un échafaudage ; marqué pour démolition : teinté de rouge. */
+  private styleJob(b: Building, e: BImg) {
+    const j: Job | undefined = b.job, building = j?.k === 'build', marked = j?.k === 'del' || this.remSel.b.has(b.id);
+    e.img.setAlpha(building ? 0.4 : 1);
+    if (marked) e.img.setTint(0xff8a7a); else e.img.clearTint();
+    const scaf = building || j?.k === 'up';
+    if (scaf && b.type !== 'sentier' && b.type !== 'carrefour') {
+      if (!e.scaf) e.scaf = this.add.image(0, 0, 'scaf').setOrigin(0.5, B_FOOT / B_H);
+      const n = BUILDINGS[b.type].size || 1;
+      e.scaf.setVisible(true).setPosition(b.x * TILE + n * 8, (b.y + n) * TILE).setDepth(e.img.depth + 0.00001);
+    } else e.scaf?.setVisible(false);
   }
   /** Un bâtiment vient de produire : petit rebond. */
-  bump(b: Building) {
-    const e = this.bImgs.get(b.id); if (!e || this.tweens.isTweening(e.img)) return;
-    if (b.out) { this.dust.setParticleTint(Phaser.Display.Color.HexStringToColor(ITEMS[b.out].color).color); this.dust.explode(4, b.x * TILE + 8, b.y * TILE + 10); }
+  private bump(b: Building, e: BImg) {
+    if (this.tweens.isTweening(e.img)) return;
+    if (b.out) { this.dust.setParticleTint(parseInt(ITEMS[b.out].color.slice(1), 16)); this.dust.explode(4, b.x * TILE + 8, b.y * TILE + 10); }
     this.tweens.add({ targets: e.img, scaleY: { from: 0.9, to: 1 }, scaleX: { from: 1.08, to: 1 }, duration: 180 });
   }
   floatText(x: number, y: number, text: string, color = '#f0e0b0', icon?: ItemId) {
+    if (this.texts.length > 14) return; // pas plus d'une poignée à la fois : ça reste fluide
     const t = this.add.text(x, y, text, { fontFamily: 'monospace', fontSize: '9px', color, stroke: '#1a1410', strokeThickness: 3, resolution: 3 }).setOrigin(0.5).setDepth(2000);
+    this.texts.push(t);
+    const done = () => { t.destroy(); this.texts = this.texts.filter(x => x !== t); };
     if (icon) { const i = this.add.image(x - t.width / 2 - 6, y, `i:${icon}`).setDepth(2000); this.tweens.add({ targets: i, y: y - 18, alpha: 0, duration: 900, onComplete: () => i.destroy() }); }
-    this.tweens.add({ targets: t, y: y - 18, alpha: 0, duration: 900, ease: 'Cubic.out', onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, y: y - 18, alpha: 0, duration: 900, ease: 'Cubic.out', onComplete: done });
   }
 
-  update(_t: number, dtMs: number) {
-    if (!this.worker && this.groundTodo.length) { const c = this.groundTodo.pop()!; this.addChunk(c[0], c[1], this.paintLocal(c[0], c[1]), true); }
-    const dt = Math.min(0.25, dtMs / 1000), s = this.sim.s;
-    const before = new Map<number, boolean>();
-    for (const b of s.buildings) if (b.out) before.set(b.id, true);
-    const stockBefore = { ...s.stock };
-    this.sim.tick(dt);
-    for (const b of s.buildings) if (b.out && !before.get(b.id)) this.bump(b);
-    // objets arrivés au camp : petit chiffre qui monte (au plus un par image)
-    for (const k of ITEM_ORDER) if ((s.stock[k] || 0) > (stockBefore[k] || 0) && Math.random() < 0.6) {
-      const c = this.sim.camp; this.floatText(c.x * TILE + 24 + (Math.random() - 0.5) * 20, c.y * TILE + 8, `+${Math.round((s.stock[k] || 0) - (stockBefore[k] || 0))}`, '#f0e0b0', k); break;
+  // ------------------------------------------------------------------------------------------ gens
+  private newWalker(kind: Folk, v: number): Walker {
+    const c = this.sim.camp, x = c.x + 1.5 + (Math.random() - 0.5) * 6, y = c.y + 2 + (Math.random() - 0.5) * 4;
+    const img = this.add.image(0, 0, this.tex(`f:${kind}:${v}:0`, () => personSprite(kind, 0, v))).setOrigin(0.5, 1);
+    return { img, x, y, tx: x, ty: y, wait: Math.random() * 3, kind, v };
+  }
+  private folkKey(kind: Folk, v: number, f: number) { return this.tex(`f:${kind}:${v}:${f}`, () => personSprite(kind, f, v)); }
+  private drawPeople(dt: number) {
+    const c = this.sim.camp, s = this.sim.s, step = Math.floor(this.time.now / 180) % 2;
+    // villageois : vont et viennent entre les tentes et le feu
+    for (const w of this.walkers) {
+      const dx = w.tx - w.x, dy = w.ty - w.y, d = Math.hypot(dx, dy);
+      if (d < 0.05) { w.wait -= dt; if (w.wait <= 0) { const a = Math.random() * 6.28, r = 2 + Math.random() * 4.5; w.tx = c.x + 1.5 + Math.cos(a) * r; w.ty = c.y + 2 + Math.sin(a) * r * 0.6; w.wait = 2 + Math.random() * 5; } }
+      else { const v = Math.min(d, 1.1 * dt); w.x += dx / d * v; w.y += dy / d * v; if (Math.abs(dx) > 0.01) w.img.setFlipX(dx < 0); }
+      w.img.setTexture(this.folkKey(w.kind, w.v, d >= 0.05 ? step : 0)).setPosition(w.x * TILE, w.y * TILE).setDepth(10 + w.y * TILE / 10000);
     }
-    // bâtiments qui travaillent : deux images en alternance
-    const wf = Math.floor(this.time.now / 240) % 2;
+    // bâtisseurs et éclaireurs (ils viennent de la simulation)
+    let n = 0;
+    const show = (kind: Folk, x: number, y: number, moving: boolean, flip: boolean, depth: number, v: number) => {
+      let img = this.unitPool[n++];
+      if (!img) { img = this.add.image(0, 0, 'dot').setOrigin(0.5, 1); this.unitPool.push(img); }
+      img.setTexture(this.folkKey(kind, v, moving ? step : (kind === 'batisseur' ? Math.floor(this.time.now / 300) % 2 : 0))).setVisible(true).setPosition(x * TILE, y * TILE).setFlipX(flip).setDepth(depth);
+    };
+    s.units.forEach((u, k) => {
+      if (u.ph === 'idle') return;
+      show('batisseur', u.x, u.y, u.ph !== 'work', (k % 2) === 1, 10 + u.y * TILE / 10000 + 0.00002, k);
+    });
+    for (const sc of s.scouts) show('eclaireur', sc.x, sc.y, true, (sc.ph === 'go' ? sc.tx : c.x) < sc.x, 1600, 1);
+    for (let i = n; i < this.unitPool.length; i++) this.unitPool[i].setVisible(false);
+  }
+
+  // ------------------------------------------------------------------------------------------ boucle
+  private prevMade = new Map<ItemId, number>();
+  private lastSlow = 0;
+  update(_t: number, dtMs: number) {
+    if (!this.worker && this.groundTodo.length) { const c = this.groundTodo.pop()!; const im = this.paintLocal(c[0], c[1]); this.addChunk(c[0], c[1], im, true); putChunk(this.world.seed, c[0], c[1], im); }
+    const dt = Math.min(0.25, dtMs / 1000), s = this.sim.s, sim = this.sim;
+    const campBefore = s.produced;
+    for (const k of ITEM_ORDER) this.prevMade.set(k, campBefore[k] || 0);
+    const jobsBefore = sim.pendingJobs();
+    sim.tick(dt);
+    if (sim.pendingJobs() !== jobsBefore) this.syncBuildings();
+    // objets arrivés au camp : petit chiffre qui monte (de temps en temps)
+    if (Math.random() < 0.5) for (const k of ITEM_ORDER) {
+      const d = (s.produced[k] || 0) - (this.prevMade.get(k) || 0);
+      if (d > 0) { const c = sim.camp; if (this.near(c.x, c.y)) this.floatText(c.x * TILE + 24 + (Math.random() - 0.5) * 20, c.y * TILE + 8, `+${Math.round(d)}`, '#f0e0b0', k); break; }
+    }
+    // bâtiments : rebond quand ils produisent, deux images en alternance quand ils travaillent
+    const wf = Math.floor(this.time.now / 240) % 2, v = this.cameras.main.worldView, slow = this.time.now - this.lastSlow > 120;
     for (const b of s.buildings) {
-      if (b.type === 'sentier') continue;
       const e = this.bImgs.get(b.id); if (!e) continue;
-      const key = this.keyOf(b, this.working(b) ? wf : 0);
-      if (key !== e.key) { e.img.setTexture(key); e.key = key; }
+      const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
+      if (b.type === 'sentier') continue;
+      // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'reserve';
+      if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
-    const pf = Math.floor(this.time.now / 260 * this.sim.mult('path')) % 4;
+    const pf = Math.floor(this.time.now / 260 * sim.mult('path')) % 4;
     if (pf !== this.pathFrame) {
       this.pathFrame = pf;
-      for (const b of s.buildings) if (b.type === 'sentier') { const e = this.bImgs.get(b.id); if (e) e.img.setTexture(`p:${b.level}:${this.pathShape.get(b.id) || 's'}:${pf}`); }
+      for (const b of s.buildings) if (b.type === 'sentier') { const e = this.bImgs.get(b.id); if (e) { const k = this.keyOf(b, 0); e.img.setTexture(k); e.key = k; } }
     }
-    // objets sur les sentiers
+    this.drawItems();
+    this.drawPeople(dt);
+    // moins souvent : pastilles, barres de chantier, arbres, brouillard, ambiance
+    if (this.time.now - this.lastSlow > 120) { this.lastSlow = this.time.now; this.drawStatus(); }
+    this.drawJobs();
+    this.streamTrees();
+    if (this.fogDirty) this.drawFog();
+    if (this.flame) this.flame.frequency = s.stage >= 2 || sim.projectDone ? 60 : 900;
+    { const c = sim.camp, cam = this.cameras.main, d = Math.hypot(cam.midPoint.x - (c.x + 1.5) * TILE, cam.midPoint.y - (c.y + 1.5) * TILE) / TILE;
+      setFire((s.stage >= 2 ? 1 : 0.35) * Math.max(0, 1 - d / 18) * Math.min(1, cam.zoom / this.baseZoom)); }
+    this.drawSelection();
+  }
+  private drawItems() {
     let n = 0;
-    for (const b of s.buildings) {
+    for (const b of this.sim.s.buildings) {
       if (!b.item) continue;
       let img = this.itemPool[n];
       if (!img) { img = this.add.image(0, 0, `i:${b.item}`).setDepth(6); this.itemPool.push(img); }
-      const t = b.t || 0, sh = this.pathShape.get(b.id) || 's';
+      const t = b.t || 0, sh = b.type === 'carrefour' ? 's' : this.pathShape.get(b.id) || 's', dir = b.type === 'carrefour' ? (b.from ?? 0) : b.dir;
       let px: number, py: number;
-      if (sh === 's') { px = b.x * TILE + 8 + DX[b.dir] * (t - 0.5) * TILE; py = b.y * TILE + 8 + DY[b.dir] * (t - 0.5) * TILE; }
+      if (sh === 's') { px = b.x * TILE + 8 + DX[dir] * (t - 0.5) * TILE; py = b.y * TILE + 8 + DY[dir] * (t - 0.5) * TILE; }
       else { // quart de cercle : de l'entrée (côté) vers la sortie (avant)
-        const side = sh === 'l' ? (b.dir + 3) % 4 : (b.dir + 1) % 4;
-        const cxp = b.x * TILE + 8 + (DX[side] + DX[b.dir]) * 8, cyp = b.y * TILE + 8 + (DY[side] + DY[b.dir]) * 8; // coin
-        const ax = -DX[b.dir] * 8, ay = -DY[b.dir] * 8, bx = -DX[side] * 8, by = -DY[side] * 8; // du coin vers l'entrée / vers la sortie
-        const a = t * Math.PI / 2;
+        const side = sh === 'l' ? (dir + 3) % 4 : (dir + 1) % 4;
+        const cxp = b.x * TILE + 8 + (DX[side] + DX[dir]) * 8, cyp = b.y * TILE + 8 + (DY[side] + DY[dir]) * 8;
+        const ax = -DX[dir] * 8, ay = -DY[dir] * 8, bx = -DX[side] * 8, by = -DY[side] * 8, a = t * Math.PI / 2;
         px = cxp + ax * Math.cos(a) + bx * Math.sin(a); py = cyp + ay * Math.cos(a) + by * Math.sin(a);
       }
-      img.setTexture(`i:${b.item}`).setVisible(true).setPosition(px, py);
+      if (b.type === 'carrefour') { px = b.x * TILE + 8 + (px - b.x * TILE - 8) * 0.6; py = b.y * TILE + 8 + (py - b.y * TILE - 8) * 0.6; }
+      img.setTexture(`i:${b.item}`).setVisible(true).setPosition(px, py).setDepth(b.type === 'carrefour' ? 10 + (b.y + 1) * TILE / 10000 + 0.00003 : 6);
       n++;
     }
     for (let i = n; i < this.itemPool.length; i++) this.itemPool[i].setVisible(false);
-    // flamme du feu sacré : plus vive avec le projet
-    if (this.flame) { const lit = s.stage >= 2 || this.sim.projectDone; this.flame.frequency = lit ? (s.flame > 0 || this.sim.projectDone ? 60 : 300) : 900; }
-    // sélection
-    this.selRect.clear();
-    if (this.selected) {
+  }
+  /** Pastilles au-dessus des bâtiments à l'arrêt (sortie pleine, il manque quelque chose) ou marqués. */
+  private drawStatus() {
+    for (const b of this.sim.s.buildings) {
+      const e = this.bImgs.get(b.id); if (!e) continue;
+      let k: string | null = null;
+      if (b.job?.k === 'del') k = 'del';
+      else if (!b.job && b.why && (b.stall || 0) > 2.5) k = b.why;
+      if (k) {
+        if (!e.badge) e.badge = this.add.image(0, 0, `badge:${k}`).setDepth(1310);
+        const top = b.type === 'sentier' ? b.y * TILE : b.y * TILE - 14;
+        e.badge.setTexture(`badge:${k}`).setVisible(true).setPosition(b.x * TILE + 8 + 6, top + Math.sin(this.time.now / 300) * 1);
+      } else e.badge?.setVisible(false);
+    }
+  }
+  /** Barres d'avancement des chantiers, améliorations, démontages et arbres à abattre. */
+  private drawJobs() {
+    const g = this.jobG; g.clear();
+    const bar = (x: number, y: number, f: number, col: number) => { g.fillStyle(0x14110d, 0.85).fillRect(x - 8, y, 16, 3); g.fillStyle(col, 1).fillRect(x - 7, y + 1, Math.max(1, 14 * f), 1); };
+    for (const b of this.sim.s.buildings) if (b.job) {
+      const n = BUILDINGS[b.type].size || 1, f = 1 - b.job.w / b.job.total;
+      bar(b.x * TILE + n * 8, b.type === 'sentier' ? b.y * TILE + 2 : b.y * TILE - 12, f, b.job.k === 'del' ? 0xf06c5c : 0xf2b84b);
+    }
+    for (const c of this.sim.s.cut) { const x = c.i % W, y = (c.i / W) | 0; if (c.w < 2.5) bar(x * TILE + 8, y * TILE - 22, 1 - c.w / 2.5, 0xf06c5c); }
+  }
+  private drawSelection() {
+    const g = this.selG; g.clear();
+    if (this.selected && this.sim.s.buildings.includes(this.selected)) {
       const sz = BUILDINGS[this.selected.type].size || 1;
-      this.selRect.lineStyle(1, 0xf0d070, 0.9).strokeRect(this.selected.x * TILE - 0.5, this.selected.y * TILE - 0.5, sz * TILE + 1, sz * TILE + 1);
+      g.lineStyle(1, 0xf2b84b, 0.95).strokeRect(this.selected.x * TILE - 0.5, this.selected.y * TILE - 0.5, sz * TILE + 1, sz * TILE + 1);
+    }
+    if (this.mode.kind === 'remove') {
+      for (const id of this.remSel.b) { const b = this.sim.byId.get(id); if (!b) continue; const sz = BUILDINGS[b.type].size || 1; g.fillStyle(0xf06c5c, 0.25).fillRect(b.x * TILE, b.y * TILE, sz * TILE, sz * TILE); }
+      for (const i of this.remSel.t) g.fillStyle(0xf06c5c, 0.25).fillRect((i % W) * TILE, ((i / W) | 0) * TILE, TILE, TILE);
+      if (this.remRect) {
+        const r = this.remRect, x0 = Math.min(r.x0, r.x1), y0 = Math.min(r.y0, r.y1), x1 = Math.max(r.x0, r.x1), y1 = Math.max(r.y0, r.y1);
+        g.fillStyle(0xf06c5c, 0.12).fillRect(x0 * TILE, y0 * TILE, (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE);
+        g.lineStyle(1, 0xf06c5c, 0.9).strokeRect(x0 * TILE, y0 * TILE, (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE);
+      }
     }
   }
 
   // ------------------------------------------------------------------------------------------ commandes
   setMode(m: Mode) {
+    if (this.mode.kind === 'remove' && m.kind !== 'remove') this.clearRemove();
     this.mode = m;
-    this.grid?.setVisible(m.kind !== 'harvest');
+    this.grid?.setVisible(m.kind === 'build' || m.kind === 'remove');
     this.ghost.setVisible(false); this.ghostArrow.setVisible(false);
     if (m.kind !== 'harvest') this.select(null);
+    this.updateGhost();
   }
-  rotate() { this.dir = ((this.dir + 1) % 4) as Dir; if (this.selected && this.mode.kind === 'harvest' && this.selected.type !== 'camp') { this.selected.dir = this.dir; this.syncBuildings(); this.host.changed(); } this.updateGhost(); }
+  /** Tourner le sens de pose (mode construction). */
+  rotateDir() { this.dir = ((this.dir + 1) % 4) as Dir; this.updateGhost(); }
   select(b: Building | null) { this.selected = b; if (b) this.dir = b.dir; this.host.select(b); }
+  centerOn(x: number, y: number) { this.cameras.main.pan(x * TILE + 8, y * TILE + 8, 400, 'Sine.easeInOut'); }
+  // démolition par zone
+  private toggleRemove(x: number, y: number, only?: boolean) {
+    const b = this.sim.at(x, y), i = y * W + x;
+    if (b && this.sim.canRemove(b)) { if (this.remSel.b.has(b.id) && only === undefined) this.remSel.b.delete(b.id); else this.remSel.b.add(b.id); this.styleJob(b, this.bImgs.get(b.id)!); return true; }
+    if (!b && nodeAt(this.world, x, y) === 'arbre' && this.sim.isSeen(x, y)) { if (this.remSel.t.has(i) && only === undefined) this.remSel.t.delete(i); else this.remSel.t.add(i); this.tintTree(i); return true; }
+    return false;
+  }
+  get removeCount() { return this.remSel.b.size + this.remSel.t.size; }
+  confirmRemove() {
+    let n = 0;
+    for (const id of this.remSel.b) { const b = this.sim.byId.get(id); if (b) { this.sim.markRemove(b); n++; } }
+    for (const i of this.remSel.t) { if (this.sim.markCut(i % W, (i / W) | 0)) n++; }
+    const trees = [...this.remSel.t];
+    this.remSel.b.clear(); this.remSel.t.clear();
+    for (const i of trees) this.tintTree(i);
+    this.syncBuildings(); sfx.remove(); this.host.removeSel(0); this.host.changed();
+    return n;
+  }
+  /** Garder : enlève les marques de démolition de ce qui est sélectionné. */
+  keepRemove() {
+    for (const id of this.remSel.b) { const b = this.sim.byId.get(id); if (b) this.sim.unmarkRemove(b); }
+    const trees = [...this.remSel.t];
+    for (const i of trees) this.sim.unmarkCut(i % W, (i / W) | 0);
+    this.remSel.b.clear(); this.remSel.t.clear();
+    for (const i of trees) this.tintTree(i);
+    this.syncBuildings(); this.host.removeSel(0); this.host.changed();
+  }
+  clearRemove() {
+    const trees = [...this.remSel.t]; this.remSel.b.clear(); this.remSel.t.clear();
+    for (const i of trees) this.tintTree(i);
+    this.syncBuildings(); this.host.removeSel(0);
+  }
   private lastHover: { x: number; y: number } | null = null;
   private updateGhost() {
     if (this.mode.kind !== 'build' || !this.lastHover) { this.ghost.setVisible(false); this.ghostArrow.setVisible(false); return; }
-    const { x, y } = this.lastHover, t = this.mode.type, ok = this.sim.canPlace(t, x, y).ok;
-    const key = t === 'sentier' ? 'p:1:s:0' : `b:${t}:1:0`;
-    this.ghost.setTexture(key).setVisible(true).setTint(ok ? 0xb0ffb0 : 0xff7070);
-    if (t === 'sentier') this.ghost.setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(this.dir * 90);
-    else this.ghost.setOrigin(0.5, B_FOOT / B_H).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
-    const hasOut = BUILDINGS[t].kind === 'extractor' || BUILDINGS[t].kind === 'machine' || t === 'sentier';
-    this.ghostArrow.setVisible(hasOut && t !== 'sentier').setPosition(x * TILE + 8 + DX[this.dir] * 9, y * TILE + 8 + DY[this.dir] * 9).setAngle(this.dir * 90);
+    const { x, y } = this.lastHover, t = this.mode.type, ok = this.sim.canPlace(t, x, y).ok, d = BUILDINGS[t];
+    if (t === 'cercle') this.ghost.setTexture(this.tex('cercle:0', () => cercleSprite(0))).setOrigin(0).setPosition(x * TILE - CERCLE_OX, y * TILE - CERCLE_OY).setAngle(0);
+    else if (t === 'sentier') this.ghost.setTexture(this.tex('p:1:s:0', () => pathSprite(1, 's', 0))).setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(this.dir * 90);
+    else this.ghost.setTexture(this.tex(`b:${t}:1:0`, () => buildingSprite(t, 1, 0))).setOrigin(0.5, B_FOOT / B_H).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
+    this.ghost.setVisible(true).setTint(ok ? 0xb0ffb0 : 0xff7070);
+    const hasOut = d.kind === 'extractor' || d.kind === 'machine' || d.kind === 'store';
+    this.ghostArrow.setVisible(hasOut).setPosition(x * TILE + 8 + DX[this.dir] * 9, y * TILE + 8 + DY[this.dir] * 9).setAngle(this.dir * 90);
   }
   /** Poser à la case (x, y). Renvoie vrai si posé. */
   private tryPlace(x: number, y: number, quiet = false): boolean {
     if (this.mode.kind !== 'build') return false;
     const t = this.mode.type, c = this.sim.canPlace(t, x, y);
     if (!c.ok) { if (!quiet) { this.host.toast(c.why!); sfx.deny(); } return false; }
-    const b = this.sim.place(t, x, y, this.dir)!;
+    this.sim.place(t, x, y, this.dir);
     t === 'sentier' ? sfx.path() : sfx.place();
     this.syncBuildings(); this.host.changed();
     if (BUILDINGS[t].kind === 'extractor') { const na = this.sim.nodesAround(t, x, y); this.floatText(x * TILE + 8, y * TILE - 4, t === 'bucheron' ? `${na.count} arbre(s) autour` : `Gisement ${'★'.repeat(na.count)}`, '#d8f0b0'); }
-    void b;
+    if (t === 'cercle') this.setMode({ kind: 'harvest' });
     return true;
   }
   private harvest(x: number, y: number) {
-    const n = nodeAt(this.world, x, y); if (!n) return false;
-    const it = NODES[n].gives, s = this.sim.s;
-    s.stock[it] = (s.stock[it] || 0) + 1; s.produced[it] = (s.produced[it] || 0) + 1;
-    sfx.harvest(it);
-    this.floatText(x * TILE + 8, y * TILE - 2, '+1', '#f0e0b0', it);
-    const img = this.nodeImgs.get(y * W + x);
+    const r = this.sim.harvest(x, y); if (!r) return false;
+    if (r === 'full') { this.floatText(x * TILE + 8, y * TILE - 2, 'Réserves pleines', '#f0a090'); sfx.deny(); return true; }
+    sfx.harvest(r);
+    this.floatText(x * TILE + 8, y * TILE - 2, '+1', '#f0e0b0', r);
+    const img = this.trees.get(y * W + x);
     if (img && !this.tweens.isTweening(img)) this.tweens.add({ targets: img, angle: { from: -6, to: 0 }, duration: 220, ease: 'Back.out' });
     this.host.changed();
     return true;
   }
 
   // ------------------------------------------------------------------------------------------ entrées
+  /**
+   * Au doigt : un doigt pour l'outil en cours (tracer, sélectionner une zone…), deux doigts pour déplacer et zoomer.
+   * En mode Récolter, Tourner et Explorer, un doigt déplace aussi la carte. À la souris : clic droit pour déplacer.
+   */
   private setupInput() {
     const cam = this.cameras.main;
-    let down: { x: number; y: number; sx: number; sy: number; moved: boolean; painting: boolean; last?: { x: number; y: number } } | null = null;
-    let pinch: { d: number; z: number } | null = null;
-    const tileAt = (p: Phaser.Input.Pointer) => { const wp = cam.getWorldPoint(p.x, p.y); return { x: Math.floor(wp.x / TILE), y: Math.floor(wp.y / TILE) }; };
+    this.input.mouse?.disableContextMenu();
+    type Down = { x: number; y: number; sx: number; sy: number; moved: boolean; act: 'pan' | 'paint' | 'rect' | 'none'; last?: { x: number; y: number } };
+    let down: Down | null = null;
+    let two: { d: number; z: number; wx: number; wy: number } | null = null;
+    const tileAt = (px: number, py: number) => { const wp = cam.getWorldPoint(px, py); return { x: Math.floor(wp.x / TILE), y: Math.floor(wp.y / TILE) }; };
+    const touches = () => [this.input.pointer1, this.input.pointer2].filter(q => q.isDown);
+    const scrollFor = (wx: number, wy: number, sx: number, sy: number) => cam.setScroll(wx - (sx - cam.width / 2) / cam.zoom - cam.width / 2, wy - (sy - cam.height / 2) / cam.zoom - cam.height / 2);
     this.input.addPointer(2);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      const ps = [this.input.pointer1, this.input.pointer2].filter(q => q.isDown);
-      if (ps.length >= 2) { pinch = { d: Phaser.Math.Distance.Between(ps[0].x, ps[0].y, ps[1].x, ps[1].y), z: cam.zoom }; down = null; return; }
-      const painting = this.mode.kind === 'build' && this.mode.type === 'sentier';
-      down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, moved: false, painting };
-      if (painting) { const t = tileAt(p); down.last = t; this.tryPlace(t.x, t.y, true); }
+      startAmbience();
+      const ps = touches();
+      if (ps.length >= 2) { // deux doigts : on annule le geste en cours et on passe en déplacement + zoom
+        const mx = (ps[0].x + ps[1].x) / 2, my = (ps[0].y + ps[1].y) / 2, wp = cam.getWorldPoint(mx, my);
+        two = { d: Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y), z: cam.zoom, wx: wp.x, wy: wp.y };
+        down = null; this.remRect = null; return;
+      }
+      const m = this.mode.kind;
+      let act: Down['act'] = 'pan';
+      if (p.rightButtonDown() || p.middleButtonDown()) act = 'pan';
+      else if (m === 'build') act = this.mode.kind === 'build' && this.mode.type === 'cercle' ? 'pan' : 'paint';
+      else if (m === 'remove') act = 'rect';
+      down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, moved: false, act };
+      const t = tileAt(p.x, p.y);
+      if (act === 'paint') { down.last = t; }
+      if (act === 'rect') this.remRect = { x0: t.x, y0: t.y, x1: t.x, y1: t.y };
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (!p.isDown || p.wasTouch === false) { this.lastHover = tileAt(p); this.updateGhost(); }
-      const ps = [this.input.pointer1, this.input.pointer2].filter(q => q.isDown);
-      if (pinch && ps.length >= 2) {
-        const d = Phaser.Math.Distance.Between(ps[0].x, ps[0].y, ps[1].x, ps[1].y);
-        cam.setZoom(Phaser.Math.Clamp(pinch.z * d / pinch.d, this.baseZoom * 0.5, this.baseZoom * 2.5)); return;
+      if (!p.isDown || !p.wasTouch) { this.lastHover = tileAt(p.x, p.y); this.updateGhost(); }
+      const ps = touches();
+      if (two && ps.length >= 2) {
+        const mx = (ps[0].x + ps[1].x) / 2, my = (ps[0].y + ps[1].y) / 2;
+        const d = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
+        cam.setZoom(clamp(two.z * d / two.d, this.baseZoom * 0.5, this.baseZoom * 2.5));
+        scrollFor(two.wx, two.wy, mx, my); return;
       }
       if (!down || !p.isDown) return;
-      if (Math.hypot(p.x - down.x, p.y - down.y) > 8) down.moved = true;
-      if (down.painting) {
-        // tracer un sentier au doigt : la direction suit le geste
-        const t = tileAt(p), l = down.last!;
-        if (t.x !== l.x || t.y !== l.y) {
-          const steps = Math.max(Math.abs(t.x - l.x), Math.abs(t.y - l.y));
-          let cx = l.x, cy = l.y;
-          for (let k = 0; k < steps; k++) {
-            const dx = Math.sign(t.x - cx), dy = Math.sign(t.y - cy);
-            const nd: Dir = Math.abs(t.x - cx) >= Math.abs(t.y - cy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
-            const prev = this.sim.at(cx, cy); if (prev && prev.type === 'sentier') { prev.dir = nd; }
-            this.dir = nd;
-            if (nd === 0 || nd === 2) cx += dx; else cy += dy;
-            this.tryPlace(cx, cy, true);
-          }
-          this.syncBuildings(); down.last = { x: cx, y: cy };
-        }
-        return;
+      if (Math.hypot(p.x - down.x, p.y - down.y) > 8 && !down.moved) {
+        down.moved = true;
+        if (down.act === 'paint') { const t = down.last!; this.tryPlace(t.x, t.y, true); }
       }
-      if (down.moved) cam.setScroll(down.sx - (p.x - down.x) / cam.zoom, down.sy - (p.y - down.y) / cam.zoom);
+      if (!down.moved) return;
+      if (down.act === 'pan') { cam.setScroll(down.sx - (p.x - down.x) / cam.zoom, down.sy - (p.y - down.y) / cam.zoom); return; }
+      const t = tileAt(p.x, p.y);
+      if (down.act === 'rect' && this.remRect) { this.remRect.x1 = t.x; this.remRect.y1 = t.y; return; }
+      if (down.act === 'paint') {
+        // poser au doigt : les sentiers suivent le geste ; les autres bâtiments se posent en ligne, dans le sens choisi
+        const l = down.last!; if (t.x === l.x && t.y === l.y) return;
+        const path = this.mode.kind === 'build' && this.mode.type === 'sentier';
+        const steps = Math.max(Math.abs(t.x - l.x), Math.abs(t.y - l.y));
+        let cx = l.x, cy = l.y;
+        for (let k = 0; k < steps; k++) {
+          const dx = Math.sign(t.x - cx), dy = Math.sign(t.y - cy);
+          const horiz = Math.abs(t.x - cx) >= Math.abs(t.y - cy);
+          if (path) {
+            const nd: Dir = horiz ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+            const prev = this.sim.at(cx, cy); if (prev && prev.type === 'sentier') prev.dir = nd;
+            this.dir = nd;
+          }
+          if (horiz) cx += dx; else cy += dy;
+          this.tryPlace(cx, cy, true);
+        }
+        this.syncBuildings(); down.last = { x: cx, y: cy };
+      }
     });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
-      if (pinch) { if (![this.input.pointer1, this.input.pointer2].some(q => q.isDown)) pinch = null; return; }
+      if (two) { if (!touches().length) two = null; return; }
       if (!down) return;
       const d = down; down = null;
-      if (d.painting) { this.host.changed(); return; }
-      if (d.moved) return;
-      const t = tileAt(p);
-      if (this.mode.kind === 'build') { this.tryPlace(t.x, t.y); return; }
-      const b = this.sim.at(t.x, t.y);
-      if (this.mode.kind === 'remove') {
-        if (b && b.type !== 'camp') { this.sim.remove(b); sfx.remove(); this.syncBuildings(); this.host.changed(); this.floatText(t.x * TILE + 8, t.y * TILE, 'Démoli : tout est rendu', '#f0c0a0'); }
-        return;
+      if (d.act === 'rect' && this.remRect) {
+        const r = this.remRect; this.remRect = null;
+        if (d.moved) {
+          const x0 = Math.min(r.x0, r.x1), y0 = Math.min(r.y0, r.y1), x1 = Math.max(r.x0, r.x1), y1 = Math.max(r.y0, r.y1);
+          for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.toggleRemove(x, y, true);
+          this.host.removeSel(this.removeCount); return;
+        }
       }
+      if (d.moved) { if (d.act === 'paint') this.host.changed(); return; }
+      if (p.rightButtonReleased?.() && this.mode.kind !== 'harvest') { this.setMode({ kind: 'harvest' }); this.host.changed(); return; }
+      const t = tileAt(p.x, p.y);
+      switch (this.mode.kind) {
+        case 'build': this.tryPlace(t.x, t.y); return;
+        case 'remove': if (this.toggleRemove(t.x, t.y)) sfx.click(); this.host.removeSel(this.removeCount); return;
+        case 'rotate': {
+          const b = this.sim.at(t.x, t.y);
+          if (b && b.type !== 'camp' && BUILDINGS[b.type].kind !== 'site') { b.dir = ((b.dir + 1) % 4) as Dir; this.syncBuildings(); sfx.click(); const e = this.bImgs.get(b.id); if (e && b.type !== 'sentier') this.tweens.add({ targets: e.img, scaleX: { from: 0.8, to: 1 }, duration: 150 }); }
+          return;
+        }
+        case 'explore': this.host.explore(t.x, t.y); return;
+      }
+      const b = this.sim.at(t.x, t.y);
       if (b) { this.select(b); return; }
       if (this.harvest(t.x, t.y)) return;
       this.select(null);
     });
-    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
-      cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.88 : 1.14), this.baseZoom * 0.5, this.baseZoom * 2.5));
+    this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
+      const wp = cam.getWorldPoint(p.x, p.y);
+      cam.setZoom(clamp(cam.zoom * (dy > 0 ? 0.88 : 1.14), this.baseZoom * 0.5, this.baseZoom * 2.5));
+      scrollFor(wp.x, wp.y, p.x, p.y);
     });
     // clavier (PC)
     const k = this.input.keyboard!;
-    k.on('keydown-R', () => this.rotate());
+    k.on('keydown-R', () => { if (this.mode.kind === 'build') this.rotateDir(); });
     k.on('keydown-ESC', () => { this.setMode({ kind: 'harvest' }); this.host.changed(); });
     const pan = { W: [0, -1], Z: [0, -1], S: [0, 1], A: [-1, 0], Q: [-1, 0], D: [1, 0], UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] } as Record<string, [number, number]>;
     for (const [key, [x, y]] of Object.entries(pan)) k.on(`keydown-${key}`, () => cam.setScroll(cam.scrollX + x * 48 / cam.zoom, cam.scrollY + y * 48 / cam.zoom));

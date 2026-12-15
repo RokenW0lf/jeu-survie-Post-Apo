@@ -7,7 +7,7 @@
  * - autour du camp, une grande clairière libre ; les ressources sont en taches, de plus en plus riches
  *   et de plus en plus loin (il faut aller les chercher avec de longs sentiers).
  */
-import { NodeId } from './data';
+import { NodeId, PLACE_IDS, PlaceId } from './data';
 import { fbm, hash2, vnoise } from './rng';
 
 export const W = 192, H = 192, TILE = 16;
@@ -21,6 +21,8 @@ export interface World {
   node: Uint8Array;   // 0 = rien, sinon index+1 dans NODE_IDS
   rich: Uint8Array;   // richesse d'un gisement : 1 à 3
   camp: { x: number; y: number };
+  /** Lieux à découvrir (2 × 2 tuiles, coin haut-gauche). */
+  places: { id: PlaceId; x: number; y: number }[];
 }
 export const isWater = (g: number) => g === 3 || g === 4;
 
@@ -85,7 +87,22 @@ export function generate(seed: number): World {
   ring('buisson', 5, 40, 85, 2.4, 3.4, 3, 11);
   ring('herbes', 5, 40, 85, 2.4, 3.4, 3, 12);
   ring('argile', 5, 45, 85, 2.2, 3.4, 3, 13);
-  return { seed, ground, node, rich, camp: { x: Math.round(cx) - 1, y: Math.round(cy) - 1 } };
+  // lieux à découvrir : loin du camp, chacun dans une direction différente (la carte elle-même ne change pas)
+  const places: World['places'] = [];
+  const land = (x: number, y: number) => x > 2 && y > 2 && x < W - 3 && y < H - 3 && !isWater(ground[y * W + x]) && !node[y * W + x];
+  PLACE_IDS.forEach((id, k) => {
+    const a = (k / PLACE_IDS.length + hash2(k, 5, seed + 90) * 0.12) * Math.PI * 2, d = 36 + hash2(k, 6, seed + 91) * 40;
+    const px = Math.round(cx + Math.cos(a) * d), py = Math.round(cy + Math.sin(a) * d);
+    let best: [number, number] | null = null, bd = 1e9;
+    for (let y = py - 14; y <= py + 14; y++) for (let x = px - 14; x <= px + 14; x++) {
+      if (!(land(x, y) && land(x + 1, y) && land(x, y + 1) && land(x + 1, y + 1))) continue;
+      let dd = Math.hypot(x - px, y - py);
+      if (id === 'gue') { let sand = false; for (let j = -2; j <= 3 && !sand; j++) for (let i = -2; i <= 3; i++) if (ground[(y + j) * W + x + i] === 2 || isWater(ground[(y + j) * W + x + i])) { sand = true; break; } if (!sand) dd += 30; }
+      if (dd < bd) { bd = dd; best = [x, y]; }
+    }
+    if (best) places.push({ id, x: best[0], y: best[1] });
+  });
+  return { seed, ground, node, rich, camp: { x: Math.round(cx) - 1, y: Math.round(cy) - 1 }, places };
 }
 
 export const nodeAt = (w: World, x: number, y: number): NodeId | null => {
@@ -94,3 +111,5 @@ export const nodeAt = (w: World, x: number, y: number): NodeId | null => {
 };
 export const richAt = (w: World, x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : w.rich[y * W + x];
 export const groundAt = (w: World, x: number, y: number): Ground => (x < 0 || y < 0 || x >= W || y >= H) ? 4 : w.ground[y * W + x] as Ground;
+/** Lieu à la case (x, y), s'il y en a un. */
+export const placeAt = (w: World, x: number, y: number) => w.places.find(p => x >= p.x && x <= p.x + 1 && y >= p.y && y <= p.y + 1) || null;

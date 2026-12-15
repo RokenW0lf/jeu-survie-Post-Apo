@@ -6,12 +6,25 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 
 ## Comment jouer
 - Touche une ressource pour la ramasser. Touche un bâtiment pour le voir et l'améliorer.
-- Pose une hutte à côté des ressources, choisis « Sentier » et glisse le doigt jusqu'au camp : ce qui arrive au camp entre dans les réserves.
-- La flèche jaune d'un bâtiment montre sa sortie (bouton Tourner ou touche R).
+- Choisis une catégorie en bas (Récolte, Transport, Ateliers, Clan), puis un bâtiment, et touche la carte : un bâtisseur part du camp le construire.
+- Relie tes bâtiments au camp avec des sentiers (glisse le doigt) ; ce qui arrive au camp entre dans les réserves, dans la limite de leur place.
+- Pendant la construction ou la démolition, déplace la carte avec deux doigts (ou clic droit).
+- Outils : Tourner (touche les bâtiments pour les pivoter), Démolir (choisis une zone, puis valide ; tout est rendu), Explorer (envoie un éclaireur).
+- ✦ Savoir : les découvertes prennent du temps réel et avancent même quand tu ne joues pas. ▤ Production : ce que fabrique ton usine, par minute.
 - Livre au grand projet de l'âge (en haut à droite) pour débloquer la suite.
-- Ton usine continue de produire quand tu ne joues pas.
 
-Commandes PC : clic, glisser pour déplacer la vue, molette pour zoomer, R pour tourner, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
+Commandes PC : clic, clic droit pour déplacer la vue, molette pour zoomer, R pour tourner le bâtiment à poser, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
+
+## Nouveautés 0.6 — Bâtisseurs, savoir et exploration
+- Les bâtiments ne sortent plus de terre d'un coup : des bâtisseurs partent du camp et construisent sur place (chantiers, améliorations, démolitions).
+- Les arbres bloquent la construction : on les abat avec Démolir.
+- Nouveau menu par catégories, démolition par zone avec validation, mode Tourner.
+- Carrefour (répartit les objets) et Réserve (tampon de stockage).
+- Réserves du camp limitées et agrandissables : une longue absence ne casse plus le jeu.
+- Le Cercle de pierres remplace l'heure de feu à entretenir : un vrai chantier à remplir par des sentiers.
+- Arbre du savoir en 4 branches, brouillard sur la carte, éclaireurs et 6 lieux des anciens à découvrir.
+- Pastilles sur les bâtiments à l'arrêt, panneau Production, villageois, sons d'ambiance.
+- Plus fluide et plus rapide : la carte est gardée sur l'appareil, le moteur est allégé.
 
 ## Nouveautés 0.3.1 — Lancement rapide
 - Le jeu démarre environ 10 fois plus vite : seule la partie visible de la carte est peinte au lancement, le reste se peint en tâche de fond.
