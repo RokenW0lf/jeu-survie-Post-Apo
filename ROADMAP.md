@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **0.2 — Nouveau monde et nouvelle allure**
+Version en ligne : **0.3 — Nouvelle direction artistique**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -26,6 +26,14 @@ Version en ligne : **0.2 — Nouveau monde et nouvelle allure**
 - [ ] Dérivations / fusions de sentiers (Factorio : séparateurs), sentiers qui passent sous d'autres
 - [ ] Machines animées (fumée, outils qui bougent), sons d'ambiance
 - [ ] Statistiques de production
+
+## 1 ter. Direction artistique (0.3)
+- [x] Jeu en pixel art fin et chaleureux (esprit Forager / Stardew), bâtiments détaillés animés au travail
+- [x] Améliorations visibles : socle (niv. 2), totem (niv. 3) ; camp agrandi, foyer animé
+- [x] Interface nette façon Shapez / Mindustry (panneaux sombres, accent ambré, barres fines)
+- [ ] Icônes de ressources redessinées dans le même style que les bâtiments
+- [ ] Petits personnages du clan qui vont et viennent au camp
+- [ ] Sons d'ambiance (vent, feu, oiseaux)
 
 ## 2. Les âges (chacun : nouvelles ressources, machines, améliorations sur place, grand projet)
 - [x] Préhistoire — le Feu sacré

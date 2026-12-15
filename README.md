@@ -13,6 +13,13 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 
 Commandes PC : clic, glisser pour déplacer la vue, molette pour zoomer, R pour tourner, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
 
+## Nouveautés 0.3 — Nouvelle direction artistique
+- Bâtiments redessinés en pixel art fin et chaleureux : chaume, planches, peaux, pierre, argile.
+- Chaque bâtiment s'anime quand il travaille (hache, palan de la carrière, navette du tresseur, étincelles du silex, braises du four).
+- Le niveau 2 ajoute un socle de galets, le niveau 3 un totem du clan.
+- Camp du clan agrandi : tentes de peau, séchoir, foyer sacré qui vacille et grandit avec le grand projet.
+- Interface refaite, nette et lisible : panneaux sombres, accent ambré, barres fines, étapes du projet en pastilles, dock de construction avec le dessin de chaque bâtiment.
+
 ## Nouveautés 0.2 — Nouveau monde et nouvelle allure
 - Les ressources sont des gisements au sol : on construit dessus (★ à ★★★ selon leur richesse), plus loin = plus riche.
 - Grande clairière autour du camp ; construire sur un arbre l'abat et rend du bois.

@@ -109,7 +109,8 @@ export class Ui {
         <p class="muted">${s.flame > 0 ? `🔥 Le feu brûle (réserve ${Math.ceil(s.flame)} s) · il consomme ${perMin} ${ITEMS[item].name.toLowerCase()} par minute` : `⚠ Le feu est éteint : il faut ${perMin} ${ITEMS[item].name.toLowerCase()}/min au camp`}</p>`;
     }
     el.className = this.projOpen ? 'open' : '';
-    el.innerHTML = `<div class="ph" id="pHead"><span class="age">${p.age}</span><b>${p.name}</b><span class="muted">${done ? 'Achevé' : `Étape ${s.stage + 1}/${p.stages.length}`}</span><span class="tog">${this.projOpen ? '▾' : '▸'}</span></div>
+    const dots = p.stages.map((_, i) => `<i class="${i < s.stage || done ? 'd' : i === s.stage ? 'c' : ''}"></i>`).join('');
+    el.innerHTML = `<div class="ph" id="pHead"><span class="age">${p.age} · grand projet</span><b>${p.name}</b><span class="dots">${dots}</span><span class="tog">${this.projOpen ? '▾' : '▸'}</span></div>
       ${this.projOpen ? `<div class="pb">${done ? '' : `<div class="stt">${st.title}</div>`}${body}${done ? '' : `<div class="unl">Débloque : ${st.unlocks}</div>`}</div>` : (done ? '' : `<div class="pmini">${st.title}</div>`)}`;
     $('pHead').onclick = () => { this.projOpen = !this.projOpen; this.projSig = ''; this.renderProject(); };
     const btn = document.getElementById('pDeliver');

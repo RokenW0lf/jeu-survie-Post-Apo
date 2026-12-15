@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { arrowSprite, buildingSprite, itemMini, nodeSprite, paintGround, pathSprite } from './art';
+import { arrowSprite, B_FOOT, B_H, buildingSprite, CAMP_OX, CAMP_OY, itemMini, nodeSprite, paintGround, pathSprite } from './art';
 import { BUILDINGS, BuildingId, ITEM_ORDER, ITEMS, ItemId, NODES } from './data';
 import { sfx } from './sfx';
 import { Building, Dir, DX, DY, Sim } from './sim';
@@ -48,8 +48,8 @@ export class GameScene extends Phaser.Scene {
     }
     // textures
     for (let v = 0; v < 6; v++) this.textures.addCanvas(`n:arbre:${v}`, nodeSprite('arbre', v));
-    for (const t of Object.keys(BUILDINGS) as BuildingId[]) for (let l = 1; l <= 3; l++) if (t !== 'camp' && t !== 'sentier') this.textures.addCanvas(`b:${t}:${l}`, buildingSprite(t, l));
-    for (let st = 0; st <= 4; st++) this.textures.addCanvas(`camp:${st}`, buildingSprite('camp', 1, st));
+    for (const t of Object.keys(BUILDINGS) as BuildingId[]) for (let l = 1; l <= 3; l++) for (let f = 0; f < 2; f++) if (t !== 'camp' && t !== 'sentier') this.textures.addCanvas(`b:${t}:${l}:${f}`, buildingSprite(t, l, f));
+    for (let st = 0; st <= 4; st++) for (let f = 0; f < 2; f++) this.textures.addCanvas(`camp:${st}:${f}`, buildingSprite('camp', 1, f, st));
     for (let l = 1; l <= 3; l++) for (const sh of ['s', 'l', 'r'] as const) for (let f = 0; f < 4; f++) this.textures.addCanvas(`p:${l}:${sh}:${f}`, pathSprite(l, sh, f));
     this.textures.addCanvas('arrow', arrowSprite());
     for (const it of ITEM_ORDER) this.textures.addCanvas(`i:${it}`, itemMini(it));
@@ -79,7 +79,7 @@ export class GameScene extends Phaser.Scene {
     // flammes du feu sacré
     this.textures.addCanvas('spark', (() => { const c = document.createElement('canvas'); c.width = c.height = 3; const g = c.getContext('2d')!; g.fillStyle = '#ffd070'; g.fillRect(0, 0, 3, 3); return c; })());
     const cp = this.sim.camp;
-    this.flame = this.add.particles(cp.x * TILE + 26, cp.y * TILE + 28, 'spark', { speedY: { min: -26, max: -12 }, speedX: { min: -6, max: 6 }, lifespan: 900, scale: { start: 1, end: 0 }, alpha: { start: 0.9, end: 0 }, frequency: 120, tint: [0xffd070, 0xf08030, 0xffffff] }).setDepth(20);
+    this.flame = this.add.particles(cp.x * TILE - CAMP_OX + 36, cp.y * TILE - CAMP_OY + 44, 'spark', { speedY: { min: -26, max: -12 }, speedX: { min: -6, max: 6 }, lifespan: 900, scale: { start: 1, end: 0 }, alpha: { start: 0.9, end: 0 }, frequency: 120, tint: [0xffd070, 0xf08030, 0xffffff] }).setDepth(20);
     // caméra
     const cam = this.cameras.main;
     cam.setBounds(0, 0, W * TILE, H * TILE); cam.setRoundPixels(true);
@@ -97,6 +97,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------------------------------------ dessin
+  /** Texture d'un bâtiment pour l'image d'animation f (0 repos, 1 travail). */
+  private keyOf(b: Building, f: number) {
+    if (b.type === 'camp') return `camp:${Math.min(4, this.sim.s.stage + (this.sim.projectDone ? 1 : 0))}:${f}`;
+    if (b.type === 'sentier') return `p:${b.level}:${this.pathShape.get(b.id) || 's'}:${this.pathFrame}`;
+    return `b:${b.type}:${b.level}:${f}`;
+  }
+  /** Le bâtiment travaille-t-il (pour l'animer) ? */
+  private working(b: Building) {
+    const k = BUILDINGS[b.type].kind;
+    if (k === 'extractor') return !!b.res && !b.out;
+    if (k === 'machine') return b.prog > 0 && !b.out;
+    if (k === 'hub') return true;
+    return false;
+  }
   /** Forme d'un sentier : droit, ou virage si rien n'arrive par l'arrière mais par un côté. */
   private shapeOf(b: Building): 's' | 'l' | 'r' {
     const feeds = (d: number) => { const nx = b.x + DX[d], ny = b.y + DY[d], n = this.sim.at(nx, ny); if (!n || n.type === 'camp') return false; const k = BUILDINGS[n.type].kind; return (k === 'path' || k === 'extractor' || k === 'machine') && n.x + DX[n.dir] === b.x && n.y + DY[n.dir] === b.y; };
@@ -111,7 +125,7 @@ export class GameScene extends Phaser.Scene {
     for (const b of this.sim.s.buildings) {
       seen.add(b.id);
       const d = BUILDINGS[b.type];
-      const key = b.type === 'camp' ? `camp:${Math.min(4, this.sim.s.stage + (this.sim.projectDone ? 1 : 0))}` : b.type === 'sentier' ? `p:${b.level}:${this.pathShape.get(b.id) || 's'}:${this.pathFrame}` : `b:${b.type}:${b.level}`;
+      const key = this.keyOf(b, 0);
       let e = this.bImgs.get(b.id);
       if (!e) {
         const img = this.add.image(0, 0, key);
@@ -121,9 +135,9 @@ export class GameScene extends Phaser.Scene {
         if (b.type !== 'sentier') { this.dust.setParticleTint(0xc8b48a); this.dust.explode(10, b.x * TILE + 8, b.y * TILE + 14); }
       }
       e.img.setTexture(key); e.key = key;
-      if (b.type === 'camp') e.img.setOrigin(0, 0).setPosition(b.x * TILE - 4, b.y * TILE - 14).setDepth(10 + (b.y + 3) * TILE / 10000);
+      if (b.type === 'camp') e.img.setOrigin(0, 0).setPosition(b.x * TILE - CAMP_OX, b.y * TILE - CAMP_OY).setDepth(10 + (b.y + 3) * TILE / 10000);
       else if (b.type === 'sentier') e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(b.dir * 90).setDepth(2);
-      else e.img.setOrigin(0.5, 28 / 32).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
+      else e.img.setOrigin(0.5, B_FOOT / B_H).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
       if (e.arrow) e.arrow.setPosition(b.x * TILE + 8 + DX[b.dir] * 9, b.y * TILE + 8 + DY[b.dir] * 9).setAngle(b.dir * 90).setDepth(3);
     }
     for (const [id, e] of this.bImgs) if (!seen.has(id)) { e.img.destroy(); e.arrow?.destroy(); this.bImgs.delete(id); }
@@ -150,6 +164,14 @@ export class GameScene extends Phaser.Scene {
     // objets arrivés au camp : petit chiffre qui monte (au plus un par image)
     for (const k of ITEM_ORDER) if ((s.stock[k] || 0) > (stockBefore[k] || 0) && Math.random() < 0.6) {
       const c = this.sim.camp; this.floatText(c.x * TILE + 24 + (Math.random() - 0.5) * 20, c.y * TILE + 8, `+${Math.round((s.stock[k] || 0) - (stockBefore[k] || 0))}`, '#f0e0b0', k); break;
+    }
+    // bâtiments qui travaillent : deux images en alternance
+    const wf = Math.floor(this.time.now / 240) % 2;
+    for (const b of s.buildings) {
+      if (b.type === 'sentier') continue;
+      const e = this.bImgs.get(b.id); if (!e) continue;
+      const key = this.keyOf(b, this.working(b) ? wf : 0);
+      if (key !== e.key) { e.img.setTexture(key); e.key = key; }
     }
     // sentiers animés : les traces de pas avancent
     const pf = Math.floor(this.time.now / 260 * this.sim.mult('path')) % 4;
@@ -200,10 +222,10 @@ export class GameScene extends Phaser.Scene {
   private updateGhost() {
     if (this.mode.kind !== 'build' || !this.lastHover) { this.ghost.setVisible(false); this.ghostArrow.setVisible(false); return; }
     const { x, y } = this.lastHover, t = this.mode.type, ok = this.sim.canPlace(t, x, y).ok;
-    const key = t === 'sentier' ? 'p:1:s:0' : `b:${t}:1`;
+    const key = t === 'sentier' ? 'p:1:s:0' : `b:${t}:1:0`;
     this.ghost.setTexture(key).setVisible(true).setTint(ok ? 0xb0ffb0 : 0xff7070);
     if (t === 'sentier') this.ghost.setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(this.dir * 90);
-    else this.ghost.setOrigin(0.5, 28 / 32).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
+    else this.ghost.setOrigin(0.5, B_FOOT / B_H).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
     const hasOut = BUILDINGS[t].kind === 'extractor' || BUILDINGS[t].kind === 'machine' || t === 'sentier';
     this.ghostArrow.setVisible(hasOut && t !== 'sentier').setPosition(x * TILE + 8 + DX[this.dir] * 9, y * TILE + 8 + DY[this.dir] * 9).setAngle(this.dir * 90);
   }
