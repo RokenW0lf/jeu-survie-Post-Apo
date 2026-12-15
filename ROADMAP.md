@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **0.7 — Machines, schémas et chef du clan**
+Version en ligne : **0.8 — Sortie du camp, croisements, passerelles, trieurs**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -13,7 +13,9 @@ Version en ligne : **0.7 — Machines, schémas et chef du clan**
 - [x] Production hors ligne (12 h rattrapées) avec bilan au retour
 - [x] Sauvegarde locale, export / import, sons synthétisés, guide pas à pas
 - [x] Carrefour (répartit à tour de rôle), fusions par le côté, Réserve tampon
-- [ ] Passages souterrains (âge du bronze), ponts
+- [x] Croisement (deux flux se croisent sans se mélanger), Passerelle (passe par-dessus, jusqu'à 4 cases), Trieur (une ressource tout droit, le reste sur les côtés)
+- [x] Sortie du camp : sortir une ressource choisie des réserves pour alimenter les ateliers
+- [ ] Passerelles plus longues / souterrains (âges suivants), sortie du camp plus rapide
 - [x] Panneau Production (par minute), pastilles sur les bâtiments à l'arrêt (sortie pleine / il manque quelque chose)
 - [ ] Annuler la dernière action, copier-coller de groupes de bâtiments
 

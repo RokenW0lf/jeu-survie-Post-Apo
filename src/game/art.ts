@@ -269,6 +269,34 @@ export function buildingSprite(t: BuildingId, level: number, frame = 0, stage = 
     thatch(g, [cx - 11, by - 14 - up, cx, by - 26 - up, cx + 11, by - 14 - up], '#c8a456');
     g.box(cx - 2, by - 9 - up, 4, 5, '#2a1a10');
     if (f) g.dot(cx, by - 27 - up, '#f0d070');
+  } else if (t === 'porte') {
+    // sortie du camp : portique de bois, panier qu'on remplit dans les réserves
+    g.line(cx - 8, by - 1, cx - 8, by - 20, 2, '#6a4626'); g.line(cx + 8, by - 1, cx + 8, by - 20, 2, '#6a4626');
+    g.line(cx - 10, by - 20, cx + 10, by - 21, 2.2, '#8a6038'); g.line(cx - 9, by - 17, cx + 9, by - 18, 1, '#a07a48');
+    g.poly([cx - 3, by - 20, cx, by - 25, cx + 3, by - 20], '#c8a456');
+    const lift = f ? 3 : 0;
+    g.line(cx, by - 18, cx, by - 9 - lift, 0.6, '#d8c090');
+    g.ell(cx, by - 6 - lift, 4, 3, '#9a7848', true); g.ell(cx, by - 8.4 - lift, 3.2, 1, '#5a3e22');
+    g.ell(cx, by - 1, 9, 2.2, '#6a5a3e');
+  } else if (t === 'croisement') {
+    // croisement : deux chemins de dalles qui se croisent, le nord-sud passe sur un petit pont de planches
+    g.box(cx - 10, by - 9, 20, 6, '#7a6444'); for (let k = 0; k < 5; k++) g.box(cx - 9 + k * 4, by - 8, 3, 4, '#9a8a6a');
+    g.box(cx - 4, by - 16, 8, 16, '#8a6038', 'h'); for (let y = by - 15; y < by; y += 2.5) g.line(cx - 4, y, cx + 4, y, 0.6, '#5a3e22');
+    g.line(cx - 5, by - 16, cx - 5, by, 0.8, '#4a3020'); g.line(cx + 5, by - 16, cx + 5, by, 0.8, '#4a3020');
+  } else if (t === 'pont') {
+    // passerelle : pilier de pierres et rampe de planches
+    g.ell(cx, by - 2, 8, 3, '#5e584c');
+    for (let k = 0; k < 4; k++) g.ell(cx - 4 + (k % 2) * 7, by - 4 - Math.floor(k / 2) * 4, 3, 2.4, k % 2 ? '#9a968a' : '#b0aa9c', true);
+    g.line(cx - 6, by - 6, cx - 6, by - 17, 1.6, '#6a4626'); g.line(cx + 6, by - 6, cx + 6, by - 17, 1.6, '#6a4626');
+    g.box(cx - 8, by - 19, 16, 4, '#a07a48', 'h'); for (let x = cx - 7; x < cx + 8; x += 3) g.line(x, by - 19, x, by - 15, 0.6, '#5a3e22');
+    if (f) g.dot(cx, by - 21, '#f0d070');
+  } else if (t === 'trieur') {
+    // trieur : poteau à chiffons de couleur au milieu de trois départs de chemin
+    for (const a of [0, Math.PI / 2, -Math.PI / 2]) g.line(cx + Math.cos(a) * 3, by - 6 + Math.sin(a) * 2, cx + Math.cos(a) * 10, by - 6 + Math.sin(a) * 5.5, 3, '#7a6444');
+    g.ell(cx, by - 6, 5, 3, '#6a5a3e');
+    g.line(cx, by - 6, cx, by - 22, 1.6, '#6a4626');
+    g.poly([cx, by - 22, cx + 7, by - 20, cx, by - 18], '#c83a2a'); g.poly([cx, by - 17, cx - 6, by - 15, cx, by - 13], '#3a7ac8');
+    if (f) g.dot(cx + 6, by - 20, '#ffe0a0');
   } else if (t === 'carrefour') {
     // croisement de sentiers : cairn de pierres et poteau indicateur à quatre bras
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; g.line(cx + Math.cos(a) * 4, by - 6 + Math.sin(a) * 3, cx + Math.cos(a) * 10, by - 6 + Math.sin(a) * 5.5, 3, '#7a6444'); }

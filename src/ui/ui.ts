@@ -123,7 +123,7 @@ export class Ui {
       const arrows = ['→', '↓', '←', '↑'];
       let html = '';
       if (m.kind === 'build') {
-        const k = BUILDINGS[m.type].kind, dirOk = k !== 'path' && k !== 'split' && k !== 'site' && k !== 'grenier';
+        const k = BUILDINGS[m.type].kind, dirOk = ['extractor', 'machine', 'store', 'unloader', 'bridge'].includes(k);
         html = `<span class="cl">${BUILDINGS[m.type].name}</span>${dirOk ? `<button id="cRot">↻ Sortie ${arrows[this.scene.dir]}</button>` : ''}`;
       } else if (m.kind === 'remove') html = n ? `<span class="cl">${n} sélectionné${n > 1 ? 's' : ''}</span><button id="cOk" class="danger">✓ Démolir</button><button id="cKeep">↺ Garder</button><button id="cClr">✕</button>`
         : `<span class="cl">Glisse pour choisir une zone, ou touche un à un</span>`;
@@ -232,6 +232,7 @@ export class Ui {
     else if (!s.hints.heroMoved) h = 'Ton chef (cape de fourrure) suit la vue : déplace la carte vers le brouillard pour qu\'il aille le découvrir.';
     else if (s.stage === 0 && this.sim.stageDef?.deliver) h = 'Quand le camp a assez de bois et de pierre, livre-les au grand projet (en haut à droite).';
     else if (s.stage >= 1 && !placed('taille') && this.sim.has('silex')) h = 'Les outils : un Atelier de taille (⚒ Ateliers) reçoit du silex ET du bois par des sentiers, et renvoie des outils.';
+    else if (s.stage >= 1 && placed('taille') && !placed('porte') && (s.stock.silex || 0) >= 10) h = 'Pour fabriquer avec ce qui est en stock : pose une Sortie du camp (👣 Transport) collée au camp, choisis la ressource, et relie-la à l\'atelier.';
     else if (this.sim.stageDef?.site && !placed('cercle')) h = 'Grand chantier : pose le Cercle de pierres (⛺ Clan), puis amène-lui les matériaux par des sentiers.';
     const el = $('hint'); if (el.textContent !== h) el.textContent = h; el.style.display = h ? 'block' : 'none';
     if (s.buildings.length > 3 && s.units.some(u => u.ph !== 'idle')) s.hints.planned = true;
@@ -259,7 +260,7 @@ export class Ui {
     }
     if (!b) { el.style.display = 'none'; this.infoKey = ''; return; }
     const d = BUILDINGS[b.type];
-    const key = `${b.id}|${b.type}|${s.stage}|${b.job?.k || ''}|${b.job?.to || ''}|${s.tech.length}`;
+    const key = `${b.id}|${b.type}|${s.stage}|${b.job?.k || ''}|${b.job?.to || ''}|${s.tech.length}|${b.f || ''}`;
     if (force || key !== this.infoKey) {
       this.infoKey = key;
       const lvl = d.tier > 1 ? `<span class="lv">${'★'.repeat(d.tier)}</span>` : '';
@@ -269,10 +270,14 @@ export class Ui {
       if (!up && !b.job) { const next = BUILD_ORDER.find(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier); if (next) up = `<p class="muted">Plus tard : ${BUILDINGS[next].name} (savoir rang ${TECH[BUILDINGS[next].tech!].rank}).</p>`; }
       if (b.type === 'camp') up = `<p class="muted">${this.sim.has('grenier') ? 'Pose des Greniers collés au camp (⛺ Clan) pour agrandir les réserves.' : 'Plus tard : des greniers pour agrandir les réserves (savoir rang 3).'}</p>`;
       const canDel = this.sim.canRemove(b);
-      el.innerHTML = `<div class="ih"><b>${d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p><div id="iJob"></div><div id="iDetail"></div>${up}
+      // ressource choisie (sortie du camp, trieur)
+      const filt = d.filter ? `<div class="filt"><span class="muted">${b.type === 'porte' ? 'Sortir :' : 'Tout droit :'}</span>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || k === b!.f).map(k => `<button data-f="${k}" class="${b!.f === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>` : '';
+      el.innerHTML = `<div class="ih"><b>${d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}<div id="iJob"></div><div id="iDetail"></div>${up}
         ${canDel ? `<div class="row">${b.job?.k === 'del' ? '<button id="iKeep">↺ Garder</button>' : '<button id="iDel">✖ Démolir</button>'}</div>` : ''}`;
       el.style.display = 'block';
       $('iClose').onclick = () => this.scene.select(null);
+      fillIcons(el);
+      el.querySelectorAll<HTMLButtonElement>('button[data-f]').forEach(bt => bt.onclick = () => { b!.f = bt.dataset.f as ItemId; sfx.click(); this.scene.syncBuildings(); this.renderInfo(true); });
       el.querySelectorAll<HTMLButtonElement>('button[data-rep]').forEach(bt => bt.onclick = () => {
         const t = bt.dataset.rep as BuildingId, c = this.sim.canPlace(t, b!.x, b!.y);
         if (!c.ok) { sfx.deny(); this.toast(c.why || ''); return; }
@@ -306,6 +311,10 @@ export class Ui {
     if (d.kind === 'machine') { const r = d.recipe!; return `${this.recipeHtml(b.type)}<p class="muted">${dec(this.sim.rate(b) * 60)} / min · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}</p>${why}`; }
     if (d.kind === 'path') return `<p>Vitesse : ${dec((d.speed || 1) * this.sim.mult('path'))} case/s${b.item ? ` · porte <i data-ic="${b.item}"></i>` : ''}</p>`;
     if (d.kind === 'split') return `<p>Répartit à tour de rôle entre les 3 autres côtés.${b.item ? ` Porte <i data-ic="${b.item}"></i>` : ''}</p>`;
+    if (d.kind === 'unloader') return `<p>${!this.sim.touchesCamp(b) ? '<span class="warn">Pas collée au camp (ni à un grenier relié).</span>' : !b.f ? '<span class="warn">Choisis la ressource à sortir.</span>' : `Sort <i data-ic="${b.f}"></i> : ${dec(d.speed! * 60)} / min au plus.`}</p>${why}`;
+    if (d.kind === 'junction') return `<p>Ce qui entre ressort tout droit en face.</p>`;
+    if (d.kind === 'sorter') return `<p>${b.f ? `<i data-ic="${b.f}"></i> tout droit, le reste sur les côtés.` : '<span class="warn">Choisis la ressource qui va tout droit (sinon tout part sur les côtés).</span>'}</p>`;
+    if (d.kind === 'bridge') { const o = this.sim.bridgeLink(b); return `<p>${o ? `Reliée à la passerelle ${Math.abs(o.x - b.x) + Math.abs(o.y - b.y)} cases plus loin.` : 'Sortie de passage (ou pose une autre passerelle dans le même sens, jusqu\'à 4 cases devant).'}${b.q?.length ? ` · ${b.q.length} en attente` : ''}</p>`; }
     if (d.kind === 'grenier') return `<p>${this.sim.linkedGreniers().has(b) ? `Relié au camp : +${d.room} de place.` : '<span class="warn">Pas relié au camp : colle-le au camp ou à un grenier relié.</span>'}</p>`;
     if (d.kind === 'store') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${RESERVE_CAP} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${why}`; }
     if (d.kind === 'site') { const st = this.sim.stageDef; return st?.site ? `<p>${(Object.entries(st.site.need) as [ItemId, number][]).map(([k, v]) => `<i data-ic="${k}"></i> ${s.delivered[k] || 0}/${v}`).join(' · ')}</p>` : '<p>Le cercle est levé. Le feu sacré y brûle.</p>'; }

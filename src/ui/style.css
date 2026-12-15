@@ -136,6 +136,11 @@ button.danger { background: var(--red); color: #fff; border-color: transparent; 
 .tree .rk:first-child { border: 0; }
 .tree .cell { display: flex; flex-direction: column; gap: 6px; min-height: 8px; padding-bottom: 6px; border-bottom: 1px dashed rgba(255, 255, 255, .06); }
 .tc .treq { font-size: 10px; color: #c8a060; }
+.filt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; margin: 4px 0; }
+.filt button { padding: 2px 3px; border-radius: 6px; background: #262a31; }
+.filt button.on { border-color: var(--acc); background: rgba(242, 184, 75, .18); }
+.filt i canvas { width: 18px; height: 18px; }
+.filt .muted { font-size: 11px; margin-right: 3px; }
 #ctx .sep { width: 1px; align-self: stretch; background: var(--line2); margin: 0 2px; }
 #ctx .pcost { display: flex; gap: 6px; font-size: 12px; }
 #ctx .pcost i canvas { width: 14px; height: 14px; }

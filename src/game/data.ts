@@ -32,7 +32,7 @@ export const NODES: Record<NodeId, { name: string; gives: ItemId }> = {
 export type Cost = Partial<Record<ItemId, number>>;
 export interface Recipe { inputs: Cost; output: ItemId; n: number; seconds: number }
 
-export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefour' | 'reserve' | 'grenier' | 'grenier2'
+export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefour' | 'croisement' | 'pont' | 'trieur' | 'porte' | 'reserve' | 'grenier' | 'grenier2'
   | 'bucheron' | 'bucheron2' | 'carriere' | 'carriere2' | 'cueilleur' | 'cueilleur2' | 'glaisiere'
   | 'taille' | 'taille2' | 'tresseur' | 'four' | 'cercle';
 export type Category = 'recolte' | 'transport' | 'ateliers' | 'clan';
@@ -44,7 +44,11 @@ export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
 ];
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
-  kind: 'hub' | 'path' | 'split' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site';
+  kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site';
+  /** Se règle sur une ressource (sortie du camp, trieur). */
+  filter?: boolean;
+  /** Passerelle : portée (cases). */
+  range?: number;
   /** Extracteur : ressources exploitées, temps (s) par objet pour UNE ressource, rayon et maximum compté (bûcheron). */
   nodes?: NodeId[]; period?: number; radius?: number; maxN?: number;
   recipe?: Recipe;
@@ -70,6 +74,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   sentier2: B({ id: 'sentier2', name: 'Sentier battu', desc: 'Un sentier tassé et bordé de pierres : les objets y vont presque deux fois plus vite. Se pose par-dessus un sentier.', cost: { pierre: 2 }, cat: 'transport', kind: 'path', speed: 2, family: 'sentier', tier: 2, look: 2, build: 0.8, tech: 'battu' }),
   sentier3: B({ id: 'sentier3', name: 'Chemin de rondins', desc: 'Des rondins posés en travers : le plus rapide des chemins de cet âge. Se pose par-dessus un sentier.', cost: { bois: 2, pierre: 1 }, cat: 'transport', kind: 'path', speed: 3, family: 'sentier', tier: 3, look: 3, build: 1, tech: 'rondins' }),
   carrefour: B({ id: 'carrefour', name: 'Carrefour', desc: 'Répartit ce qui arrive, à tour de rôle, entre les sentiers qui en partent.', cost: { pierre: 4, bois: 2 }, cat: 'transport', kind: 'split', speed: 1.6, build: 1.5, tech: 'chemins' }),
+  croisement: B({ id: 'croisement', name: 'Croisement', desc: 'Deux sentiers s\'y croisent sans se mélanger : ce qui arrive d\'un côté ressort tout droit de l\'autre.', cost: { pierre: 6, bois: 2 }, cat: 'transport', kind: 'junction', speed: 2, build: 1.5, tech: 'chemins' }),
+  pont: B({ id: 'pont', name: 'Passerelle', desc: 'Passe par-dessus tout ce qui est en dessous : pose une passerelle d\'entrée et une de sortie dans le même sens, jusqu\'à 4 cases plus loin. Les objets franchissent le passage.', cost: { bois: 12, pierre: 6 }, cat: 'transport', kind: 'bridge', range: 4, speed: 2, build: 4, tech: 'ponts' }),
+  trieur: B({ id: 'trieur', name: 'Trieur', desc: 'Règle-le sur une ressource : elle continue tout droit, tout le reste part sur les côtés.', cost: { pierre: 8, bois: 6 }, cat: 'transport', kind: 'sorter', filter: true, speed: 1.6, build: 3, tech: 'tri' }),
+  porte: B({ id: 'porte', name: 'Sortie du camp', desc: 'Collée au camp (ou à un grenier relié) : sort des réserves la ressource choisie et l\'envoie dans le sens de sa flèche. Pour fabriquer avec ce qui est en stock.', cost: { bois: 10, pierre: 10 }, cat: 'transport', kind: 'unloader', filter: true, speed: 2, build: 4 }),
   reserve: B({ id: 'reserve', name: 'Réserve', desc: 'Un tas de stockage : garde ce qui arrive et le renvoie dans le sens de sa flèche, à son rythme. Sert de tampon.', cost: { bois: 20, pierre: 12 }, cat: 'transport', kind: 'store', build: 6, tech: 'reserves' }),
   grenier: B({ id: 'grenier', name: 'Grenier', desc: 'Collé au camp (ou à un grenier qui le touche) : +250 de place dans les réserves pour chaque ressource. Reçoit aussi les sentiers, comme le camp.', cost: { bois: 40, pierre: 20 }, cat: 'clan', kind: 'grenier', room: 250, family: 'grenier', build: 10, tech: 'grenier' }),
   grenier2: B({ id: 'grenier2', name: 'Grand grenier', desc: 'Un grenier sur pilotis : +700 de place. Se pose par-dessus un grenier.', cost: { bois: 120, pierre: 60, corde: 10 }, cat: 'clan', kind: 'grenier', room: 700, family: 'grenier', tier: 2, look: 2, build: 18, tech: 'grenier2' }),
@@ -86,7 +94,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   four: B({ id: 'four', name: 'Four à poterie', desc: 'Cuit l\'argile au feu de bois : 2 argile + 1 bois → 1 poterie.', cost: { pierre: 24, argile: 10 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { argile: 2, bois: 1 }, output: 'poterie', n: 1, seconds: 7 }, build: 10, tech: 'four' }),
   cercle: B({ id: 'cercle', name: 'Cercle de pierres', desc: 'Le chantier du grand projet. Il se remplit seulement par des sentiers : amène-lui ce qu\'il demande.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
 };
-export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', 'carriere2', 'cueilleur', 'cueilleur2', 'glaisiere', 'sentier', 'sentier2', 'sentier3', 'carrefour', 'reserve', 'taille', 'taille2', 'tresseur', 'four', 'grenier', 'grenier2', 'cercle'];
+export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', 'carriere2', 'cueilleur', 'cueilleur2', 'glaisiere', 'sentier', 'sentier2', 'sentier3', 'porte', 'carrefour', 'croisement', 'trieur', 'pont', 'reserve', 'taille', 'taille2', 'tresseur', 'four', 'grenier', 'grenier2', 'cercle'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 export const canReplace = (from: BuildingId, to: BuildingId) => from !== to && BUILDINGS[from].family === BUILDINGS[to].family;
 export const RESERVE_CAP = 30;  // objets dans une réserve
@@ -124,16 +132,18 @@ export const PROJECTS: Project[] = [{
  * et avance même quand on ne joue pas.
  */
 export type Mult = 'extract' | 'path' | 'craft' | 'research';
-export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'glaise' | 'fibres' | 'hache'
+export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | 'tri' | 'glaise' | 'fibres' | 'hache'
   | 'battu' | 'four' | 'grenier' | 'pic' | 'familles2' | 'paniers' | 'maitre' | 'grenier2' | 'rondins' | 'familles3';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan';
 export interface TechDef { id: TechId; name: string; desc: string; branch: Branch; rank: number; cost: Cost; time: number; req: TechId[]; builders?: number }
 const M = 60, HR = 3600;
 export const TECHS: TechDef[] = [
-  { id: 'chemins', name: 'Partage des chemins', desc: 'Débloque le Carrefour.', branch: 'transport', rank: 1, cost: { bois: 20, pierre: 20 }, time: 60, req: [] },
+  { id: 'chemins', name: 'Partage des chemins', desc: 'Débloque le Carrefour et le Croisement.', branch: 'transport', rank: 1, cost: { bois: 20, pierre: 20 }, time: 60, req: [] },
   { id: 'silex', name: 'Tailler le silex', desc: 'Débloque l\'Atelier de taille (outils).', branch: 'ateliers', rank: 1, cost: { bois: 30, pierre: 30 }, time: 90, req: [] },
   { id: 'familles', name: 'Familles nombreuses', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 1, cost: { bois: 40, baies: 20 }, time: 2 * M, req: [] },
   { id: 'reserves', name: 'Les réserves', desc: 'Débloque la Réserve (stock tampon).', branch: 'transport', rank: 2, cost: { bois: 60, pierre: 40 }, time: 5 * M, req: ['chemins'] },
+  { id: 'ponts', name: 'Passerelles', desc: 'Débloque la Passerelle : un passage par-dessus les autres chemins.', branch: 'transport', rank: 2, cost: { bois: 80, pierre: 40 }, time: 6 * M, req: ['chemins'] },
+  { id: 'tri', name: 'Le tri', desc: 'Débloque le Trieur : une ressource tout droit, le reste sur les côtés.', branch: 'transport', rank: 2, cost: { bois: 60, pierre: 60 }, time: 7 * M, req: ['chemins'] },
   { id: 'hache', name: 'Haches de silex', desc: 'Débloque le Camp de bûcherons.', branch: 'recolte', rank: 2, cost: { bois: 80, outil: 10 }, time: 6 * M, req: ['silex'] },
   { id: 'glaise', name: 'La glaise des berges', desc: 'Débloque la Glaisière.', branch: 'ateliers', rank: 2, cost: { bois: 50, pierre: 30 }, time: 4 * M, req: ['silex'] },
   { id: 'fibres', name: 'Tresser les fibres', desc: 'Débloque le Tresseur (corde).', branch: 'ateliers', rank: 2, cost: { bois: 60, outil: 6 }, time: 8 * M, req: ['silex'] },

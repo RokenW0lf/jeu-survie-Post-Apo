@@ -24,8 +24,13 @@ export interface Building {
   from?: Dir; rr?: number;            // carrefour : sens d'arrivée, tour de rôle ; réserve : tour de rôle
   res?: ItemId; n?: number;           // extracteur : ressource exploitée et nombre de ressources (mis en cache)
   job?: Job;
+  f?: ItemId;                         // sortie du camp, trieur : ressource choisie
+  ja?: Slot | null; jb?: Slot | null; // croisement : un objet par axe (est-ouest, nord-sud)
+  q?: ItemId[];                       // passerelle : objets en attente
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
 }
+/** Objet de passage dans un croisement. */
+export interface Slot { i: ItemId; t: number; d: Dir }
 /** Bâtisseur : marche jusqu'à un chantier, y travaille, puis passe au suivant ou rentre au camp. */
 export interface Unit { x: number; y: number; job: number | null; ph: 'idle' | 'go' | 'work' | 'home' }
 /** Un élément du schéma : ce que le joueur prévoit de construire, avant de lancer les travaux. */
@@ -234,6 +239,8 @@ export class Sim {
     if (b.job?.to) for (const [k, v] of entries(BUILDINGS[b.job.to].cost)) add(out, k, v);
     if (b.out) add(out, b.out, 1);
     if (b.item) add(out, b.item, 1);
+    for (const sl of [b.ja, b.jb]) if (sl) add(out, sl.i, 1);
+    for (const it of b.q || []) add(out, it, 1);
     for (const [k, v] of entries(b.buf)) if (v > 0) add(out, k, v);
     return out;
   }
@@ -371,9 +378,18 @@ export class Sim {
       case 'path':
         if (t.item || (t.dir + 2) % 4 === from) return false; // pas d'entrée par la sortie
         t.item = item; t.t = 0; return true;
-      case 'split':
+      case 'split': case 'sorter':
         if (t.item) return false;
         t.item = item; t.t = 0; t.from = from; return true;
+      case 'junction': {
+        const k = from % 2 === 0 ? 'ja' : 'jb'; if (t[k]) return false;
+        t[k] = { i: item, t: 0, d: from }; return true;
+      }
+      case 'bridge': {
+        if ((t.dir + 2) % 4 === from) return false; // pas d'entrée par la sortie
+        t.q = t.q || []; if (t.q.length >= 4) return false;
+        t.q.push(item); return true;
+      }
       case 'store': {
         if ((t.dir + 2) % 4 === from) return false;
         let n = 0; for (const v of Object.values(t.buf)) n += v || 0;
@@ -398,6 +414,22 @@ export class Sim {
     if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.out, b.dir)) { b.out = null; return true; }
     return false;
   }
+  /** Passerelle de sortie reliée à celle-ci (même sens, jusqu'à 4 cases devant), s'il y en a une. */
+  bridgeLink(b: Building): Building | null {
+    const r = BUILDINGS[b.type].range || 4;
+    for (let k = 1; k <= r; k++) {
+      const o = this.at(b.x + DX[b.dir] * k, b.y + DY[b.dir] * k);
+      if (o && BUILDINGS[o.type].kind === 'bridge' && o.dir === b.dir && this.active(o)) return o;
+    }
+    return null;
+  }
+  /** La sortie du camp touche-t-elle le camp ou un grenier relié ? */
+  touchesCamp(b: Building) {
+    const g = this.linkedGreniers();
+    for (let d = 0; d < 4; d++) { const o = this.at(b.x + DX[d], b.y + DY[d]); if (o && (o.type === 'camp' || g.has(o))) return true; }
+    return false;
+  }
+  onBridge: ((from: Building, to: Building, item: ItemId) => void) | null = null;
   private stall(b: Building, dt: number, why: '' | 'full' | 'need') { if (why) { b.stall = (b.stall || 0) + dt; b.why = why; } else if (b.stall) { b.stall = 0; b.why = ''; } }
 
   tick(dt: number) {
@@ -439,12 +471,43 @@ export class Sim {
         this.stall(b, dt, n >= RESERVE_CAP ? 'full' : '');
       }
     }
+    // sorties du camp, croisements, passerelles
+    for (const b of s.buildings) {
+      if (b.job?.k === 'build' && !b.job.to) continue;
+      const d = BUILDINGS[b.type];
+      if (d.kind === 'unloader') {
+        const f = b.f, front = this.at(b.x + DX[b.dir], b.y + DY[b.dir]);
+        const ok = !!f && this.touchesCamp(b) && (s.stock[f] || 0) >= 1 && !(front && (front.type === 'camp' || BUILDINGS[front.type].kind === 'grenier'));
+        if (!ok) { this.stall(b, dt, 'need'); continue; }
+        b.prog = Math.min(1, b.prog + dt * d.speed!);
+        if (b.prog >= 1) { if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], f!, b.dir)) { s.stock[f!]! -= 1; b.prog = 0; this.stall(b, dt, ''); } else this.stall(b, dt, 'full'); }
+      } else if (d.kind === 'junction') {
+        for (const k of ['ja', 'jb'] as const) {
+          const sl = b[k]; if (!sl) continue;
+          sl.t = Math.min(1, sl.t + dt * d.speed! * pathV);
+          if (sl.t >= 1 && this.accept(b.x + DX[sl.d], b.y + DY[sl.d], sl.i, sl.d)) b[k] = null;
+        }
+      } else if (d.kind === 'bridge' && b.q?.length) {
+        b.prog = Math.min(1, b.prog + dt * d.speed! * pathV);
+        if (b.prog < 1) continue;
+        const to = this.bridgeLink(b);
+        if (to) { to.q = to.q || []; if (to.q.length < 4) { to.q.push(b.q.shift()!); b.prog = 0; this.onBridge?.(b, to, to.q[to.q.length - 1]); } }
+        else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.q[0], b.dir)) { b.q.shift(); b.prog = 0; }
+      }
+    }
     // sentiers et carrefours : les objets avancent, et passent à la case suivante quand ils arrivent au bout
     for (const b of s.buildings) {
       if (!b.item || (b.job?.k === 'build' && !b.job.to)) continue;
       b.t = Math.min(1, (b.t || 0) + dt * pathV * (BUILDINGS[b.type].speed || 1));
       if (b.t < 1) continue;
-      if (b.type === 'carrefour') {
+      if (b.type === 'trieur') { // la ressource choisie va tout droit, le reste sur les côtés (à tour de rôle)
+        const f = b.from ?? 0, rr = b.rr || 0;
+        const outs = (b.item === b.f ? [f] : [(f + 1) % 4, (f + 3) % 4]) as Dir[];
+        for (let k = 0; k < outs.length; k++) {
+          const o = outs[(rr + k) % outs.length];
+          if (this.accept(b.x + DX[o], b.y + DY[o], b.item, o)) { b.item = null; b.t = 0; b.rr = (rr + k + 1) % 2; break; }
+        }
+      } else if (b.type === 'carrefour') {
         const f = b.from ?? 0, outs = [f, (f + 1) % 4, (f + 3) % 4] as Dir[], rr = b.rr || 0;
         for (let k = 0; k < 3; k++) {
           const o = outs[(rr + k) % 3];

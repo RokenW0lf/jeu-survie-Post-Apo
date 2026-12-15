@@ -12,6 +12,8 @@ import { H, nodeAt, richAt, TILE, W, World } from './world';
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const FOG_SCALE = 4;
 const hash01 = (a: number, b: number) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+/** Bâtiments qui ont une sortie orientée (flèche). */
+const HAS_DIR = (k: string) => k === 'extractor' || k === 'machine' || k === 'store' || k === 'unloader' || k === 'bridge';
 const CH = 32;   // tuiles par morceau de sol
 const TCH = 16;  // tuiles par morceau d'arbres (affichés seulement près de la caméra)
 export type Mode = { kind: 'harvest' } | { kind: 'build'; type: BuildingId } | { kind: 'remove' } | { kind: 'rotate' };
@@ -26,7 +28,7 @@ export interface SceneHost {
   found(id: PlaceId): void;
   tech(id: TechId): void;
 }
-type BImg = { img: Phaser.GameObjects.Image; key: string; f?: number; arrow?: Phaser.GameObjects.Image; scaf?: Phaser.GameObjects.Image; badge?: Phaser.GameObjects.Image; had?: boolean };
+type BImg = { img: Phaser.GameObjects.Image; key: string; f?: number; filt?: Phaser.GameObjects.Image; arrow?: Phaser.GameObjects.Image; scaf?: Phaser.GameObjects.Image; badge?: Phaser.GameObjects.Image; had?: boolean };
 type Walker = { img: Phaser.GameObjects.Image; x: number; y: number; tx: number; ty: number; wait: number; kind: Folk; v: number };
 
 export class GameScene extends Phaser.Scene {
@@ -268,7 +270,10 @@ export class GameScene extends Phaser.Scene {
     const k = BUILDINGS[b.type].kind;
     if (k === 'extractor') return !!b.res && !b.out;
     if (k === 'machine') return b.prog > 0 && !b.out;
-    if (k === 'hub' || k === 'split') return true;
+    if (k === 'hub' || k === 'split' || k === 'sorter') return true;
+    if (k === 'unloader') return b.prog > 0 && !b.why;
+    if (k === 'bridge') return !!b.q?.length;
+    if (k === 'junction') return !!(b.ja || b.jb);
     return false;
   }
   /** Forme d'un sentier : droit, ou virage si rien n'arrive par l'arrière mais par un côté. */
@@ -276,8 +281,9 @@ export class GameScene extends Phaser.Scene {
     const feeds = (d: number) => {
       const n = this.sim.at(b.x + DX[d], b.y + DY[d]); if (!n || n.type === 'camp') return false;
       const k = BUILDINGS[n.type].kind;
-      if (k === 'split') return true;
-      return (k === 'path' || k === 'extractor' || k === 'machine' || k === 'store') && n.x + DX[n.dir] === b.x && n.y + DY[n.dir] === b.y;
+      if (k === 'split' || k === 'sorter') return true;
+      if (k === 'junction') return d === (b.dir + 2) % 4;
+      return (k === 'path' || k === 'extractor' || k === 'machine' || k === 'store' || k === 'bridge' || k === 'unloader') && n.x + DX[n.dir] === b.x && n.y + DY[n.dir] === b.y;
     };
     if (feeds((b.dir + 2) % 4)) return 's';
     if (feeds((b.dir + 3) % 4)) return 'l';
@@ -294,7 +300,7 @@ export class GameScene extends Phaser.Scene {
       if (!e) {
         const img = this.add.image(0, 0, key);
         e = { img, key }; this.bImgs.set(b.id, e);
-        if (d.kind === 'extractor' || d.kind === 'machine' || d.kind === 'store') e.arrow = this.add.image(0, 0, 'arrow').setAlpha(0.85);
+        if (HAS_DIR(d.kind)) e.arrow = this.add.image(0, 0, 'arrow').setAlpha(0.85);
         this.tweens.add({ targets: img, scaleX: { from: 1.25, to: 1 }, scaleY: { from: 0.7, to: 1 }, duration: 260, ease: 'Back.out' });
       }
       e.img.setTexture(key); e.key = key; e.f = 0;
@@ -304,8 +310,11 @@ export class GameScene extends Phaser.Scene {
       else e.img.setOrigin(0.5, B_FOOT / B_H).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
       if (e.arrow) e.arrow.setPosition(b.x * TILE + 8 + DX[b.dir] * 9, b.y * TILE + 8 + DY[b.dir] * 9).setAngle(b.dir * 90).setDepth(3);
       this.styleJob(b, e);
+      // ressource choisie (sortie du camp, trieur) : petite icône au-dessus
+      if (d.filter) { if (!e.filt) e.filt = this.add.image(0, 0, 'dot'); if (b.f) e.filt.setTexture(`i:${b.f}`).setVisible(true).setPosition(b.x * TILE + 8, b.y * TILE - 16).setDepth(1305); else e.filt.setVisible(false); }
     }
-    for (const [id, e] of this.bImgs) if (!seen.has(id)) { e.img.destroy(); e.arrow?.destroy(); e.scaf?.destroy(); e.badge?.destroy(); this.bImgs.delete(id); }
+    this.drawSpans();
+    for (const [id, e] of this.bImgs) if (!seen.has(id)) { e.img.destroy(); e.arrow?.destroy(); e.scaf?.destroy(); e.badge?.destroy(); e.filt?.destroy(); this.bImgs.delete(id); }
   }
   /** Chantier : bâtiment transparent sous un échafaudage ; marqué pour démolition : teinté de rouge. */
   private styleJob(b: Building, e: BImg) {
@@ -332,6 +341,30 @@ export class GameScene extends Phaser.Scene {
     const done = () => { t.destroy(); this.texts = this.texts.filter(x => x !== t); };
     if (icon) { const i = this.add.image(x - t.width / 2 - 6, y, `i:${icon}`).setDepth(2000); this.tweens.add({ targets: i, y: y - 18, alpha: 0, duration: 900, onComplete: () => i.destroy() }); }
     this.tweens.add({ targets: t, y: y - 18, alpha: 0, duration: 900, ease: 'Cubic.out', onComplete: done });
+  }
+
+  /** Planches tendues entre deux passerelles reliées. */
+  private spanG?: Phaser.GameObjects.Graphics;
+  private drawSpans() {
+    if (!this.spanG) {
+      this.spanG = this.add.graphics().setDepth(9);
+      this.sim.onBridge = (a, b, it) => { // l'objet saute d'une passerelle à l'autre
+        if (!this.near(a.x, a.y)) return;
+        const img = this.add.image(a.x * TILE + 8, a.y * TILE - 2, `i:${it}`).setDepth(1300);
+        const d = Math.hypot(b.x - a.x, b.y - a.y);
+        this.tweens.add({ targets: img, x: b.x * TILE + 8, y: b.y * TILE - 2, duration: d * 220, ease: 'Sine.inOut', onComplete: () => img.destroy() });
+      };
+    }
+    const g = this.spanG; g.clear();
+    for (const b of this.sim.s.buildings) {
+      if (BUILDINGS[b.type].kind !== 'bridge') continue;
+      const o = this.sim.bridgeLink(b); if (!o) continue;
+      const x0 = b.x * TILE + 8, y0 = b.y * TILE - 2, x1 = o.x * TILE + 8, y1 = o.y * TILE - 2;
+      g.lineStyle(5, 0x4a3020, 0.9).lineBetween(x0, y0 + 1, x1, y1 + 1);
+      g.lineStyle(3, 0xa07a48, 1).lineBetween(x0, y0, x1, y1);
+      const n = Math.round(Math.hypot(x1 - x0, y1 - y0) / 3);
+      for (let k = 1; k < n; k++) { const t = k / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t; g.fillStyle(0x5a3e22, 1).fillRect(x - (DY[b.dir] ? 2 : 0.5), y - (DX[b.dir] ? 2 : 0.5), DY[b.dir] ? 4 : 1, DX[b.dir] ? 4 : 1); }
+    }
   }
 
   // ------------------------------------------------------------------------------------------ gens
@@ -426,7 +459,8 @@ export class GameScene extends Phaser.Scene {
       if (!b.item) continue;
       let img = this.itemPool[n];
       if (!img) { img = this.add.image(0, 0, `i:${b.item}`).setDepth(6); this.itemPool.push(img); }
-      const t = b.t || 0, sh = b.type === 'carrefour' ? 's' : this.pathShape.get(b.id) || 's', dir = b.type === 'carrefour' ? (b.from ?? 0) : b.dir;
+      const hub = b.type === 'carrefour' || b.type === 'trieur';
+      const t = b.t || 0, sh = hub ? 's' : this.pathShape.get(b.id) || 's', dir = hub ? (b.from ?? 0) : b.dir;
       let px: number, py: number;
       if (sh === 's') { px = b.x * TILE + 8 + DX[dir] * (t - 0.5) * TILE; py = b.y * TILE + 8 + DY[dir] * (t - 0.5) * TILE; }
       else { // quart de cercle : de l'entrée (côté) vers la sortie (avant)
@@ -435,9 +469,18 @@ export class GameScene extends Phaser.Scene {
         const ax = -DX[dir] * 8, ay = -DY[dir] * 8, bx = -DX[side] * 8, by = -DY[side] * 8, a = t * Math.PI / 2;
         px = cxp + ax * Math.cos(a) + bx * Math.sin(a); py = cyp + ay * Math.cos(a) + by * Math.sin(a);
       }
-      if (b.type === 'carrefour') { px = b.x * TILE + 8 + (px - b.x * TILE - 8) * 0.6; py = b.y * TILE + 8 + (py - b.y * TILE - 8) * 0.6; }
-      img.setTexture(`i:${b.item}`).setVisible(true).setPosition(px, py).setDepth(b.type === 'carrefour' ? 10 + (b.y + 1) * TILE / 10000 + 0.00003 : 6);
+      if (hub) { px = b.x * TILE + 8 + (px - b.x * TILE - 8) * 0.6; py = b.y * TILE + 8 + (py - b.y * TILE - 8) * 0.6; }
+      img.setTexture(`i:${b.item}`).setVisible(true).setPosition(px, py).setDepth(hub ? 10 + (b.y + 1) * TILE / 10000 + 0.00003 : 6);
       n++;
+    }
+    // croisements (un objet par axe) et passerelles (le premier objet qui attend)
+    const put = (it: ItemId, x: number, y: number, depth: number) => {
+      let img = this.itemPool[n]; if (!img) { img = this.add.image(0, 0, `i:${it}`); this.itemPool.push(img); }
+      img.setTexture(`i:${it}`).setVisible(true).setPosition(x, y).setDepth(depth); n++;
+    };
+    for (const b of this.sim.s.buildings) {
+      for (const sl of [b.ja, b.jb]) if (sl) put(sl.i, b.x * TILE + 8 + DX[sl.d] * (sl.t - 0.5) * TILE, b.y * TILE + 8 + DY[sl.d] * (sl.t - 0.5) * TILE - (sl.d % 2 ? 3 : 0), 10 + (b.y + 1) * TILE / 10000 + 0.00003);
+      if (b.q?.length) put(b.q[0], b.x * TILE + 8, b.y * TILE - 2, 10 + (b.y + 1) * TILE / 10000 + 0.00003);
     }
     for (let i = n; i < this.itemPool.length; i++) this.itemPool[i].setVisible(false);
   }
@@ -535,7 +578,7 @@ export class GameScene extends Phaser.Scene {
     else if (d.kind === 'path') this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(this.dir * 90);
     else this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5, B_FOOT / B_H).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
     this.ghost.setVisible(true).setTint(ok && !this.planAt(x, y) ? 0xb0ffb0 : 0xff7070);
-    const hasOut = d.kind === 'extractor' || d.kind === 'machine' || d.kind === 'store';
+    const hasOut = HAS_DIR(d.kind);
     this.ghostArrow.setVisible(hasOut).setPosition(x * TILE + 8 + DX[this.dir] * 9, y * TILE + 8 + DY[this.dir] * 9).setAngle(this.dir * 90);
   }
   // ------------------------------------------------------------------------------------------ schéma
@@ -585,7 +628,7 @@ export class GameScene extends Phaser.Scene {
       else if (d.kind === 'path') img.setOrigin(0.5).setPosition(p.x * TILE + 8, p.y * TILE + 8).setAngle(p.dir * 90).setDepth(2.5);
       else img.setOrigin(0.5, B_FOOT / B_H).setPosition(p.x * TILE + 8, p.y * TILE + 16).setAngle(0).setDepth(10 + (p.y + 1) * TILE / 10000);
       k++;
-      if (d.kind === 'extractor' || d.kind === 'machine' || d.kind === 'store') {
+      if (HAS_DIR(d.kind)) {
         let a = this.planImgs[k]; if (!a) { a = this.add.image(0, 0, 'arrow'); this.planImgs.push(a); }
         a.setTexture('arrow').setVisible(true).setAlpha(0.9).clearTint().setOrigin(0.5).setPosition(p.x * TILE + 8 + DX[p.dir] * 9, p.y * TILE + 8 + DY[p.dir] * 9).setAngle(p.dir * 90).setDepth(1352);
         k++;

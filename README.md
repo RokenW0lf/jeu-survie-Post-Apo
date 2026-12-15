@@ -16,6 +16,12 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 
 Commandes PC : clic, clic droit pour déplacer la vue, molette pour zoomer, R pour tourner le bâtiment à poser, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
 
+## Nouveautés 0.8 — Logistique
+- Sortie du camp : collée au camp (ou à un grenier relié), elle sort la ressource choisie des réserves. On peut enfin fabriquer avec ce qui est en stock.
+- Croisement : deux sentiers se croisent sans mélanger leurs objets.
+- Passerelle : une entrée et une sortie dans le même sens (jusqu'à 4 cases) ; les objets passent par-dessus tout le reste.
+- Trieur : la ressource choisie continue tout droit, le reste part sur les côtés.
+
 ## Nouveautés 0.7 — Machines, schémas et chef du clan
 - Plus d'améliorations par niveau : le savoir débloque des machines plus performantes (Sentier battu, Chemin de rondins, Camp de bûcherons, Grande carrière…) qu'on pose par-dessus les anciennes, qui travaillent jusqu'au bout du chantier.
 - Les greniers, collés au camp, agrandissent les réserves.
