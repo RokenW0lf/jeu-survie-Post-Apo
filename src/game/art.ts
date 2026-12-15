@@ -259,6 +259,16 @@ export function buildingSprite(t: BuildingId, level: number, frame = 0, stage = 
     g.line(cx + 10, by - 4, hx, hy, 1.6, '#7a5230'); g.ell(hx, hy, 2, 1.6, '#7a766c', true);
     if (f) { g.dot(cx - 1, by - 15, '#fff0a0', 1.3); g.dot(cx + 1, by - 17, '#ffd060'); g.dot(cx - 3, by - 16, '#ffd060'); }
     g.poly([cx - 13, by - 1, cx - 10, by - 6, cx - 7, by - 1], '#4e5a68');
+  } else if (t === 'grenier') {
+    // grenier : silo de vannerie au toit de chaume ; le grand grenier est posé sur pilotis, avec une échelle
+    const up = level >= 2 ? 7 : 0;
+    if (up) { for (const px of [cx - 7, cx + 7, cx - 3, cx + 3]) g.line(px, by - 1, px, by - 1 - up, 1.4, '#6a4626'); g.line(cx + 9, by, cx + 12, by - up - 4, 1, '#8a6038'); g.line(cx + 10, by - 3, cx + 12.5, by - 4, 0.8, '#8a6038'); }
+    g.ell(cx, by - 4 - up, 8, 3, '#6a4e2c');
+    g.box(cx - 8, by - 15 - up, 16, 11, '#a8865a', 'cyl');
+    for (let y = by - 14 - up; y < by - 4 - up; y += 2) for (let x = cx - 7; x < cx + 8; x += 3) g.line(x, y, x + 2, y + 1, 0.7, (x + y) % 2 ? '#c8a470' : '#7a5a34');
+    thatch(g, [cx - 11, by - 14 - up, cx, by - 26 - up, cx + 11, by - 14 - up], '#c8a456');
+    g.box(cx - 2, by - 9 - up, 4, 5, '#2a1a10');
+    if (f) g.dot(cx, by - 27 - up, '#f0d070');
   } else if (t === 'carrefour') {
     // croisement de sentiers : cairn de pierres et poteau indicateur à quatre bras
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; g.line(cx + Math.cos(a) * 4, by - 6 + Math.sin(a) * 3, cx + Math.cos(a) * 10, by - 6 + Math.sin(a) * 5.5, 3, '#7a6444'); }
@@ -481,11 +491,11 @@ export function cercleSprite(p: number): HTMLCanvasElement {
   return g.canvas();
 }
 /** Gens du clan (12 × 16) : villageois, bâtisseur chargé, éclaireur. frame 0/1 = pas de marche. */
-export type Folk = 'villageois' | 'villageoise' | 'batisseur' | 'eclaireur';
+export type Folk = 'villageois' | 'villageoise' | 'batisseur' | 'eclaireur' | 'chef';
 export function personSprite(kind: Folk, frame: number, v = 0): HTMLCanvasElement {
   const g = new Spr(12, 16), cx = 6, by = 15;
   g.shadow(cx + 1, by, 3.5, 1.3, 0.35);
-  const tunic = kind === 'batisseur' ? '#8a6a3e' : kind === 'eclaireur' ? '#5a6a3a' : ['#a0704a', '#8a5a3a', '#b08a5a', '#7a6a4a'][v % 4];
+  const tunic = kind === 'chef' ? '#6a4a2e' : kind === 'batisseur' ? '#8a6a3e' : kind === 'eclaireur' ? '#5a6a3a' : ['#a0704a', '#8a5a3a', '#b08a5a', '#7a6a4a'][v % 4];
   const skin = ['#d8a878', '#c08a60', '#a87450'][v % 3], hair = ['#3a2416', '#5a3a20', '#2a1a10', '#7a5030'][(v + 1) % 4];
   // jambes
   const s = frame ? 1 : 0;
@@ -498,7 +508,12 @@ export function personSprite(kind: Folk, frame: number, v = 0): HTMLCanvasElemen
   if (kind === 'villageoise') g.line(cx + 2, by - 13, cx + 2.5, by - 9, 1, hair);
   // bras et outils
   if (kind === 'batisseur') { g.line(cx - 5, by - 11, cx + 4, by - 13, 2.2, '#7a5230'); g.ell(cx + 4.5, by - 13, 1, 1, '#c89a68'); g.line(cx + 3, by - 9, cx + 3, by - 6, 1, skin); }
-  else if (kind === 'eclaireur') { g.line(cx + 3.5, by - 1, cx + 3.5, by - 15, 0.8, '#6a4626'); g.poly([cx + 2.5, by - 15, cx + 3.5, by - 17, cx + 4.5, by - 15], '#7a848e'); g.line(cx - 3, by - 9, cx - 3.5 - s, by - 6, 1, skin); }
+  else if (kind === 'chef') { // cape de fourrure, bandeau rouge, lance à pointe de silex
+    g.poly([cx - 4, by - 4, cx - 3.5, by - 11, cx + 3.5, by - 11, cx + 4, by - 4], '#c8b090', true);
+    g.line(cx - 2, by - 13, cx + 2, by - 13, 0.8, '#c83a2a');
+    g.line(cx + 4, by, cx + 4, by - 16, 0.9, '#6a4626'); g.poly([cx + 3, by - 16, cx + 4, by - 19, cx + 5, by - 16], '#5a6470');
+    g.line(cx - 3, by - 9, cx - 3.5 - s, by - 6, 1, skin);
+  } else if (kind === 'eclaireur') { g.line(cx + 3.5, by - 1, cx + 3.5, by - 15, 0.8, '#6a4626'); g.poly([cx + 2.5, by - 15, cx + 3.5, by - 17, cx + 4.5, by - 15], '#7a848e'); g.line(cx - 3, by - 9, cx - 3.5 - s, by - 6, 1, skin); }
   else { g.line(cx - 3, by - 9, cx - 3.5 + s, by - 6, 1, skin); g.line(cx + 3, by - 9, cx + 3.5 - s, by - 6, 1, skin); }
   return g.canvas();
 }

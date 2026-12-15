@@ -4,16 +4,19 @@
  * Tout avance par pas de temps : la même boucle sert en jeu et pour rattraper le temps passé hors ligne.
  */
 import {
-  BUILDINGS, BuildingId, CAMP_CAP, CAMP_MAX, campUpCost, campUpWork, Cost, ITEM_ORDER, ITEMS, ItemId, levelCap, Mult, NODES, NodeId,
-  PATH_SPEED, PlaceId, PLACES, PROJECTS, RESERVE_CAP, speedOf, TECH, TechId, upgradeCost,
+  BUILDINGS, BuildingId, CAMP_BASE, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
+  RESERVE_CAP, TECH, TechId,
 } from './data';
 import { groundAt, H, isWater, nodeAt, placeAt, richAt, W, World } from './world';
 
 export type Dir = 0 | 1 | 2 | 3; // est, sud, ouest, nord
 export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
 
-/** Travail en attente sur un bâtiment : construction, amélioration ou démontage (fait par un bâtisseur). */
-export interface Job { k: 'build' | 'up' | 'del'; w: number; total: number }
+/**
+ * Travail en attente sur un bâtiment, fait par un bâtisseur : construction, remplacement par une machine plus
+ * performante (`to` : l'ancienne continue de travailler jusqu'à la fin du chantier) ou démontage.
+ */
+export interface Job { k: 'build' | 'del'; w: number; total: number; to?: BuildingId }
 export interface Building {
   id: number; type: BuildingId; x: number; y: number; dir: Dir; level: number;
   prog: number; out: ItemId | null; buf: Cost;
@@ -25,8 +28,8 @@ export interface Building {
 }
 /** Bâtisseur : marche jusqu'à un chantier, y travaille, puis passe au suivant ou rentre au camp. */
 export interface Unit { x: number; y: number; job: number | null; ph: 'idle' | 'go' | 'work' | 'home' }
-/** Éclaireur : part vers un point de la carte en dévoilant le brouillard, puis rentre. */
-export interface Scout { x: number; y: number; tx: number; ty: number; ph: 'go' | 'back'; rx: number; ry: number }
+/** Un élément du schéma : ce que le joueur prévoit de construire, avant de lancer les travaux. */
+export interface PlanItem { type: BuildingId; x: number; y: number; dir: Dir }
 export interface GameState {
   version: number; seed: number; created: number; lastSeen: number; playTime: number;
   stock: Cost; produced: Cost; made: Cost; used: Cost;
@@ -36,12 +39,13 @@ export interface GameState {
   felled: number[];                          // arbres abattus (index de tuile)
   cut: { i: number; w: number }[];           // arbres marqués pour être abattus
   tech: TechId[]; research: { id: TechId; t: number } | null;
-  units: Unit[]; scouts: Scout[];
+  units: Unit[];
+  hero: { x: number; y: number };            // le chef du clan, qui découvre la carte
   reveal: number[];                          // cercles dévoilés : x, y, rayon, x, y, rayon…
   found: PlaceId[];
 }
-export const SAVE_VERSION = 3;
-export const BUILDER_SPEED = 2.6, SCOUT_SPEED = 0.35; // tuiles par seconde
+export const SAVE_VERSION = 4;
+export const BUILDER_SPEED = 2.6; // cases par seconde
 export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
 export function applyWorldChanges(s: GameState, w: World) { for (const i of s.felled) w.node[i] = 0; }
@@ -50,7 +54,7 @@ export function newState(seed: number, w: World): GameState {
   const s: GameState = {
     version: SAVE_VERSION, seed, created: Date.now(), lastSeen: Date.now(), playTime: 0,
     stock: {}, produced: {}, made: {}, used: {}, buildings: [], nextId: 1, project: 0, stage: 0, delivered: {}, hints: {},
-    felled: [], cut: [], tech: [], research: null, units: [], scouts: [], reveal: [w.camp.x + 1.5, w.camp.y + 1.5, 22], found: [],
+    felled: [], cut: [], tech: [], research: null, units: [], hero: { x: w.camp.x + 1.5, y: w.camp.y + 3.5 }, reveal: [w.camp.x + 1.5, w.camp.y + 1.5, 22], found: [],
   };
   s.buildings.push({ id: s.nextId++, type: 'camp', x: w.camp.x, y: w.camp.y, dir: 1, level: 1, prog: 0, out: null, buf: {} });
   return s;
@@ -82,7 +86,7 @@ export class Sim {
     for (const u of s.units) if (u.job !== null) this.claimed.add(u.job);
   }
   reindex() {
-    this.grid = new Array(W * H); this.byId.clear();
+    this.grid = new Array(W * H); this.byId.clear(); this.linkCache = null; this.capCache = -1;
     for (const b of this.s.buildings) this.byId.set(b.id, b);
     for (const b of this.s.buildings) for (const [x, y] of this.tiles(b.type, b.x, b.y)) this.grid[y * W + x] = b;
     this.jobsDirty = true;
@@ -100,30 +104,47 @@ export class Sim {
   unlocked(t: BuildingId) {
     const d = BUILDINGS[t];
     if (d.kind === 'site') { const st = this.stageDef; return !!st?.site && st.site.building === t; }
-    return (d.unlock <= this.s.stage || this.s.project > 0) && (!d.tech || this.has(d.tech));
+    return !d.tech || this.has(d.tech);
   }
   /** Pourquoi un bâtiment n'est pas encore disponible. */
   lockReason(t: BuildingId) {
     const d = BUILDINGS[t];
-    if (d.kind === 'site') return this.s.stage > d.unlock ? 'Achevé' : `Étape ${d.unlock + 1}`;
-    if (d.unlock > this.s.stage && this.s.project === 0) return `Étape ${d.unlock + 1}`;
-    if (d.tech && !this.has(d.tech)) return `Savoir : ${TECH[d.tech].name}`;
+    if (d.kind === 'site') { const p = PROJECTS[this.s.project], i = p ? p.stages.findIndex(st => st.site?.building === t) : -1; return i < 0 || this.s.stage > i ? 'Achevé' : `Étape ${i + 1}`; }
+    if (d.tech && !this.has(d.tech)) return `Savoir rang ${TECH[d.tech].rank}`;
     return '';
   }
 
   // ------------------------------------------------------------------------------------------ bonus
   /** Multiplicateur (découvertes du savoir + lieux trouvés). */
+  /** Multiplicateur venu des lieux des anciens découverts. */
   mult(m: Mult) {
     let v = 1;
-    for (const t of this.s.tech) { const x = TECH[t].mult; if (x && x[0] === m) v += x[1]; }
     for (const p of this.s.found) { const x = PLACES[p].mult; if (x && x[0] === m) v += x[1]; }
     return v;
   }
   builders() { let n = 2; for (const t of this.s.tech) n += TECH[t].builders || 0; for (const p of this.s.found) n += PLACES[p].builders || 0; return n; }
-  scoutMax() { let n = 0; for (const t of this.s.tech) n += TECH[t].scouts || 0; return n; }
-  walkMult() { let v = 1; for (const t of this.s.tech) v += TECH[t].scoutSpeed || 0; return v; }
+  private capCache = -1;
+  private linkCache: Set<Building> | null = null;
+  private invalidateCap() { this.capCache = -1; this.linkCache = null; }
+  /** Greniers reliés au camp (collés au camp, ou à un grenier relié). */
+  linkedGreniers(): Set<Building> {
+    if (this.linkCache) return this.linkCache;
+    const out = new Set<Building>(), c = this.camp, todo: Building[] = [c], seen = new Set<Building>([c]);
+    while (todo.length) {
+      const b = todo.pop()!, n = BUILDINGS[b.type].size || 1;
+      for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) {
+        if ((i === -1 || i === n) === (j === -1 || j === n)) continue; // les 4 côtés, sans les coins
+        const o = this.at(b.x + i, b.y + j);
+        if (o && !seen.has(o) && BUILDINGS[o.type].kind === 'grenier' && this.active(o)) { seen.add(o); out.add(o); todo.push(o); }
+      }
+    }
+    this.linkCache = out; return out;
+  }
   /** Place dans les réserves du camp, pour chaque ressource. */
-  cap() { let v = 1; for (const t of this.s.tech) v += TECH[t].cap || 0; return Math.round(CAMP_CAP[Math.min(CAMP_MAX, this.camp.level) - 1] * v); }
+  cap() {
+    if (this.capCache < 0) { let v = CAMP_BASE; for (const g of this.linkedGreniers()) v += BUILDINGS[g.type].room || 0; this.capCache = v; }
+    return this.capCache;
+  }
   /** Ajoute au camp dans la limite de la place ; renvoie ce qui est entré. */
   store(it: ItemId, n: number) { const room = Math.max(0, this.cap() - (this.s.stock[it] || 0)), k = Math.min(n, room); if (k > 0) { add(this.s.stock, it, k); add(this.s.produced, it, k); } return k; }
 
@@ -151,20 +172,31 @@ export class Sim {
    * les autres exploitent le gisement SOUS elles (richesse 1 à 3).
    */
   nodesAround(type: BuildingId, x: number, y: number): { count: number; res: ItemId | null } {
-    const ok = BUILDINGS[type].nodes || [];
-    if (type !== 'bucheron') {
+    const d = BUILDINGS[type], ok = d.nodes || [];
+    if (!d.radius) {
       const n = nodeAt(this.w, x, y);
       return n && ok.includes(n) ? { count: richAt(this.w, x, y), res: NODES[n].gives } : { count: 0, res: null };
     }
-    let c = 0;
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && nodeAt(this.w, x + i, y + j) === 'arbre') c++;
-    return { count: Math.min(4, c), res: c ? 'bois' : null };
+    let c = 0; const r = d.radius;
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if ((i || j) && nodeAt(this.w, x + i, y + j) === 'arbre') c++;
+    return { count: Math.min(d.maxN || 4, c), res: c ? 'bois' : null };
   }
   private recount(b: Building) { const n = this.nodesAround(b.type, b.x, b.y); b.n = n.count; b.res = n.res || undefined; }
-  canPlace(type: BuildingId, x: number, y: number, free = false): { ok: boolean; why?: string } {
+  /** Bâtiment que `type` remplacerait en (x, y) (machine plus performante posée par-dessus), s'il y en a un. */
+  replaceTarget(type: BuildingId, x: number, y: number): Building | null {
+    const o = this.at(x, y);
+    return o && canReplace(o.type, type) && !o.job && (BUILDINGS[type].size || 1) === 1 ? o : null;
+  }
+  canPlace(type: BuildingId, x: number, y: number, free = false): { ok: boolean; why?: string; replace?: Building } {
     const d = BUILDINGS[type];
     if (!this.unlocked(type)) return { ok: false, why: this.lockReason(type) || 'Pas encore disponible' };
     if (d.kind === 'site' && this.s.buildings.some(b => b.type === type)) return { ok: false, why: 'Le chantier est déjà posé' };
+    const rep = this.replaceTarget(type, x, y);
+    if (rep) {
+      if (d.kind === 'extractor' && !this.nodesAround(type, x, y).count) return { ok: false, why: 'Rien à récolter ici' };
+      if (!free && !hasAll(this.s.stock, d.cost)) return { ok: false, why: 'Pas assez de ressources' };
+      return { ok: true, replace: rep };
+    }
     for (const [tx, ty] of this.tiles(type, x, y)) {
       if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= H - 1) return { ok: false, why: 'Hors de la carte' };
       if (!this.isSeen(tx, ty)) return { ok: false, why: 'Zone inconnue : envoie un éclaireur' };
@@ -178,15 +210,19 @@ export class Sim {
     if (!free && !hasAll(this.s.stock, d.cost)) return { ok: false, why: 'Pas assez de ressources' };
     return { ok: true };
   }
-  place(type: BuildingId, x: number, y: number, dir: Dir): Building | null {
-    if (!this.canPlace(type, x, y).ok) return null;
+  place(type: BuildingId, x: number, y: number, dir: Dir, free = false): Building | null {
+    const c = this.canPlace(type, x, y, free); if (!c.ok) return null;
     const d = BUILDINGS[type];
     pay(this.s.stock, d.cost);
+    if (c.replace) { // remplacement : chantier sur l'ancienne machine, qui continue de travailler
+      const o = c.replace; o.dir = dir; o.job = { k: 'build', w: d.build, total: d.build, to: type };
+      this.jobsDirty = true; return o;
+    }
     const b: Building = { id: this.s.nextId++, type, x, y, dir, level: 1, prog: 0, out: null, buf: {} };
     if (d.kind === 'path' || d.kind === 'split') { b.item = null; b.t = 0; }
     if (d.kind === 'extractor') this.recount(b);
     if (d.build > 0) b.job = { k: 'build', w: d.build, total: d.build };
-    this.s.buildings.push(b); this.byId.set(b.id, b);
+    this.s.buildings.push(b); this.byId.set(b.id, b); this.invalidateCap();
     for (const [tx, ty] of this.tiles(type, x, y)) this.grid[ty * W + tx] = b;
     this.jobsDirty = true;
     return b;
@@ -195,8 +231,7 @@ export class Sim {
   refundOf(b: Building): Cost {
     const out: Cost = {}, d = BUILDINGS[b.type];
     for (const [k, v] of entries(d.cost)) add(out, k, v);
-    for (let l = 1; l < b.level; l++) for (const [k, v] of entries(upgradeCost(b.type, l))) add(out, k, v);
-    if (b.job?.k === 'up') for (const [k, v] of entries(upgradeCost(b.type, b.level))) add(out, k, v);
+    if (b.job?.to) for (const [k, v] of entries(BUILDINGS[b.job.to].cost)) add(out, k, v);
     if (b.out) add(out, b.out, 1);
     if (b.item) add(out, b.item, 1);
     for (const [k, v] of entries(b.buf)) if (v > 0) add(out, k, v);
@@ -206,16 +241,22 @@ export class Sim {
     for (const [k, v] of entries(this.refundOf(b))) add(this.s.stock, k, v); // rendu même au-delà de la place : on ne perd jamais rien
     this.s.buildings = this.s.buildings.filter(x => x !== b); this.byId.delete(b.id);
     for (const [tx, ty] of this.tiles(b.type, b.x, b.y)) this.grid[ty * W + tx] = undefined;
-    this.claimed.delete(b.id); this.jobsDirty = true;
+    this.claimed.delete(b.id); this.jobsDirty = true; this.invalidateCap();
   }
   canRemove(b: Building) { return b.type !== 'camp' && BUILDINGS[b.type].kind !== 'site'; }
   /** Marquer pour démolition : un chantier pas encore commencé est annulé tout de suite, le reste est démonté par un bâtisseur. */
   markRemove(b: Building) {
     if (!this.canRemove(b) || b.job?.k === 'del') return;
+    if (b.job?.to) { this.cancelReplace(b); return; }
     if (b.job?.k === 'build') { this.removeNow(b); return; }
-    if (b.job?.k === 'up') { for (const [k, v] of entries(upgradeCost(b.type, b.level))) add(this.s.stock, k, v); }
     const w = Math.max(0.5, BUILDINGS[b.type].build * 0.4);
     b.job = { k: 'del', w, total: w }; this.jobsDirty = true;
+  }
+  /** Annuler un remplacement en cours : la machine nouvelle est remboursée, l'ancienne reste. */
+  cancelReplace(b: Building) {
+    if (!b.job?.to) return;
+    for (const [k, v] of entries(BUILDINGS[b.job.to].cost)) add(this.s.stock, k, v);
+    delete b.job; this.claimed.delete(b.id); this.jobsDirty = true;
   }
   unmarkRemove(b: Building) { if (b.job?.k === 'del') { delete b.job; this.claimed.delete(b.id); this.jobsDirty = true; } }
   isCut(i: number) { return this.s.cut.some(c => c.i === i); }
@@ -225,28 +266,6 @@ export class Sim {
     this.s.cut.push({ i, w: CUT_WORK }); this.jobsDirty = true; return true;
   }
   unmarkCut(x: number, y: number) { const i = y * W + x; this.s.cut = this.s.cut.filter(c => c.i !== i); this.claimed.delete(-(i + 1)); this.jobsDirty = true; }
-
-  canUpgrade(b: Building): { ok: boolean; why?: string; cost?: Cost } {
-    if (b.job) return { ok: false, why: b.job.k === 'build' ? 'En construction' : b.job.k === 'up' ? 'Amélioration en cours' : 'Marqué pour démolition' };
-    if (b.type === 'camp') {
-      if (b.level >= CAMP_MAX) return { ok: false, why: 'Réserves au maximum pour cet âge' };
-      const cost = campUpCost(b.level);
-      return hasAll(this.s.stock, cost) ? { ok: true, cost } : { ok: false, why: 'Pas assez de ressources', cost };
-    }
-    const k = BUILDINGS[b.type].kind;
-    if (k === 'site') return { ok: false, why: 'Le chantier du grand projet' };
-    if (b.level >= levelCap(this.s.stage)) return { ok: false, why: b.level >= 3 ? 'Niveau maximal de cet âge' : 'Avance le grand projet pour débloquer le niveau suivant' };
-    const cost = upgradeCost(b.type, b.level);
-    return hasAll(this.s.stock, cost) ? { ok: true, cost } : { ok: false, why: 'Pas assez de ressources', cost };
-  }
-  /** Commander une amélioration : payée tout de suite, faite sur place par un bâtisseur. */
-  upgrade(b: Building) {
-    const c = this.canUpgrade(b); if (!c.ok) return false;
-    pay(this.s.stock, c.cost!);
-    const w = b.type === 'camp' ? campUpWork(b.level) : BUILDINGS[b.type].build * (1 + b.level);
-    b.job = { k: 'up', w, total: w }; this.jobsDirty = true;
-    return true;
-  }
 
   // ------------------------------------------------------------------------------------------ bâtisseurs
   private jobPos(key: number): [number, number] | null {
@@ -270,7 +289,7 @@ export class Sim {
   private tickUnits(dt: number) {
     const s = this.s, want = this.builders();
     while (s.units.length < want) { const [hx, hy] = this.home(); s.units.push({ x: hx + (Math.random() - 0.5), y: hy, job: null, ph: 'idle' }); }
-    const speed = BUILDER_SPEED * this.walkMult() * dt, jobs = this.jobList();
+    const speed = BUILDER_SPEED * dt, jobs = this.jobList();
     for (const u of s.units) {
       if (u.job === null && jobs.length > this.claimed.size) { // choisir le travail libre le plus proche
         let best = -1, bd = 1e9;
@@ -314,15 +333,16 @@ export class Sim {
     const x = i % W, y = Math.floor(i / W);
     this.w.node[i] = 0; this.s.felled.push(i); this.s.cut = this.s.cut.filter(c => c.i !== i);
     add(this.s.made, 'bois', CUT_WOOD); this.store('bois', CUT_WOOD);
-    for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const b = this.at(x + k, y + j); if (b?.type === 'bucheron') this.recount(b); }
+    for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) { const b = this.at(x + k, y + j); if (b && BUILDINGS[b.type].radius) this.recount(b); }
     this.jobsDirty = true;
     this.onFell?.(x, y);
   }
   private finish(b: Building) {
     const k = b.job!.k;
     if (k === 'del') { this.removeNow(b); this.onBuilt?.(b, k); return; }
-    if (k === 'up') b.level++;
-    delete b.job; this.jobsDirty = true;
+    const to = b.job!.to;
+    if (to) { for (const [kk, v] of entries(BUILDINGS[b.type].cost)) add(this.s.stock, kk, v); b.type = to; } // l'ancienne machine est rendue
+    delete b.job; this.jobsDirty = true; this.invalidateCap();
     if (BUILDINGS[b.type].kind === 'extractor') this.recount(b);
     this.onBuilt?.(b, k);
   }
@@ -331,16 +351,20 @@ export class Sim {
   /** Production par seconde d'un extracteur ou d'un atelier (à plein régime). */
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
-    if (d.kind === 'extractor') return (b.n || 0) / d.period! * speedOf(b.level) * this.mult('extract');
-    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * speedOf(b.level) * this.mult('craft');
+    if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract');
+    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft');
     return 0;
   }
-  private active(b: Building | undefined) { return !!b && b.job?.k !== 'build'; }
+  private active(b: Building | undefined) { return !!b && !(b.job?.k === 'build' && !b.job.to); }
   /** Un objet peut-il entrer dans la case (x, y), venant de la direction `from` ? */
   private accept(x: number, y: number, item: ItemId, from: Dir): boolean {
     const t = this.at(x, y); if (!t || !this.active(t)) return false;
     const d = BUILDINGS[t.type];
     switch (d.kind) {
+      case 'grenier':
+        if (!this.linkedGreniers().has(t)) return false;
+      // un grenier relié au camp reçoit comme le camp
+      // falls through
       case 'hub':
         if ((this.s.stock[item] || 0) >= this.cap()) return false; // réserves pleines : le sentier attend
         add(this.s.stock, item, 1); add(this.s.produced, item, 1); this.s.hints.hub = true; return true;
@@ -353,7 +377,7 @@ export class Sim {
       case 'store': {
         if ((t.dir + 2) % 4 === from) return false;
         let n = 0; for (const v of Object.values(t.buf)) n += v || 0;
-        if (n >= RESERVE_CAP * t.level) return false;
+        if (n >= RESERVE_CAP) return false;
         add(t.buf, item, 1); return true;
       }
       case 'machine': {
@@ -377,13 +401,13 @@ export class Sim {
   private stall(b: Building, dt: number, why: '' | 'full' | 'need') { if (why) { b.stall = (b.stall || 0) + dt; b.why = why; } else if (b.stall) { b.stall = 0; b.why = ''; } }
 
   tick(dt: number) {
-    const s = this.s, ext = this.mult('extract'), craft = this.mult('craft'), pathV = PATH_SPEED * this.mult('path');
+    const s = this.s, ext = this.mult('extract'), craft = this.mult('craft'), pathV = this.mult('path');
     for (const b of s.buildings) {
-      if (b.job?.k === 'build') continue;
+      if (b.job?.k === 'build' && !b.job.to) continue;
       const d = BUILDINGS[b.type];
       if (d.kind === 'extractor') {
         if (!b.res || !b.n) continue;
-        const r = b.n / d.period! * speedOf(b.level) * ext;
+        const r = b.n / d.period! * ext;
         if (!b.out) { b.prog += dt * r; if (b.prog >= 1) { b.prog -= 1; b.out = b.res; add(s.made, b.res, 1); } }
         else b.prog = Math.min(b.prog + dt * r, 1);
         this.push(b);
@@ -394,7 +418,7 @@ export class Sim {
         if (!b.out) {
           for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
           if (ready) {
-            b.prog += dt * speedOf(b.level) * craft / r.seconds;
+            b.prog += dt * craft / r.seconds;
             if (b.prog >= 1) { b.prog = 0; for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); } b.out = r.output; add(s.made, r.output, r.n); }
           }
         }
@@ -403,7 +427,7 @@ export class Sim {
       } else if (d.kind === 'store') {
         let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
         if (n > 0) {
-          b.prog = Math.min(1, b.prog + dt * 2 * speedOf(b.level));
+          b.prog = Math.min(1, b.prog + dt * 2);
           if (b.prog >= 1) {
             const rr = b.rr || 0;
             for (let k = 0; k < ITEM_ORDER.length; k++) {
@@ -412,13 +436,13 @@ export class Sim {
             }
           }
         }
-        this.stall(b, dt, n >= RESERVE_CAP * b.level ? 'full' : '');
+        this.stall(b, dt, n >= RESERVE_CAP ? 'full' : '');
       }
     }
     // sentiers et carrefours : les objets avancent, et passent à la case suivante quand ils arrivent au bout
     for (const b of s.buildings) {
-      if (!b.item || b.job?.k === 'build') continue;
-      b.t = Math.min(1, (b.t || 0) + dt * pathV * speedOf(b.level));
+      if (!b.item || (b.job?.k === 'build' && !b.job.to)) continue;
+      b.t = Math.min(1, (b.t || 0) + dt * pathV * (BUILDINGS[b.type].speed || 1));
       if (b.t < 1) continue;
       if (b.type === 'carrefour') {
         const f = b.from ?? 0, outs = [f, (f + 1) % 4, (f + 3) % 4] as Dir[], rr = b.rr || 0;
@@ -429,7 +453,6 @@ export class Sim {
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir)) { b.item = null; b.t = 0; }
     }
     this.tickUnits(dt);
-    this.tickScouts(dt);
     this.tickResearch(dt);
     const st = this.stageDef;
     if (st?.site && entries(st.site.need).every(([k, v]) => (s.delivered[k] || 0) >= v)) this.nextStage();
@@ -455,13 +478,13 @@ export class Sim {
     if (this.has(id)) return 'done';
     if (this.s.research?.id === id) return 'run';
     const t = TECH[id];
-    return t.req.every(r => this.has(r)) && (t.stage <= this.s.stage || this.s.project > 0) ? 'ok' : 'locked';
+    return t.req.every(r => this.has(r)) && rankOpen(t.rank, this.s.stage, this.s.project) ? 'ok' : 'locked';
   }
   canResearch(id: TechId): { ok: boolean; why?: string } {
     const st = this.techState(id), t = TECH[id];
     if (st === 'done') return { ok: false, why: 'Déjà découvert' };
     if (st === 'run') return { ok: false, why: 'En cours' };
-    if (st === 'locked') return { ok: false, why: t.stage > this.s.stage ? `Étape ${t.stage + 1} du grand projet` : `Il faut d'abord : ${t.req.filter(r => !this.has(r)).map(r => TECH[r].name).join(', ')}` };
+    if (st === 'locked') return { ok: false, why: !rankOpen(t.rank, this.s.stage, this.s.project) ? `Le rang ${t.rank} s'ouvre à l'étape ${t.rank} du grand projet` : `Il faut d'abord : ${t.req.filter(r => !this.has(r)).map(r => TECH[r].name).join(', ')}` };
     if (this.s.research) return { ok: false, why: 'Une seule découverte à la fois' };
     if (!hasAll(this.s.stock, t.cost)) return { ok: false, why: 'Pas assez de ressources' };
     return { ok: true };
@@ -475,35 +498,37 @@ export class Sim {
     if (r.t >= TECH[r.id].time) { this.s.tech.push(r.id); this.s.research = null; this.jobsDirty = true; this.onTech?.(r.id); }
   }
 
-  // ------------------------------------------------------------------------------------------ éclaireurs
-  scoutCost(tx: number, ty: number): Cost { const c = this.camp, d = Math.hypot(tx - c.x - 1.5, ty - c.y - 1.5); return { baies: 5 + Math.round(d / 4) }; }
-  /** Durée aller-retour (s) d'une expédition. */
-  scoutTime(tx: number, ty: number) { const c = this.camp; return 2 * Math.hypot(tx - c.x - 1.5, ty - c.y - 1.5) / (SCOUT_SPEED * this.walkMult()); }
-  canScout(tx: number, ty: number): { ok: boolean; why?: string } {
-    if (!this.scoutMax()) return { ok: false, why: 'Découvre d\'abord « Éclaireurs » dans le savoir du clan' };
-    if (this.s.scouts.length >= this.scoutMax()) return { ok: false, why: 'Tous les éclaireurs sont partis' };
-    if (tx < 0 || ty < 0 || tx >= W || ty >= H) return { ok: false, why: 'Hors de la carte' };
-    if (!hasAll(this.s.stock, this.scoutCost(tx, ty))) return { ok: false, why: 'Il faut des baies pour le voyage' };
-    return { ok: true };
-  }
-  sendScout(tx: number, ty: number) {
-    if (!this.canScout(tx, ty).ok) return false;
-    pay(this.s.stock, this.scoutCost(tx, ty));
-    const c = this.camp;
-    this.s.scouts.push({ x: c.x + 1.5, y: c.y + 1.5, tx: tx + 0.5, ty: ty + 0.5, ph: 'go', rx: c.x + 1.5, ry: c.y + 1.5 });
-    return true;
-  }
-  private tickScouts(dt: number) {
-    const s = this.s; if (!s.scouts.length) return;
-    const v = SCOUT_SPEED * this.walkMult() * dt, c = this.camp;
-    for (const sc of s.scouts) {
-      const [tx, ty] = sc.ph === 'go' ? [sc.tx, sc.ty] : [c.x + 1.5, c.y + 1.5];
-      const dx = tx - sc.x, dy = ty - sc.y, d = Math.hypot(dx, dy);
-      if (d > v) { sc.x += dx / d * v; sc.y += dy / d * v; } else { sc.x = tx; sc.y = ty; }
-      if (sc.ph === 'go' && Math.hypot(sc.x - sc.rx, sc.y - sc.ry) >= 3) { sc.rx = sc.x; sc.ry = sc.y; this.reveal(sc.x, sc.y, 5); }
-      if (d <= v) { if (sc.ph === 'go') { this.reveal(sc.x, sc.y, 13); sc.ph = 'back'; } else sc.tx = -1; } // tx = -1 : rentré au camp
+  // ------------------------------------------------------------------------------------------ le chef du clan
+  private heroLast: [number, number] | null = null;
+  /** Le chef marche vers (tx, ty) — le centre de la vue — et découvre la carte autour de lui. */
+  moveHero(tx: number, ty: number, dt: number): boolean {
+    const h = this.s.hero, age = HERO[Math.min(HERO.length - 1, this.s.project)];
+    const dx = tx - h.x, dy = ty - h.y, d = Math.hypot(dx, dy);
+    if (!this.heroLast) this.heroLast = [h.x, h.y];
+    let moving = false;
+    if (d > 2) { const v = Math.min(d - 2, age.speed * dt); h.x += dx / d * v; h.y += dy / d * v; moving = true; }
+    h.x = Math.max(1, Math.min(W - 2, h.x)); h.y = Math.max(1, Math.min(H - 2, h.y));
+    if (Math.hypot(h.x - this.heroLast[0], h.y - this.heroLast[1]) >= 2 || !this.isSeen(Math.floor(h.x), Math.floor(h.y))) {
+      this.heroLast = [h.x, h.y];
+      // on ne note le cercle que s'il dévoile du neuf (la sauvegarde reste petite)
+      const r = age.sight; let fresh = false;
+      for (let j = -r; j <= r && !fresh; j += 2) for (let i = -r; i <= r; i += 2) if (i * i + j * j <= r * r && !this.isSeen(Math.floor(h.x + i), Math.floor(h.y + j)) && h.x + i >= 0 && h.y + j >= 0 && h.x + i < W && h.y + j < H) { fresh = true; break; }
+      if (fresh) this.reveal(h.x, h.y, r);
     }
-    if (s.scouts.some(sc => sc.tx === -1)) s.scouts = s.scouts.filter(sc => sc.tx !== -1);
+    return moving;
+  }
+
+  // ------------------------------------------------------------------------------------------ schéma
+  /** Coût total d'un schéma. */
+  planCost(plan: PlanItem[]): Cost { const c: Cost = {}; for (const p of plan) for (const [k, v] of entries(BUILDINGS[p.type].cost)) add(c, k, v); return c; }
+  /**
+   * Lancer les travaux d'un schéma : tout ce qui est payable est posé (dans l'ordre), le reste est rendu.
+   * Renvoie ce qui reste à poser (faute de ressources ou de place).
+   */
+  buildPlan(plan: PlanItem[]): { placed: number; left: PlanItem[] } {
+    let placed = 0; const left: PlanItem[] = [];
+    for (const p of plan) { if (this.place(p.type, p.x, p.y, p.dir)) placed++; else left.push(p); }
+    return { placed, left };
   }
 
   // ------------------------------------------------------------------------------------------ récolte à la main

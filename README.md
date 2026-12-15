@@ -5,15 +5,24 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 **Jouer :** https://rokenw0lf.github.io/jeu-survie-Post-Apo/ (PC et téléphone en paysage, installable comme une appli).
 
 ## Comment jouer
-- Touche une ressource pour la ramasser. Touche un bâtiment pour le voir et l'améliorer.
-- Choisis une catégorie en bas (Récolte, Transport, Ateliers, Clan), puis un bâtiment, et touche la carte : un bâtisseur part du camp le construire.
-- Relie tes bâtiments au camp avec des sentiers (glisse le doigt) ; ce qui arrive au camp entre dans les réserves, dans la limite de leur place.
+- Touche une ressource pour la ramasser. Touche un bâtiment pour voir ce qu'il fait.
+- Choisis une catégorie en bas (Récolte, Transport, Ateliers, Clan), puis un bâtiment, et dessine ton **schéma** sur la carte (glisse le doigt pour les sentiers). Rien n'est construit avant « ▶ Construire » : alors des bâtisseurs partent du camp.
+- Relie tes bâtiments au camp avec des sentiers ; ce qui arrive au camp entre dans les réserves, dans la limite de leur place (des greniers collés au camp en donnent plus).
 - Pendant la construction ou la démolition, déplace la carte avec deux doigts (ou clic droit).
-- Outils : Tourner (touche les bâtiments pour les pivoter), Démolir (choisis une zone, puis valide ; tout est rendu), Explorer (envoie un éclaireur).
-- ✦ Savoir : les découvertes prennent du temps réel et avancent même quand tu ne joues pas. ▤ Production : ce que fabrique ton usine, par minute.
-- Livre au grand projet de l'âge (en haut à droite) pour débloquer la suite.
+- Outils : Tourner (touche un bâtiment ou un élément du schéma), Démolir (choisis une zone, puis valide ; tout est rendu).
+- ✦ Savoir : par rangs, chaque découverte débloque une machine ; les machines plus performantes se posent par-dessus les anciennes.
+- Ton chef suit la vue et découvre la carte : emmène la caméra vers le brouillard.
+- Livre au grand projet de l'âge (en haut à droite) pour avancer.
 
 Commandes PC : clic, clic droit pour déplacer la vue, molette pour zoomer, R pour tourner le bâtiment à poser, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
+
+## Nouveautés 0.7 — Machines, schémas et chef du clan
+- Plus d'améliorations par niveau : le savoir débloque des machines plus performantes (Sentier battu, Chemin de rondins, Camp de bûcherons, Grande carrière…) qu'on pose par-dessus les anciennes, qui travaillent jusqu'au bout du chantier.
+- Les greniers, collés au camp, agrandissent les réserves.
+- L'arbre du savoir avance par rangs, ouverts par le grand projet.
+- On dessine un schéma, puis on lance les travaux : plus de constructions posées par erreur.
+- Le chef du clan suit la caméra et découvre la carte à pied (remplace les éclaireurs).
+- Tout ce qui avait été payé pour les anciennes améliorations est rendu.
 
 ## Nouveautés 0.6 — Bâtisseurs, savoir et exploration
 - Les bâtiments ne sortent plus de terre d'un coup : des bâtisseurs partent du camp et construisent sur place (chantiers, améliorations, démolitions).

@@ -45,9 +45,11 @@ function onReady() {
   };
   document.getElementById('loading')?.remove();
   console.log(`démarrage : monde ${(T1 - T0) | 0} ms, rattrapage ${(T2 - T1) | 0} ms, scène ${(performance.now() - T2) | 0} ms`);
-  if (sim.s.hints.migrated04 && !sim.s.hints.migrated04seen) {
-    sim.s.hints.migrated04seen = true;
-    ui.modal(`<h2>Forge des Âges 0.6</h2><p>Beaucoup de nouveautés : des <b>bâtisseurs</b> construisent maintenant tes bâtiments, un <b>arbre du savoir</b> (✦) remplace les améliorations du clan (tes niveaux sont gardés), la carte est cachée par un <b>brouillard</b> à explorer, et les réserves du camp ont une <b>place limitée</b> (touche le camp pour l'agrandir).</p><p class="muted">Rien n'a été perdu : ce que tu avais en trop reste dans les réserves.</p>`, [['Découvrir', () => {}, true]]);
+  const refund = (sim.s.hints as unknown as Record<string, string>).refund07;
+  if (sim.s.hints.migrated07 && !sim.s.hints.migrated07seen) {
+    sim.s.hints.migrated07seen = true;
+    const r = refund ? Object.entries(JSON.parse(refund) as Record<string, number>).filter(([, v]) => v > 0) : [];
+    ui.modal(`<h2>Forge des Âges 0.7</h2><p>Plus d'améliorations par niveau : le savoir débloque maintenant des <b>machines plus performantes</b> (sentier battu, grande carrière…) qu'on pose par-dessus les anciennes. L'arbre du savoir avance <b>par rangs</b>. On construit d'abord un <b>schéma</b>, puis on lance les travaux. Et ton <b>chef</b> suit la caméra pour découvrir la carte.</p>${r.length ? `<p>Ce que tu avais payé pour les anciennes améliorations t'est rendu :</p><div class="gain">${r.map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${Math.round(v)}</span>`).join('')}</div>` : ''}<p class="muted">Ce que tu avais déjà débloqué reste disponible.</p>`, [['Découvrir', () => {}, true]]);
   } else if (report) ui.offlineReport(report.seconds, report.gained);
   else if (fresh) ui.modal(`<h2>Forge des Âges</h2><p>Ton clan vient de s'installer. Ramasse à la main, puis fais construire des huttes qui travaillent pour toi, relie-les au camp par des sentiers, découvre le savoir et explore la carte.</p><p><b>Premier grand projet : le Feu sacré.</b></p><p class="muted">Ton usine continue de produire quand tu ne joues pas.</p>`, [['Commencer', () => {}, true]]);
 }
@@ -64,7 +66,7 @@ preloadGround(state.seed, Math.ceil(H / 32)).finally(() => {
     sim, world, ready: onReady,
     host: {
       select: (b: Building | null) => ui?.select(b), toast: (m: string) => ui?.toast(m), changed: () => ui?.changed(),
-      removeSel: (n: number) => ui?.removeSel(n), explore: (x: number, y: number) => ui?.explore(x, y),
+      removeSel: (n: number) => ui?.removeSel(n), plan: (n: number) => ui?.plan(n),
       found: (id: PlaceId) => ui?.found(id), tech: (id: TechId) => ui?.tech(id),
     },
   });

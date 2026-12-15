@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **0.6 — Bâtisseurs, savoir et exploration**
+Version en ligne : **0.7 — Machines, schémas et chef du clan**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -8,7 +8,7 @@ Version en ligne : **0.6 — Bâtisseurs, savoir et exploration**
 - [x] Extracteurs posés à côté des ressources (plus il y en a autour, plus ils produisent)
 - [x] Sentiers tracés au doigt : les objets circulent et arrivent au camp
 - [x] Ateliers à recette (2 entrées possibles), tampons d'entrée, sortie orientable
-- [x] Améliorations sur place (niveaux 1 à 3 dans cet âge, ×1,6 vitesse), démolition qui rend tout
+- [x] ~~Améliorations par niveaux~~ remplacées (0.7) par des machines plus performantes posées par-dessus les anciennes ; démolition qui rend tout
 - [x] Grand projet « Le Feu sacré » en 4 étapes (livraisons, chantier du Cercle de pierres rempli par sentiers, offrandes), visible sur la carte
 - [x] Production hors ligne (12 h rattrapées) avec bilan au retour
 - [x] Sauvegarde locale, export / import, sons synthétisés, guide pas à pas
@@ -44,12 +44,21 @@ Version en ligne : **0.6 — Bâtisseurs, savoir et exploration**
 - [x] Menu de construction par catégories (Récolte, Transport, Ateliers, Clan) avec fiche du bâtiment
 - [x] Démolition par zone avec validation (Démolir / Garder / Annuler), pose en ligne au doigt, déplacement à deux doigts
 - [x] Mode Tourner : on touche les bâtiments pour les faire pivoter
-- [x] Réserves du camp limitées, agrandissables (5 niveaux, visibles sur le camp)
-- [x] Arbre du savoir (4 branches, 23 découvertes, de 1 min à 6 h, une à la fois, avance hors ligne)
-- [x] Brouillard, éclaireurs, 6 lieux des anciens à découvrir (bonus permanents ou trésor)
+- [x] Réserves du camp limitées, agrandies par des greniers (0.7)
+- [x] Arbre du savoir (une découverte à la fois, temps réel, avance hors ligne) — réorganisé en rangs en 0.7
+- [x] Brouillard et 6 lieux des anciens à découvrir (bonus permanents ou trésor) — découverts par le chef depuis la 0.7
 - [x] Optimisation : sol gardé sur l'appareil (IndexedDB), arbres affichés seulement près de la caméra, Phaser allégé (−40 %), pas de flou d'interface, mise à jour des textures seulement quand elles changent
 - [ ] Copier-coller de groupes de bâtiments, annuler la dernière action
 - [ ] Choisir ce que filtre un carrefour (tri par ressource)
+
+## 1 quinquies. Machines, schémas, chef (0.7)
+- [x] Plus d'améliorations par niveau ni de bonus globaux : des machines plus performantes (Sentier battu, Chemin de rondins, Camp de bûcherons, Grande carrière, Grand abri, Atelier du maître tailleur, Grand grenier) qui remplacent l'ancienne sur place, sans arrêt de production
+- [x] Greniers collés au camp (ou en chaîne) : plus de place dans les réserves, et ils reçoivent les sentiers comme le camp
+- [x] Savoir en 5 rangs ouverts par les étapes du grand projet, avec prérequis ; chaque découverte débloque une machine ou un bâtisseur
+- [x] Schéma : on dessine, puis « ▶ Construire » ; toucher un élément du schéma l'enlève, Tourner agit aussi sur le schéma
+- [x] Le chef du clan suit la caméra et découvre la carte (à pied, lent à la préhistoire) ; éclaireurs et outil Explorer supprimés
+- [ ] Véhicule du chef à chaque âge (cheval, vélo, dirigeable, vaisseau…)
+- [ ] Garder le schéma en cours dans la sauvegarde
 
 ## 2. Les âges (chacun : nouvelles ressources, machines, améliorations sur place, grand projet)
 - [x] Préhistoire — le Feu sacré

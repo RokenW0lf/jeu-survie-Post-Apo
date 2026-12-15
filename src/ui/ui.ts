@@ -5,8 +5,8 @@
  */
 import { buildingSprite, itemIcon } from '../game/art';
 import {
-  BRANCHES, BUILD_ORDER, BUILDINGS, BuildingId, CAMP_CAP, CAMP_MAX, CATEGORIES, Category, Cost, ITEM_ORDER, ITEMS, ItemId, levelCap, MAX_LEVEL,
-  PLACES, PlaceId, PROJECTS, RESERVE_CAP, speedOf, TECH, TECHS, TechId, upgradeCost,
+  BRANCHES, BUILD_ORDER, BUILDINGS, BuildingId, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
+  PLACES, PlaceId, PROJECTS, RANKS, rankOpen, RESERVE_CAP, TECH, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
@@ -51,15 +51,10 @@ export class Ui {
     if (!t.firstChild) {
       const mk = (id: string, label: string, title: string, fn: () => void) => { const b = document.createElement('button'); b.className = 'tool'; b.id = id; b.innerHTML = label; b.title = title; b.onclick = fn; t.appendChild(b); };
       mk('tHarvest', '<b>✋</b><span>Récolter</span>', 'Toucher une ressource pour la ramasser, un bâtiment pour le voir', () => this.setMode({ kind: 'harvest' }));
-      mk('tRotate', '<b>↻</b><span>Tourner</span>', 'Mode Tourner : touche un bâtiment pour le faire pivoter', () => this.setMode(this.scene.mode.kind === 'rotate' ? { kind: 'harvest' } : { kind: 'rotate' }));
+      mk('tRotate', '<b>↻</b><span>Tourner</span>', 'Mode Tourner : touche un bâtiment (ou un élément du schéma) pour le faire pivoter', () => this.setMode(this.scene.mode.kind === 'rotate' ? { kind: 'harvest' } : { kind: 'rotate' }));
       mk('tRemove', '<b>✖</b><span>Démolir</span>', 'Sélectionne une zone, puis valide. Tout est rendu.', () => this.setMode(this.scene.mode.kind === 'remove' ? { kind: 'harvest' } : { kind: 'remove' }));
-      mk('tExplore', '<b>⌖</b><span>Explorer</span>', 'Envoyer un éclaireur découvrir la carte', () => {
-        if (!this.sim.scoutMax()) { sfx.deny(); this.toast('Découvre d\'abord « Éclaireurs » dans le savoir du clan (✦).'); return; }
-        this.setMode(this.scene.mode.kind === 'explore' ? { kind: 'harvest' } : { kind: 'explore' });
-      });
     }
-    for (const [id, k] of [['tHarvest', 'harvest'], ['tRotate', 'rotate'], ['tRemove', 'remove'], ['tExplore', 'explore']]) $(id).classList.toggle('on', m === k);
-    $('tExplore').classList.toggle('dim', !this.sim.scoutMax());
+    for (const [id, k] of [['tHarvest', 'harvest'], ['tRotate', 'rotate'], ['tRemove', 'remove']]) $(id).classList.toggle('on', m === k);
   }
   private renderCats() {
     const box = $('cats');
@@ -120,26 +115,42 @@ export class Ui {
   // -------------------------------------------------------------------------------------- barre contextuelle
   private ctxKey = '';
   private renderCtx() {
-    const el = $('ctx'), m = this.scene.mode, n = this.scene.removeCount;
-    const key = `${m.kind}|${m.kind === 'build' ? m.type : ''}|${n}|${this.scene.dir}`;
-    if (key === this.ctxKey) return; this.ctxKey = key;
-    const arrows = ['→', '↓', '←', '↑'];
-    let html = '';
-    if (m.kind === 'build') {
-      const k = BUILDINGS[m.type].kind, dirOk = k !== 'path' && k !== 'split' && k !== 'site';
-      html = `<span class="cl">${BUILDINGS[m.type].name}</span>${dirOk ? `<button id="cRot">↻ Sortie ${arrows[this.scene.dir]}</button>` : `<span class="muted">${k === 'path' ? 'Glisse le doigt pour tracer' : ''}</span>`}<button id="cEnd">✕</button>`;
-    } else if (m.kind === 'remove') html = n ? `<span class="cl">${n} sélectionné${n > 1 ? 's' : ''}</span><button id="cOk" class="danger">✓ Démolir</button><button id="cKeep">↺ Garder</button><button id="cClr">✕</button>`
-      : `<span class="cl">Glisse pour choisir une zone, ou touche un à un</span><button id="cEnd">✕</button>`;
-    else if (m.kind === 'rotate') html = `<span class="cl">Touche un bâtiment pour le tourner</span><button id="cEnd">✕</button>`;
-    else if (m.kind === 'explore') html = `<span class="cl">Touche un endroit de la carte à explorer</span><button id="cEnd">✕</button>`;
-    el.innerHTML = html; el.style.display = html ? 'flex' : 'none'; document.body.classList.toggle('ctx', !!html);
-    const on = (id: string, fn: () => void) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
-    on('cRot', () => { this.scene.rotateDir(); sfx.click(); this.renderCtx(); });
-    on('cEnd', () => this.setMode({ kind: 'harvest' }));
-    on('cOk', () => { const k = this.scene.confirmRemove(); this.toast(`${k} élément${k > 1 ? 's' : ''} à démolir : les bâtisseurs s'en occupent, tout sera rendu.`); this.renderCtx(); });
-    on('cKeep', () => { this.scene.keepRemove(); this.toast('Gardé : les démolitions prévues sont annulées.'); this.renderCtx(); });
-    on('cClr', () => { this.scene.clearRemove(); this.renderCtx(); });
+    const el = $('ctx'), m = this.scene.mode, n = this.scene.removeCount, plan = this.scene.plan, s = this.sim.s;
+    const pc = this.sim.planCost(plan), pcs = JSON.stringify(pc);
+    const key = `${m.kind}|${m.kind === 'build' ? m.type : ''}|${n}|${this.scene.dir}|${plan.length}|${pcs}`;
+    if (key !== this.ctxKey) {
+      this.ctxKey = key;
+      const arrows = ['→', '↓', '←', '↑'];
+      let html = '';
+      if (m.kind === 'build') {
+        const k = BUILDINGS[m.type].kind, dirOk = k !== 'path' && k !== 'split' && k !== 'site' && k !== 'grenier';
+        html = `<span class="cl">${BUILDINGS[m.type].name}</span>${dirOk ? `<button id="cRot">↻ Sortie ${arrows[this.scene.dir]}</button>` : ''}`;
+      } else if (m.kind === 'remove') html = n ? `<span class="cl">${n} sélectionné${n > 1 ? 's' : ''}</span><button id="cOk" class="danger">✓ Démolir</button><button id="cKeep">↺ Garder</button><button id="cClr">✕</button>`
+        : `<span class="cl">Glisse pour choisir une zone, ou touche un à un</span>`;
+      else if (m.kind === 'rotate') html = `<span class="cl">Touche un bâtiment pour le tourner</span>`;
+      if (plan.length) html += `<span class="sep"></span><span class="cl">Schéma : ${plan.length}</span><span class="pcost">${costHtml(pc, s.stock) || '<span class="muted">gratuit</span>'}</span><button id="cBuild" class="main">▶ Construire</button><button id="cPlanClr" title="Effacer le schéma">🗑</button>`;
+      else if (m.kind === 'build') html += `<span class="muted">${BUILDINGS[m.type].kind === 'path' ? 'Glisse le doigt pour tracer le schéma' : 'Touche pour placer dans le schéma'}</span>`;
+      if (m.kind !== 'harvest' && !(m.kind === 'remove' && n)) html += `<button id="cEnd" title="Fermer l'outil">✕</button>`;
+      el.innerHTML = html; el.style.display = html ? 'flex' : 'none'; document.body.classList.toggle('ctx', !!html);
+      fillIcons(el);
+      const on = (id: string, fn: () => void) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+      on('cRot', () => { this.scene.rotateDir(); sfx.click(); this.renderCtx(); });
+      on('cEnd', () => this.setMode({ kind: 'harvest' }));
+      on('cOk', () => { const k = this.scene.confirmRemove(); this.toast(`${k} élément${k > 1 ? 's' : ''} à démolir : les bâtisseurs s'en occupent, tout sera rendu.`); this.renderCtx(); });
+      on('cKeep', () => { this.scene.keepRemove(); this.toast('Gardé : les démolitions prévues sont annulées.'); this.renderCtx(); });
+      on('cClr', () => { this.scene.clearRemove(); this.renderCtx(); });
+      on('cBuild', () => {
+        const r = this.scene.buildPlan();
+        if (!r.placed) this.toast('Rien n\'a pu être lancé : il manque des ressources (ou la place est prise).');
+        else this.toast(r.left ? `${r.placed} chantier${r.placed > 1 ? 's' : ''} lancé${r.placed > 1 ? 's' : ''} ; ${r.left} restent dans le schéma (ressources insuffisantes).` : `${r.placed} chantier${r.placed > 1 ? 's' : ''} lancé${r.placed > 1 ? 's' : ''} : les bâtisseurs arrivent.`);
+        this.renderCtx();
+      });
+      on('cPlanClr', () => { this.scene.clearPlan(); sfx.remove(); this.renderCtx(); });
+    }
+    markCosts(el, s.stock);
+    document.getElementById('cBuild')?.classList.toggle('dim', !hasAll(s.stock, pc));
   }
+  plan(_n: number) { this.renderCtx(); }
   removeSel(_n: number) { this.renderCtx(); }
 
   // -------------------------------------------------------------------------------------- rafraîchissement
@@ -207,20 +218,24 @@ export class Ui {
   }
   private twoTimer = 0;
   private renderHint() {
-    const s = this.sim.s, has = (t: BuildingId) => s.buildings.some(b => b.type === t && b.job?.k !== 'build'), placed = (t: BuildingId) => s.buildings.some(b => b.type === t);
+    const s = this.sim.s, fam = (b: Building, t: BuildingId) => BUILDINGS[b.type].family === BUILDINGS[t].family, has = (t: BuildingId) => s.buildings.some(b => fam(b, t) && !(b.job?.k === 'build' && !b.job.to)), placed = (t: BuildingId) => s.buildings.some(b => fam(b, t));
     const m = this.scene.mode;
     let h = '';
-    if (m.kind === 'build' && !s.hints.twoFingers) h = 'Pendant la construction, déplace la carte avec DEUX doigts (ou clic droit).';
+    if (m.kind === 'build' && !s.hints.twoFingers) h = 'Tu dessines un schéma : rien n\'est construit avant « ▶ Construire ». Déplace la carte avec DEUX doigts (ou clic droit).';
+    else if (this.scene.plan.length && !s.hints.planned) h = 'Quand le schéma te plaît, touche « ▶ Construire » : les bâtisseurs partent du camp.';
     else if (!placed('bucheron') && (s.stock.bois || 0) < 6) h = 'Touche les arbres pour ramasser du bois (il en faut 6 pour une hutte de bûcheron).';
-    else if (!placed('bucheron')) h = 'Ouvre 🪓 Récolte en bas, choisis la Hutte de bûcheron et pose-la à la lisière d\'un bois. Un bâtisseur viendra la construire.';
+    else if (!placed('bucheron')) h = 'Ouvre 🪓 Récolte en bas, choisis la Hutte de bûcheron, place-la à la lisière d\'un bois, puis touche « ▶ Construire ».';
     else if (!has('bucheron')) h = 'Un bâtisseur part du camp construire la hutte…';
     else if (!s.hints.hub) h = 'Relie la hutte au camp : 👣 Transport → Sentier, puis glisse le doigt de la hutte jusqu\'au camp. La flèche de la hutte doit donner sur le sentier (outil Tourner).';
     else if (!placed('carriere')) h = 'Il faut de la pierre : pose une Carrière SUR un gisement de pierres (taches grises au sol). Les gisements riches (★★★) sont plus loin.';
-    else if (!s.tech.length && !s.research) h = 'Ouvre ✦ (en haut à gauche) : le savoir du clan. Les découvertes avancent même quand tu ne joues pas.';
+    else if (!s.tech.length && !s.research) h = 'Ouvre ✦ (en haut à gauche) : le savoir du clan. Chaque découverte débloque une machine, et avance même quand tu ne joues pas.';
+    else if (!s.hints.heroMoved) h = 'Ton chef (cape de fourrure) suit la vue : déplace la carte vers le brouillard pour qu\'il aille le découvrir.';
     else if (s.stage === 0 && this.sim.stageDef?.deliver) h = 'Quand le camp a assez de bois et de pierre, livre-les au grand projet (en haut à droite).';
-    else if (s.stage === 1 && !placed('taille')) h = 'Les outils : un Atelier de taille (⚒ Ateliers) reçoit du silex ET du bois par des sentiers, et renvoie des outils.';
+    else if (s.stage >= 1 && !placed('taille') && this.sim.has('silex')) h = 'Les outils : un Atelier de taille (⚒ Ateliers) reçoit du silex ET du bois par des sentiers, et renvoie des outils.';
     else if (this.sim.stageDef?.site && !placed('cercle')) h = 'Grand chantier : pose le Cercle de pierres (⛺ Clan), puis amène-lui les matériaux par des sentiers.';
     const el = $('hint'); if (el.textContent !== h) el.textContent = h; el.style.display = h ? 'block' : 'none';
+    if (s.buildings.length > 3 && s.units.some(u => u.ph !== 'idle')) s.hints.planned = true;
+    if (Math.hypot(s.hero.x - this.sim.camp.x - 1.5, s.hero.y - this.sim.camp.y - 3.5) > 12) s.hints.heroMoved = true;
     if (m.kind === 'build' && !s.hints.twoFingers && !this.twoTimer) this.twoTimer = setTimeout(() => { s.hints.twoFingers = true; }, 6000);
   }
 
@@ -244,23 +259,26 @@ export class Ui {
     }
     if (!b) { el.style.display = 'none'; this.infoKey = ''; return; }
     const d = BUILDINGS[b.type];
-    const key = `${b.id}|${b.level}|${s.stage}|${b.job?.k || ''}`;
+    const key = `${b.id}|${b.type}|${s.stage}|${b.job?.k || ''}|${b.job?.to || ''}|${s.tech.length}`;
     if (force || key !== this.infoKey) {
       this.infoKey = key;
-      const lvl = b.type === 'camp' ? `<span class="lv">Réserves niv. ${b.level}</span>` : d.kind === 'site' ? '' : `<span class="lv">Niv. ${b.level}${'★'.repeat(b.level)}</span>`;
-      let up = '';
-      if (b.type === 'camp') up = b.level >= CAMP_MAX ? '<p class="muted">Réserves au maximum pour cet âge.</p>' : `<div class="uprow"><button id="iUp" class="main">Agrandir les réserves → ${fmt(Math.round(CAMP_CAP[b.level] * this.sim.cap() / CAMP_CAP[b.level - 1]))}</button><span id="iUpC"></span></div>`;
-      else if (d.kind !== 'site') up = b.level >= MAX_LEVEL ? '<p class="muted">Niveau maximal de cet âge.</p>' :
-        `<div class="uprow"><button id="iUp" class="main">Améliorer → niv. ${b.level + 1} (×${(speedOf(b.level + 1) / speedOf(b.level)).toFixed(1).replace('.', ',')})</button><span id="iUpC"></span></div>`;
+      const lvl = d.tier > 1 ? `<span class="lv">${'★'.repeat(d.tier)}</span>` : '';
+      // machines plus performantes de la même famille, déjà découvertes : on peut les poser par-dessus
+      const better = BUILD_ORDER.filter(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier && this.sim.unlocked(t));
+      let up = b.job ? '' : better.map(t => `<div class="uprow"><button class="main" data-rep="${t}">↑ Remplacer par : ${BUILDINGS[t].name}</button>${costHtml(BUILDINGS[t].cost, s.stock)}</div>`).join('');
+      if (!up && !b.job) { const next = BUILD_ORDER.find(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier); if (next) up = `<p class="muted">Plus tard : ${BUILDINGS[next].name} (savoir rang ${TECH[BUILDINGS[next].tech!].rank}).</p>`; }
+      if (b.type === 'camp') up = `<p class="muted">${this.sim.has('grenier') ? 'Pose des Greniers collés au camp (⛺ Clan) pour agrandir les réserves.' : 'Plus tard : des greniers pour agrandir les réserves (savoir rang 3).'}</p>`;
       const canDel = this.sim.canRemove(b);
-      el.innerHTML = `<div class="ih"><b>${d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p><div id="iJob"></div><div id="iDetail"></div>${b.job ? '' : up}
+      el.innerHTML = `<div class="ih"><b>${d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p><div id="iJob"></div><div id="iDetail"></div>${up}
         ${canDel ? `<div class="row">${b.job?.k === 'del' ? '<button id="iKeep">↺ Garder</button>' : '<button id="iDel">✖ Démolir</button>'}</div>` : ''}`;
       el.style.display = 'block';
       $('iClose').onclick = () => this.scene.select(null);
-      const iu = document.getElementById('iUp'); if (iu) iu.onclick = () => {
-        if (this.sim.upgrade(b!)) { sfx.upgrade(); this.toast(b!.type === 'camp' ? 'Un bâtisseur va agrandir les réserves.' : 'Un bâtisseur va faire l\'amélioration.'); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); }
-        else { sfx.deny(); this.toast(this.sim.canUpgrade(b!).why || ''); }
-      };
+      el.querySelectorAll<HTMLButtonElement>('button[data-rep]').forEach(bt => bt.onclick = () => {
+        const t = bt.dataset.rep as BuildingId, c = this.sim.canPlace(t, b!.x, b!.y);
+        if (!c.ok) { sfx.deny(); this.toast(c.why || ''); return; }
+        this.sim.place(t, b!.x, b!.y, b!.dir); sfx.place(); this.toast(`Un bâtisseur va poser : ${BUILDINGS[t].name}. L'ancien travaille jusqu'au bout.`);
+        this.scene.syncBuildings(); this.changed(); this.renderInfo(true);
+      });
       const idl = document.getElementById('iDel'); if (idl) idl.onclick = () => { this.sim.markRemove(b!); sfx.remove(); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
       const ik = document.getElementById('iKeep'); if (ik) ik.onclick = () => { this.sim.unmarkRemove(b!); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
     }
@@ -268,13 +286,11 @@ export class Ui {
     let job = '';
     if (b.job) {
       const f = Math.floor((1 - b.job.w / b.job.total) * 100), busy = s.units.some(u => u.job === b!.id && u.ph === 'work');
-      job = `<p class="job">${{ build: 'Chantier', up: b.type === 'camp' ? 'Agrandissement' : 'Amélioration', del: 'Démolition' }[b.job.k]} : ${f} % · ${busy ? 'un bâtisseur travaille' : 'en attente d\'un bâtisseur'}</p>`;
+      job = `<p class="job">${b.job.to ? `Remplacement par ${BUILDINGS[b.job.to].name}` : b.job.k === 'build' ? 'Chantier' : 'Démolition'} : ${f} % · ${busy ? 'un bâtisseur travaille' : 'en attente d\'un bâtisseur'}</p>${b.job.to ? '<button id="iCancelRep">Annuler le remplacement</button>' : ''}`;
     }
     setHtml(document.getElementById('iJob'), job);
+    const icr = document.getElementById('iCancelRep'); if (icr) icr.onclick = () => { this.sim.cancelReplace(b!); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
     setHtml(document.getElementById('iDetail'), this.detailHtml(b));
-    const c = document.getElementById('iUpC');
-    if (c) setHtml(c, b.type === 'camp' || b.level < levelCap(s.stage) ? costHtml(this.sim.canUpgrade(b).cost || upgradeCost(b.type, b.level), s.stock) : `<span class="muted">${this.sim.canUpgrade(b).why}</span>`);
-    document.getElementById('iUp')?.classList.toggle('dim', !this.sim.canUpgrade(b).ok);
     markCosts(el, s.stock);
   }
   private recipeHtml(t: BuildingId) {
@@ -288,13 +304,14 @@ export class Ui {
     const why = !b.job && b.why && (b.stall || 0) > 2.5 ? `<p class="warn">${b.why === 'full' ? '■ À l\'arrêt : la sortie est pleine (rien ne part, ou le camp est plein).' : '? À l\'arrêt : il manque des matières premières.'}</p>` : '';
     if (d.kind === 'extractor') return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${why}`;
     if (d.kind === 'machine') { const r = d.recipe!; return `${this.recipeHtml(b.type)}<p class="muted">${dec(this.sim.rate(b) * 60)} / min · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}</p>${why}`; }
-    if (d.kind === 'path') return `<p>Vitesse ×${dec(speedOf(b.level) * this.sim.mult('path'))}${b.item ? ` · porte <i data-ic="${b.item}"></i>` : ''}</p>`;
+    if (d.kind === 'path') return `<p>Vitesse : ${dec((d.speed || 1) * this.sim.mult('path'))} case/s${b.item ? ` · porte <i data-ic="${b.item}"></i>` : ''}</p>`;
     if (d.kind === 'split') return `<p>Répartit à tour de rôle entre les 3 autres côtés.${b.item ? ` Porte <i data-ic="${b.item}"></i>` : ''}</p>`;
-    if (d.kind === 'store') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${RESERVE_CAP * b.level} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${why}`; }
+    if (d.kind === 'grenier') return `<p>${this.sim.linkedGreniers().has(b) ? `Relié au camp : +${d.room} de place.` : '<span class="warn">Pas relié au camp : colle-le au camp ou à un grenier relié.</span>'}</p>`;
+    if (d.kind === 'store') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${RESERVE_CAP} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${why}`; }
     if (d.kind === 'site') { const st = this.sim.stageDef; return st?.site ? `<p>${(Object.entries(st.site.need) as [ItemId, number][]).map(([k, v]) => `<i data-ic="${k}"></i> ${s.delivered[k] || 0}/${v}`).join(' · ')}</p>` : '<p>Le cercle est levé. Le feu sacré y brûle.</p>'; }
     if (d.kind === 'hub') {
       const work = s.units.filter(u => u.ph === 'work' || u.ph === 'go').length;
-      return `<p>Place : <b>${fmt(this.sim.cap())}</b> par ressource. Bâtisseurs : <b>${s.units.length}</b> (${work} au travail) · travaux en attente : ${this.sim.pendingJobs()}</p>`;
+      return `<p>Place : <b>${fmt(this.sim.cap())}</b> par ressource (${this.sim.linkedGreniers().size} grenier${this.sim.linkedGreniers().size > 1 ? 's' : ''}). Bâtisseurs : <b>${s.units.length}</b> (${work} au travail) · travaux en attente : ${this.sim.pendingJobs()}</p>`;
     }
     return '';
   }
@@ -321,7 +338,7 @@ export class Ui {
     const full = ITEM_ORDER.filter(k => (s.stock[k] || 0) >= cap);
     this.modal(`<h2>Pendant ton absence</h2><p class="muted">Ton clan a travaillé ${dur(seconds)}${seconds >= 12 * 3600 ? ' (au plus 12 h comptées)' : ''}.</p>
       ${list.length ? `<div class="gain">${list.map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${fmt(v)}</span>`).join('')}</div>` : '<p>Rien n\'est arrivé au camp : relie tes bâtiments au camp par des sentiers.</p>'}
-      ${full.length ? `<p class="warn">Réserves pleines : ${full.map(k => ITEMS[k].name.toLowerCase()).join(', ')}. Agrandis-les en touchant le camp.</p>` : ''}
+      ${full.length ? `<p class="warn">Réserves pleines : ${full.map(k => ITEMS[k].name.toLowerCase()).join(', ')}. Des greniers collés au camp donnent plus de place.</p>` : ''}
       ${s.research ? `<p>✦ Découverte en cours : <b>${TECH[s.research.id].name}</b> (${Math.floor(s.research.t / TECH[s.research.id].time * 100)} %)</p>` : ''}`,
     [['Reprendre', () => {}, true]]);
   }
@@ -337,22 +354,15 @@ export class Ui {
     this.toast(`✦ Découverte terminée : ${t.name}${b ? ` — ${BUILDINGS[b].name} disponible` : ''}`, 4500);
     if (this.modalTick) this.modalTick();
   }
-  explore(x: number, y: number) {
-    const c = this.sim.canScout(x, y);
-    if (!c.ok) { sfx.deny(); this.toast(c.why!); return; }
-    const cost = this.sim.scoutCost(x, y);
-    this.modal(`<h2>Envoyer un éclaireur ?</h2><p>Il part du camp vers ce point en dévoilant la carte, puis revient. Aller-retour : <b>${dur(this.sim.scoutTime(x, y))}</b> (il continue même si tu quittes le jeu).</p><div class="row">${costHtml(cost, this.sim.s.stock)}</div>`,
-      [['Envoyer', () => { if (this.sim.sendScout(x, y)) { sfx.deliver(); this.toast('L\'éclaireur est parti.'); this.setMode({ kind: 'harvest' }); this.changed(); } }, true], ['Annuler', () => {}]]);
-  }
-
   // -------------------------------------------------------------------------------------- savoir du clan
   private openTech() {
     const m = $('modal'), s = this.sim.s;
     m.innerHTML = `<div class="mbox wide"><h2>Savoir du clan <span class="x" id="uClose">✕</span></h2>
-      <p class="muted">Chaque découverte coûte des ressources et du temps. Une seule à la fois ; elle avance même quand tu ne joues pas.</p>
+      <p class="muted">Le savoir avance par rangs : chaque étape du grand projet ouvre le rang suivant, et chaque découverte en demande d'autres avant elle. Une seule à la fois ; elle avance même quand tu ne joues pas.</p>
       <div id="tRun"></div>
-      <div class="tree">${BRANCHES.map(br => `<div class="branch"><h3>${br.name}</h3>${TECHS.filter(t => t.branch === br.id).map(t => `
-        <button class="tc" data-t="${t.id}"><b>${t.name}</b><span class="muted">${t.desc}</span><span class="tcost">${costHtml(t.cost, s.stock)}</span><span class="tt">⏱ ${dur(t.time)}</span><span class="ts"></span></button>`).join('')}</div>`).join('')}</div></div>`;
+      <div class="tree"><div class="rk"></div>${BRANCHES.map(br => `<h3>${br.name}</h3>`).join('')}
+      ${Array.from({ length: RANKS }, (_, i) => i + 1).map(r => `<div class="rk ${rankOpen(r, s.stage, s.project) ? '' : 'shut'}"><b>${r}</b><span>${r === 1 ? 'début' : `étape ${r}`}</span></div>${BRANCHES.map(br => `<div class="cell">${TECHS.filter(t => t.branch === br.id && t.rank === r).map(t => `
+        <button class="tc" data-t="${t.id}"><b>${t.name}</b><span class="muted">${t.desc}</span>${t.req.length ? `<span class="treq">après : ${t.req.map(q => TECH[q].name).join(', ')}</span>` : ''}<span class="tcost">${costHtml(t.cost, s.stock)}</span><span class="tt">⏱ ${dur(t.time)}</span><span class="ts"></span></button>`).join('')}</div>`).join('')}`).join('')}</div></div>`;
     fillIcons(m); m.style.display = 'flex';
     $('uClose').onclick = () => this.closeModal();
     m.onclick = e => { if (e.target === m) this.closeModal(); };
