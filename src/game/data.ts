@@ -250,9 +250,9 @@ export const TECHS: TechDef[] = [
   { id: 'familles4', name: 'Maisons de maître', desc: 'Débloque la Maison de maître (14 villageois).', branch: 'clan', rank: 9, cost: { baies: 5000, poterie: 600, outilb: 150 }, req: ['familles3'] },
   // --- âges à venir (visibles en « ? » : de quoi rêver)
   { id: 'voile', name: 'La voile', desc: 'Un bateau à voile pour ton chef : rapide sur l\'eau, et bientôt vers d\'autres rivages.', branch: 'chef', rank: 18, cost: {}, req: ['pirogue'] },
-  { id: 'ballon', name: 'Le ballon', desc: 'Ton chef survole les montagnes en ballon.', branch: 'chef', rank: 26, cost: {}, req: ['voile'] },
-  { id: 'avion', name: 'L\'avion', desc: 'Ton chef traverse le monde en avion.', branch: 'chef', rank: 34, cost: {}, req: ['ballon'] },
-  { id: 'vaisseau', name: 'Le vaisseau', desc: 'Ton chef quitte la planète.', branch: 'chef', rank: 66, cost: {}, req: ['avion'] },
+  { id: 'ballon', name: 'Le ballon', desc: 'Ton chef survole les montagnes en ballon.', branch: 'chef', rank: 34, cost: {}, req: ['voile'] },
+  { id: 'avion', name: 'L\'avion', desc: 'Ton chef traverse le monde en avion.', branch: 'chef', rank: 42, cost: {}, req: ['ballon'] },
+  { id: 'vaisseau', name: 'Le vaisseau', desc: 'Ton chef quitte la planète.', branch: 'chef', rank: 82, cost: {}, req: ['avion'] },
 ];
 export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [t.id, t])) as Record<TechId, TechDef>;
 /** Place de chaque découverte dans l'arbre affiché (son « parent » visuel) ; les autres prérequis sont en pointillés. */
@@ -266,8 +266,8 @@ export const BRANCHES: { id: Branch; name: string }[] = [
 ];
 export const RANKS = 9;
 /** Rangs de chaque âge : la préhistoire a les rangs 1 à 5, l'âge du bronze 6 à 9. */
-export const AGE_RANKS = [{ first: 1, last: 5 }, { first: 6, last: 9 }, ...Array.from({ length: 8 }, (_, i) => ({ first: 10 + i * 8, last: 17 + i * 8 }))];
-export const AGE_NAMES = ['la préhistoire', 'l\'âge du bronze', 'l\'âge du fer', 'le Moyen Âge', 'l\'âge de la vapeur', 'l\'âge du pétrole', 'l\'âge de l\'électricité', 'l\'âge de l\'atome', 'l\'âge du numérique', 'l\'âge de l\'espace'];
+export const AGE_RANKS = [{ first: 1, last: 5 }, { first: 6, last: 9 }, ...Array.from({ length: 12 }, (_, i) => ({ first: 10 + i * 8, last: 17 + i * 8 }))];
+export const AGE_NAMES = ['la préhistoire', 'l\'âge du bronze', 'l\'âge du fer', 'le Moyen Âge', 'la Renaissance', 'l\'âge de la vapeur', 'l\'âge du pétrole', 'l\'âge de l\'électricité', 'l\'âge de l\'atome', 'l\'âge du numérique', 'l\'ère néo', 'l\'âge de l\'espace', 'l\'âge des étoiles', 'l\'âge de l\'impossible'];
 export const ageOfRank = (rank: number) => AGE_RANKS.findIndex(a => rank >= a.first && rank <= a.last);
 /** Un rang du savoir s'ouvre avec l'étape correspondante du grand projet (rang 1 dès le début). */
 export const rankOpen = (rank: number, stage: number, project: number) => {

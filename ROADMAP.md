@@ -102,12 +102,25 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [ ] chariots, ponts de pierre plus longs, embellissement du bourg
 - [ ] Âge du fer — la cité fortifiée
 - [ ] Moyen Âge — la cathédrale (moulins à eau, guildes)
-- [ ] Steampunk — la première locomotive (vapeur, charbon, rails)
-- [ ] Pétrole — la raffinerie (derricks, moteurs à explosion, camions, premiers avions)
+- [ ] Renaissance — le grand observatoire (horlogerie, imprimerie, engrenages de précision)
+- [ ] Vapeur (steampunk) — la première locomotive (chaudières, laiton, rails, dirigeables)
+- [ ] Pétrole (dieselpunk) — la raffinerie (derricks, moteurs à explosion, camions, oléoducs, premiers avions)
 - [ ] Électricité — la centrale et le réseau électrique
 - [ ] Atome — le réacteur
-- [ ] Numérique — le grand calculateur (usine automatisée par programmes)
-- [ ] Espace — satellite, puis vaisseau qui quitte la planète
+- [ ] Numérique — le grand calculateur (usine pilotée par programmes)
+- [ ] Ère néo (cyberpunk) — l'arcologie (robots, drones, nanomatériaux, mégastructures)
+- [ ] Espace — satellite, base orbitale, puis vaisseau qui quitte la planète
+- [ ] Âge des étoiles (sci-fi) — la sphère de Dyson (énergie d'une étoile, antimatière, téléporteurs de marchandises)
+- [ ] Âge de l'impossible — la porte du temps (matière programmable, portails, l'usine qui se construit seule ; fin du jeu ouverte)
+
+### Âges annexes (facultatifs)
+Des civilisations perdues, découvertes par leurs ruines. On les étudie à côté de l'âge en cours : elles donnent des bâtiments, des recettes alternatives ou des bonus utiles, jamais indispensables pour avancer.
+- [ ] Les Automates (clockpunk) — machines à ressorts sans carburant, ouvriers mécaniques
+- [ ] L'Alchimie — transmutations, recettes alternatives (convertir un surplus en ressource rare)
+- [ ] L'Atlantide — technologie de l'eau : construire sur l'eau, courants qui transportent
+- [ ] Le Biopunk — bâtiments vivants qui poussent et se réparent, nourriture abondante
+- [ ] Le Solarpunk — énergie propre, jardins productifs, villages plus heureux
+- [ ] Les Bâtisseurs de monolithes (sci-fi ancienne) — artefacts qui annoncent l'âge de l'impossible
 
 ## 3. Monde et durée
 - [ ] Carte qui s'agrandit avec les âges (régions à ouvrir, gisements lointains)
