@@ -249,10 +249,10 @@ export const TECHS: TechDef[] = [
   { id: 'soufflets', name: 'Soufflets de peau', desc: 'Débloque la Grande fonderie.', branch: 'ateliers', rank: 9, cost: { outilb: 300, corde: 600, bronze: 500 }, req: ['forge'] },
   { id: 'familles4', name: 'Maisons de maître', desc: 'Débloque la Maison de maître (14 villageois).', branch: 'clan', rank: 9, cost: { baies: 5000, poterie: 600, outilb: 150 }, req: ['familles3'] },
   // --- âges à venir (visibles en « ? » : de quoi rêver)
-  { id: 'voile', name: 'La voile', desc: 'Un bateau à voile pour ton chef : rapide sur l\'eau, et bientôt vers d\'autres rivages.', branch: 'chef', rank: 10, cost: {}, req: ['pirogue'] },
-  { id: 'ballon', name: 'Le ballon', desc: 'Ton chef survole les montagnes en ballon.', branch: 'chef', rank: 18, cost: {}, req: ['voile'] },
-  { id: 'avion', name: 'L\'avion', desc: 'Ton chef traverse le monde en avion.', branch: 'chef', rank: 26, cost: {}, req: ['ballon'] },
-  { id: 'vaisseau', name: 'Le vaisseau', desc: 'Ton chef quitte la planète.', branch: 'chef', rank: 34, cost: {}, req: ['avion'] },
+  { id: 'voile', name: 'La voile', desc: 'Un bateau à voile pour ton chef : rapide sur l\'eau, et bientôt vers d\'autres rivages.', branch: 'chef', rank: 18, cost: {}, req: ['pirogue'] },
+  { id: 'ballon', name: 'Le ballon', desc: 'Ton chef survole les montagnes en ballon.', branch: 'chef', rank: 26, cost: {}, req: ['voile'] },
+  { id: 'avion', name: 'L\'avion', desc: 'Ton chef traverse le monde en avion.', branch: 'chef', rank: 34, cost: {}, req: ['ballon'] },
+  { id: 'vaisseau', name: 'Le vaisseau', desc: 'Ton chef quitte la planète.', branch: 'chef', rank: 66, cost: {}, req: ['avion'] },
 ];
 export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [t.id, t])) as Record<TechId, TechDef>;
 /** Place de chaque découverte dans l'arbre affiché (son « parent » visuel) ; les autres prérequis sont en pointillés. */
@@ -266,8 +266,8 @@ export const BRANCHES: { id: Branch; name: string }[] = [
 ];
 export const RANKS = 9;
 /** Rangs de chaque âge : la préhistoire a les rangs 1 à 5, l'âge du bronze 6 à 9. */
-export const AGE_RANKS = [{ first: 1, last: 5 }, { first: 6, last: 9 }, { first: 10, last: 17 }, { first: 18, last: 25 }, { first: 26, last: 33 }, { first: 34, last: 41 }];
-export const AGE_NAMES = ['la préhistoire', 'l\'âge du bronze', 'l\'âge du fer', 'l\'âge de la vapeur', 'l\'âge de l\'électricité', 'l\'âge de l\'espace'];
+export const AGE_RANKS = [{ first: 1, last: 5 }, { first: 6, last: 9 }, ...Array.from({ length: 8 }, (_, i) => ({ first: 10 + i * 8, last: 17 + i * 8 }))];
+export const AGE_NAMES = ['la préhistoire', 'l\'âge du bronze', 'l\'âge du fer', 'le Moyen Âge', 'l\'âge de la vapeur', 'l\'âge du pétrole', 'l\'âge de l\'électricité', 'l\'âge de l\'atome', 'l\'âge du numérique', 'l\'âge de l\'espace'];
 export const ageOfRank = (rank: number) => AGE_RANKS.findIndex(a => rank >= a.first && rank <= a.last);
 /** Un rang du savoir s'ouvre avec l'étape correspondante du grand projet (rang 1 dès le début). */
 export const rankOpen = (rank: number, stage: number, project: number) => {
@@ -277,7 +277,8 @@ export const rankOpen = (rank: number, stage: number, project: number) => {
 /** « étape 3 de la préhistoire », « début de l'âge du bronze »… */
 export const rankLabel = (rank: number) => {
   const a = Math.max(0, ageOfRank(rank)), k = rank - AGE_RANKS[a].first, age = AGE_NAMES[a];
-  return k === 0 ? `début de ${age}` : `étape ${k + 1} de ${age}`;
+  const de = age.startsWith('le ') ? `du ${age.slice(3)}` : `de ${age}`; // « du Moyen Âge »
+  return k === 0 ? `début ${de}` : `étape ${k + 1} ${de}`;
 };
 /** « au début de l'âge du bronze », « à l'étape 3 de la préhistoire ». */
 export const rankWhen = (rank: number) => { const l = rankLabel(rank); return l.startsWith('début') ? `au ${l}` : `à l'${l}`; };

@@ -6,7 +6,7 @@
 import { buildingSprite, itemIcon, pathSprite, personSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
-  ageOfRank, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
+  ageOfRank, AGE_NAMES, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
@@ -505,7 +505,7 @@ export class Ui {
           if (st !== 'done') {
             const req = [{ text: `Rang ${t.rank} : ${rankLabel(t.rank)}`, ok: rankOpen(t.rank, s.stage, s.project) }, ...t.req.map(r => ({ text: TECH[r].name, ok: this.sim.has(r) }))];
             html += `<ul class="treq2">${req.map(r => `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? '✓' : '✗'} ${r.text}</li>`).join('')}</ul>
-              ${!Object.keys(t.cost).length ? `<p class="muted">Arrive avec ${rankLabel(t.rank).replace(/^(début|étape \d+) de /, '')}.</p>` : `<div class="tpay" id="ttPay"></div>
+              ${!Object.keys(t.cost).length ? `<p class="muted">Arrive avec ${AGE_NAMES[Math.max(0, ageOfRank(t.rank))]}.</p>` : `<div class="tpay" id="ttPay"></div>
               <div class="bar" id="ttBar"><div></div></div>
               <button id="ttGo" class="main">Apporter ce que j'ai</button>
               ${st === 'run' ? '<p class="muted" style="margin-top:6px">✦ Choisie : le surplus du camp va vers elle.</p>' : '<button id="ttFocus">Choisir (le surplus du camp ira ici)</button>'}`}`;

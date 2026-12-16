@@ -89,7 +89,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [ ] Carte plus large : aujourd'hui 192 × 192 avec une vallée ronde. Idée : chaque âge ouvre un col dans la muraille de montagnes vers de nouvelles régions (autres biomes, nouveaux gisements). Le monde doit rester identique sous les anciennes parties (version de génération dans la sauvegarde).
 - [ ] Recettes de plus en plus complexes à chaque âge, à la Satisfactory : produits intermédiaires (plaques, engrenages, tiges…), recettes à 2-3 entrées, chaînes longues ; recettes alternatives à découvrir (ruines ?).
 - [ ] Creuser les montagnes aux âges modernes : tunnels (vapeur, dynamite), puis percer et aplanir ; les mines profondes donnent de nouveaux minerais.
-- [ ] Réseaux de véhicules pour les longues distances, en plus des sentiers : charrettes et routes (fer / Moyen Âge), trains avec rails, gares et aiguillages (vapeur), camions (électricité), avions et drones entre régions, fusées (espace). Ils relient les avant-postes et les régions ouvertes par les cols.
+- [ ] Réseaux de véhicules pour les longues distances, en plus des sentiers : charrettes et routes (fer / Moyen Âge), trains avec rails, gares et aiguillages (vapeur), camions, oléoducs et premiers avions (pétrole), trains électriques (électricité), drones (numérique), fusées (espace). Ils relient les avant-postes et les régions ouvertes par les cols.
 - [ ] Plus tard : vrais nouveaux camps (avant-postes avec leur propre stock et territoire) si le besoin se fait sentir ; transports des villageois aux âges suivants (bateau, rail…).
 - [ ] Plus tard : machines de production sur plusieurs cases aux âges avancés.
 
@@ -103,8 +103,11 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [ ] Âge du fer — la cité fortifiée
 - [ ] Moyen Âge — la cathédrale (moulins à eau, guildes)
 - [ ] Steampunk — la première locomotive (vapeur, charbon, rails)
-- [ ] Électricité — le dirigeable géant / la centrale
-- [ ] Atome, numérique, espace — satellite, puis vaisseau qui quitte la planète
+- [ ] Pétrole — la raffinerie (derricks, moteurs à explosion, camions, premiers avions)
+- [ ] Électricité — la centrale et le réseau électrique
+- [ ] Atome — le réacteur
+- [ ] Numérique — le grand calculateur (usine automatisée par programmes)
+- [ ] Espace — satellite, puis vaisseau qui quitte la planète
 
 ## 3. Monde et durée
 - [ ] Carte qui s'agrandit avec les âges (régions à ouvrir, gisements lointains)
