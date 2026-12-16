@@ -16,6 +16,12 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 
 Commandes PC : clic, clic droit pour déplacer la vue, molette pour zoomer, R pour tourner le bâtiment à poser, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
 
+## Nouveautés 0.9 — Le monde et le camp
+- Des montagnes ferment la vallée et la découpent : infranchissables et inconstructibles à cet âge.
+- Le chef ne passe ni la montagne ni l'eau profonde ; il traverse l'eau peu profonde à gué, lentement.
+- Le camp grandit en niveaux (Campement, Hameau, Village) : touche-le, remplis les prérequis, et le territoire s'agrandit (on construit et on explore plus loin).
+- Nouveau savoir du clan façon Mindustry : un arbre de cases à faire glisser, avec la fiche de chaque découverte.
+
 ## Nouveautés 0.8 — Logistique
 - Sortie du camp : collée au camp (ou à un grenier relié), elle sort la ressource choisie des réserves. On peut enfin fabriquer avec ce qui est en stock.
 - Croisement : deux sentiers se croisent sans mélanger leurs objets.

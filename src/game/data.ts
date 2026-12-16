@@ -98,7 +98,17 @@ export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', '
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 export const canReplace = (from: BuildingId, to: BuildingId) => from !== to && BUILDINGS[from].family === BUILDINGS[to].family;
 export const RESERVE_CAP = 30;  // objets dans une réserve
-export const CAMP_BASE = 150;   // place de base des réserves du camp, par ressource
+/**
+ * Le camp grandit avec les âges : on l'agrandit en le touchant, quand ses prérequis sont remplis (étape du grand
+ * projet, découvertes, ressources). Chaque niveau élargit le territoire (où l'on peut construire et où le chef
+ * peut aller), donne de la place dans les réserves et un bâtisseur.
+ */
+export interface CampLevel { name: string; radius: number; base: number; builders: number; stage: number; tech: TechId[]; cost: Cost; work: number }
+export const CAMP_LEVELS: CampLevel[] = [
+  { name: 'Campement', radius: 36, base: 150, builders: 0, stage: 0, tech: [], cost: {}, work: 0 },
+  { name: 'Hameau', radius: 56, base: 300, builders: 1, stage: 1, tech: ['familles'], cost: { bois: 150, pierre: 100, outil: 20 }, work: 40 },
+  { name: 'Village', radius: 80, base: 600, builders: 1, stage: 3, tech: ['grenier', 'fibres'], cost: { bois: 400, pierre: 300, outil: 60, corde: 30 }, work: 90 },
+];
 
 /** Grand projet de l'âge : étapes de livraison au camp, ou chantier à remplir par des sentiers. */
 export interface Stage {
@@ -159,6 +169,10 @@ export const TECHS: TechDef[] = [
   { id: 'familles3', name: 'Un grand clan', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 5, cost: { bois: 500, baies: 300, poterie: 30 }, time: 3 * HR, req: ['familles2', 'grenier2'] },
 ];
 export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [t.id, t])) as Record<TechId, TechDef>;
+/** Place de chaque découverte dans l'arbre affiché (son « parent » visuel) ; les autres prérequis sont en pointillés. */
+export const TECH_PARENT: Partial<Record<TechId, string>> = {
+  chemins: 'b:sentier', silex: 'b:carriere', familles: 'root', hache: 'b:bucheron', paniers: 'b:cueilleur', rondins: 'battu', familles3: 'familles2',
+};
 export const BRANCHES: { id: Branch; name: string }[] = [
   { id: 'transport', name: 'Transport' }, { id: 'recolte', name: 'Récolte' }, { id: 'ateliers', name: 'Ateliers' }, { id: 'clan', name: 'Clan' },
 ];

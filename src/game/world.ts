@@ -11,7 +11,9 @@ import { NodeId, PLACE_IDS, PlaceId } from './data';
 import { fbm, hash2, vnoise } from './rng';
 
 export const W = 192, H = 192, TILE = 16;
-export type Ground = 0 | 1 | 2 | 3 | 4 | 5; // herbe, terre sèche, sable, eau peu profonde, eau profonde, prairie sombre
+export type Ground = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7; // herbe, terre sèche, sable, eau peu profonde, eau profonde, prairie sombre, montagne, sommet
+/** Rayon de la vallée de la préhistoire : au-delà, des montagnes qu'on ne franchira qu'aux âges suivants. */
+export const VALLEY_R = 84;
 export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile'];
 /** Gisements posés au sol (tout sauf l'arbre). */
 export const isDeposit = (n: NodeId | null) => !!n && n !== 'arbre';
@@ -25,6 +27,11 @@ export interface World {
   places: { id: PlaceId; x: number; y: number }[];
 }
 export const isWater = (g: number) => g === 3 || g === 4;
+export const isMountain = (g: number) => g === 6 || g === 7;
+/** Infranchissable à pied et inconstructible à cet âge : l'eau et la montagne. */
+export const isBlocked = (g: number) => isWater(g) || isMountain(g);
+/** Le chef ne passe ni la montagne ni l'eau profonde ; il traverse l'eau peu profonde à gué, lentement. */
+export const heroBlocked = (g: number) => g === 4 || isMountain(g);
 
 export function generate(seed: number): World {
   const ground = new Uint8Array(W * H), node = new Uint8Array(W * H), rich = new Uint8Array(W * H);
@@ -38,7 +45,17 @@ export function generate(seed: number): World {
     const dry = fbm(x / 26, y / 26, seed + 3), dark = fbm(x / 20, y / 20, seed + 4);
     ground[i] = wet > 0.05 ? 4 : wet > 0 ? 3 : wet > -0.022 ? 2 : dry > 0.62 ? 1 : dark > 0.6 ? 5 : 0;
   }
-  const free = (x: number, y: number) => x > 1 && y > 1 && x < W - 2 && y < H - 2 && !isWater(ground[y * W + x]) && !node[y * W + x] && Math.hypot(x - cx, y - cy) > 8;
+  // montagnes : les murs de la vallée (tout autour, au loin) et quelques chaînes à l'intérieur, jamais près du camp.
+  // Les rivières gardent leur lit (gorges).
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, dC = Math.hypot(x - cx, y - cy);
+    if (isWater(ground[i]) || dC < 30) continue;
+    const wall = dC - (VALLEY_R + (fbm(x / 18, y / 18, seed + 41) - 0.5) * 14);
+    const ridge = 1 - Math.abs(fbm(x / 34, y / 34, seed + 40) * 2 - 1);
+    const inner = ridge - 0.9 + (fbm(x / 9, y / 9, seed + 42) - 0.5) * 0.08 - Math.max(0, 40 - dC) * 0.004;
+    if (wall > 0 || inner > 0) ground[i] = wall > 6 || inner > 0.045 ? 7 : 6;
+  }
+  const free = (x: number, y: number) => x > 1 && y > 1 && x < W - 2 && y < H - 2 && !isBlocked(ground[y * W + x]) && !node[y * W + x] && Math.hypot(x - cx, y - cy) > 8;
   /** Tache de gisement organique autour de (px, py), richesse plus forte au centre. */
   const patch = (n: NodeId, px: number, py: number, r: number, richMax: number) => {
     const id = NODE_IDS.indexOf(n) + 1;
@@ -51,7 +68,7 @@ export function generate(seed: number): World {
   };
   // forêts : bosquets denses, jamais dans la clairière du camp
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
-    const dC = Math.hypot(x - cx, y - cy); if (dC < 11 || isWater(ground[y * W + x])) continue;
+    const dC = Math.hypot(x - cx, y - cy); if (dC < 11 || isBlocked(ground[y * W + x])) continue;
     const f = fbm(x / 16, y / 16, seed + 10), h = hash2(x, y, seed + 11);
     if (f > 0.6 && h < (f - 0.55) * 2.4) { node[y * W + x] = 1; rich[y * W + x] = 1; }
     else if (h < 0.006 && ground[y * W + x] !== 2) { node[y * W + x] = 1; rich[y * W + x] = 1; }
@@ -59,7 +76,7 @@ export function generate(seed: number): World {
   // un bosquet garanti à la lisière de la clairière
   { const a = hash2(1, 2, seed) * 6.28, px = cx + Math.cos(a) * 14, py = cy + Math.sin(a) * 14;
     for (let y = Math.floor(py - 3); y <= py + 3; y++) for (let x = Math.floor(px - 3); x <= px + 3; x++)
-      if (Math.hypot(x - px, y - py) < 2.8 && !isWater(ground[y * W + x]) && hash2(x, y, seed + 12) < 0.8) { node[y * W + x] = 1; rich[y * W + x] = 1; } }
+      if (Math.hypot(x - px, y - py) < 2.8 && !isBlocked(ground[y * W + x]) && hash2(x, y, seed + 12) < 0.8) { node[y * W + x] = 1; rich[y * W + x] = 1; } }
   // gisements : quelques taches proches et pauvres, puis plus loin et plus riches (anneaux autour du camp)
   const ring = (n: NodeId, count: number, dMin: number, dMax: number, rMin: number, rMax: number, richMax: number, salt: number) => {
     for (let k = 0; k < count; k++) {
@@ -89,7 +106,11 @@ export function generate(seed: number): World {
   ring('argile', 5, 45, 85, 2.2, 3.4, 3, 13);
   // lieux à découvrir : loin du camp, chacun dans une direction différente (la carte elle-même ne change pas)
   const places: World['places'] = [];
-  const land = (x: number, y: number) => x > 2 && y > 2 && x < W - 3 && y < H - 3 && !isWater(ground[y * W + x]) && !node[y * W + x];
+  // ce que le chef peut atteindre à pied depuis le camp : les lieux sont toujours atteignables
+  const reach = new Uint8Array(W * H); { const st = [Math.round(cy) * W + Math.round(cx)]; reach[st[0]] = 1;
+    while (st.length) { const i = st.pop()!, x = i % W, y = (i / W) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; if (!reach[j] && !heroBlocked(ground[j])) { reach[j] = 1; st.push(j); } } } }
+  const land = (x: number, y: number) => x > 2 && y > 2 && x < W - 3 && y < H - 3 && !isBlocked(ground[y * W + x]) && !node[y * W + x] && reach[y * W + x] === 1;
   PLACE_IDS.forEach((id, k) => {
     const a = (k / PLACE_IDS.length + hash2(k, 5, seed + 90) * 0.12) * Math.PI * 2, d = 36 + hash2(k, 6, seed + 91) * 40;
     const px = Math.round(cx + Math.cos(a) * d), py = Math.round(cy + Math.sin(a) * d);

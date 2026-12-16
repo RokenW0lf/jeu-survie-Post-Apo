@@ -244,7 +244,7 @@ export class GameScene extends Phaser.Scene {
   /** Texture d'un bâtiment pour l'image d'animation f (0 repos, 1 travail). */
   private keyOf(b: Building, f: number) {
     switch (b.type) {
-      case 'camp': { const st = this.stageVisual(), l = Math.min(5, 1 + Math.floor((this.sim.cap() - 150) / 400)); return this.tex(`camp:${st}:${f}:${l}`, () => buildingSprite('camp', l, f, st)); }
+      case 'camp': { const st = this.stageVisual(), l = [1, 3, 5][this.sim.campLevel() - 1] || 5; return this.tex(`camp:${st}:${f}:${l}`, () => buildingSprite('camp', l, f, st)); }
       case 'cercle': { const p = this.cercleProgress(); return this.tex(`cercle:${p}`, () => cercleSprite(p)); }
       case 'reserve': {
         let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
@@ -321,8 +321,8 @@ export class GameScene extends Phaser.Scene {
     const j: Job | undefined = b.job, building = j?.k === 'build' && !j.to, marked = j?.k === 'del' || this.remSel.b.has(b.id);
     e.img.setAlpha(building ? 0.4 : 1);
     if (marked) e.img.setTint(0xff8a7a); else e.img.clearTint();
-    const scaf = j?.k === 'build';
-    if (scaf && !this.isPath(b) && b.type !== 'carrefour') {
+    const scaf = j?.k === 'build' || j?.k === 'up';
+    if (scaf && !this.isPath(b) && b.type !== 'carrefour' && b.type !== 'camp') {
       if (!e.scaf) e.scaf = this.add.image(0, 0, 'scaf').setOrigin(0.5, B_FOOT / B_H);
       const n = BUILDINGS[b.type].size || 1;
       e.scaf.setVisible(true).setPosition(b.x * TILE + n * 8, (b.y + n) * TILE).setDepth(e.img.depth + 0.00001);
@@ -406,6 +406,34 @@ export class GameScene extends Phaser.Scene {
     const step = moving ? Math.floor(this.time.now / 160) % 2 : 0;
     this.hero.setTexture(this.folkKey('chef', 0, step)).setPosition(h.x * TILE, h.y * TILE).setDepth(10 + h.y * TILE / 10000 + 0.00004);
     const dx = cam.midPoint.x / TILE - h.x; if (moving && Math.abs(dx) > 0.3) this.hero.setFlipX(dx < 0);
+    // dans l'eau : on ne voit que le haut du corps, et des ronds dans l'eau
+    this.hero.setCrop(0, 0, 12, this.sim.heroWading ? 11 : 16).setY(h.y * TILE + (this.sim.heroWading ? 0 : 0));
+    if (this.sim.heroWading && moving && Math.random() < dt * 6) {
+      if (!this.textures.exists('ripple')) { const c = document.createElement('canvas'); c.width = 12; c.height = 6; const g = c.getContext('2d')!; g.strokeStyle = 'rgba(216,238,244,0.85)'; g.lineWidth = 1; g.beginPath(); g.ellipse(6, 3, 5.5, 2.5, 0, 0, 7); g.stroke(); this.textures.addCanvas('ripple', c); }
+      const r = this.add.image(h.x * TILE, h.y * TILE - 4, 'ripple').setScale(0.5).setDepth(this.hero.depth - 0.000001);
+      this.tweens.add({ targets: r, scaleX: 2.4, scaleY: 2.4, alpha: 0, duration: 700, onComplete: () => r.destroy() });
+    }
+    // il bute sur un obstacle : on le dit (pas trop souvent)
+    const bump = this.sim.heroBump;
+    if (bump) { this.bumpT += dt; if (this.bumpT > 0.7 && this.time.now - this.bumpAt > 4000) { this.bumpAt = this.time.now; this.bumpT = 0;
+      this.floatText(h.x * TILE, h.y * TILE - 22, bump === 'eau' ? 'Trop profond !' : bump === 'montagne' ? 'Infranchissable !' : 'Limite du territoire', '#f0c890');
+      if (bump === 'frontiere') this.host.toast('Ton chef ne va pas plus loin que le territoire du clan : agrandis le camp (touche-le) pour aller plus loin.'); } }
+    else this.bumpT = 0;
+  }
+  private bumpT = 0;
+  private bumpAt = -1e9;
+  /** Frontière du territoire : un cercle de piquets en pointillés. */
+  private terrG?: Phaser.GameObjects.Graphics;
+  private terrR = -1;
+  drawTerritory() {
+    const r = this.sim.territory(); if (r === this.terrR) return; this.terrR = r;
+    if (!this.terrG) this.terrG = this.add.graphics().setDepth(1.5);
+    const g = this.terrG, [cx, cy] = this.sim.campCenter(); g.clear();
+    const n = Math.round(r * 2 * Math.PI / 1.5);
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2, x = (cx + Math.cos(a) * r) * TILE, y = (cy + Math.sin(a) * r) * TILE;
+      if (k % 2 === 0) { const a2 = (k + 1) / n * Math.PI * 2; g.lineStyle(2, 0xe8d090, 0.55).lineBetween(x, y, (cx + Math.cos(a2) * r) * TILE, (cy + Math.sin(a2) * r) * TILE); }
+    }
   }
 
   // ------------------------------------------------------------------------------------------ boucle
@@ -443,6 +471,7 @@ export class GameScene extends Phaser.Scene {
     this.drawItems();
     this.drawPeople(dt);
     this.drawHero(dt);
+    this.drawTerritory();
     // moins souvent : pastilles, barres de chantier, arbres, brouillard, ambiance
     if (this.time.now - this.lastSlow > 120) { this.lastSlow = this.time.now; this.drawStatus(); if (this.plan.length) this.drawPlan(); }
     this.drawJobs();

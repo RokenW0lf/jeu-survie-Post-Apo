@@ -4,10 +4,10 @@
  * Tout avance par pas de temps : la même boucle sert en jeu et pour rattraper le temps passé hors ligne.
  */
 import {
-  BUILDINGS, BuildingId, CAMP_BASE, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
+  BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
   RESERVE_CAP, TECH, TechId,
 } from './data';
-import { groundAt, H, isWater, nodeAt, placeAt, richAt, W, World } from './world';
+import { groundAt, H, heroBlocked, isMountain, isWater, nodeAt, placeAt, richAt, W, World } from './world';
 
 export type Dir = 0 | 1 | 2 | 3; // est, sud, ouest, nord
 export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
@@ -16,7 +16,7 @@ export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
  * Travail en attente sur un bâtiment, fait par un bâtisseur : construction, remplacement par une machine plus
  * performante (`to` : l'ancienne continue de travailler jusqu'à la fin du chantier) ou démontage.
  */
-export interface Job { k: 'build' | 'del'; w: number; total: number; to?: BuildingId }
+export interface Job { k: 'build' | 'del' | 'up'; w: number; total: number; to?: BuildingId }
 export interface Building {
   id: number; type: BuildingId; x: number; y: number; dir: Dir; level: number;
   prog: number; out: ItemId | null; buf: Cost;
@@ -53,7 +53,11 @@ export const SAVE_VERSION = 4;
 export const BUILDER_SPEED = 2.6; // cases par seconde
 export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
-export function applyWorldChanges(s: GameState, w: World) { for (const i of s.felled) w.node[i] = 0; }
+export function applyWorldChanges(s: GameState, w: World) {
+  for (const i of s.felled) w.node[i] = 0;
+  // une ancienne partie ne perd rien : sous un bâtiment, la montagne (apparue en 0.9) redevient de la terre
+  for (const b of s.buildings) { const n = BUILDINGS[b.type]?.size || 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (b.y + j) * W + b.x + i; if (isMountain(w.ground[k])) w.ground[k] = 1; } }
+}
 
 export function newState(seed: number, w: World): GameState {
   const s: GameState = {
@@ -89,6 +93,8 @@ export class Sim {
     for (let k = 0; k < s.reveal.length; k += 3) this.paintSeen(s.reveal[k], s.reveal[k + 1], s.reveal[k + 2]);
     for (const b of s.buildings) if (BUILDINGS[b.type].kind === 'extractor') this.recount(b);
     for (const u of s.units) if (u.job !== null) this.claimed.add(u.job);
+    // un chef resté sur une case devenue montagne (0.9) revient au camp
+    if (s.hero && heroBlocked(groundAt(w, Math.floor(s.hero.x), Math.floor(s.hero.y)))) { const c = this.camp; s.hero = { x: c.x + 1.5, y: c.y + 3.5 }; }
   }
   reindex() {
     this.grid = new Array(W * H); this.byId.clear(); this.linkCache = null; this.capCache = -1;
@@ -127,7 +133,7 @@ export class Sim {
     for (const p of this.s.found) { const x = PLACES[p].mult; if (x && x[0] === m) v += x[1]; }
     return v;
   }
-  builders() { let n = 2; for (const t of this.s.tech) n += TECH[t].builders || 0; for (const p of this.s.found) n += PLACES[p].builders || 0; return n; }
+  builders() { let n = 2; for (let l = 0; l < this.campLevel(); l++) n += CAMP_LEVELS[l].builders; for (const t of this.s.tech) n += TECH[t].builders || 0; for (const p of this.s.found) n += PLACES[p].builders || 0; return n; }
   private capCache = -1;
   private linkCache: Set<Building> | null = null;
   private invalidateCap() { this.capCache = -1; this.linkCache = null; }
@@ -145,9 +151,33 @@ export class Sim {
     }
     this.linkCache = out; return out;
   }
+  // ------------------------------------------------------------------------------------------ le camp grandit
+  campLevel() { return Math.max(1, Math.min(CAMP_LEVELS.length, this.camp.level || 1)); }
+  campCenter(): [number, number] { const c = this.camp; return [c.x + 1.5, c.y + 1.5]; }
+  /** Rayon du territoire : on construit et on explore jusque-là. */
+  territory() { return CAMP_LEVELS[this.campLevel() - 1].radius; }
+  inTerritory(x: number, y: number) { const [cx, cy] = this.campCenter(); return Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= this.territory(); }
+  /** Ce qui manque pour agrandir le camp (liste vide = possible). */
+  campNeeds(): { ok: boolean; next?: typeof CAMP_LEVELS[number]; lines: { text: string; ok: boolean }[] } {
+    const l = this.campLevel(), next = CAMP_LEVELS[l];
+    if (!next) return { ok: false, lines: [] };
+    const lines = [
+      { text: `Grand projet : étape ${next.stage + 1} atteinte`, ok: this.s.stage >= next.stage || this.s.project > 0 },
+      ...next.tech.map(t => ({ text: `Savoir : ${TECH[t].name}`, ok: this.has(t) })),
+      { text: 'Ressources', ok: hasAll(this.s.stock, next.cost) },
+    ];
+    return { ok: !this.camp.job && lines.every(x => x.ok), next, lines };
+  }
+  /** Agrandir le camp : payé tout de suite, fait par les bâtisseurs (long chantier). */
+  upgradeCamp() {
+    const n = this.campNeeds(); if (!n.ok || !n.next) return false;
+    pay(this.s.stock, n.next.cost);
+    this.camp.job = { k: 'up', w: n.next.work, total: n.next.work }; this.jobsDirty = true;
+    return true;
+  }
   /** Place dans les réserves du camp, pour chaque ressource. */
   cap() {
-    if (this.capCache < 0) { let v = CAMP_BASE; for (const g of this.linkedGreniers()) v += BUILDINGS[g.type].room || 0; this.capCache = v; }
+    if (this.capCache < 0) { let v = CAMP_LEVELS[this.campLevel() - 1].base; for (const g of this.linkedGreniers()) v += BUILDINGS[g.type].room || 0; this.capCache = v; }
     return this.capCache;
   }
   /** Ajoute au camp dans la limite de la place ; renvoie ce qui est entré. */
@@ -204,8 +234,10 @@ export class Sim {
     }
     for (const [tx, ty] of this.tiles(type, x, y)) {
       if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= H - 1) return { ok: false, why: 'Hors de la carte' };
-      if (!this.isSeen(tx, ty)) return { ok: false, why: 'Zone inconnue : envoie un éclaireur' };
+      if (!this.isSeen(tx, ty)) return { ok: false, why: 'Zone inconnue : emmène ton chef la découvrir' };
+      if (!this.inTerritory(tx, ty)) return { ok: false, why: 'Hors du territoire : agrandis le camp (touche-le)' };
       if (isWater(groundAt(this.w, tx, ty))) return { ok: false, why: 'Dans l\'eau' };
+      if (isMountain(groundAt(this.w, tx, ty))) return { ok: false, why: 'Montagne : infranchissable à cet âge' };
       if (this.at(tx, ty)) return { ok: false, why: 'Case occupée' };
       if (nodeAt(this.w, tx, ty) === 'arbre') return { ok: false, why: 'Un arbre gêne : abats-le avec Démolir' };
       if (placeAt(this.w, tx, ty)) return { ok: false, why: 'Un lieu des anciens : on n\'y construit pas' };
@@ -251,6 +283,7 @@ export class Sim {
     this.claimed.delete(b.id); this.jobsDirty = true; this.invalidateCap();
   }
   canRemove(b: Building) { return b.type !== 'camp' && BUILDINGS[b.type].kind !== 'site'; }
+  /** Le camp (seul) a un niveau ; les autres bâtiments restent au niveau 1 depuis la 0.7. */
   /** Marquer pour démolition : un chantier pas encore commencé est annulé tout de suite, le reste est démonté par un bâtisseur. */
   markRemove(b: Building) {
     if (!this.canRemove(b) || b.job?.k === 'del') return;
@@ -347,6 +380,7 @@ export class Sim {
   private finish(b: Building) {
     const k = b.job!.k;
     if (k === 'del') { this.removeNow(b); this.onBuilt?.(b, k); return; }
+    if (k === 'up') { b.level = (b.level || 1) + 1; delete b.job; this.jobsDirty = true; this.invalidateCap(); this.onBuilt?.(b, k); return; }
     const to = b.job!.to;
     if (to) { for (const [kk, v] of entries(BUILDINGS[b.type].cost)) add(this.s.stock, kk, v); b.type = to; } // l'ancienne machine est rendue
     delete b.job; this.jobsDirty = true; this.invalidateCap();
@@ -563,14 +597,36 @@ export class Sim {
 
   // ------------------------------------------------------------------------------------------ le chef du clan
   private heroLast: [number, number] | null = null;
-  /** Le chef marche vers (tx, ty) — le centre de la vue — et découvre la carte autour de lui. */
+  /** Où le chef bute, pour l'afficher : 'eau', 'montagne', 'frontiere' ou ''. */
+  heroBump: '' | 'eau' | 'montagne' | 'frontiere' = '';
+  heroWading = false;
+  private heroOk(x: number, y: number) {
+    if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false;
+    const [cx, cy] = this.campCenter();
+    if (Math.hypot(x - cx, y - cy) > this.territory() + 0.5) { this.heroBump = 'frontiere'; return false; }
+    const g = groundAt(this.w, Math.floor(x), Math.floor(y));
+    if (heroBlocked(g)) { this.heroBump = isMountain(g) ? 'montagne' : 'eau'; return false; }
+    return true;
+  }
+  /**
+   * Le chef marche vers (tx, ty) — le centre de la vue — et découvre la carte autour de lui.
+   * Il ne passe ni la montagne, ni l'eau profonde, ni la frontière du territoire : il longe l'obstacle s'il peut.
+   * L'eau peu profonde se traverse à gué, deux fois plus lentement.
+   */
   moveHero(tx: number, ty: number, dt: number): boolean {
     const h = this.s.hero, age = HERO[Math.min(HERO.length - 1, this.s.project)];
     const dx = tx - h.x, dy = ty - h.y, d = Math.hypot(dx, dy);
     if (!this.heroLast) this.heroLast = [h.x, h.y];
+    this.heroWading = isWater(groundAt(this.w, Math.floor(h.x), Math.floor(h.y)));
     let moving = false;
-    if (d > 2) { const v = Math.min(d - 2, age.speed * dt); h.x += dx / d * v; h.y += dy / d * v; moving = true; }
-    h.x = Math.max(1, Math.min(W - 2, h.x)); h.y = Math.max(1, Math.min(H - 2, h.y));
+    this.heroBump = '';
+    if (d > 2) {
+      const v = Math.min(d - 2, age.speed * dt * (this.heroWading ? 0.5 : 1)), sx = dx / d * v, sy = dy / d * v;
+      if (this.heroOk(h.x + sx, h.y + sy)) { h.x += sx; h.y += sy; moving = true; }
+      else if (Math.abs(sx) > 0.001 && this.heroOk(h.x + Math.sign(sx) * v, h.y)) { h.x += Math.sign(sx) * v; moving = true; } // longer l'obstacle
+      else if (Math.abs(sy) > 0.001 && this.heroOk(h.x, h.y + Math.sign(sy) * v)) { h.y += Math.sign(sy) * v; moving = true; }
+      if (moving) this.heroBump = '';
+    }
     if (Math.hypot(h.x - this.heroLast[0], h.y - this.heroLast[1]) >= 2 || !this.isSeen(Math.floor(h.x), Math.floor(h.y))) {
       this.heroLast = [h.x, h.y];
       // on ne note le cercle que s'il dévoile du neuf (la sauvegarde reste petite)

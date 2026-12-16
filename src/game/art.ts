@@ -359,6 +359,10 @@ export function campSprite(stage: number, frame = 0, lv = 1): HTMLCanvasElement 
     planks(g, cx + 24, fy - 24, 11, 7, '#8a5e36'); thatch(g, [cx + 22, fy - 23, cx + 29.5, fy - 31, cx + 37, fy - 23], '#c8a456');
   }
   if (lv >= 5) for (let k = 0; k < 3; k++) g.ell(cx - 30 + k * 3.5, fy - 2 + (k % 2), 1.8, 2.4, '#c07a50', true);
+  if (lv >= 5) for (let k = 0; k < 15; k++) { // palissade du village, sur l'avant
+    const a = Math.PI * (0.15 + k / 14 * 0.7), x = cx + Math.cos(a) * 33, y = fy + 6 + Math.sin(a) * 17;
+    g.line(x, y, x, y - 6, 1.6, k % 2 ? '#7a5230' : '#8a6038'); g.dot(x, y - 6.5, '#a07a48');
+  }
   // foyer sacré
   for (let k = 0; k < 12; k++) { const a = k / 12 * 6.28; g.ell(cx + Math.cos(a) * (stage >= 1 ? 7.5 : 5.5), fy + 6 + Math.sin(a) * 3.6, 1.9, 1.5, stage >= 2 ? '#b0aa9c' : '#7a766c', true); }
   for (let k = 0; k < 4; k++) g.line(cx - 3 + k * 2, fy + 7, cx + 4 - k * 2, fy + 3, 1.4, '#5a3e24');
@@ -406,7 +410,7 @@ export function arrowSprite(): HTMLCanvasElement {
 }
 
 // ---------------------------------------------------------------------------------------------- sol
-const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1: ['#86764a', '#988656'], 2: ['#c2b080', '#d2c094'], 3: ['#3e7486', '#4a8494'], 4: ['#24506a', '#2e5e78'], 5: ['#425a28', '#4e6a30'] };
+const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1: ['#86764a', '#988656'], 2: ['#c2b080', '#d2c094'], 3: ['#3e7486', '#4a8494'], 4: ['#24506a', '#2e5e78'], 5: ['#425a28', '#4e6a30'], 6: ['#6a6152', '#857a68'], 7: ['#8a867e', '#a6a198'] };
 const DEPOSIT_TINT: Record<string, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a' };
 /**
  * Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux).
@@ -446,7 +450,18 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
     // lumière à grande échelle (vallons) et détails
     c = mul(c, 0.9 + 0.2 * vnoise(gx / 90, gy / 90, seed + 57));
     const h = hash(gx, gy, seed + 53);
-    if (!water(g)) {
+    if (g === 6 || g === 7) {
+      // montagne : roche éclairée par le haut-gauche (relief tiré d'un bruit), falaise sombre au pied, neige sur les sommets
+      const r = (x: number, y: number) => vnoise(x / 13, y / 13, seed + 80) * 0.7 + vnoise(x / 5, y / 5, seed + 81) * 0.3;
+      const hc = r(gx, gy), slope = (hc - r(gx - 2, gy - 2)) * 10;
+      c = mul(c, 0.85 + Math.max(-0.25, Math.min(0.35, slope)));
+      if (hash(gx >> 1, gy >> 1, seed + 82) > 0.93) c = mul(c, 0.8); // fissures
+      const mtn = (q: number) => q === 6 || q === 7;
+      if (!mtn(ground(tx, ty + 1)) && fy > 0.45) { c = mixC(mul(c, 0.55), hex('#3e3528'), 0.4); if ((gx + Math.floor(hash(gx, 1, seed + 83) * 3)) % 4 === 0) c = mul(c, 0.8); } // pied de falaise
+      else if (!mtn(ground(tx, ty - 1)) && fy < 0.18) c = mul(c, 1.18); // arête éclairée
+      const peak = vnoise(gx / 40, gy / 40, seed + 84); // la neige seulement sur les plus hauts sommets, en plaques
+      if (g === 7 && peak > 0.55 && hc > 0.5 && !(fy > 0.45 && !mtn(ground(tx, ty + 1)))) c = mixC(c, hex('#e8eef0'), Math.min(0.95, (hc - 0.5) * 6 + (peak - 0.55) * 3) * (slope > -0.04 ? 1 : 0.65)); // neige
+    } else if (!water(g)) {
       // grandes nappes de teintes (herbe jaunie, herbe drue) et brins d'herbe au pixel
       if (g === 0 || g === 5) {
         const m = vnoise(gx / 70, gy / 70, seed + 72);
@@ -477,7 +492,7 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
   for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
     const X = x0 + tx, Y = y0 + ty, g = ground(X, Y), dn = node(X, Y), h = hash(X, Y, seed + 60);
     if (dn && dn !== 'arbre') { stamp(depositStamp(dn, rich(X, Y), Math.floor(h * 6)), tx * 16, ty * 16); continue; }
-    if (water(g) || g === 2) continue;
+    if (water(g) || g === 2 || g >= 6) continue;
     const dots = (k: number, col: string) => { for (let j = 0; j < k; j++) { const px = tx * 16 + Math.floor(hash(X, Y * 7 + j, seed + 61) * 15), py = ty * 16 + Math.floor(hash(X * 3 + j, Y, seed + 62) * 15), o = (py * P + px) * 4; const cc = hex(col); d[o] = cc[0]; d[o + 1] = cc[1]; d[o + 2] = cc[2]; } };
     if (h < 0.34 && g !== 1) { // touffe d'herbe
       const bx = tx * 16 + 3 + Math.floor(hash(X, Y, seed + 63) * 9), by = ty * 16 + 12;

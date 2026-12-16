@@ -3,10 +3,10 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { buildingSprite, itemIcon } from '../game/art';
+import { buildingSprite, itemIcon, pathSprite, personSprite } from '../game/art';
 import {
-  BRANCHES, BUILD_ORDER, BUILDINGS, BuildingId, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
-  PLACES, PlaceId, PROJECTS, RANKS, rankOpen, RESERVE_CAP, TECH, TECHS, TechId,
+  BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
+  PLACES, PlaceId, PROJECTS, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
@@ -85,8 +85,8 @@ export class Ui {
         const b = document.createElement('button');
         b.className = `bld ${m.kind === 'build' && m.type === t ? 'on' : ''} ${unlocked ? '' : 'locked'}`;
         b.dataset.t = t;
-        b.innerHTML = `<div class="bic">${t === 'sentier' ? '<span class="pathic"></span>' : ''}</div><div class="bn">${d.name}</div><div class="bc">${unlocked ? costHtml(d.cost, s.stock) || '<span class="muted">gratuit</span>' : `<span class="muted">${this.sim.lockReason(t)}</span>`}</div>`;
-        if (t !== 'sentier') b.querySelector('.bic')!.appendChild(this.spriteOf(t));
+        b.innerHTML = `<div class="bic"></div><div class="bn">${d.name}</div><div class="bc">${unlocked ? costHtml(d.cost, s.stock) || '<span class="muted">gratuit</span>' : `<span class="muted">${this.sim.lockReason(t)}</span>`}</div>`;
+        b.querySelector('.bic')!.appendChild(this.spriteOf(t));
         b.title = d.desc;
         b.onclick = () => {
           if (!unlocked) { this.toast(`${d.name} : ${this.sim.lockReason(t).startsWith('Étape') ? `débloqué à l'${this.sim.lockReason(t).toLowerCase()} du grand projet` : `il faut la découverte « ${TECH[d.tech!].name} » (✦ Savoir)`}.`); sfx.deny(); return; }
@@ -104,7 +104,13 @@ export class Ui {
   private sprites = new Map<BuildingId, HTMLCanvasElement>();
   /** Dessin d'un bâtiment pour le dock (fabriqué une fois, recopié ensuite). */
   private spriteOf(t: BuildingId) {
-    let c = this.sprites.get(t); if (!c) { c = buildingSprite(t, 1, 0, 0); this.sprites.set(t, c); }
+    let c = this.sprites.get(t);
+    if (!c) {
+      const d = BUILDINGS[t];
+      if (d.kind === 'path') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(pathSprite(d.look, 's', 0), 8, 18); }
+      else c = buildingSprite(t === 'cercle' ? t : d.family as BuildingId, d.look, 0, 0);
+      this.sprites.set(t, c);
+    }
     const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d')!.drawImage(c, 0, 0); return o;
   }
   private setMode(m: GameScene['mode']) {
@@ -260,15 +266,21 @@ export class Ui {
     }
     if (!b) { el.style.display = 'none'; this.infoKey = ''; return; }
     const d = BUILDINGS[b.type];
-    const key = `${b.id}|${b.type}|${s.stage}|${b.job?.k || ''}|${b.job?.to || ''}|${s.tech.length}|${b.f || ''}`;
+    const key = `${b.id}|${b.type}|${b.level}|${s.stage}|${b.job?.k || ''}|${b.job?.to || ''}|${s.tech.length}|${b.f || ''}|${b.type === 'camp' ? this.sim.campNeeds().lines.map(l => +l.ok).join('') : ''}`;
     if (force || key !== this.infoKey) {
       this.infoKey = key;
-      const lvl = d.tier > 1 ? `<span class="lv">${'★'.repeat(d.tier)}</span>` : '';
+      const lvl = b.type === 'camp' ? `<span class="lv">${CAMP_LEVELS[this.sim.campLevel() - 1].name} · territoire ${this.sim.territory()} cases</span>` : d.tier > 1 ? `<span class="lv">${'★'.repeat(d.tier)}</span>` : '';
       // machines plus performantes de la même famille, déjà découvertes : on peut les poser par-dessus
       const better = BUILD_ORDER.filter(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier && this.sim.unlocked(t));
       let up = b.job ? '' : better.map(t => `<div class="uprow"><button class="main" data-rep="${t}">↑ Remplacer par : ${BUILDINGS[t].name}</button>${costHtml(BUILDINGS[t].cost, s.stock)}</div>`).join('');
       if (!up && !b.job) { const next = BUILD_ORDER.find(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier); if (next) up = `<p class="muted">Plus tard : ${BUILDINGS[next].name} (savoir rang ${TECH[BUILDINGS[next].tech!].rank}).</p>`; }
-      if (b.type === 'camp') up = `<p class="muted">${this.sim.has('grenier') ? 'Pose des Greniers collés au camp (⛺ Clan) pour agrandir les réserves.' : 'Plus tard : des greniers pour agrandir les réserves (savoir rang 3).'}</p>`;
+      if (b.type === 'camp') {
+        const cn = this.sim.campNeeds(), nx = cn.next;
+        up = nx ? `<div class="campup"><b>Agrandir en ${nx.name}</b><span class="muted"> : territoire ${nx.radius} cases, réserves ${nx.base} de base, +${nx.builders} bâtisseur</span>
+          <ul class="treq2">${cn.lines.map(l => `<li class="${l.ok ? 'ok' : 'no'}">${l.ok ? '✓' : '✗'} ${l.text}</li>`).join('')}</ul>
+          <div class="uprow"><button id="iCamp" class="main">Agrandir le camp</button>${costHtml(nx.cost, s.stock)}</div></div>` : '<p class="muted">Le camp est au plus grand pour cet âge.</p>';
+        up += `<p class="muted">${this.sim.has('grenier') ? 'Des Greniers collés au camp (⛺ Clan) donnent encore plus de place.' : 'Plus tard : des greniers pour agrandir les réserves.'}</p>`;
+      }
       const canDel = this.sim.canRemove(b);
       // ressource choisie (sortie du camp, trieur)
       const filt = d.filter ? `<div class="filt"><span class="muted">${b.type === 'porte' ? 'Sortir :' : 'Tout droit :'}</span>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || k === b!.f).map(k => `<button data-f="${k}" class="${b!.f === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>` : '';
@@ -278,6 +290,10 @@ export class Ui {
       $('iClose').onclick = () => this.scene.select(null);
       fillIcons(el);
       el.querySelectorAll<HTMLButtonElement>('button[data-f]').forEach(bt => bt.onclick = () => { b!.f = bt.dataset.f as ItemId; sfx.click(); this.scene.syncBuildings(); this.renderInfo(true); });
+      const ic = document.getElementById('iCamp'); if (ic) ic.onclick = () => {
+        if (this.sim.upgradeCamp()) { sfx.upgrade(); this.toast('Les bâtisseurs agrandissent le camp : c\'est un long chantier.'); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); }
+        else { sfx.deny(); const l = this.sim.campNeeds().lines.find(x => !x.ok); this.toast(this.sim.camp.job ? 'Le camp est déjà en travaux.' : l ? `Il manque : ${l.text}` : ''); }
+      };
       el.querySelectorAll<HTMLButtonElement>('button[data-rep]').forEach(bt => bt.onclick = () => {
         const t = bt.dataset.rep as BuildingId, c = this.sim.canPlace(t, b!.x, b!.y);
         if (!c.ok) { sfx.deny(); this.toast(c.why || ''); return; }
@@ -291,7 +307,7 @@ export class Ui {
     let job = '';
     if (b.job) {
       const f = Math.floor((1 - b.job.w / b.job.total) * 100), busy = s.units.some(u => u.job === b!.id && u.ph === 'work');
-      job = `<p class="job">${b.job.to ? `Remplacement par ${BUILDINGS[b.job.to].name}` : b.job.k === 'build' ? 'Chantier' : 'Démolition'} : ${f} % · ${busy ? 'un bâtisseur travaille' : 'en attente d\'un bâtisseur'}</p>${b.job.to ? '<button id="iCancelRep">Annuler le remplacement</button>' : ''}`;
+      job = `<p class="job">${b.job.to ? `Remplacement par ${BUILDINGS[b.job.to].name}` : b.job.k === 'up' ? `Agrandissement en ${CAMP_LEVELS[this.sim.campLevel()]?.name}` : b.job.k === 'build' ? 'Chantier' : 'Démolition'} : ${f} % · ${busy ? 'un bâtisseur travaille' : 'en attente d\'un bâtisseur'}</p>${b.job.to ? '<button id="iCancelRep">Annuler le remplacement</button>' : ''}`;
     }
     setHtml(document.getElementById('iJob'), job);
     const icr = document.getElementById('iCancelRep'); if (icr) icr.onclick = () => { this.sim.cancelReplace(b!); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
@@ -364,34 +380,102 @@ export class Ui {
     if (this.modalTick) this.modalTick();
   }
   // -------------------------------------------------------------------------------------- savoir du clan
+  /**
+   * Savoir du clan, à la façon de Mindustry : un arbre de cases-icônes qui part du camp, relié par des traits,
+   * qu'on fait glisser et qu'on zoome. Toucher une case ouvre sa fiche (prérequis, coût, durée, bouton Rechercher).
+   * Ce qui est découvert est en couleur ; ce qu'on peut chercher a un cadre doré ; le reste est dans l'ombre.
+   */
   private openTech() {
     const m = $('modal'), s = this.sim.s;
-    m.innerHTML = `<div class="mbox wide"><h2>Savoir du clan <span class="x" id="uClose">✕</span></h2>
-      <p class="muted">Le savoir avance par rangs : chaque étape du grand projet ouvre le rang suivant, et chaque découverte en demande d'autres avant elle. Une seule à la fois ; elle avance même quand tu ne joues pas.</p>
-      <div id="tRun"></div>
-      <div class="tree"><div class="rk"></div>${BRANCHES.map(br => `<h3>${br.name}</h3>`).join('')}
-      ${Array.from({ length: RANKS }, (_, i) => i + 1).map(r => `<div class="rk ${rankOpen(r, s.stage, s.project) ? '' : 'shut'}"><b>${r}</b><span>${r === 1 ? 'début' : `étape ${r}`}</span></div>${BRANCHES.map(br => `<div class="cell">${TECHS.filter(t => t.branch === br.id && t.rank === r).map(t => `
-        <button class="tc" data-t="${t.id}"><b>${t.name}</b><span class="muted">${t.desc}</span>${t.req.length ? `<span class="treq">après : ${t.req.map(q => TECH[q].name).join(', ')}</span>` : ''}<span class="tcost">${costHtml(t.cost, s.stock)}</span><span class="tt">⏱ ${dur(t.time)}</span><span class="ts"></span></button>`).join('')}</div>`).join('')}`).join('')}</div></div>`;
-    fillIcons(m); m.style.display = 'flex';
+    type Node = { id: string; parent: string | null; extra: string[]; tech?: TechId; build?: BuildingId; x: number; y: number };
+    const nodes: Node[] = [{ id: 'root', parent: null, extra: [], x: 0, y: 0 }];
+    for (const t of ['sentier', 'porte', 'bucheron', 'carriere', 'cueilleur'] as BuildingId[]) nodes.push({ id: 'b:' + t, parent: 'root', extra: [], build: t, x: 0, y: 0 });
+    for (const t of TECHS) {
+      const p = TECH_PARENT[t.id] || (t.req[0] ?? 'root');
+      nodes.push({ id: t.id, parent: p, extra: t.req.filter(r => r !== p), tech: t.id, x: 0, y: 0 });
+    }
+    const kids = (id: string) => nodes.filter(n => n.parent === id);
+    // disposition : de gauche à droite, chaque feuille prend une ligne
+    const DX = 118, DY = 72; let row = 0;
+    const place = (n: Node, depth: number) => { const k = kids(n.id); n.x = depth * DX; if (!k.length) { n.y = row++ * DY; return; } k.forEach(c => place(c, depth + 1)); n.y = (k[0].y + k[k.length - 1].y) / 2; };
+    place(nodes[0], 0);
+    const byId = new Map(nodes.map(n => [n.id, n])), W = Math.max(...nodes.map(n => n.x)) + 80, H = row * DY;
+    const iconOf = (n: Node): HTMLCanvasElement => {
+      if (n.id === 'root') return buildingSprite('camp', [1, 3, 5][this.sim.campLevel() - 1], 0, 0);
+      const b = n.build || BUILD_ORDER.find(t => BUILDINGS[t].tech === n.tech);
+      if (b) return this.spriteOf(b);
+      return personSprite('villageois', 0, 1);
+    };
+    const nameOf = (n: Node) => n.id === 'root' ? CAMP_LEVELS[this.sim.campLevel() - 1].name : n.tech ? TECH[n.tech].name : BUILDINGS[n.build!].name;
+    const lines = nodes.filter(n => n.parent).map(n => { const p = byId.get(n.parent!)!, mx = p.x + DX / 2; return `<path d="M${p.x + 26},${p.y} H${mx} V${n.y} H${n.x - 26}" class="ln" data-to="${n.id}"/>`; }).join('')
+      + nodes.flatMap(n => n.extra.map(e => { const p = byId.get(e)!; return `<path d="M${p.x + 26},${p.y + 6} C${p.x + 70},${p.y + 6} ${n.x - 60},${n.y + 6} ${n.x - 26},${n.y + 6}" class="ln dash" data-to="${n.id}"/>`; })).join('');
+    m.innerHTML = `<div class="tt"><div class="tthead"><b>Savoir du clan</b><span class="muted">Glisse pour te déplacer · touche une case</span><div class="ttstock" id="ttStock"></div><span class="x" id="uClose">✕</span></div>
+      <div class="ttview" id="ttView"><div class="ttworld" id="ttWorld" style="width:${W + 60}px;height:${H}px"><svg width="${W + 60}" height="${H}" style="position:absolute;left:0;top:0;overflow:visible">${lines}</svg>
+      ${nodes.map(n => `<button class="tn" data-n="${n.id}" style="left:${n.x - 26}px;top:${n.y - 26}px"><span class="ti"></span><span class="tp"><i></i></span></button>`).join('')}</div></div>
+      <div class="ttinfo" id="ttInfo"></div></div>`;
+    m.style.display = 'flex';
+    m.querySelectorAll<HTMLElement>('.tn').forEach(el => { const n = byId.get(el.dataset.n!)!; const c = iconOf(n); el.querySelector('.ti')!.appendChild(c); el.title = nameOf(n); });
     $('uClose').onclick = () => this.closeModal();
-    m.onclick = e => { if (e.target === m) this.closeModal(); };
-    m.querySelectorAll<HTMLButtonElement>('.tc').forEach(b => b.onclick = () => {
-      const id = b.dataset.t as TechId, c = this.sim.canResearch(id);
-      if (this.sim.research(id)) { sfx.upgrade(); this.toast(`Le clan commence : ${TECH[id].name}`); this.changed(); }
-      else { sfx.deny(); this.toast(c.why || ''); }
-      tick();
-    });
+    // déplacement (glisser) et zoom (molette, deux doigts)
+    const view = $('ttView'), world = $('ttWorld');
+    let tx = 70, ty = Math.max(30, view.clientHeight / 2 - (byId.get('root')!.y)), sc = window.innerHeight < 460 ? 0.8 : 1;
+    const apply = () => { world.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
+    apply();
+    const pts = new Map<number, { x: number; y: number }>(); let moved = 0, pinch = 0;
+    view.onpointerdown = e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } };
+    view.onpointermove = e => {
+      const p = pts.get(e.pointerId); if (!p) return;
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; p.x = e.clientX; p.y = e.clientY; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) { sc = Math.max(0.4, Math.min(1.8, sc * d / pinch)); pinch = d; apply(); } moved = 99; return; }
+      tx += e.clientX - p.x; ty += e.clientY - p.y; moved += Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y); p.x = e.clientX; p.y = e.clientY; apply();
+    };
+    const up = (e: PointerEvent) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
+    view.onpointerup = up; view.onpointercancel = up;
+    view.onwheel = e => { e.preventDefault(); sc = Math.max(0.4, Math.min(1.8, sc * (e.deltaY > 0 ? 0.9 : 1.1))); apply(); };
+    let sel: Node | null = null;
+    m.querySelectorAll<HTMLButtonElement>('.tn').forEach(el => el.onclick = () => { if (moved > 8) return; sel = byId.get(el.dataset.n!)!; sfx.click(); infoKey = ''; tick(); });
+    let infoKey = '';
+    const stateOf = (n: Node) => n.tech ? this.sim.techState(n.tech) : 'done';
     const tick = () => {
-      const r = s.research;
-      setHtml($('tRun'), r ? `<div class="trun"><span>En cours : <b>${TECH[r.id].name}</b> · reste ${dur((TECH[r.id].time - r.t) / this.sim.mult('research'))}</span><div class="bar"><div style="width:${r.t / TECH[r.id].time * 100}%"></div></div><button id="tCancel">Annuler (tout est rendu)</button></div>` : '<p class="muted">Aucune découverte en cours : choisis-en une.</p>');
-      const cb = document.getElementById('tCancel'); if (cb) cb.onclick = () => { this.sim.cancelResearch(); this.changed(); tick(); };
-      m.querySelectorAll<HTMLElement>('.tc').forEach(b => {
-        const id = b.dataset.t as TechId, st = this.sim.techState(id);
-        b.className = `tc ${st} ${st === 'ok' && !this.sim.canResearch(id).ok ? 'cant' : ''}`;
-        const txt = st === 'done' ? '✓ Découvert' : st === 'run' ? `${Math.floor(s.research!.t / TECH[id].time * 100)} %` : st === 'locked' ? '🔒' : '';
-        const e = b.querySelector('.ts')!; if (e.textContent !== txt) e.textContent = txt;
+      // cases et traits
+      m.querySelectorAll<HTMLElement>('.tn').forEach(el => {
+        const n = byId.get(el.dataset.n!)!, st = stateOf(n);
+        const hidden = st === 'locked' && n.tech && !rankOpen(TECH[n.tech].rank, s.stage, s.project);
+        el.className = `tn ${st} ${hidden ? 'hid' : ''} ${sel === n ? 'sel' : ''} ${st === 'ok' && n.tech && !this.sim.canResearch(n.tech).ok ? 'cant' : ''}`;
+        const bar = el.querySelector('.tp i') as HTMLElement; bar.style.width = st === 'run' ? `${s.research!.t / TECH[n.tech!].time * 100}%` : '0';
       });
-      markCosts(m, s.stock);
+      m.querySelectorAll<SVGPathElement>('path[data-to]').forEach(p => { const n = byId.get(p.dataset.to!)!; p.classList.toggle('on', stateOf(n) === 'done'); });
+      setHtml($('ttStock'), ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0).map(k => `<span><i data-ic="${k}"></i>${fmt(s.stock[k] || 0)}</span>`).join(''));
+      // fiche de la case choisie
+      const info = $('ttInfo');
+      if (!sel) { const r = s.research; setHtml(info, r ? `<div class="ttrun">✦ En cours : <b>${TECH[r.id].name}</b> · reste ${dur((TECH[r.id].time - r.t) / this.sim.mult('research'))}<div class="bar"><div style="width:${r.t / TECH[r.id].time * 100}%"></div></div></div>` : '<p class="muted">Touche une case pour voir ce qu\'elle débloque et ce qu\'il faut pour la découvrir.</p>'); return; }
+      const n = sel, st = stateOf(n);
+      const key = `${n.id}|${st}|${s.research?.id || ''}`;
+      if (key !== infoKey) {
+        infoKey = key;
+        let html = `<div class="tih"><b>${nameOf(n)}</b>${st === 'done' ? '<span class="ok">✓ Connu</span>' : ''}</div>`;
+        if (n.id === 'root') html += `<p class="muted">Le cœur du clan. Touche le camp sur la carte pour l'agrandir.</p>`;
+        else if (!n.tech) html += `<p class="muted">${BUILDINGS[n.build!].desc}</p>`;
+        else {
+          const t = TECH[n.tech], unl = BUILD_ORDER.filter(b => BUILDINGS[b].tech === t.id);
+          html += `<p class="muted">${t.desc}</p>${unl.length ? `<div class="tunl">${unl.map(b => `<span>${BUILDINGS[b].name}</span>`).join('')}</div>` : ''}`;
+          if (st !== 'done') {
+            const req = [{ text: `Rang ${t.rank} : ${t.rank === 1 ? 'dès le début' : `étape ${t.rank} du grand projet`}`, ok: rankOpen(t.rank, s.stage, s.project) }, ...t.req.map(r => ({ text: TECH[r].name, ok: this.sim.has(r) }))];
+            html += `<ul class="treq2">${req.map(r => `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? '✓' : '✗'} ${r.text}</li>`).join('')}</ul>
+              <div class="row">${costHtml(t.cost, s.stock)}<span class="muted">⏱ ${dur(t.time / this.sim.mult('research'))}</span></div>
+              ${st === 'run' ? '<div class="bar" id="ttBar"><div></div></div><button id="ttCancel">Annuler (tout est rendu)</button>' : `<button id="ttGo" class="main">Rechercher</button>`}`;
+          }
+        }
+        info.innerHTML = html; fillIcons(info);
+        const go = document.getElementById('ttGo'); if (go) go.onclick = () => {
+          const c = this.sim.canResearch(n.tech!);
+          if (this.sim.research(n.tech!)) { sfx.upgrade(); this.toast(`Le clan commence : ${TECH[n.tech!].name}`); this.changed(); } else { sfx.deny(); this.toast(c.why || ''); }
+          infoKey = ''; tick();
+        };
+        const cn = document.getElementById('ttCancel'); if (cn) cn.onclick = () => { this.sim.cancelResearch(); this.changed(); infoKey = ''; tick(); };
+      }
+      const bar = document.querySelector('#ttBar > div') as HTMLElement | null; if (bar && s.research) bar.style.width = `${s.research.t / TECH[s.research.id].time * 100}%`;
+      document.getElementById('ttGo')?.classList.toggle('dim', !(n.tech && this.sim.canResearch(n.tech).ok));
+      markCosts(info, s.stock);
     };
     this.modalTick = tick; tick();
   }

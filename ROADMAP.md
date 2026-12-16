@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **0.8 — Sortie du camp, croisements, passerelles, trieurs**
+Version en ligne : **0.9 — Montagnes, territoire du camp, savoir façon Mindustry**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -61,6 +61,15 @@ Version en ligne : **0.8 — Sortie du camp, croisements, passerelles, trieurs**
 - [x] Le chef du clan suit la caméra et découvre la carte (à pied, lent à la préhistoire) ; éclaireurs et outil Explorer supprimés
 - [ ] Véhicule du chef à chaque âge (cheval, vélo, dirigeable, vaisseau…)
 - [ ] Garder le schéma en cours dans la sauvegarde
+
+## 1 sexies. Le monde et le camp (0.9)
+- [x] Montagnes infranchissables : murs de la vallée (rayon 84) et chaînes intérieures ; rivières en gorges
+- [x] Le chef ne traverse ni la montagne ni l'eau profonde, passe l'eau peu profonde à gué (lentement), longe les obstacles, le dit quand il bute
+- [x] Les lieux des anciens sont toujours atteignables à pied
+- [x] Camp en niveaux (Campement → Hameau → Village) avec prérequis (étape, savoir, ressources) : territoire 36 → 56 → 80 cases, réserves, bâtisseur ; frontière visible
+- [x] Savoir façon Mindustry : arbre de cases-icônes depuis le camp, glisser/zoomer, fiche avec prérequis et bouton Rechercher, « ? » pour les rangs pas encore ouverts
+- [ ] Âges suivants : le col à franchir (grand projet du bronze), monde plus grand généré par morceaux avec de nouveaux biomes (forêt dense, marais, steppe, désert, toundra…) au-delà des montagnes
+- [ ] Véhicule du chef à chaque âge (radeau pour l'eau profonde, cheval, vélo…)
 
 ## 2. Les âges (chacun : nouvelles ressources, machines, améliorations sur place, grand projet)
 - [x] Préhistoire — le Feu sacré
