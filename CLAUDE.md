@@ -11,6 +11,7 @@
   5. **L'usine tourne hors ligne** (rattrapage au retour, avec bilan).
 - Stack : TypeScript + Phaser 3 + Vite, PWA, GitHub Pages (déploiement à chaque push sur `main`). Jouable sur PC et sur téléphone en paysage (Redmi Note 14 : textures non puissance de 2, voir `paintGround`).
 - Systèmes en place : schéma puis « Construire », bâtisseurs (chantiers), machines par rangs qui se remplacent sur place (pas d'améliorations par niveau), greniers qui agrandissent le camp, arbre du savoir en rangs (temps réel), brouillard + chef du clan qui suit la caméra (bloqué par montagne et eau profonde) + lieux, montagnes, camp en niveaux qui donne le territoire, carrefours et réserves. Le joueur aime l'esprit Mindustry / Factorio. Phaser est allégé via `src/vendor/phaser-lite.js` (ajouter ici tout nouvel objet Phaser utilisé). Le sol peint est gardé en IndexedDB (`groundCache.ts` : changer `VERSION` si le dessin du sol change).
+- Âges faits : préhistoire (Feu sacré), bronze (Grande Forge). Les rangs du savoir sont par âge (`AGE_RANKS`), le camp a un niveau par âge (`CAMP_LEVELS`), le chef une vitesse par âge (`HERO`).
 - Contraintes : tout gratuit, monde déterministe (graine), sauvegardes versionnées avec migrations (ne jamais casser une ancienne partie).
 - Vérifier avec `npm run build` avant chaque push.
 - L'ancien jeu (survie type Day R) est conservé dans la branche `ancien-jeu-day-r`.

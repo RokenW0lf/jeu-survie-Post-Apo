@@ -105,6 +105,11 @@ const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
   outil: g => { g.line(5, 20, 12, 12, 3, '#7a5634'); g.line(8, 16, 10, 14, 2, '#c8b080'); g.poly([10, 13, 18, 3, 21, 6, 13, 15], '#5a6470'); g.line(12, 12, 19, 4, 1, '#a8b2bc'); },
   corde: g => { g.ell(12, 13, 8, 7, '#a89060'); g.ell(12, 13, 4, 3, '#6a5a3a'); for (let a = 0; a < 6; a++) g.line(12 + Math.cos(a) * 4, 13 + Math.sin(a) * 3, 12 + Math.cos(a) * 8, 13 + Math.sin(a) * 7, 1, '#7a6440'); g.line(18, 17, 22, 21, 2, '#a89060'); },
   poterie: g => { g.ell(12, 15, 7, 6, '#b06a40', true); g.box(8, 5, 8, 4, '#a05e38', 'cyl'); g.ell(12, 5, 4, 1.4, '#5a3020'); g.line(6, 14, 18, 14, 1, '#7a3e24'); },
+  cuivre: g => { g.poly([4, 16, 8, 7, 16, 5, 21, 12, 17, 20, 8, 20], '#5a524a'); g.ell(10, 12, 3, 2.4, '#3aa07c'); g.ell(16, 15, 2.4, 2, '#2e8a6a'); g.dot(14, 9, '#c87a40', 1.4); g.dot(9, 16, '#d08a48'); },
+  etain: g => { g.poly([4, 17, 7, 8, 15, 5, 21, 11, 18, 20, 9, 21], '#6a6660'); g.ell(11, 12, 3, 2.2, '#c8ccd4'); g.ell(16, 16, 2.2, 1.8, '#aab0b8'); g.dot(15, 9, '#e8ecf0', 1.2); },
+  charbon: g => { g.ell(9, 15, 5, 4, '#2a2622', true); g.ell(16, 14, 4.5, 4, '#1e1a18', true); g.ell(12, 9, 4, 3.5, '#33302a', true); g.dot(10, 8, '#6a6660'); g.dot(17, 12, '#5a5650'); },
+  bronze: g => { g.poly([3, 15, 7, 9, 21, 9, 21, 13, 17, 19, 3, 19], '#8a5a20'); g.poly([7, 9, 21, 9, 17, 13, 3, 13], '#d89a48'); g.line(8, 10, 18, 10, 1, '#f0c070'); g.poly([3, 13, 17, 13, 17, 19, 3, 19], '#a86e2a'); },
+  outilb: g => { g.line(5, 21, 13, 11, 3, '#7a5634'); g.poly([10, 12, 15, 3, 21, 6, 20, 10, 14, 14], '#c08a3a'); g.line(15, 5, 20, 7, 1, '#f0c070'); g.dot(13, 12, '#5a3a20'); },
 };
 const iconCache = new Map<string, HTMLCanvasElement>();
 /** Icône 24 × 24 d'un objet. */
@@ -165,6 +170,11 @@ export function depositStamp(n: NodeId, rich: number, v: number): Uint8ClampedAr
     for (let k = 0; k < Math.min(4, rich + 1); k++) { const x = 4 + r(k) * 8, y = 5 + r(k + 9) * 7; g.ell(x, y, 3.2, 2.6, '#2e4a26', false, 0.4); g.ell(x - 0.8, y - 0.8, 1.8, 1.2, '#46683a'); for (let j = 0; j < 3; j++) g.dot(x - 2 + r(k * 5 + j) * 4, y - 1 + r(k * 7 + j) * 2.5, j % 2 ? '#c03a54' : '#6a3aa8', 1.1); }
   } else if (n === 'herbes') {
     for (let k = 0; k < 6 + rich * 4; k++) { const x = 1 + r(k) * 14, h = 4 + r(k + 30) * (3 + rich * 1.5), y = 14 - r(k + 50) * 4; g.line(x, y, x + (r(k + 60) - 0.5) * 3, y - h, 1, k % 3 ? '#a8a850' : '#8a9040'); }
+  } else if (n === 'vcuivre' || n === 'vetain') {
+    // veine dans la roche : traînées vert-de-gris (cuivre) ou gris clair brillant (étain)
+    const [a, b2, c] = n === 'vcuivre' ? ['#2e8a6a', '#4ab08a', '#c87a40'] : ['#9aa0a8', '#d0d6dc', '#f4f6f8'];
+    for (let k = 0; k < 2 + rich; k++) { const x = 2 + r(k) * 11, y = 3 + r(k + 9) * 10, l = 3 + r(k + 3) * 4; g.line(x, y, x + l, y + (r(k + 5) - 0.5) * 4, 1.6, a); g.dot(x + l / 2, y, b2, 1.2); }
+    for (let k = 0; k < rich; k++) g.dot(3 + r(k + 20) * 10, 3 + r(k + 30) * 10, c, 1);
   } else if (n === 'argile') {
     g.ell(8, 9, 6 + rich * 0.6, 4 + rich * 0.4, '#9a5434', false, 0.5); g.ell(6, 8, 2.6, 1.4, '#b8704a'); if (rich > 1) g.ell(11, 11, 2, 1.2, '#7a3e24'); if (rich > 2) g.ell(4, 12, 2, 1, '#a86040');
   }
@@ -218,6 +228,7 @@ function crest(g: Spr, cx: number, by: number, level: number) {
 export function buildingSprite(t: BuildingId, level: number, frame = 0, stage = 0): HTMLCanvasElement {
   if (t === 'camp') return campSprite(stage, frame, level);
   if (t === 'cercle') return cercleSprite(stage);
+  if (t === 'grandeforge') return grandeForgeSprite(stage);
   const g = new Spr(B_W, B_H), cx = 16, by = B_FOOT, f = frame;
   base(g, cx, by, level);
   if (t === 'bucheron') {
@@ -259,6 +270,33 @@ export function buildingSprite(t: BuildingId, level: number, frame = 0, stage = 
     g.line(cx + 10, by - 4, hx, hy, 1.6, '#7a5230'); g.ell(hx, hy, 2, 1.6, '#7a766c', true);
     if (f) { g.dot(cx - 1, by - 15, '#fff0a0', 1.3); g.dot(cx + 1, by - 17, '#ffd060'); g.dot(cx - 3, by - 16, '#ffd060'); }
     g.poly([cx - 13, by - 1, cx - 10, by - 6, cx - 7, by - 1], '#4e5a68');
+  } else if (t === 'mine') {
+    // entrée de galerie étayée dans un talus de roche, wagonnet de minerai ; level 2 : étais doublés et treuil
+    g.ell(cx, by - 8, 13, 9, '#6a6152', true, 0.12); g.ell(cx - 3, by - 12, 7, 4, '#857a68');
+    g.ell(cx, by - 5, 6, 5, '#120e0a'); g.box(cx - 6, by - 11, 12, 1.6, '#7a5230'); g.line(cx - 5.5, by - 10, cx - 5.5, by - 1, 1.6, '#7a5230'); g.line(cx + 5.5, by - 10, cx + 5.5, by - 1, 1.6, '#7a5230');
+    if (level >= 2) { g.line(cx - 8, by - 13, cx - 8, by - 1, 1.6, '#6a4626'); g.line(cx + 8, by - 13, cx + 8, by - 1, 1.6, '#6a4626'); g.box(cx - 9, by - 15, 18, 2, '#8a6038'); g.ell(cx + 10, by - 18, 2.5, 2.5, '#6a4626'); g.line(cx + 10, by - 18, cx + 3, by - 8, 0.6, '#d8c090'); }
+    const wx = f ? cx + 9 : cx + 6; g.box(wx - 3, by - 5, 7, 4, '#5a4a3a'); g.ell(wx - 1, by - 1, 1.2, 1.2, '#2a2420'); g.ell(wx + 3, by - 1, 1.2, 1.2, '#2a2420');
+    g.dot(wx - 1, by - 6, '#3aa07c', 1.4); g.dot(wx + 2, by - 6, '#c8ccd4', 1.2);
+  } else if (t === 'charbonniere') {
+    // meule de bois recouverte de terre qui fume
+    g.ell(cx, by - 6, 11, 7, '#4a3a2a', true, 0.12); for (let k = 0; k < 8; k++) g.dot(cx - 8 + k * 2.2, by - 8 + (k % 3), '#6a5236');
+    g.ell(cx, by - 11, 6, 3, '#5a4632');
+    for (let k = 0; k < 3; k++) { const y = by - 15 - k * 5 - (f ? 2 : 0); g.ell(cx + (k % 2 ? 2 : -1), y, 2.5 + k, 2 + k * 0.6, '#9a948a', false, 0); }
+    g.dot(cx - 4, by - 3, f ? '#f09030' : '#c05a20', 1.4); logs(g, cx + 10, by - 1, 2);
+  } else if (t === 'fonderie') {
+    // four à creuset en argile avec cheminée ; grande fonderie : soufflets de peau et deux creusets
+    g.box(cx - 9, by - 14, 18, 13, '#9a5a3a', 'cyl'); for (let k = 0; k < 4; k++) g.line(cx - 8, by - 12 + k * 3, cx + 8, by - 12 + k * 3, 0.5, '#6a3a22');
+    g.box(cx + 2, by - 26, 5, 13, '#8a4e30', 'cyl'); g.ell(cx + 4.5, by - 26, 2.5, 1, '#2a1a10');
+    g.ell(cx - 3, by - 5, 3.5, 3, '#1a0c06'); g.ell(cx - 3, by - 4, 2.4, 1.8, f ? '#ffb040' : '#e07020');
+    if (f) { g.dot(cx + 4, by - 29, '#ffd060'); g.dot(cx + 6, by - 31, '#f09030'); }
+    if (level >= 2) { hide(g, [cx - 15, by - 4, cx - 11, by - 12, cx - 8, by - 4], '#a07a50'); g.line(cx - 11, by - 8, cx - 8, by - 7, 1.2, '#6a4626'); g.ell(cx + 11, by - 3, 3, 2.4, '#5a3020'); g.ell(cx + 11, by - 4, 2, 1, f ? '#ffb040' : '#c08a3a'); }
+  } else if (t === 'forge') {
+    // enclume de pierre, foyer à braises, marteau qui frappe
+    g.box(cx - 12, by - 16, 9, 15, '#7a6a5a', 'cyl'); g.ell(cx - 7.5, by - 15, 3.5, 1.4, f ? '#ff9a30' : '#c05a20');
+    planks(g, cx - 14, by - 22, 12, 3, '#8a6038');
+    g.box(cx + 1, by - 8, 10, 3, '#5a5a5e', 'h'); g.box(cx + 4, by - 5, 4, 4, '#4a4a4e');
+    const hy = f ? by - 9 : by - 16; g.line(cx + 12, by - 4, cx + 7, hy, 1.4, '#7a5230'); g.box(cx + 4.5, hy - 2, 5, 3, '#c08a3a');
+    if (f) { g.dot(cx + 3, by - 11, '#ffe080'); g.dot(cx + 10, by - 12, '#ffb040'); g.dot(cx + 6, by - 13, '#fff0a0'); }
   } else if (t === 'grenier') {
     // grenier : silo de vannerie au toit de chaume ; le grand grenier est posé sur pilotis, avec une échelle
     const up = level >= 2 ? 7 : 0;
@@ -379,7 +417,7 @@ export function campSprite(stage: number, frame = 0, lv = 1): HTMLCanvasElement 
  * frame : 0 à 3, les traces de pas avancent dans le sens du sentier (animation).
  */
 export function pathSprite(level: number, shape: 's' | 'l' | 'r' = 's', frame = 0): HTMLCanvasElement {
-  const g = new Spr(16, 16), base = level >= 3 ? '#8e8270' : level >= 2 ? '#86744e' : '#7a6444';
+  const g = new Spr(16, 16), base = level >= 4 ? '#9a968a' : level >= 3 ? '#8e8270' : level >= 2 ? '#86744e' : '#7a6444';
   const inside = (x: number, y: number) => {
     if (shape === 's') return y >= 3 && y <= 12;
     // virage en quart de cercle centré sur le coin d'entrée
@@ -392,6 +430,9 @@ export function pathSprite(level: number, shape: 's' | 'l' | 'r' = 's', frame = 
   }
   if (level >= 2) for (let k = 0; k < 16; k += 3) { // bordure de galets
     for (const [x, y] of shape === 's' ? [[k, 2], [k + 1, 13]] : [[k, shape === 'l' ? 15 - k : k]]) if (x < 16 && y < 16 && !inside(x, y)) g.dot(x, y, '#9a9488');
+  }
+  if (level >= 4) { // dalles jointes
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (inside(x, y) && (shape === 's' ? (x % 5 === 0 || y === 7) : hash(x >> 2, y >> 2, 11) < 0.25 && (x + y) % 4 === 0)) g.set(x, y, hex('#6e6a60'), 0.9);
   }
   // traces de pas qui avancent
   const steps = shape === 's' ? [0, 8].map(o => (o + frame * 2) % 16) : [0, 1, 2].map(k => k / 3 + frame / 12);
@@ -411,7 +452,7 @@ export function arrowSprite(): HTMLCanvasElement {
 
 // ---------------------------------------------------------------------------------------------- sol
 const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1: ['#86764a', '#988656'], 2: ['#c2b080', '#d2c094'], 3: ['#3e7486', '#4a8494'], 4: ['#24506a', '#2e5e78'], 5: ['#425a28', '#4e6a30'], 6: ['#6a6152', '#857a68'], 7: ['#8a867e', '#a6a198'] };
-const DEPOSIT_TINT: Record<string, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a' };
+const DEPOSIT_TINT: Record<string, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94' };
 /**
  * Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux).
  * node(x, y) / rich(x, y) : gisements à peindre au sol.
@@ -534,8 +575,20 @@ export function cercleSprite(p: number): HTMLCanvasElement {
   return g.canvas();
 }
 /** Gens du clan (12 × 16) : villageois, bâtisseur chargé, éclaireur. frame 0/1 = pas de marche. */
-export type Folk = 'villageois' | 'villageoise' | 'batisseur' | 'eclaireur' | 'chef';
+export type Folk = 'villageois' | 'villageoise' | 'batisseur' | 'eclaireur' | 'chef' | 'cavalier';
+/** Le chef à cheval (âge du bronze) : 22 × 18, pied en bas. */
+function riderSprite(frame: number): HTMLCanvasElement {
+  const g = new Spr(22, 20), by = 19, s = frame ? 1.5 : 0;
+  g.shadow(12, by, 8, 1.8, 0.35);
+  for (const [x, o] of [[6, s], [9, -s], [14, -s], [17, s]] as [number, number][]) g.line(x, by - 6, x + o, by - 1, 1.3, '#4a2e1a');
+  g.ell(11.5, by - 8, 7, 3.4, '#8a5a32', true); g.line(17, by - 10, 20, by - 15, 2.4, '#8a5a32'); g.ell(20.5, by - 15.5, 1.8, 1.4, '#7a4a28'); g.dot(21, by - 16, '#1a1008');
+  g.line(16.5, by - 12, 18.5, by - 16, 1, '#3a2414'); g.line(5, by - 9, 3, by - 4, 1, '#3a2414');
+  g.poly([8, by - 11, 9, by - 17, 13, by - 17, 14, by - 11], '#c8b090'); g.ell(11, by - 18.5, 1.8, 1.8, '#c08a60', true); g.line(9.5, by - 19.5, 12.5, by - 19.5, 0.8, '#c83a2a');
+  g.line(14, by - 11, 15, by - 22, 0.8, '#6a4626'); g.poly([14.2, by - 22, 15, by - 25, 15.8, by - 22], '#c08a3a');
+  return g.canvas();
+}
 export function personSprite(kind: Folk, frame: number, v = 0): HTMLCanvasElement {
+  if (kind === 'cavalier') return riderSprite(frame);
   const g = new Spr(12, 16), cx = 6, by = 15;
   g.shadow(cx + 1, by, 3.5, 1.3, 0.35);
   const tunic = kind === 'chef' ? '#6a4a2e' : kind === 'batisseur' ? '#8a6a3e' : kind === 'eclaireur' ? '#5a6a3a' : ['#a0704a', '#8a5a3a', '#b08a5a', '#7a6a4a'][v % 4];
@@ -616,5 +669,19 @@ export function placeSprite(id: string): HTMLCanvasElement {
     g.line(cx - 3, by - 24, cx - 3, by - 4, 0.7, '#bab4a2');
     for (let k = 0; k < 4; k++) g.ell(cx + 1, by - 22 + k * 5, 1.4, 1, '#c86a2a');
   }
+  return g.canvas();
+}
+
+/** Grande Forge (3 × 3 tuiles, 64 × 64) : p = 0 à 8, des fondations à la forge qui fume. */
+export function grandeForgeSprite(p: number): HTMLCanvasElement {
+  const g = new Spr(CERCLE_W, CERCLE_W), cx = 32, by = 58;
+  g.shadow(cx + 6, by, 28, 7, 0.35);
+  g.box(6, by - 14, 52, 14, '#6a6458', 'h'); // fondations
+  for (let k = 0; k < 7; k++) g.line(6 + k * 8, by - 14, 6 + k * 8, by, 0.6, '#4a4640');
+  if (p >= 2) { const h = Math.min(1, (p - 1) / 3) * 18; g.box(8, by - 14 - h, 48, h, '#8a5a3a'); for (let y = by - 14 - h; y < by - 14; y += 4) g.line(8, y, 56, y, 0.5, '#5a3a22'); }
+  if (p >= 5) { thatch(g, [4, by - 31, cx, by - 46, 60, by - 31], '#c8a456'); g.box(26, by - 24, 12, 10, '#1a0c06'); g.ell(32, by - 17, 5, 3, '#e07020'); }
+  if (p >= 6) { g.box(44, by - 54, 8, 22, '#7a4a2e', 'cyl'); g.ell(48, by - 54, 4, 1.5, '#2a1a10'); }
+  if (p >= 8) { g.ell(32, by - 18, 4, 2.4, '#ffb040'); for (let k = 0; k < 3; k++) g.ell(48 + k * 2, by - 58 - k * 4, 3 + k, 2 + k * 0.6, '#9a948a', false, 0); g.box(12, by - 8, 6, 5, '#c08a3a'); }
+  if (p < 8) { for (const x of [4, 60]) g.line(x, by, x, by - 34, 1.4, '#8a6038'); g.line(4, by - 24, 60, by - 24, 1, '#a07a48'); g.line(4, by - 34, 60, by - 34, 1, '#a07a48'); } // échafaudage
   return g.canvas();
 }

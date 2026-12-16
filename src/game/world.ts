@@ -14,7 +14,7 @@ export const W = 192, H = 192, TILE = 16;
 export type Ground = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7; // herbe, terre sèche, sable, eau peu profonde, eau profonde, prairie sombre, montagne, sommet
 /** Rayon de la vallée de la préhistoire : au-delà, des montagnes qu'on ne franchira qu'aux âges suivants. */
 export const VALLEY_R = 84;
-export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile'];
+export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain'];
 /** Gisements posés au sol (tout sauf l'arbre). */
 export const isDeposit = (n: NodeId | null) => !!n && n !== 'arbre';
 
@@ -54,6 +54,15 @@ export function generate(seed: number): World {
     const ridge = 1 - Math.abs(fbm(x / 34, y / 34, seed + 40) * 2 - 1);
     const inner = ridge - 0.9 + (fbm(x / 9, y / 9, seed + 42) - 0.5) * 0.08 - Math.max(0, 40 - dC) * 0.004;
     if (wall > 0 || inner > 0) ground[i] = wall > 6 || inner > 0.045 ? 7 : 6;
+  }
+  // veines de cuivre et d'étain dans la roche, au bord des montagnes (on les creuse depuis le pied, à l'âge du bronze)
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = y * W + x; if (ground[i] !== 6) continue;
+    let foot = false; for (let j = -2; j <= 2 && !foot; j++) for (let k = -2; k <= 2; k++) { const g = ground[(y + j) * W + x + k]; if (g !== undefined && g < 6 && !isWater(g)) { foot = true; break; } }
+    if (!foot) continue;
+    const cu = fbm(x / 9, y / 9, seed + 120), sn = fbm(x / 7, y / 7, seed + 121);
+    if (cu > 0.62) { node[i] = 7; rich[i] = Math.min(3, 1 + Math.floor((cu - 0.62) * 14)); }
+    else if (sn > 0.68) { node[i] = 8; rich[i] = Math.min(3, 1 + Math.floor((sn - 0.68) * 16)); }
   }
   const free = (x: number, y: number) => x > 1 && y > 1 && x < W - 2 && y < H - 2 && !isBlocked(ground[y * W + x]) && !node[y * W + x] && Math.hypot(x - cx, y - cy) > 8;
   /** Tache de gisement organique autour de (px, py), richesse plus forte au centre. */

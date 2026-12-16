@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **0.9 — Montagnes, territoire du camp, savoir façon Mindustry**
+Version en ligne : **1.0 — L'âge du bronze**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -59,8 +59,8 @@ Version en ligne : **0.9 — Montagnes, territoire du camp, savoir façon Mindus
 - [x] Savoir en 5 rangs ouverts par les étapes du grand projet, avec prérequis ; chaque découverte débloque une machine ou un bâtisseur
 - [x] Schéma : on dessine, puis « ▶ Construire » ; toucher un élément du schéma l'enlève, Tourner agit aussi sur le schéma
 - [x] Le chef du clan suit la caméra et découvre la carte (à pied, lent à la préhistoire) ; éclaireurs et outil Explorer supprimés
-- [ ] Véhicule du chef à chaque âge (cheval, vélo, dirigeable, vaisseau…)
-- [ ] Garder le schéma en cours dans la sauvegarde
+- [x] Chef à cheval à l'âge du bronze ; [ ] véhicules des âges suivants
+- [x] Garder le schéma en cours dans la sauvegarde
 
 ## 1 sexies. Le monde et le camp (0.9)
 - [x] Montagnes infranchissables : murs de la vallée (rayon 84) et chaînes intérieures ; rivières en gorges
@@ -73,7 +73,11 @@ Version en ligne : **0.9 — Montagnes, territoire du camp, savoir façon Mindus
 
 ## 2. Les âges (chacun : nouvelles ressources, machines, améliorations sur place, grand projet)
 - [x] Préhistoire — le Feu sacré
-- [ ] Âge du bronze — le cercle de menhirs (cuivre, étain, fonderie, chariots)
+- [x] Âge du bronze — la Grande Forge (1.0) :
+  - [x] veines de cuivre et d'étain au pied des montagnes, Mine et Mine étayée
+  - [x] Charbonnière, Fonderie, Grande fonderie, Forge (outils de bronze), Route dallée (4 cases/s)
+  - [x] grand projet en 4 étapes avec le chantier de la Grande Forge, rangs 6 à 9 du savoir, camp « Bourg », chef à cheval
+  - [ ] chariots, ponts de pierre plus longs, embellissement du bourg
 - [ ] Âge du fer — la cité fortifiée
 - [ ] Moyen Âge — la cathédrale (moulins à eau, guildes)
 - [ ] Steampunk — la première locomotive (vapeur, charbon, rails)

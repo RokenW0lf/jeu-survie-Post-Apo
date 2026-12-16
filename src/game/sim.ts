@@ -5,7 +5,7 @@
  */
 import {
   BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
-  RESERVE_CAP, TECH, TechId,
+  RESERVE_CAP, rankWhen, TECH, TechId, VEINS,
 } from './data';
 import { groundAt, H, heroBlocked, isMountain, isWater, nodeAt, placeAt, richAt, W, World } from './world';
 
@@ -48,6 +48,7 @@ export interface GameState {
   hero: { x: number; y: number };            // le chef du clan, qui découvre la carte
   reveal: number[];                          // cercles dévoilés : x, y, rayon, x, y, rayon…
   found: PlaceId[];
+  plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
 }
 export const SAVE_VERSION = 4;
 export const BUILDER_SPEED = 2.6; // cases par seconde
@@ -120,8 +121,13 @@ export class Sim {
   /** Pourquoi un bâtiment n'est pas encore disponible. */
   lockReason(t: BuildingId) {
     const d = BUILDINGS[t];
-    if (d.kind === 'site') { const p = PROJECTS[this.s.project], i = p ? p.stages.findIndex(st => st.site?.building === t) : -1; return i < 0 || this.s.stage > i ? 'Achevé' : `Étape ${i + 1}`; }
+    if (d.kind === 'site') {
+      const pi = PROJECTS.findIndex(p => p.stages.some(st => st.site?.building === t)), i = pi < 0 ? -1 : PROJECTS[pi].stages.findIndex(st => st.site?.building === t);
+      if (pi < this.s.project || (pi === this.s.project && this.s.stage > i)) return 'Achevé';
+      return pi > this.s.project ? PROJECTS[pi].age : `Étape ${i + 1}`;
+    }
     if (d.tech && !this.has(d.tech)) return `Savoir rang ${TECH[d.tech].rank}`;
+    if (d.nodes?.some(n => VEINS.includes(n)) && this.s.project < 1) return 'Âge du bronze';
     return '';
   }
 
@@ -162,7 +168,7 @@ export class Sim {
     const l = this.campLevel(), next = CAMP_LEVELS[l];
     if (!next) return { ok: false, lines: [] };
     const lines = [
-      { text: `Grand projet : étape ${next.stage + 1} atteinte`, ok: this.s.stage >= next.stage || this.s.project > 0 },
+      { text: `${PROJECTS[next.project].age} : étape ${next.stage + 1} atteinte`, ok: this.s.project > next.project || (this.s.project === next.project && this.s.stage >= next.stage) },
       ...next.tech.map(t => ({ text: `Savoir : ${TECH[t].name}`, ok: this.has(t) })),
       { text: 'Ressources', ok: hasAll(this.s.stock, next.cost) },
     ];
@@ -212,9 +218,12 @@ export class Sim {
       const n = nodeAt(this.w, x, y);
       return n && ok.includes(n) ? { count: richAt(this.w, x, y), res: NODES[n].gives } : { count: 0, res: null };
     }
-    let c = 0; const r = d.radius;
-    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if ((i || j) && nodeAt(this.w, x + i, y + j) === 'arbre') c++;
-    return { count: Math.min(d.maxN || 4, c), res: c ? 'bois' : null };
+    // rayon : on compte les ressources autour (arbres pour le bûcheron, veines pour la mine) ; on garde la plus présente
+    const r = d.radius, n: Record<string, number> = {}; let c = 0;
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const k = nodeAt(this.w, x + i, y + j); if ((i || j) && k && ok.includes(k)) { n[k] = (n[k] || 0) + 1; c++; } }
+    if (!c) return { count: 0, res: null };
+    const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+    return { count: Math.min(d.maxN || 4, best[1]), res: NODES[best[0] as keyof typeof NODES].gives };
   }
   private recount(b: Building) { const n = this.nodesAround(b.type, b.x, b.y); b.n = n.count; b.res = n.res || undefined; }
   /** Bâtiment que `type` remplacerait en (x, y) (machine plus performante posée par-dessus), s'il y en a un. */
@@ -569,6 +578,19 @@ export class Sim {
     return out;
   }
   private nextStage() { this.s.stage++; this.s.delivered = {}; this.onStage?.(); }
+  /** L'âge suivant existe-t-il (et le grand projet de celui-ci est-il achevé) ? */
+  canNextAge() { return this.projectDone && !!PROJECTS[this.s.project + 1]; }
+  /** Passer à l'âge suivant : nouveau grand projet, nouveaux rangs du savoir, le chef va plus vite. */
+  nextAge() { if (!this.canNextAge()) return false; this.s.project++; this.s.stage = 0; this.s.delivered = {}; this.onStage?.(); return true; }
+  /** Avancement (0 à 1) du chantier `t` du grand projet, ou 1 s'il est achevé. */
+  siteProgress(t: BuildingId) {
+    const pi = PROJECTS.findIndex(p => p.stages.some(st => st.site?.building === t)); if (pi < 0) return 1;
+    const i = PROJECTS[pi].stages.findIndex(st => st.site?.building === t);
+    if (pi < this.s.project || (pi === this.s.project && this.s.stage > i)) return 1;
+    if (pi > this.s.project || this.s.stage < i) return 0;
+    let a = 0, tot = 0; for (const [k, v] of entries(PROJECTS[pi].stages[i].site!.need)) { a += Math.min(v, this.s.delivered[k] || 0); tot += v; }
+    return a / tot;
+  }
 
   // ------------------------------------------------------------------------------------------ savoir
   techState(id: TechId): 'done' | 'run' | 'ok' | 'locked' {
@@ -581,7 +603,7 @@ export class Sim {
     const st = this.techState(id), t = TECH[id];
     if (st === 'done') return { ok: false, why: 'Déjà découvert' };
     if (st === 'run') return { ok: false, why: 'En cours' };
-    if (st === 'locked') return { ok: false, why: !rankOpen(t.rank, this.s.stage, this.s.project) ? `Le rang ${t.rank} s'ouvre à l'étape ${t.rank} du grand projet` : `Il faut d'abord : ${t.req.filter(r => !this.has(r)).map(r => TECH[r].name).join(', ')}` };
+    if (st === 'locked') return { ok: false, why: !rankOpen(t.rank, this.s.stage, this.s.project) ? `Le rang ${t.rank} s'ouvre ${rankWhen(t.rank)}` : `Il faut d'abord : ${t.req.filter(r => !this.has(r)).map(r => TECH[r].name).join(', ')}` };
     if (this.s.research) return { ok: false, why: 'Une seule découverte à la fois' };
     if (!hasAll(this.s.stock, t.cost)) return { ok: false, why: 'Pas assez de ressources' };
     return { ok: true };
@@ -651,9 +673,10 @@ export class Sim {
   }
 
   // ------------------------------------------------------------------------------------------ récolte à la main
-  harvest(x: number, y: number): ItemId | 'full' | null {
+  harvest(x: number, y: number): ItemId | 'full' | 'locked' | null {
     if (!this.isSeen(x, y)) return null;
     const n = nodeAt(this.w, x, y); if (!n) return null;
+    if (VEINS.includes(n) && this.s.project < 1) return 'locked';
     const it = NODES[n].gives;
     if (!this.store(it, 1)) return 'full';
     add(this.s.made, it, 1);

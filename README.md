@@ -16,6 +16,15 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 
 Commandes PC : clic, clic droit pour déplacer la vue, molette pour zoomer, R pour tourner le bâtiment à poser, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
 
+## Nouveautés 1.0 — L'âge du bronze
+- Quand le Feu sacré est achevé, le grand projet propose d'entrer dans l'âge du bronze.
+- Les montagnes cachent des veines de cuivre (vertes) et d'étain (grises) : la Mine les creuse depuis le pied de la montagne.
+- Nouvelle chaîne : Charbonnière (bois → charbon), Fonderie (cuivre + étain + charbon → bronze), Forge (bronze + bois → outils de bronze), et leurs versions plus performantes.
+- Route dallée, 4 cases par seconde.
+- Grand projet « La Grande Forge » en 4 étapes, avec un chantier qui se construit sous tes yeux.
+- Rangs 6 à 9 du savoir, camp « Bourg », et ton chef part à cheval (plus vite, voit plus loin).
+- Le schéma en cours est gardé dans la sauvegarde ; les bâtiments des âges à venir ne chargent plus le menu.
+
 ## Nouveautés 0.9 — Le monde et le camp
 - Des montagnes ferment la vallée et la découpent : infranchissables et inconstructibles à cet âge.
 - Le chef ne passe ni la montagne ni l'eau profonde ; il traverse l'eau peu profonde à gué, lentement.

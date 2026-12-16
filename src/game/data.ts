@@ -3,7 +3,8 @@
  * Âge actuel : la préhistoire, avec son grand projet « Le Feu sacré ».
  */
 
-export type ItemId = 'bois' | 'pierre' | 'silex' | 'baies' | 'fibres' | 'argile' | 'outil' | 'corde' | 'poterie';
+export type ItemId = 'bois' | 'pierre' | 'silex' | 'baies' | 'fibres' | 'argile' | 'outil' | 'corde' | 'poterie'
+  | 'cuivre' | 'etain' | 'charbon' | 'bronze' | 'outilb';
 export interface ItemDef { id: ItemId; name: string; color: string }
 export const ITEMS: Record<ItemId, ItemDef> = {
   bois: { id: 'bois', name: 'Bois', color: '#8a6440' },
@@ -15,11 +16,16 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   outil: { id: 'outil', name: 'Outil de silex', color: '#6a7480' },
   corde: { id: 'corde', name: 'Corde', color: '#b8a070' },
   poterie: { id: 'poterie', name: 'Poterie', color: '#c07a50' },
+  cuivre: { id: 'cuivre', name: 'Minerai de cuivre', color: '#3a9a7a' },
+  etain: { id: 'etain', name: 'Minerai d\'étain', color: '#a8b0b8' },
+  charbon: { id: 'charbon', name: 'Charbon de bois', color: '#2a2622' },
+  bronze: { id: 'bronze', name: 'Lingot de bronze', color: '#c08a3a' },
+  outilb: { id: 'outilb', name: 'Outil de bronze', color: '#b07a30' },
 };
-export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie'];
+export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb'];
 
 /** Ressources posées sur la carte (inépuisables) : récolte à la main ou par un bâtiment. */
-export type NodeId = 'arbre' | 'rocher' | 'silex' | 'buisson' | 'herbes' | 'argile';
+export type NodeId = 'arbre' | 'rocher' | 'silex' | 'buisson' | 'herbes' | 'argile' | 'vcuivre' | 'vetain';
 export const NODES: Record<NodeId, { name: string; gives: ItemId }> = {
   arbre: { name: 'Arbre', gives: 'bois' },
   rocher: { name: 'Rocher', gives: 'pierre' },
@@ -27,14 +33,19 @@ export const NODES: Record<NodeId, { name: string; gives: ItemId }> = {
   buisson: { name: 'Buisson de baies', gives: 'baies' },
   herbes: { name: 'Hautes herbes', gives: 'fibres' },
   argile: { name: 'Glaise', gives: 'argile' },
+  vcuivre: { name: 'Veine de cuivre', gives: 'cuivre' },
+  vetain: { name: 'Veine d\'étain', gives: 'etain' },
 };
+/** Les veines de la montagne ne s'exploitent qu'à partir de l'âge du bronze. */
+export const VEINS: NodeId[] = ['vcuivre', 'vetain'];
 
 export type Cost = Partial<Record<ItemId, number>>;
 export interface Recipe { inputs: Cost; output: ItemId; n: number; seconds: number }
 
 export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefour' | 'croisement' | 'pont' | 'trieur' | 'porte' | 'reserve' | 'grenier' | 'grenier2'
   | 'bucheron' | 'bucheron2' | 'carriere' | 'carriere2' | 'cueilleur' | 'cueilleur2' | 'glaisiere'
-  | 'taille' | 'taille2' | 'tresseur' | 'four' | 'cercle';
+  | 'taille' | 'taille2' | 'tresseur' | 'four' | 'cercle'
+  | 'mine' | 'mine2' | 'charbonniere' | 'fonderie' | 'fonderie2' | 'forge' | 'route' | 'grandeforge';
 export type Category = 'recolte' | 'transport' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -92,9 +103,18 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   taille2: B({ id: 'taille2', name: 'Atelier du maître tailleur', desc: 'Un maître et ses apprentis : 1 silex + 1 bois → 1 outil, deux fois plus vite. Se pose par-dessus un atelier de taille.', cost: { bois: 40, pierre: 40, outil: 20 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { silex: 1, bois: 1 }, output: 'outil', n: 1, seconds: 2.5 }, family: 'taille', tier: 2, look: 3, build: 14, tech: 'maitre' }),
   tresseur: B({ id: 'tresseur', name: 'Tresseur', desc: 'Tresse les fibres : 3 fibres → 1 corde.', cost: { bois: 16, outil: 4 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { fibres: 3 }, output: 'corde', n: 1, seconds: 4 }, build: 8, tech: 'fibres' }),
   four: B({ id: 'four', name: 'Four à poterie', desc: 'Cuit l\'argile au feu de bois : 2 argile + 1 bois → 1 poterie.', cost: { pierre: 24, argile: 10 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { argile: 2, bois: 1 }, output: 'poterie', n: 1, seconds: 7 }, build: 10, tech: 'four' }),
+  // ---- âge du bronze
+  mine: B({ id: 'mine', name: 'Mine', desc: 'Au pied d\'une montagne : creuse les veines de cuivre ou d\'étain dans un rayon d\'une case (jusqu\'à 4). Elle extrait le minerai le plus présent.', cost: { bois: 40, pierre: 30, outil: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain'], period: 9, radius: 1, maxN: 4, build: 12, tech: 'mines' }),
+  mine2: B({ id: 'mine2', name: 'Mine étayée', desc: 'Galeries étayées et outils de bronze : rayon de 2 cases (jusqu\'à 8 veines), plus rapide. Se pose par-dessus une mine.', cost: { bois: 80, pierre: 60, outilb: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain'], period: 6, radius: 2, maxN: 8, family: 'mine', tier: 2, look: 2, build: 18, tech: 'etais' }),
+  charbonniere: B({ id: 'charbonniere', name: 'Charbonnière', desc: 'Une meule de bois qui couve sous la terre : 3 bois → 1 charbon de bois.', cost: { bois: 30, pierre: 20, argile: 10 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { bois: 3 }, output: 'charbon', n: 1, seconds: 6 }, build: 10, tech: 'charbon' }),
+  fonderie: B({ id: 'fonderie', name: 'Fonderie', desc: 'Fond le cuivre et l\'étain au charbon : 2 cuivre + 1 étain + 1 charbon → 1 lingot de bronze.', cost: { pierre: 60, argile: 30, outil: 20 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { cuivre: 2, etain: 1, charbon: 1 }, output: 'bronze', n: 1, seconds: 8 }, build: 16, tech: 'fonte' }),
+  fonderie2: B({ id: 'fonderie2', name: 'Grande fonderie', desc: 'Soufflets en peau et creusets doubles : deux fois plus rapide. Se pose par-dessus une fonderie.', cost: { pierre: 150, bronze: 30, corde: 20 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { cuivre: 2, etain: 1, charbon: 1 }, output: 'bronze', n: 1, seconds: 4 }, family: 'fonderie', tier: 2, look: 2, build: 24, tech: 'soufflets' }),
+  forge: B({ id: 'forge', name: 'Forge', desc: 'Martèle le bronze et l\'emmanche : 1 bronze + 1 bois → 1 outil de bronze.', cost: { pierre: 60, bronze: 10, bois: 30 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { bronze: 1, bois: 1 }, output: 'outilb', n: 1, seconds: 6 }, build: 16, tech: 'forge' }),
+  route: B({ id: 'route', name: 'Route dallée', desc: 'Des dalles jointes, pour les chariots à bras : 4 cases par seconde. Se pose par-dessus un sentier.', cost: { pierre: 3 }, cat: 'transport', kind: 'path', speed: 4, family: 'sentier', tier: 4, look: 4, build: 1.2, tech: 'routes' }),
+  grandeforge: B({ id: 'grandeforge', name: 'Grande Forge', desc: 'Le chantier du grand projet de l\'âge du bronze. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
   cercle: B({ id: 'cercle', name: 'Cercle de pierres', desc: 'Le chantier du grand projet. Il se remplit seulement par des sentiers : amène-lui ce qu\'il demande.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
 };
-export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', 'carriere2', 'cueilleur', 'cueilleur2', 'glaisiere', 'sentier', 'sentier2', 'sentier3', 'porte', 'carrefour', 'croisement', 'trieur', 'pont', 'reserve', 'taille', 'taille2', 'tresseur', 'four', 'grenier', 'grenier2', 'cercle'];
+export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', 'carriere2', 'cueilleur', 'cueilleur2', 'glaisiere', 'sentier', 'sentier2', 'sentier3', 'porte', 'carrefour', 'croisement', 'trieur', 'pont', 'reserve', 'taille', 'taille2', 'tresseur', 'four', 'grenier', 'grenier2', 'cercle', 'mine', 'mine2', 'charbonniere', 'fonderie', 'fonderie2', 'forge', 'route', 'grandeforge'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 export const canReplace = (from: BuildingId, to: BuildingId) => from !== to && BUILDINGS[from].family === BUILDINGS[to].family;
 export const RESERVE_CAP = 30;  // objets dans une réserve
@@ -103,11 +123,12 @@ export const RESERVE_CAP = 30;  // objets dans une réserve
  * projet, découvertes, ressources). Chaque niveau élargit le territoire (où l'on peut construire et où le chef
  * peut aller), donne de la place dans les réserves et un bâtisseur.
  */
-export interface CampLevel { name: string; radius: number; base: number; builders: number; stage: number; tech: TechId[]; cost: Cost; work: number }
+export interface CampLevel { name: string; radius: number; base: number; builders: number; project: number; stage: number; tech: TechId[]; cost: Cost; work: number }
 export const CAMP_LEVELS: CampLevel[] = [
-  { name: 'Campement', radius: 36, base: 150, builders: 0, stage: 0, tech: [], cost: {}, work: 0 },
-  { name: 'Hameau', radius: 56, base: 300, builders: 1, stage: 1, tech: ['familles'], cost: { bois: 150, pierre: 100, outil: 20 }, work: 40 },
-  { name: 'Village', radius: 80, base: 600, builders: 1, stage: 3, tech: ['grenier', 'fibres'], cost: { bois: 400, pierre: 300, outil: 60, corde: 30 }, work: 90 },
+  { name: 'Campement', radius: 36, base: 150, builders: 0, project: 0, stage: 0, tech: [], cost: {}, work: 0 },
+  { name: 'Hameau', radius: 56, base: 300, builders: 1, project: 0, stage: 1, tech: ['familles'], cost: { bois: 150, pierre: 100, outil: 20 }, work: 40 },
+  { name: 'Village', radius: 80, base: 600, builders: 1, project: 0, stage: 3, tech: ['grenier', 'fibres'], cost: { bois: 400, pierre: 300, outil: 60, corde: 30 }, work: 90 },
+  { name: 'Bourg', radius: 90, base: 1200, builders: 1, project: 1, stage: 1, tech: ['fonte'], cost: { bois: 800, pierre: 600, bronze: 40, poterie: 40 }, work: 150 },
 ];
 
 /** Grand projet de l'âge : étapes de livraison au camp, ou chantier à remplir par des sentiers. */
@@ -132,6 +153,19 @@ export const PROJECTS: Project[] = [{
       deliver: { poterie: 40, corde: 40, baies: 200 }, unlocks: 'Rang 5 du savoir, l\'âge du bronze (bientôt)' },
   ],
   done: 'Le Feu sacré brûle au cœur du cercle de pierres. Le clan est prêt pour l\'âge du bronze.',
+}, {
+  id: 'forge', age: 'Âge du bronze', name: 'La Grande Forge',
+  stages: [
+    { title: 'Ouvrir les mines', story: 'Les montagnes cachent des veines vertes et grises : le cuivre et l\'étain. Le clan doit apprendre à les creuser.',
+      deliver: { cuivre: 120, etain: 40, outil: 60 }, unlocks: 'Rang 7 du savoir (fonderie, routes)' },
+    { title: 'Le premier bronze', story: 'Mêler le cuivre et l\'étain dans le feu du charbon : un métal doré, plus dur que la pierre.',
+      deliver: { bronze: 60, charbon: 100 }, unlocks: 'Rang 8 du savoir, chantier de la Grande Forge' },
+    { title: 'Bâtir la Grande Forge', story: 'Une forge plus grande que le camp, où tout le clan travaillera le métal. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
+      site: { building: 'grandeforge', need: { pierre: 500, bronze: 150, poterie: 60, bois: 300 } }, unlocks: 'Rang 9 du savoir' },
+    { title: 'Les armes du clan', story: 'Pour célébrer la Grande Forge, le clan forge des outils pour chaque famille et coule une statue de bronze.',
+      deliver: { outilb: 150, bronze: 250, corde: 100 }, unlocks: 'L\'âge du fer (bientôt)' },
+  ],
+  done: 'La Grande Forge rugit jour et nuit. Le clan maîtrise le métal ; l\'âge du fer l\'attend au-delà des montagnes.',
 }];
 
 // ------------------------------------------------------------------------------------------------ savoir du clan
@@ -143,7 +177,8 @@ export const PROJECTS: Project[] = [{
  */
 export type Mult = 'extract' | 'path' | 'craft' | 'research';
 export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | 'tri' | 'glaise' | 'fibres' | 'hache'
-  | 'battu' | 'four' | 'grenier' | 'pic' | 'familles2' | 'paniers' | 'maitre' | 'grenier2' | 'rondins' | 'familles3';
+  | 'battu' | 'four' | 'grenier' | 'pic' | 'familles2' | 'paniers' | 'maitre' | 'grenier2' | 'rondins' | 'familles3'
+  | 'mines' | 'charbon' | 'fonte' | 'routes' | 'forge' | 'etais' | 'soufflets' | 'familles4';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan';
 export interface TechDef { id: TechId; name: string; desc: string; branch: Branch; rank: number; cost: Cost; time: number; req: TechId[]; builders?: number }
 const M = 60, HR = 3600;
@@ -166,23 +201,45 @@ export const TECHS: TechDef[] = [
   { id: 'maitre', name: 'Maîtres tailleurs', desc: 'Débloque l\'Atelier du maître tailleur.', branch: 'ateliers', rank: 4, cost: { outil: 80, corde: 20, poterie: 5 }, time: HR, req: ['four'] },
   { id: 'grenier2', name: 'Greniers sur pilotis', desc: 'Débloque le Grand grenier.', branch: 'clan', rank: 4, cost: { bois: 400, pierre: 200, corde: 30 }, time: HR, req: ['grenier'] },
   { id: 'rondins', name: 'Chemins de rondins', desc: 'Débloque le Chemin de rondins, le plus rapide de l\'âge.', branch: 'transport', rank: 5, cost: { bois: 600, pierre: 300, corde: 60 }, time: 2 * HR, req: ['battu', 'paniers'] },
+  { id: 'mines', name: 'Creuser la montagne', desc: 'Débloque la Mine (cuivre et étain).', branch: 'recolte', rank: 6, cost: { outil: 60, bois: 300, corde: 30 }, time: 20 * M, req: ['pic'] },
+  { id: 'charbon', name: 'La meule à charbon', desc: 'Débloque la Charbonnière (charbon de bois).', branch: 'ateliers', rank: 6, cost: { bois: 300, argile: 60 }, time: 25 * M, req: ['four'] },
+  { id: 'fonte', name: 'La fonte du bronze', desc: 'Débloque la Fonderie (lingots de bronze).', branch: 'ateliers', rank: 7, cost: { cuivre: 80, etain: 30, charbon: 40, poterie: 20 }, time: 45 * M, req: ['mines', 'charbon'] },
+  { id: 'routes', name: 'Routes dallées', desc: 'Débloque la Route dallée (4 cases/s).', branch: 'transport', rank: 7, cost: { pierre: 800, outil: 60 }, time: HR, req: ['rondins'] },
+  { id: 'forge', name: 'Le marteau et l\'enclume', desc: 'Débloque la Forge (outils de bronze).', branch: 'ateliers', rank: 8, cost: { bronze: 40, pierre: 300 }, time: 90 * M, req: ['fonte'] },
+  { id: 'etais', name: 'Galeries étayées', desc: 'Débloque la Mine étayée.', branch: 'recolte', rank: 8, cost: { bronze: 30, bois: 600 }, time: 2 * HR, req: ['mines', 'fonte'] },
+  { id: 'soufflets', name: 'Soufflets de peau', desc: 'Débloque la Grande fonderie.', branch: 'ateliers', rank: 9, cost: { outilb: 40, corde: 80, bronze: 60 }, time: 3 * HR, req: ['forge'] },
+  { id: 'familles4', name: 'Les familles du bourg', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 9, cost: { baies: 600, poterie: 80, outilb: 20 }, time: 4 * HR, req: ['familles3'] },
   { id: 'familles3', name: 'Un grand clan', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 5, cost: { bois: 500, baies: 300, poterie: 30 }, time: 3 * HR, req: ['familles2', 'grenier2'] },
 ];
 export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [t.id, t])) as Record<TechId, TechDef>;
 /** Place de chaque découverte dans l'arbre affiché (son « parent » visuel) ; les autres prérequis sont en pointillés. */
 export const TECH_PARENT: Partial<Record<TechId, string>> = {
+  mines: 'pic', routes: 'rondins', etais: 'mines', charbon: 'four', fonte: 'charbon',
   chemins: 'b:sentier', silex: 'b:carriere', familles: 'root', hache: 'b:bucheron', paniers: 'b:cueilleur', rondins: 'battu', familles3: 'familles2',
 };
 export const BRANCHES: { id: Branch; name: string }[] = [
   { id: 'transport', name: 'Transport' }, { id: 'recolte', name: 'Récolte' }, { id: 'ateliers', name: 'Ateliers' }, { id: 'clan', name: 'Clan' },
 ];
-export const RANKS = 5;
+export const RANKS = 9;
+/** Rangs de chaque âge : la préhistoire a les rangs 1 à 5, l'âge du bronze 6 à 9. */
+export const AGE_RANKS = [{ first: 1, last: 5 }, { first: 6, last: 9 }];
+export const ageOfRank = (rank: number) => AGE_RANKS.findIndex(a => rank >= a.first && rank <= a.last);
 /** Un rang du savoir s'ouvre avec l'étape correspondante du grand projet (rang 1 dès le début). */
-export const rankOpen = (rank: number, stage: number, project: number) => project > 0 || rank - 1 <= stage;
+export const rankOpen = (rank: number, stage: number, project: number) => {
+  const a = ageOfRank(rank); if (a < 0) return false;
+  return project > a || (project === a && rank - AGE_RANKS[a].first <= stage);
+};
+/** « étape 3 de la préhistoire », « début de l'âge du bronze »… */
+export const rankLabel = (rank: number) => {
+  const a = ageOfRank(rank), k = rank - AGE_RANKS[a].first, age = ['la préhistoire', 'l\'âge du bronze'][a];
+  return k === 0 ? `début de ${age}` : `étape ${k + 1} de ${age}`;
+};
+/** « au début de l'âge du bronze », « à l'étape 3 de la préhistoire ». */
+export const rankWhen = (rank: number) => { const l = rankLabel(rank); return l.startsWith('début') ? `au ${l}` : `à l'${l}`; };
 
 // ------------------------------------------------------------------------------------------------ le chef du clan
 /** Le chef suit la caméra et découvre la carte. Il va plus vite à chaque âge (à pied, puis à cheval, en vélo…). */
-export const HERO = [{ age: 'Préhistoire', how: 'à pied', speed: 2.4, sight: 7 }];
+export const HERO = [{ age: 'Préhistoire', how: 'à pied', speed: 2.4, sight: 7 }, { age: 'Âge du bronze', how: 'à cheval', speed: 4.5, sight: 9 }];
 
 // ------------------------------------------------------------------------------------------------ lieux à découvrir
 /** Lieux cachés sous le brouillard : ton chef les découvre en explorant ; ils donnent un bonus permanent ou un trésor. */

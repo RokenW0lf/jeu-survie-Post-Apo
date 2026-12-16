@@ -6,7 +6,7 @@
 import { buildingSprite, itemIcon, pathSprite, personSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
-  PLACES, PlaceId, PROJECTS, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
+  ageOfRank, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
@@ -75,7 +75,9 @@ export class Ui {
   private buildsSig = '';
   private renderBuilds() {
     const box = $('builds'), s = this.sim.s, m = this.scene.mode;
-    const list = this.cat ? BUILD_ORDER.filter(t => BUILDINGS[t].cat === this.cat) : [];
+    // on ne montre pas encore les bâtiments des âges à venir (le dock reste lisible)
+    const future = (t: BuildingId) => { const d = BUILDINGS[t]; if (d.tech && ageOfRank(TECH[d.tech].rank) > s.project) return true; if (d.kind === 'site') return PROJECTS.findIndex(p => p.stages.some(st => st.site?.building === t)) > s.project; return false; };
+    const list = this.cat ? BUILD_ORDER.filter(t => BUILDINGS[t].cat === this.cat && !future(t)) : [];
     const sig = `${this.cat}|${list.map(t => `${t}${this.sim.unlocked(t) ? 1 : 0}${this.sim.lockReason(t)}`).join(',')}|${m.kind === 'build' ? m.type : ''}`;
     if (sig !== this.buildsSig) {
       this.buildsSig = sig; box.innerHTML = '';
@@ -190,12 +192,12 @@ export class Ui {
     if (!p) { el.innerHTML = ''; return; }
     const done = this.sim.projectDone, st = p.stages[s.stage];
     const siteB = st?.site ? s.buildings.find(b => b.type === st.site!.building) : undefined;
-    const sig = `${s.stage}|${this.projOpen}|${!!siteB}`;
+    const sig = `${s.project}|${s.stage}|${this.projOpen}|${!!siteB}`;
     if (sig !== this.projSig) {
       this.projSig = sig;
       let body = '';
       const reqs = (c: Cost) => (Object.entries(c) as [ItemId, number][]).map(([k, v]) => `<div class="req" data-k="${k}" data-v="${v}"><i data-ic="${k}"></i><div class="bar"><div></div><span></span></div><span class="muted have"></span></div>`).join('');
-      if (done) body = `<p>${p.done}</p><p class="muted">L'âge du bronze arrive dans une prochaine version : continue d'agrandir ton usine et d'explorer.</p>`;
+      if (done) body = `<p>${p.done}</p>${this.sim.canNextAge() ? `<button id="pAge" class="main">Entrer dans : ${PROJECTS[s.project + 1].age}</button>` : '<p class="muted">L\'âge suivant arrive dans une prochaine version : continue d\'agrandir ton usine et d\'explorer.</p>'}`;
       else if (st.deliver) body = `<p class="story">${st.story}</p>${reqs(st.deliver)}<button id="pDeliver" class="main">Livrer depuis le camp</button>`;
       else if (st.site) body = `<p class="story">${st.story}</p>${reqs(st.site.need)}${siteB ? '<button id="pSee">Voir le chantier</button>' : '<button id="pPlace" class="main">Poser le chantier</button>'}`;
       const dots = p.stages.map((_, i) => `<i class="${i < s.stage || done ? 'd' : i === s.stage ? 'c' : ''}"></i>`).join('');
@@ -210,6 +212,7 @@ export class Ui {
         if (n) { sfx.deliver(); this.toast(`Livré : ${(Object.entries(got) as [ItemId, number][]).map(([k, v]) => `${v} ${ITEMS[k].name.toLowerCase()}`).join(', ')}`); } else { sfx.deny(); this.toast('Rien à livrer : le camp n\'a pas encore ce qu\'il faut.'); }
         this.refresh();
       };
+      const pa = document.getElementById('pAge'); if (pa) pa.onclick = () => { if (this.sim.nextAge()) { this.projSig = ''; this.changed(); } };
       const pp = document.getElementById('pPlace'); if (pp) pp.onclick = () => { this.cat = 'clan'; this.setMode({ kind: 'build', type: st.site!.building }); this.toast('Choisis un endroit dégagé près du camp (3 × 3 cases).'); };
       const ps = document.getElementById('pSee'); if (ps && siteB) ps.onclick = () => this.scene.centerOn(siteB.x + 1, siteB.y + 1);
       fillIcons(el);
@@ -239,7 +242,9 @@ export class Ui {
     else if (s.stage === 0 && this.sim.stageDef?.deliver) h = 'Quand le camp a assez de bois et de pierre, livre-les au grand projet (en haut à droite).';
     else if (s.stage >= 1 && !placed('taille') && this.sim.has('silex')) h = 'Les outils : un Atelier de taille (⚒ Ateliers) reçoit du silex ET du bois par des sentiers, et renvoie des outils.';
     else if (s.stage >= 1 && placed('taille') && !placed('porte') && (s.stock.silex || 0) >= 10) h = 'Pour fabriquer avec ce qui est en stock : pose une Sortie du camp (👣 Transport) collée au camp, choisis la ressource, et relie-la à l\'atelier.';
-    else if (this.sim.stageDef?.site && !placed('cercle')) h = 'Grand chantier : pose le Cercle de pierres (⛺ Clan), puis amène-lui les matériaux par des sentiers.';
+    else if (s.project >= 1 && !placed('mine') && this.sim.has('mines')) h = 'Âge du bronze : pose une Mine (🪓 Récolte) au pied d\'une montagne, près des veines vertes (cuivre) ou grises (étain).';
+    else if (s.project >= 1 && !this.sim.has('mines') && !s.research) h = 'Âge du bronze : ouvre ✦ Savoir et découvre « Creuser la montagne » pour creuser le cuivre et l\'étain.';
+    else if (this.sim.stageDef?.site && !placed(this.sim.stageDef.site.building)) h = `Grand chantier : pose ${BUILDINGS[this.sim.stageDef.site.building].name} (⛺ Clan), puis amène-lui les matériaux par des sentiers.`;
     const el = $('hint'); if (el.textContent !== h) el.textContent = h; el.style.display = h ? 'block' : 'none';
     if (s.buildings.length > 3 && s.units.some(u => u.ph !== 'idle')) s.hints.planned = true;
     if (Math.hypot(s.hero.x - this.sim.camp.x - 1.5, s.hero.y - this.sim.camp.y - 3.5) > 12) s.hints.heroMoved = true;
@@ -459,7 +464,7 @@ export class Ui {
           const t = TECH[n.tech], unl = BUILD_ORDER.filter(b => BUILDINGS[b].tech === t.id);
           html += `<p class="muted">${t.desc}</p>${unl.length ? `<div class="tunl">${unl.map(b => `<span>${BUILDINGS[b].name}</span>`).join('')}</div>` : ''}`;
           if (st !== 'done') {
-            const req = [{ text: `Rang ${t.rank} : ${t.rank === 1 ? 'dès le début' : `étape ${t.rank} du grand projet`}`, ok: rankOpen(t.rank, s.stage, s.project) }, ...t.req.map(r => ({ text: TECH[r].name, ok: this.sim.has(r) }))];
+            const req = [{ text: `Rang ${t.rank} : ${rankLabel(t.rank)}`, ok: rankOpen(t.rank, s.stage, s.project) }, ...t.req.map(r => ({ text: TECH[r].name, ok: this.sim.has(r) }))];
             html += `<ul class="treq2">${req.map(r => `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? '✓' : '✗'} ${r.text}</li>`).join('')}</ul>
               <div class="row">${costHtml(t.cost, s.stock)}<span class="muted">⏱ ${dur(t.time / this.sim.mult('research'))}</span></div>
               ${st === 'run' ? '<div class="bar" id="ttBar"><div></div></div><button id="ttCancel">Annuler (tout est rendu)</button>' : `<button id="ttGo" class="main">Rechercher</button>`}`;
