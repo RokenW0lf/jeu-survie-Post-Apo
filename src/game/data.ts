@@ -197,7 +197,7 @@ export type Mult = 'extract' | 'path' | 'craft' | 'research';
 export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | 'tri' | 'glaise' | 'fibres' | 'hache'
   | 'battu' | 'four' | 'grenier' | 'pic' | 'familles2' | 'paniers' | 'maitre' | 'grenier2' | 'rondins' | 'familles3'
   | 'mines' | 'charbon' | 'fonte' | 'routes' | 'forge' | 'etais' | 'soufflets' | 'familles4'
-  | 'chantier1' | 'chantier2' | 'chariots'
+  | 'chantier1' | 'chantier2' | 'chariots' | 'rouleaux'
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
 /** Ce qu'une découverte apporte au chef : vitesse (+%), vue (+cases), eau profonde, cheval. */
@@ -213,6 +213,7 @@ export const TECHS: TechDef[] = [
   { id: 'silex', name: 'Tailler le silex', desc: 'Débloque l\'Atelier de taille (outils).', branch: 'ateliers', rank: 1, cost: { bois: 100, pierre: 100 }, req: [] },
   { id: 'familles', name: 'Familles nombreuses', desc: 'Les naissances sont deux fois plus fréquentes.', branch: 'clan', rank: 1, cost: { bois: 120, baies: 80 }, req: [], birth: 1 },
   { id: 'pas1', name: 'Pas sûrs', desc: 'Ton chef marche 25 % plus vite.', branch: 'chef', rank: 1, cost: { baies: 60, bois: 40 }, req: [], hero: { speed: 0.25 } },
+  { id: 'rouleaux', name: 'Rondins et leviers', desc: 'On sait faire rouler les grandes pierres : les chantiers des grands projets (et ce qu\'ils deviennent) peuvent être déplacés, sans rien perdre.', branch: 'clan', rank: 2, cost: { bois: 300, pierre: 200 }, req: ['familles'] },
   { id: 'chantier1', name: 'Échafaudages', desc: 'Les bâtisseurs travaillent 30 % plus vite.', branch: 'clan', rank: 2, cost: { bois: 400, outil: 30 }, req: ['familles'], build: 0.3 },
   { id: 'reserves', name: 'Les réserves', desc: 'Débloque la Réserve (stock tampon).', branch: 'transport', rank: 2, cost: { bois: 300, pierre: 200 }, req: ['chemins'] },
   { id: 'ponts', name: 'Passerelles', desc: 'Débloque la Passerelle : un passage par-dessus les autres chemins.', branch: 'transport', rank: 2, cost: { bois: 350, pierre: 200 }, req: ['chemins'] },

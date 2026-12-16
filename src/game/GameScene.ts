@@ -16,7 +16,7 @@ const hash01 = (a: number, b: number) => { let h = (a * 374761393 + b * 66826526
 const HAS_DIR = (k: string) => k === 'extractor' || k === 'machine' || k === 'store' || k === 'unloader' || k === 'bridge';
 const CH = 32;   // tuiles par morceau de sol
 const TCH = 16;  // tuiles par morceau d'arbres (affichés seulement près de la caméra)
-export type Mode = { kind: 'harvest' } | { kind: 'build'; type: BuildingId } | { kind: 'remove' } | { kind: 'rotate' };
+export type Mode = { kind: 'harvest' } | { kind: 'build'; type: BuildingId } | { kind: 'remove' } | { kind: 'rotate' } | { kind: 'move'; id: number };
 
 /** Ce que la scène demande à l'interface. */
 export interface SceneHost {
@@ -616,8 +616,10 @@ export class GameScene extends Phaser.Scene {
   }
   private lastHover: { x: number; y: number } | null = null;
   private updateGhost() {
-    if (this.mode.kind !== 'build' || !this.lastHover) { this.ghost.setVisible(false); this.ghostArrow.setVisible(false); return; }
-    const { x, y } = this.lastHover, t = this.mode.type, ok = this.sim.canPlace(t, x, y, true).ok, d = BUILDINGS[t];
+    const mv = this.mode.kind === 'move' ? this.sim.byId.get(this.mode.id) : undefined;
+    if ((this.mode.kind !== 'build' && !mv) || !this.lastHover) { this.ghost.setVisible(false); this.ghostArrow.setVisible(false); return; }
+    const { x, y } = this.lastHover, t = mv ? mv.type : (this.mode as { type: BuildingId }).type, d = BUILDINGS[t];
+    const ok = mv ? this.sim.canMove(mv, x, y).ok : this.sim.canPlace(t, x, y, true).ok;
     if ((d.size || 1) > 1) { this.ghost.setTexture(this.spriteKey(t)).setOrigin(0).setAngle(0); const n = d.size!, fw = this.ghost.frame.width, fh = this.ghost.frame.height; this.ghost.setPosition(x * TILE - (fw - n * TILE) / 2, y * TILE - (fh - n * TILE - 2)); }
     else if (d.kind === 'path') this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(this.dir * 90);
     else this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5, B_FOOT / B_H).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
@@ -786,6 +788,14 @@ export class GameScene extends Phaser.Scene {
           this.tryPlace(t.x, t.y); return;
         }
         case 'remove': if (this.toggleRemove(t.x, t.y)) sfx.click(); this.host.removeSel(this.removeCount); return;
+        case 'move': {
+          const b = this.sim.byId.get(this.mode.id); if (!b) { this.setMode({ kind: 'harvest' }); return; }
+          const c = this.sim.canMove(b, t.x, t.y);
+          if (!c.ok) { this.host.toast(c.why!); sfx.deny(); return; }
+          this.sim.moveBuilding(b, t.x, t.y); this.syncBuildings(); sfx.place();
+          const e = this.bImgs.get(b.id); if (e) this.tweens.add({ targets: e.img, scaleY: { from: 0.85, to: 1 }, duration: 220, ease: 'Back.Out' });
+          this.setMode({ kind: 'harvest' }); this.host.changed(); this.select(b); return;
+        }
         case 'rotate': {
           const pi = this.planAt(t.x, t.y);
           if (pi && BUILDINGS[pi.type].kind !== 'site') { pi.dir = ((pi.dir + 1) % 4) as Dir; this.drawPlan(); sfx.click(); return; }

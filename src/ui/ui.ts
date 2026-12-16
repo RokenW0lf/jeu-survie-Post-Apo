@@ -142,6 +142,7 @@ export class Ui {
       } else if (m.kind === 'remove') html = n ? `<span class="cl">${n} sélectionné${n > 1 ? 's' : ''}</span><button id="cOk" class="danger">✓ Démolir</button><button id="cKeep">↺ Garder</button><button id="cClr">✕</button>`
         : `<span class="cl">Glisse pour choisir une zone, ou touche un à un</span>`;
       else if (m.kind === 'rotate') html = `<span class="cl">Touche un bâtiment pour le tourner</span>`;
+      else if (m.kind === 'move') html = `<span class="cl">Déplacer : ${BUILDINGS[this.sim.byId.get(m.id)?.type || 'cercle'].name}</span><span class="muted">Touche le nouvel emplacement</span>`;
       if (plan.length) html += `<span class="sep"></span><span class="cl">Schéma : ${plan.length}</span><span class="pcost">${costHtml(pc, s.stock) || '<span class="muted">gratuit</span>'}</span><button id="cBuild" class="main">▶ Construire</button><button id="cPlanClr" title="Effacer le schéma">🗑</button>`;
       else if (m.kind === 'build') html += `<span class="muted">${BUILDINGS[m.type].kind === 'path' ? 'Glisse le doigt pour tracer le schéma' : 'Touche pour placer dans le schéma'}</span>`;
       if (m.kind !== 'harvest' && !(m.kind === 'remove' && n)) html += `<button id="cEnd" title="Fermer l'outil">✕</button>`;
@@ -314,7 +315,7 @@ export class Ui {
       // ressource choisie (sortie du camp, trieur)
       const filt = d.filter ? `<div class="filt"><span class="muted">${b.type === 'porte' ? 'Sortir :' : 'Tout droit :'}</span>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || k === b!.f).map(k => `<button data-f="${k}" class="${b!.f === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>` : '';
       el.innerHTML = `<div class="ih"><b>${b.ruin ? `Ruine : ${PLACES[b.ruin].name}` : d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}<div id="iJob"></div><div id="iDetail"></div>${up}
-        ${canDel ? `<div class="row">${b.job?.k === 'del' ? '<button id="iKeep">↺ Garder</button>' : '<button id="iDel">✖ Démolir</button>'}</div>` : ''}`;
+        ${canDel ? `<div class="row">${b.job?.k === 'del' ? '<button id="iKeep">↺ Garder</button>' : '<button id="iDel">✖ Démolir</button>'}</div>` : ''}${d.kind === 'site' ? (this.sim.s.tech.includes('rouleaux') ? '<div class="row"><button id="iMove">✥ Déplacer</button><span class="muted">rien n\'est perdu</span></div>' : '<p class="muted">Pour le déplacer : découverte « Rondins et leviers » (✦ Savoir, Clan).</p>') : ''}`;
       el.style.display = 'block';
       $('iClose').onclick = () => this.scene.select(null);
       fillIcons(el);
@@ -329,6 +330,7 @@ export class Ui {
         this.sim.place(t, b!.x, b!.y, b!.dir); sfx.place(); this.toast(`Un bâtisseur va poser : ${BUILDINGS[t].name}. L'ancien travaille jusqu'au bout.`);
         this.scene.syncBuildings(); this.changed(); this.renderInfo(true);
       });
+      const imv = document.getElementById('iMove'); if (imv) imv.onclick = () => { this.select(null); this.setMode({ kind: 'move', id: b!.id }); this.toast('Touche le nouvel emplacement (3 × 3 cases dégagées). Clic droit ou Récolter pour annuler.'); };
       const idl = document.getElementById('iDel'); if (idl) idl.onclick = () => { this.sim.markRemove(b!); sfx.remove(); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
       const ik = document.getElementById('iKeep'); if (ik) ik.onclick = () => { this.sim.unmarkRemove(b!); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
     }

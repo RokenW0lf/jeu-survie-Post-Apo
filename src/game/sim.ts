@@ -309,6 +309,33 @@ export class Sim {
     const o = this.at(x, y);
     return o && canReplace(o.type, type) && !o.job && o.x === x && o.y === y && (BUILDINGS[type].size || 1) === (BUILDINGS[o.type].size || 1) ? o : null;
   }
+  /** Les chantiers des grands projets se déplacent (tech « Rondins et leviers ») : ce qui a été livré reste acquis. */
+  canMove(b: Building, x: number, y: number): { ok: boolean; why?: string } {
+    if (BUILDINGS[b.type].kind !== 'site') return { ok: false, why: 'Seuls les grands chantiers se déplacent' };
+    if (!this.s.tech.includes('rouleaux')) return { ok: false, why: 'Il faut la découverte « Rondins et leviers » (✦ Savoir)' };
+    if (b.x === x && b.y === y) return { ok: false, why: 'Il est déjà là' };
+    const ox = b.x, oy = b.y; b.x = -999; b.y = -999; this.reindex(); // on le soulève le temps de vérifier
+    const why = this.tilesWhy(b.type, x, y);
+    b.x = ox; b.y = oy; this.reindex();
+    return why ? { ok: false, why } : { ok: true };
+  }
+  moveBuilding(b: Building, x: number, y: number) {
+    if (!this.canMove(b, x, y).ok) return false;
+    b.x = x; b.y = y; this.reindex(); return true;
+  }
+  private tilesWhy(type: BuildingId, x: number, y: number): string | null {
+    for (const [tx, ty] of this.tiles(type, x, y)) {
+      if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= H - 1) return 'Hors de la carte';
+      if (!this.isSeen(tx, ty)) return 'Zone inconnue : emmène ton chef la découvrir';
+      if (!this.inTerritory(tx, ty) && !this.inHeroSight(tx, ty)) return 'Hors du territoire : agrandis le camp, ou emmène ton chef (on construit là où il voit)';
+      if (isWater(groundAt(this.w, tx, ty))) return 'Dans l\'eau';
+      if (isMountain(groundAt(this.w, tx, ty))) return 'Montagne : infranchissable à cet âge';
+      if (this.at(tx, ty)) return 'Case occupée';
+      if (nodeAt(this.w, tx, ty) === 'arbre') return 'Un arbre gêne : abats-le avec Démolir';
+      if (placeAt(this.w, tx, ty)) return 'Un lieu des anciens : on n\'y construit pas';
+    }
+    return null;
+  }
   canPlace(type: BuildingId, x: number, y: number, free = false): { ok: boolean; why?: string; replace?: Building } {
     const d = BUILDINGS[type];
     if (!this.unlocked(type)) return { ok: false, why: this.lockReason(type) || 'Pas encore disponible' };
@@ -319,16 +346,7 @@ export class Sim {
       if (!free && !hasAll(this.s.stock, d.cost)) return { ok: false, why: 'Pas assez de ressources' };
       return { ok: true, replace: rep };
     }
-    for (const [tx, ty] of this.tiles(type, x, y)) {
-      if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= H - 1) return { ok: false, why: 'Hors de la carte' };
-      if (!this.isSeen(tx, ty)) return { ok: false, why: 'Zone inconnue : emmène ton chef la découvrir' };
-      if (!this.inTerritory(tx, ty) && !this.inHeroSight(tx, ty)) return { ok: false, why: 'Hors du territoire : agrandis le camp, ou emmène ton chef (on construit là où il voit)' };
-      if (isWater(groundAt(this.w, tx, ty))) return { ok: false, why: 'Dans l\'eau' };
-      if (isMountain(groundAt(this.w, tx, ty))) return { ok: false, why: 'Montagne : infranchissable à cet âge' };
-      if (this.at(tx, ty)) return { ok: false, why: 'Case occupée' };
-      if (nodeAt(this.w, tx, ty) === 'arbre') return { ok: false, why: 'Un arbre gêne : abats-le avec Démolir' };
-      if (placeAt(this.w, tx, ty)) return { ok: false, why: 'Un lieu des anciens : on n\'y construit pas' };
-    }
+    const tw = this.tilesWhy(type, x, y); if (tw) return { ok: false, why: tw };
     if (d.kind === 'extractor' && !this.nodesAround(type, x, y).count)
       return { ok: false, why: type === 'bucheron' ? 'Il faut des arbres tout autour' : `À poser sur un gisement : ${(d.nodes || []).map(n => NODES[n].name.toLowerCase()).join(' ou ')}` };
     if (!free && !hasAll(this.s.stock, d.cost)) return { ok: false, why: 'Pas assez de ressources' };

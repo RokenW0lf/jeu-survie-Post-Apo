@@ -85,6 +85,9 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Chef : vrai chemin (A*) autour de l'eau et des montagnes ; on peut construire partout où il voit, et il aide sur les chantiers en vue.
 - [x] Bâtiments sur plusieurs cases (huttes 2 × 2, maisons et ruines 3 × 3).
 - [x] Réserves repliées derrière un bouton 📦 (pastille rouge si une ressource est pleine) ; coûts affichés « dispo/demandé », et stock du camp à côté de chaque matière des recettes (1.2.1).
+- [x] Grands chantiers déplaçables (découverte « Rondins et leviers », Clan rang 2) : ce qui a été livré reste acquis (1.2.2).
+- [ ] Carte plus large : aujourd'hui 192 × 192 avec une vallée ronde. Idée : chaque âge ouvre un col dans la muraille de montagnes vers de nouvelles régions (autres biomes, nouveaux gisements). Le monde doit rester identique sous les anciennes parties (version de génération dans la sauvegarde).
+- [ ] Recettes de plus en plus complexes à chaque âge, à la Satisfactory : produits intermédiaires (plaques, engrenages, tiges…), recettes à 2-3 entrées, chaînes longues ; recettes alternatives à découvrir (ruines ?).
 - [ ] Plus tard : vrais nouveaux camps (avant-postes avec leur propre stock et territoire) si le besoin se fait sentir ; transports des villageois aux âges suivants (bateau, rail…).
 - [ ] Plus tard : machines de production sur plusieurs cases aux âges avancés.
 
