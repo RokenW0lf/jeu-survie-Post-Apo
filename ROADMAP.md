@@ -84,6 +84,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Lieux = ruines de civilisations perdues (3 × 3 cases) à restaurer en y amenant des ressources ; le bonus ne vient qu'une fois restaurée.
 - [x] Chef : vrai chemin (A*) autour de l'eau et des montagnes ; on peut construire partout où il voit, et il aide sur les chantiers en vue.
 - [x] Bâtiments sur plusieurs cases (huttes 2 × 2, maisons et ruines 3 × 3).
+- [x] Réserves repliées derrière un bouton 📦 (pastille rouge si une ressource est pleine) ; coûts affichés « dispo/demandé », et stock du camp à côté de chaque matière des recettes (1.2.1).
 - [ ] Plus tard : vrais nouveaux camps (avant-postes avec leur propre stock et territoire) si le besoin se fait sentir ; transports des villageois aux âges suivants (bateau, rail…).
 - [ ] Plus tard : machines de production sur plusieurs cases aux âges avancés.
 

@@ -15,11 +15,16 @@ import { Building, hasAll, Sim } from '../game/sim';
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => n >= 10000 ? `${(n / 1000).toFixed(1).replace('.', ',')} k` : String(Math.floor(n));
 const dec = (n: number) => n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace('.', ',');
-const costHtml = (c: Cost, stock: Cost) => (Object.entries(c) as [ItemId, number][]).map(([k, v]) =>
-  `<span class="cost ${(stock[k] || 0) >= v ? '' : 'miss'}" data-k="${k}" data-v="${v}"><i data-ic="${k}"></i>${fmt(v)}</span>`).join('');
+/** Coût : « dispo/demandé » façon Mindustry ; `short` (barre du bas, place comptée) : seulement le demandé, rouge s'il manque. */
+const costHtml = (c: Cost, stock: Cost, short = false) => (Object.entries(c) as [ItemId, number][]).map(([k, v]) =>
+  `<span class="cost ${(stock[k] || 0) >= v ? '' : 'miss'}" data-k="${k}" data-v="${v}" title="${ITEMS[k].name} : ${fmt(stock[k] || 0)} au camp, ${fmt(v)} demandés"><i data-ic="${k}"></i>${short ? '' : `<small class="hv">${fmt(stock[k] || 0)}</small>/`}${fmt(v)}</span>`).join('');
 const fillIcons = (root: HTMLElement) => root.querySelectorAll<HTMLElement>('i[data-ic]').forEach(e => { if (!e.firstChild) e.appendChild(itemIcon(e.dataset.ic as ItemId)); });
 /** Met à jour sur place les coûts affichés (rouge s'il en manque). */
-const markCosts = (root: HTMLElement, stock: Cost) => root.querySelectorAll<HTMLElement>('.cost[data-k]').forEach(c => c.classList.toggle('miss', (stock[c.dataset.k as ItemId] || 0) < +c.dataset.v!));
+const markCosts = (root: HTMLElement, stock: Cost) => root.querySelectorAll<HTMLElement>('.cost[data-k], .hv[data-k]').forEach(c => {
+  const have = stock[c.dataset.k as ItemId] || 0, h = c.classList.contains('hv') ? c : c.querySelector<HTMLElement>('.hv');
+  if (c.dataset.v) c.classList.toggle('miss', have < +c.dataset.v);
+  if (h) { const t = fmt(have); if (h.textContent !== t) h.textContent = t; }
+});
 export const dur = (s: number) => { s = Math.max(0, Math.ceil(s)); if (s < 60) return `${s} s`; const m = Math.floor(s / 60); if (m < 60) return `${m} min${s % 60 && m < 10 ? ` ${s % 60} s` : ''}`; const h = Math.floor(m / 60); return `${h} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`; };
 const setHtml = (el: HTMLElement | null, html: string) => { if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; fillIcons(el); } };
 
@@ -29,7 +34,7 @@ export class Ui {
   private cat: Category | null = null;
   constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset') => void) {
     $('hud').innerHTML = `
-      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
+      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
       <div id="proj"></div>
       <div id="hint"></div>
       <div id="toasts"></div>
@@ -40,6 +45,7 @@ export class Ui {
     $('bMenu').onclick = () => this.openMenu();
     $('bTech').onclick = () => this.openTech();
     $('bProd').onclick = () => this.openProd();
+    $('bStock').onclick = () => { this.stockOpen = !this.stockOpen; try { localStorage.setItem('ages-stock', this.stockOpen ? '1' : '0'); } catch { /* rien */ } this.renderStock(); };
     this.renderTools(); this.renderCats(); this.renderBuilds(); this.refresh();
     setInterval(() => this.refresh(), 250);
     setInterval(() => this.sample(), 1000);
@@ -87,7 +93,7 @@ export class Ui {
         const b = document.createElement('button');
         b.className = `bld ${m.kind === 'build' && m.type === t ? 'on' : ''} ${unlocked ? '' : 'locked'}`;
         b.dataset.t = t;
-        b.innerHTML = `<div class="bic"></div><div class="bn">${d.name}</div><div class="bc">${unlocked ? costHtml(d.cost, s.stock) || '<span class="muted">gratuit</span>' : `<span class="muted">${this.sim.lockReason(t)}</span>`}</div>`;
+        b.innerHTML = `<div class="bic"></div><div class="bn">${d.name}</div><div class="bc">${unlocked ? costHtml(d.cost, s.stock, true) || '<span class="muted">gratuit</span>' : `<span class="muted">${this.sim.lockReason(t)}</span>`}</div>`;
         b.querySelector('.bic')!.appendChild(this.spriteOf(t));
         b.title = d.desc;
         b.onclick = () => {
@@ -176,15 +182,24 @@ export class Ui {
     setHtml($('popChip'), `<b>👥 ${p.n}/${this.sim.housing()}</b><span class="${starving ? 'bad' : low ? 'warn2' : 'muted'}">${starving ? '⚠ faim' : `🍓 −${dec(eat)}/min`}</span>`);
     $('popChip').classList.toggle('hungry', starving);
   }
+  private stockOpen = (() => { try { return localStorage.getItem('ages-stock') === '1'; } catch { return false; } })();
   private renderStock() {
     this.renderPop();
     const s = this.sim.s, st = $('stock'), cap = this.sim.cap();
     const shown = ITEM_ORDER.filter(k => (s.stock[k] || 0) > 0 || (s.produced[k] || 0) > 0 || (s.made[k] || 0) > 0);
-    if (st.dataset.k !== shown.join()) {
-      st.dataset.k = shown.join();
-      st.innerHTML = shown.map(k => `<span class="chip" data-k="${k}" title="${ITEMS[k].name}"><i data-ic="${k}"></i><b></b><em><u></u></em></span>`).join('') || '<span class="chip muted">Réserves vides : touche les ressources pour récolter</span>';
+    // pastille sur le bouton : une réserve pleine
+    const full = shown.some(k => (s.stock[k] || 0) >= cap);
+    setHtml($('stockBadge'), full ? '<span class="tb dot red"></span>' : '');
+    $('bStock').classList.toggle('on', this.stockOpen);
+    st.classList.toggle('open', this.stockOpen);
+    if (!this.stockOpen) return;
+    const sig = shown.join();
+    if (st.dataset.k !== sig) {
+      st.dataset.k = sig;
+      st.innerHTML = (shown.map(k => `<span class="chip" data-k="${k}" title="${ITEMS[k].name}"><i data-ic="${k}"></i><span class="nm">${ITEMS[k].name}</span><b></b><em><u></u></em></span>`).join('') || '<span class="muted">Réserves vides : touche les ressources pour récolter</span>') + `<div class="capl muted">Place par ressource : ${fmt(cap)}</div>`;
       fillIcons(st);
     }
+    const cl = st.querySelector('.capl'); if (cl) { const t = `Place par ressource : ${fmt(cap)}`; if (cl.textContent !== t) cl.textContent = t; }
     st.querySelectorAll<HTMLElement>('.chip[data-k]').forEach(c => {
       const v = s.stock[c.dataset.k as ItemId] || 0, f = Math.min(1, v / cap), txt = fmt(v);
       const b = c.querySelector('b')!; if (b.textContent !== txt) b.textContent = txt;
@@ -331,7 +346,8 @@ export class Ui {
   }
   private recipeHtml(t: BuildingId) {
     const d = BUILDINGS[t];
-    if (d.recipe) return `<p>${(Object.entries(d.recipe.inputs) as [ItemId, number][]).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' + ')} → ${d.recipe.n} <i data-ic="${d.recipe.output}"></i> en ${d.recipe.seconds} s</p>`;
+    const st = this.sim.s.stock, dispo = (k: ItemId) => `<small class="hv pill" data-k="${k}" title="au camp">${fmt(st[k] || 0)}</small>`;
+    if (d.recipe) return `<p class="rcp">${(Object.entries(d.recipe.inputs) as [ItemId, number][]).map(([k, v]) => `${v} <i data-ic="${k}"></i>${dispo(k)}`).join(' + ')} → ${d.recipe.n} <i data-ic="${d.recipe.output}"></i>${dispo(d.recipe.output)} en ${d.recipe.seconds} s</p>`;
     if (d.kind === 'extractor') return `<p>Produit ${(d.nodes || []).map(n => `<i data-ic="${({ arbre: 'bois', rocher: 'pierre', silex: 'silex', buisson: 'baies', herbes: 'fibres', argile: 'argile' } as Record<string, ItemId>)[n]}"></i>`).join(' ou ')}</p>`;
     return '';
   }

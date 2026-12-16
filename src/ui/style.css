@@ -33,7 +33,16 @@ i[data-ic] canvas { width: 18px; height: 18px; image-rendering: pixelated; }
 .mb { position: relative; width: 34px; height: 30px; padding: 0; border-radius: 8px; font-size: 16px; }
 .tb { position: absolute; right: -6px; top: -7px; background: var(--acc); color: #1d1608; font-size: 9px; font-weight: 800; border-radius: 6px; padding: 1px 3px; }
 .tb.dot { width: 9px; height: 9px; padding: 0; border-radius: 50%; right: -3px; top: -3px; box-shadow: 0 0 0 2px #14171c; }
-#stock { display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
+#stock { display: none; }
+#stock.open { position: absolute; left: 0; top: 36px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; width: min(480px, calc(100vw - 340px)); max-height: calc(100vh - 150px); overflow-y: auto; padding: 8px; border-radius: 10px; background: rgba(20, 23, 28, .96); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); pointer-events: auto; z-index: 5; }
+#stock .chip { box-shadow: none; }
+#stock .chip .nm { flex: 1; min-width: 0; font-weight: 500; font-size: .85em; color: var(--mut, #9aa3ad); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#stock .capl { grid-column: 1 / -1; font-size: .8em; }
+.mb.on { border-color: var(--acc); }
+.tb.dot.red { background: var(--red); }
+.cost .hv { font-weight: 500; opacity: .75; }
+.rcp .hv.pill { font-size: .72em; margin: 0 3px 0 2px; padding: 0 4px; border-radius: 5px; background: rgba(255, 255, 255, .08); color: var(--mut, #9aa3ad); vertical-align: 1px; }
+.tiny { font-size: .78em; margin-top: -4px; }
 .chip { position: relative; display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; padding: 3px 9px 4px 4px; font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: none; overflow: hidden; }
 .chip em { position: absolute; left: 4px; right: 4px; bottom: 2px; height: 2px; background: rgba(255, 255, 255, .07); border-radius: 1px; }
 .chip em u { display: block; height: 100%; width: 0; background: var(--acc); border-radius: 1px; opacity: .7; }
