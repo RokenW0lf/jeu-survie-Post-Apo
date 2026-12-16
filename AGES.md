@@ -1,0 +1,80 @@
+# Forge des Âges — la grande frise
+
+Règle d'or : **chaque âge apporte une nouvelle mécanique**, pas seulement de nouveaux dessins (comme les planètes de Factorio Space Age, qui ont chacune leur contrainte). Les recettes s'allongent d'âge en âge, à la Satisfactory : produits intermédiaires, 2 à 4 entrées, sous-produits à recycler.
+
+Trois façons d'avancer :
+1. **Le tronc** : 18 âges obligatoires, chacun avec son grand projet visible sur la carte.
+2. **La Voie des arcanes** : une seconde lignée, la magie, qui grandit à côté de la technique et la rejoint à la fin.
+3. **Les civilisations perdues** : des âges annexes facultatifs, ouverts en restaurant leurs ruines. Utiles, jamais indispensables.
+
+---
+
+## 1. Le tronc (18 âges)
+
+| # | Âge | Grand projet | Nouvelle mécanique |
+|---|-----|--------------|--------------------|
+| 1 | Préhistoire ✅ | le Feu sacré | tout à la main, puis les premières huttes qui récoltent |
+| 2 | Bronze ✅ | la Grande Forge | mines dans la montagne, alliages (2 minerais → 1 métal) |
+| 3 | Fer | la Cité fortifiée | **la chaleur** : hauts fourneaux qui doivent rester chauds ; charrettes et routes |
+| 4 | Empires | le Grand Aqueduc | **l'eau qui coule** : premiers fluides (canaux, aqueducs), irrigation des champs |
+| 5 | Moyen Âge | la Cathédrale | **la force mécanique** : moulins à vent et à eau, arbres de transmission qui entraînent les machines |
+| 6 | Renaissance (clockpunk) | le Grand Observatoire | **les ressorts** : automates à remonter (énergie stockée), engrenages de précision, imprimerie (livres = savoir) |
+| 7 | Vapeur (steampunk) | la Gare monumentale | **la pression** : chaudières, tuyaux, trains sur rails, dirigeables de fret |
+| 8 | Pétrole (dieselpunk) | la Raffinerie géante | **le raffinage** : un brut donne plusieurs produits à écouler (essence, goudron, plastique) ; camions, oléoducs, premiers avions |
+| 9 | Électricité (teslapunk) | la Tour Tesla | **le réseau** : poteaux et pylônes, puissance à équilibrer, énergie sans fil autour des tours |
+| 10 | Atome (atompunk) | le Réacteur | **la réaction** : chaleur énorme à refroidir, déchets à confiner ; style rétro-futur années 50 |
+| 11 | Numérique | le Grand Calculateur | **la logique** : programmer les machines (si… alors…), robots logistiques qui volent entre les coffres |
+| 12 | Ère néo (cyberpunk) | l'Arcologie | **la verticalité** : bâtir en étages, mégastructures, nanomatériaux, drones |
+| 13 | Espace | l'Ascenseur spatial | **l'orbite** : une plateforme en orbite, avec sa propre petite carte, et des lancements de fret |
+| 14 | Planètes | la Terraformation | **les mondes** : de nouvelles planètes, chacune avec sa règle (volcanique : tout chauffe ; glacée : tout gèle ; orageuse : énergie des éclairs ; organique : ce qu'on produit pourrit) |
+| 15 | Étoiles | la Sphère de Dyson | **l'énergie d'un soleil** (type II de Kardashev) : panneaux lancés en essaim autour de l'étoile, antimatière |
+| 16 | Galaxie | la Porte des étoiles | **les portails** : relier les mondes par des trous de ver, ressources d'autres systèmes |
+| 17 | L'Impossible | la Forge du temps | **le temps** : machines qui produisent « dans le passé » (le rattrapage hors ligne devient une arme), matière programmable, l'usine qui se construit seule |
+| 18 | Genèse | le Nouveau Feu | **allumer un nouvel univers** : on ouvre un second monde vierge, sans rien perdre de l'ancien, et la boucle recommence autrement. Le jeu reste ouvert ensuite. |
+
+Le chef change de véhicule au fil du tronc : à pied → radeau → cheval → voile (Moyen Âge) → ballon (vapeur) → avion (pétrole) → navette (espace) → vaisseau (étoiles) → il passe les portails (galaxie).
+
+---
+
+## 2. La Voie des arcanes (la magie)
+
+Une seconde lignée, facultative au début puis de plus en plus liée à la technique. La magie se récolte sur des **lignes telluriques** qui traversent la carte (comme des gisements, mais en traits lumineux) et circule en **mana**, comme un fluide.
+
+| Palier | S'ouvre avec | Ce qu'il apporte |
+|--------|--------------|------------------|
+| Chamanes | Préhistoire | totems qui accélèrent un peu les bâtiments autour, esprits de la forêt (les arbres repoussent) |
+| Runes | Bronze / Fer | graver des runes sur une machine : un bonus au choix (vitesse, économie, double sortie rare) |
+| Alchimie | Moyen Âge | transmutations : convertir un surplus en ressource rare (recettes alternatives) |
+| Golems | Renaissance | ouvriers de pierre ou de bronze, sans nourriture, lents mais infatigables |
+| Éther (aetherpunk) | Vapeur | cristaux d'éther : énergie qui flotte, îles et dirigeables qui volent sans carburant |
+| Technomagie | Électricité / Numérique | machines hybrides : le mana entre dans le réseau électrique, enchantements programmables |
+| Grands sorts | Étoiles et après | sorts à l'échelle du monde : faire pousser une forêt, déplacer une montagne, arrêter le temps sur une région |
+
+À l'âge de l'Impossible, la technique et la magie fusionnent : on ne distingue plus la science de l'enchantement.
+
+---
+
+## 3. Les civilisations perdues (âges annexes)
+
+Chaque ruine appartient à une civilisation. La restaurer ouvre son **petit arbre** (3 à 6 découvertes) et un **monument** à construire. Ce sont des raccourcis et du confort, jamais des passages obligés.
+
+| Civilisation | Où on la trouve | Ce qu'elle apprend |
+|--------------|-----------------|--------------------|
+| Les Automates (clockpunk) | dès le bronze | machines à ressorts sans carburant, ouvriers mécaniques |
+| Les Nains des profondeurs | montagnes | creuser des galeries bien avant les tunnels modernes, minerais profonds |
+| L'Atlantide | lacs et côtes | construire sur l'eau, courants qui transportent comme des sentiers |
+| Les Sylvains (biopunk) | forêts denses | bâtiments vivants qui poussent et se réparent seuls, nourriture abondante |
+| Les Enfants du soleil (solarpunk) | plaines | énergie propre, jardins productifs, villageois plus heureux (naissances) |
+| Le Peuple de la lune (lunarpunk) | partout, la nuit | production qui tourne mieux la nuit, lucioles qui éclairent |
+| Les Dresseurs de dragons | volcans | forges à souffle de dragon (chaleur gratuite), transport aérien précoce |
+| Les Nomades des sables | déserts | caravanes : routes commerciales entre avant-postes |
+| Les Cristalliers | grottes | cristaux qui transmettent l'énergie sans fil, bien avant Tesla |
+| Les Gardiens du temps | ruines rares | bonus de production hors ligne, premiers secrets de la Forge du temps |
+| Les Bâtisseurs de monolithes (sci-fi ancienne) | très loin | artefacts venus d'ailleurs : ils annoncent les étoiles et l'Impossible |
+
+---
+
+## 4. À trancher plus tard
+- Combien de temps de jeu par âge (viser des jours ou des semaines pour les grands projets).
+- Les planètes de l'âge 14 : combien, et laquelle en premier.
+- La Genèse : à quel point le second monde reprend les règles du premier.

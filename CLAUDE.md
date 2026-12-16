@@ -1,7 +1,7 @@
 # Consignes pour Claude
 
 - Langue : français (code commenté en français, messages de commit en français).
-- Jeu : **Forge des Âges** — jeu d'usine et d'automatisation en vue de dessus, à travers les âges (préhistoire → bronze → fer → Moyen Âge → Renaissance → vapeur/steampunk → pétrole → électricité → atome → numérique → ère néo → espace → étoiles → impossible ; plus des âges annexes facultatifs venus des ruines, voir `ROADMAP.md`).
+- Jeu : **Forge des Âges** — jeu d'usine et d'automatisation en vue de dessus, à travers les âges (18 âges, de la préhistoire à la Genèse, plus la Voie des arcanes et des civilisations perdues facultatives : voir `AGES.md`, à lire avant de créer un âge ; chaque âge apporte une nouvelle mécanique).
 - Avant toute tâche, lire `ROADMAP.md` (référence de ce qui est fait et de ce qui reste). Après chaque livraison, cocher ce qui est terminé et ajouter ce qui a été découvert.
 - Piliers non négociables :
   1. **De gros objectifs** : chaque âge a un grand projet en plusieurs étapes (jours/semaines), construit visiblement sur la carte. Pas de petites quêtes quotidiennes.
