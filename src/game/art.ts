@@ -452,30 +452,8 @@ export function arrowSprite(): HTMLCanvasElement {
 
 // ---------------------------------------------------------------------------------------------- sol
 const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1: ['#86764a', '#988656'], 2: ['#c2b080', '#d2c094'], 3: ['#3e7486', '#4a8494'], 4: ['#24506a', '#2e5e78'], 5: ['#425a28', '#4e6a30'], 6: ['#6a6152', '#857a68'], 7: ['#8a867e', '#a6a198'] };
-const MTN_LOW = ['#4e473d', '#625a4d', '#776d5d'], MTN_HIGH = ['#5e5a54', '#77726a', '#908a80'];
-/** Pic de montagne (32 × 30) : un sommet et un épaulement, face éclairée à gauche, ombre à droite, neige en haut. */
-const PK_W = 32, PK_H = 30;
-const peakCache = new Map<string, Uint8ClampedArray<ArrayBuffer>>();
-function peakStamp(v: number, high: boolean) {
-  const key = `${v}|${high}`; let p = peakCache.get(key); if (p) return p;
-  const r = (k: number) => hash(v, k, 91);
-  const g = new Spr(PK_W, PK_H), by = PK_H - 1, cx = 13 + r(1) * 6, top = 2 + r(2) * (high ? 4 : 9), w = 10 + r(3) * 4;
-  const [dark, mid, light, line] = high ? ['#5c5750', '#76716a', '#97918a', '#3c3832'] : ['#4c453b', '#61584b', '#7a705f', '#3a342b'];
-  // épaulement (un second sommet plus bas, derrière)
-  const sx = r(4) < 0.5 ? cx - w * 0.7 : cx + w * 0.7, st = top + 6 + r(5) * 5;
-  g.poly([sx - 8, by, sx, st, sx + 8, by], dark); g.poly([sx - 8, by, sx, st, sx - 1, by], mid);
-  // sommet principal
-  g.poly([cx - w, by, cx - w * 0.35, top + 7, cx, top, cx + w * 0.4, top + 8, cx + w, by], dark);
-  g.poly([cx - w, by, cx - w * 0.35, top + 7, cx, top, cx - 1, by], mid);
-  g.poly([cx - w * 0.7, by - 3, cx - w * 0.3, top + 9, cx - 1, top + 3, cx - 3, by - 8], light, false);
-  g.line(cx, top, cx + w * 0.4, top + 8, 1, line); g.line(cx + w * 0.4, top + 8, cx + w * 0.55, by - 4, 1, line);
-  for (let k = 0; k < 3; k++) g.line(cx - w * 0.5 + k * 3, by - 2 - k * 3, cx - w * 0.5 + k * 3 + 2, by - 6 - k * 3, 0.6, line); // éboulis
-  if (high) { // neige : déchiquetée sous le sommet
-    g.poly([cx - 5, top + 8, cx - 2, top + 5, cx, top, cx + 3, top + 5, cx + 5, top + 9, cx + 2, top + 7, cx, top + 10, cx - 2, top + 7], '#eef2f4');
-    g.poly([cx, top, cx + 3, top + 5, cx + 5, top + 9, cx + 2, top + 7], '#c8d0d8', false);
-  }
-  p = g.pixels(); peakCache.set(key, p); return p;
-}
+/** Roche par palier (du pied au sommet) et neige. */
+const ROCK = ['#8d8473', '#9a907e', '#a69c89', '#b2a894', '#bdb39f'], SNOW = ['#dde3e8', '#e8edf1', '#f1f4f6'];
 const DEPOSIT_TINT: Record<string, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94' };
 /**
  * Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux).
@@ -492,6 +470,22 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
   const ground = (x: number, y: number) => inT(x, y) ? gT[(y - y0 + M) * S + x - x0 + M] : ground0(x, y);
   const node = (x: number, y: number) => inT(x, y) ? nT[(y - y0 + M) * S + x - x0 + M] : node0(x, y);
   const G: C[][] = []; for (const k in GROUND) G[+k] = [hex(GROUND[+k][0]), hex(GROUND[+k][1])];
+  // altitude dans la montagne = distance au bord (en cases), par paliers : la montagne se dessine en terrasses vues
+  // du dessus, chaque palier plus clair avec une petite falaise au sud (comme les falaises des jeux en pixel art)
+  const EM = 12, ES = n + 2 * EM, el = new Float32Array(ES * ES);
+  for (let y = 0; y < ES; y++) for (let x = 0; x < ES; x++) el[y * ES + x] = ground0(x0 - EM + x, y0 - EM + y) >= 6 ? 99 : 0;
+  for (let pass = 0; pass < 2; pass++) { // distance de chanfrein (1 / 1,4), aller puis retour
+    for (let y = 1; y < ES - 1; y++) for (let x = 1; x < ES - 1; x++) { const i = y * ES + x; if (!el[i]) continue; el[i] = Math.min(el[i], el[i - 1] + 1, el[i - ES] + 1, el[i - ES - 1] + 1.4, el[i - ES + 1] + 1.4); }
+    for (let y = ES - 2; y > 0; y--) for (let x = ES - 2; x > 0; x--) { const i = y * ES + x; if (!el[i]) continue; el[i] = Math.min(el[i], el[i + 1] + 1, el[i + ES] + 1, el[i + ES + 1] + 1.4, el[i + ES - 1] + 1.4); }
+  }
+  /** Altitude continue en un point (en pixels du monde), interpolée entre les centres des cases : courbes de niveau douces. */
+  const elevAt = (px: number, py: number) => {
+    const fx = px / 16 - 0.5 - x0 + EM, fy = py / 16 - 0.5 - y0 + EM, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
+    const at = (x: number, y: number) => (x < 0 || y < 0 || x >= ES || y >= ES) ? 0 : Math.min(14, el[y * ES + x]);
+    return (at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay;
+  };
+  const levelAt = (px: number, py: number) => { const e = elevAt(px, py), d = e + ((vnoise(px / 13, py / 13, seed + 89) - 0.5) * 1.8 + (vnoise(px / 41, py / 41, seed + 90) - 0.5) * 2.6) * Math.min(1, Math.max(0, (e - 1) / 3)); return d < 0.5 ? 0 : Math.min(5, 1 + Math.floor((d - 0.5) / 2.2)); };
+  const level = (x: number, y: number) => { const lx = x - x0 + EM, ly = y - y0 + EM; if (lx < 0 || ly < 0 || lx >= ES || ly >= ES) return ground0(x, y) >= 6 ? 5 : 0; const d = el[ly * ES + lx]; return d ? Math.min(5, 1 + Math.floor((d - 1) / 2.2)) : 0; };
   for (let py = 0; py < P; py++) for (let px = 0; px < P; px++) {
     const gx = x0 * 16 + Math.min(px, n * 16 - 1), gy = y0 * 16 + Math.min(py, n * 16 - 1);
     // position légèrement « tordue » pour lire le type de sol : bords organiques au lieu d'escaliers de tuiles
@@ -516,19 +510,33 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
     c = mul(c, 0.9 + 0.2 * vnoise(gx / 90, gy / 90, seed + 57));
     const h = hash(gx, gy, seed + 53);
     if (g === 6 || g === 7) {
-      // montagne en pixel art : 3 tons francs par facettes (pas de flou), falaise striée au pied, arête claire en haut
-      const mtn = (q: number) => q === 6 || q === 7;
-      const tone = vnoise(gx / 10, gy / 10, seed + 80) + (hash(gx >> 2, gy >> 2, seed + 81) - 0.5) * 0.16;
-      const pal = g === 7 ? MTN_HIGH : MTN_LOW;
-      c = hex(pal[tone < 0.42 ? 0 : tone < 0.6 ? 1 : 2]);
-      if (hash(gx >> 1, gy >> 1, seed + 82) > 0.96) c = hex(pal[0]); // éclats sombres
-      const south = !mtn(ground(tx, ty + 1)), north = !mtn(ground(tx, ty - 1));
-      if (south && fy > 0.5) { // face de la falaise : strates verticales
-        const st = ((gx + Math.floor(hash(gx >> 1, 3, seed + 83) * 2)) >> 1) % 3;
-        c = hex(fy > 0.93 ? '#241f19' : ['#3a342c', '#463f35', '#40392f'][st]);
-        if (fy > 0.5 && fy < 0.56) c = hex('#2e2923'); // rebord
-      } else if (north && fy < 0.12) c = hex(g === 7 ? '#b4aea2' : '#9a917f'); // arête éclairée
-      else if ((fx < 0.07 && !mtn(ground(tx - 1, ty))) || (fx > 0.93 && !mtn(ground(tx + 1, ty)))) c = hex('#3a342c');
+      // montagne en terrasses : ton de roche selon le palier, petite falaise striée au sud de chaque palier,
+      // liseré clair au nord, neige sur les paliers les plus hauts des sommets
+      const L = Math.max(1, levelAt(wxp, wyp));
+      const lv = (px: number, py: number) => Math.max(ground(Math.floor(px / 16), Math.floor(py / 16)) >= 6 ? 1 : 0, levelAt(px, py));
+      // la falaise d'un palier occupe les 12 px au-dessus de sa limite basse : on cherche si le palier se termine juste en dessous
+      let drop = 0; for (let k = 1; k <= 12; k++) if (lv(wxp, wyp + k) < L) { drop = k; break; }
+      const snow = L >= 4;
+      if (drop) {
+        // face de falaise : liseré clair en haut, dégradé vers le sombre, fissures verticales, pied très sombre
+        const t = 1 - drop / 12; // 0 en haut de la face, 1 au pied
+        if (t < 0.12) c = hex(snow ? '#f4f7f9' : '#c2b8a4');
+        else {
+          c = mixC(hex(snow ? '#9aa2a8' : '#7a6f5f'), hex(snow ? '#59606a' : '#3b342c'), t);
+          const crack = (gx + Math.floor(hash(gx >> 2, Math.floor(gy / 6), seed + 83) * 4)) % 6 === 0;
+          if (crack && t > 0.2) c = mul(c, 0.72);
+          if (drop <= 2) c = hex('#231e19');
+        }
+      } else {
+        // dessus du palier : roche claire et presque unie, quelques cailloux
+        const base = snow ? SNOW[Math.min(2, L - 4)] : ROCK[Math.min(ROCK.length - 1, L - 1)];
+        c = hex(base);
+        const tone = vnoise(gx / 14, gy / 14, seed + 80);
+        if (tone > 0.6) c = mul(c, snow ? 1.02 : 1.05); else if (tone < 0.38) c = mul(c, 0.95);
+        const hp = hash(gx, gy, seed + 81);
+        if (!snow && hp > 0.985) c = mul(c, 0.7); else if (!snow && hp < 0.012) c = mul(c, 1.15);
+        if (levelAt(wxp, wyp - 3) > L) c = mul(c, 0.78); // ombre portée au pied d'une falaise plus haute
+      }
     } else if (!water(g)) {
       // grandes nappes de teintes (herbe jaunie, herbe drue) et brins d'herbe au pixel
       if (g === 0 || g === 5) {
@@ -551,13 +559,6 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
     const o = (py * P + px) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
   }
   // petits détails par tuile (touffes, fleurs, cailloux) puis gisements tamponnés
-  const stamp24 = (data: Uint8ClampedArray, ox: number, oy: number) => {
-    for (let y = 0; y < PK_H; y++) for (let x = 0; x < PK_W; x++) {
-      const si = (y * PK_W + x) * 4, a = data[si + 3] / 255; if (!a) continue;
-      const X = ox + x, Y = oy + y; if (X < 0 || Y < 0 || X >= P || Y >= P) continue;
-      const o = (Y * P + X) * 4; for (let k = 0; k < 3; k++) d[o + k] = d[o + k] * (1 - a) + data[si + k] * a;
-    }
-  };
   const stamp = (data: Uint8ClampedArray, ox: number, oy: number) => {
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
       const si = (y * 16 + x) * 4, a = data[si + 3] / 255; if (!a) continue;
@@ -565,15 +566,6 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
       const o = (Y * P + X) * 4; for (let k = 0; k < 3; k++) d[o + k] = d[o + k] * (1 - a) + data[si + k] * a;
     }
   };
-  // pics : seulement au cœur des montagnes (toutes les cases voisines sont de la montagne), du haut vers le bas ;
-  // on parcourt une case de plus autour du morceau pour que les pics à cheval sur deux morceaux soient entiers
-  const mt = (x: number, y: number) => ground(x, y) >= 6;
-  for (let ty = -1; ty <= n + 1; ty++) for (let tx = -2; tx <= n + 1; tx++) {
-    const X = x0 + tx, Y = y0 + ty; if (!mt(X, Y)) continue;
-    let inner = true; for (let j = -1; j <= 1 && inner; j++) for (let i = -1; i <= 1; i++) if (!mt(X + i, Y + j)) { inner = false; break; }
-    if (!inner || hash(X, Y, seed + 85) > 0.33) continue;
-    stamp24(peakStamp(Math.floor(hash(X, Y, seed + 86) * 16), ground(X, Y) === 7), tx * 16 - 8 + Math.floor(hash(X, Y, seed + 87) * 11) - 5, ty * 16 - 14 + Math.floor(hash(X, Y, seed + 88) * 7) - 3);
-  }
   for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
     const X = x0 + tx, Y = y0 + ty, g = ground(X, Y), dn = node(X, Y), h = hash(X, Y, seed + 60);
     if (dn && dn !== 'arbre') { stamp(depositStamp(dn, rich(X, Y), Math.floor(h * 6)), tx * 16, ty * 16); continue; }

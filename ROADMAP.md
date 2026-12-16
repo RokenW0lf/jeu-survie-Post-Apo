@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.1 — Montagnes redessinées, branche du Chef, savoir sans attente**
+Version en ligne : **1.1.1 — Montagnes en terrasses**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -74,7 +74,7 @@ Version en ligne : **1.1 — Montagnes redessinées, branche du Chef, savoir san
 ## 1 septies. Savoir et chef (1.1)
 - [x] Savoir sans temps d'attente : chaque découverte se paie en ressources (coûts bien plus élevés), apportées en plusieurs fois ; la découverte choisie reçoit le surplus que le camp ne peut plus garder (même hors ligne)
 - [x] Branche « Chef » : Pas sûrs, Regard perçant, Radeau (eau profonde), Marcheur infatigable, Dompter le cheval, Pirogue, Regard du cavalier ; Voile, Ballon, Avion, Vaisseau visibles en « ? » pour les âges à venir
-- [x] Montagnes redessinées : roche en tons francs, falaises striées, ombre au pied, pics avec épaulement et neige
+- [x] Montagnes redessinées (1.1.1) : vues du dessus en terrasses (paliers clairs, hautes falaises dégradées et fissurées, ombre portée), neige sur les plus hauts paliers ; plus de pics dessinés de profil
 - [ ] Équilibrage des coûts du savoir à affiner avec de vraies parties
 
 ## 2. Les âges (chacun : nouvelles ressources, machines, améliorations sur place, grand projet)
