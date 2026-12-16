@@ -77,6 +77,16 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Montagnes redessinées (1.1.1) : vues du dessus en terrasses (paliers clairs, hautes falaises dégradées et fissurées, ombre portée), neige sur les plus hauts paliers ; plus de pics dessinés de profil
 - [ ] Équilibrage des coûts du savoir à affiner avec de vraies parties
 
+## 1 octies. Le village et les ruines (1.2)
+- [x] Population : les bâtisseurs deviennent des villageois. Max = logements (camp, huttes, maisons longues, maisons de maître), naissances payées en baies, consommation de baies, famine longue = perte de villageois (jamais le chef, jamais sous 1).
+- [x] Techs du clan : familles (naissances), maisons longues, ration (−30 % de nourriture), maisons de maître ; « plus de bâtisseurs » retiré.
+- [x] Portée des bâtisseurs : ils ne vont pas plus loin que 30 cases de chez eux (camp ou hutte/maison). Une hutte bâtie au loin sert d'avant-poste. Techs : chantiers (+30 %, +40 % de vitesse de construction), chariots (+25 cases, marche +50 %).
+- [x] Lieux = ruines de civilisations perdues (3 × 3 cases) à restaurer en y amenant des ressources ; le bonus ne vient qu'une fois restaurée.
+- [x] Chef : vrai chemin (A*) autour de l'eau et des montagnes ; on peut construire partout où il voit, et il aide sur les chantiers en vue.
+- [x] Bâtiments sur plusieurs cases (huttes 2 × 2, maisons et ruines 3 × 3).
+- [ ] Plus tard : vrais nouveaux camps (avant-postes avec leur propre stock et territoire) si le besoin se fait sentir ; transports des villageois aux âges suivants (bateau, rail…).
+- [ ] Plus tard : machines de production sur plusieurs cases aux âges avancés.
+
 ## 2. Les âges (chacun : nouvelles ressources, machines, améliorations sur place, grand projet)
 - [x] Préhistoire — le Feu sacré
 - [x] Âge du bronze — la Grande Forge (1.0) :

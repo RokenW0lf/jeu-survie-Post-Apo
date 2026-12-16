@@ -45,7 +45,8 @@ export interface Recipe { inputs: Cost; output: ItemId; n: number; seconds: numb
 export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefour' | 'croisement' | 'pont' | 'trieur' | 'porte' | 'reserve' | 'grenier' | 'grenier2'
   | 'bucheron' | 'bucheron2' | 'carriere' | 'carriere2' | 'cueilleur' | 'cueilleur2' | 'glaisiere'
   | 'taille' | 'taille2' | 'tresseur' | 'four' | 'cercle'
-  | 'mine' | 'mine2' | 'charbonniere' | 'fonderie' | 'fonderie2' | 'forge' | 'route' | 'grandeforge';
+  | 'mine' | 'mine2' | 'charbonniere' | 'fonderie' | 'fonderie2' | 'forge' | 'route' | 'grandeforge'
+  | 'hutte' | 'maison' | 'grandemaison' | 'ruine';
 export type Category = 'recolte' | 'transport' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -55,7 +56,9 @@ export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
 ];
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
-  kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site';
+  kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site' | 'house' | 'ruin';
+  /** Logement : nombre de villageois qu'il abrite. */
+  housing?: number;
   /** Se règle sur une ressource (sortie du camp, trieur). */
   filter?: boolean;
   /** Passerelle : portée (cases). */
@@ -112,23 +115,38 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   forge: B({ id: 'forge', name: 'Forge', desc: 'Martèle le bronze et l\'emmanche : 1 bronze + 1 bois → 1 outil de bronze.', cost: { pierre: 60, bronze: 10, bois: 30 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { bronze: 1, bois: 1 }, output: 'outilb', n: 1, seconds: 6 }, build: 16, tech: 'forge' }),
   route: B({ id: 'route', name: 'Route dallée', desc: 'Des dalles jointes, pour les chariots à bras : 4 cases par seconde. Se pose par-dessus un sentier.', cost: { pierre: 3 }, cat: 'transport', kind: 'path', speed: 4, family: 'sentier', tier: 4, look: 4, build: 1.2, tech: 'routes' }),
   grandeforge: B({ id: 'grandeforge', name: 'Grande Forge', desc: 'Le chantier du grand projet de l\'âge du bronze. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
+  // ---- le village : des logements pour les villageois (bâtiments sur plusieurs cases)
+  hutte: B({ id: 'hutte', name: 'Hutte d\'habitation', desc: 'Abrite 3 villageois. Sans logement libre, le clan ne grandit plus. Bâtie au loin, elle sert d\'avant-poste : les bâtisseurs travaillent autour. (2 × 2 cases)', cost: { bois: 30, pierre: 10 }, cat: 'clan', kind: 'house', size: 2, housing: 3, build: 8 }),
+  maison: B({ id: 'maison', name: 'Maison longue', desc: 'Une grande maison de bois et de chaume : abrite 8 villageois. (3 × 3 cases)', cost: { bois: 140, pierre: 60, corde: 15 }, cat: 'clan', kind: 'house', size: 3, housing: 8, family: 'maison', build: 20, tech: 'familles2' }),
+  grandemaison: B({ id: 'grandemaison', name: 'Maison de maître', desc: 'Pierre et bronze : abrite 14 villageois. Se pose par-dessus une maison longue. (3 × 3 cases)', cost: { bois: 300, pierre: 250, bronze: 25, poterie: 20 }, cat: 'clan', kind: 'house', size: 3, housing: 14, family: 'maison', tier: 2, look: 2, build: 30, tech: 'familles4' }),
+  ruine: B({ id: 'ruine', name: 'Ruine', desc: 'Les restes d\'une civilisation perdue. Restaure-la en y amenant des ressources par des sentiers.', cost: {}, cat: null, kind: 'ruin', size: 3, build: 0 }),
   cercle: B({ id: 'cercle', name: 'Cercle de pierres', desc: 'Le chantier du grand projet. Il se remplit seulement par des sentiers : amène-lui ce qu\'il demande.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
 };
-export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', 'carriere2', 'cueilleur', 'cueilleur2', 'glaisiere', 'sentier', 'sentier2', 'sentier3', 'porte', 'carrefour', 'croisement', 'trieur', 'pont', 'reserve', 'taille', 'taille2', 'tresseur', 'four', 'grenier', 'grenier2', 'cercle', 'mine', 'mine2', 'charbonniere', 'fonderie', 'fonderie2', 'forge', 'route', 'grandeforge'];
+export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', 'carriere2', 'cueilleur', 'cueilleur2', 'glaisiere', 'sentier', 'sentier2', 'sentier3', 'porte', 'carrefour', 'croisement', 'trieur', 'pont', 'reserve', 'taille', 'taille2', 'tresseur', 'four', 'hutte', 'maison', 'grandemaison', 'grenier', 'grenier2', 'cercle', 'mine', 'mine2', 'charbonniere', 'fonderie', 'fonderie2', 'forge', 'route', 'grandeforge'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 export const canReplace = (from: BuildingId, to: BuildingId) => from !== to && BUILDINGS[from].family === BUILDINGS[to].family;
 export const RESERVE_CAP = 30;  // objets dans une réserve
+/**
+ * Population : les villageois sont les bâtisseurs. Chacun mange des baies ; une naissance coûte des baies et demande un
+ * logement libre ; une longue famine fait perdre des villageois (jamais le dernier, jamais le chef).
+ */
+/**
+ * Les bâtisseurs ne vont pas plus loin que cette distance de chez eux : le camp ou une hutte/maison. Une hutte bâtie loin
+ * (par le chef) sert donc d'avant-poste. Le chef, lui, construit partout où il voit.
+ */
+export const BUILDER_RANGE = 30;
+export const POP = { start: 2, eatEvery: 60, birthEvery: 90, birthCost: 20, starve: 300, food: 'baies' as const };
 /**
  * Le camp grandit avec les âges : on l'agrandit en le touchant, quand ses prérequis sont remplis (étape du grand
  * projet, découvertes, ressources). Chaque niveau élargit le territoire (où l'on peut construire et où le chef
  * peut aller), donne de la place dans les réserves et un bâtisseur.
  */
-export interface CampLevel { name: string; radius: number; base: number; builders: number; project: number; stage: number; tech: TechId[]; cost: Cost; work: number }
+export interface CampLevel { name: string; radius: number; base: number; housing: number; project: number; stage: number; tech: TechId[]; cost: Cost; work: number }
 export const CAMP_LEVELS: CampLevel[] = [
-  { name: 'Campement', radius: 36, base: 150, builders: 0, project: 0, stage: 0, tech: [], cost: {}, work: 0 },
-  { name: 'Hameau', radius: 56, base: 300, builders: 1, project: 0, stage: 1, tech: ['familles'], cost: { bois: 150, pierre: 100, outil: 20 }, work: 40 },
-  { name: 'Village', radius: 80, base: 600, builders: 1, project: 0, stage: 3, tech: ['grenier', 'fibres'], cost: { bois: 400, pierre: 300, outil: 60, corde: 30 }, work: 90 },
-  { name: 'Bourg', radius: 90, base: 1200, builders: 1, project: 1, stage: 1, tech: ['fonte'], cost: { bois: 800, pierre: 600, bronze: 40, poterie: 40 }, work: 150 },
+  { name: 'Campement', radius: 36, base: 150, housing: 3, project: 0, stage: 0, tech: [], cost: {}, work: 0 },
+  { name: 'Hameau', radius: 56, base: 300, housing: 5, project: 0, stage: 1, tech: ['familles'], cost: { bois: 150, pierre: 100, outil: 20 }, work: 40 },
+  { name: 'Village', radius: 80, base: 600, housing: 7, project: 0, stage: 3, tech: ['grenier', 'fibres'], cost: { bois: 400, pierre: 300, outil: 60, corde: 30 }, work: 90 },
+  { name: 'Bourg', radius: 90, base: 1200, housing: 10, project: 1, stage: 1, tech: ['fonte'], cost: { bois: 800, pierre: 600, bronze: 40, poterie: 40 }, work: 150 },
 ];
 
 /** Grand projet de l'âge : étapes de livraison au camp, ou chantier à remplir par des sentiers. */
@@ -179,17 +197,23 @@ export type Mult = 'extract' | 'path' | 'craft' | 'research';
 export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | 'tri' | 'glaise' | 'fibres' | 'hache'
   | 'battu' | 'four' | 'grenier' | 'pic' | 'familles2' | 'paniers' | 'maitre' | 'grenier2' | 'rondins' | 'familles3'
   | 'mines' | 'charbon' | 'fonte' | 'routes' | 'forge' | 'etais' | 'soufflets' | 'familles4'
+  | 'chantier1' | 'chantier2' | 'chariots'
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
 /** Ce qu'une découverte apporte au chef : vitesse (+%), vue (+cases), eau profonde, cheval. */
 export interface HeroBonus { speed?: number; sight?: number; deepWater?: number; horse?: boolean }
-export interface TechDef { id: TechId; name: string; desc: string; branch: Branch; rank: number; cost: Cost; req: TechId[]; builders?: number; hero?: HeroBonus }
+export interface TechDef {
+  id: TechId; name: string; desc: string; branch: Branch; rank: number; cost: Cost; req: TechId[]; hero?: HeroBonus; birth?: number; eat?: number;
+  /** Bâtisseurs : travail plus rapide (+%), portée depuis le camp (+cases), marche plus rapide (+%). */
+  build?: number; range?: number; walk?: number;
+}
 export const TECHS: TechDef[] = [
   // --- préhistoire (rangs 1 à 5)
   { id: 'chemins', name: 'Partage des chemins', desc: 'Débloque le Carrefour et le Croisement.', branch: 'transport', rank: 1, cost: { bois: 80, pierre: 80 }, req: [] },
   { id: 'silex', name: 'Tailler le silex', desc: 'Débloque l\'Atelier de taille (outils).', branch: 'ateliers', rank: 1, cost: { bois: 100, pierre: 100 }, req: [] },
-  { id: 'familles', name: 'Familles nombreuses', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 1, cost: { bois: 120, baies: 80 }, req: [] },
+  { id: 'familles', name: 'Familles nombreuses', desc: 'Les naissances sont deux fois plus fréquentes.', branch: 'clan', rank: 1, cost: { bois: 120, baies: 80 }, req: [], birth: 1 },
   { id: 'pas1', name: 'Pas sûrs', desc: 'Ton chef marche 25 % plus vite.', branch: 'chef', rank: 1, cost: { baies: 60, bois: 40 }, req: [], hero: { speed: 0.25 } },
+  { id: 'chantier1', name: 'Échafaudages', desc: 'Les bâtisseurs travaillent 30 % plus vite.', branch: 'clan', rank: 2, cost: { bois: 400, outil: 30 }, req: ['familles'], build: 0.3 },
   { id: 'reserves', name: 'Les réserves', desc: 'Débloque la Réserve (stock tampon).', branch: 'transport', rank: 2, cost: { bois: 300, pierre: 200 }, req: ['chemins'] },
   { id: 'ponts', name: 'Passerelles', desc: 'Débloque la Passerelle : un passage par-dessus les autres chemins.', branch: 'transport', rank: 2, cost: { bois: 350, pierre: 200 }, req: ['chemins'] },
   { id: 'tri', name: 'Le tri', desc: 'Débloque le Trieur : une ressource tout droit, le reste sur les côtés.', branch: 'transport', rank: 2, cost: { bois: 300, pierre: 300 }, req: ['chemins'] },
@@ -201,18 +225,20 @@ export const TECHS: TechDef[] = [
   { id: 'pic', name: 'Pics et leviers', desc: 'Débloque la Grande carrière.', branch: 'recolte', rank: 3, cost: { bois: 900, outil: 150 }, req: ['hache'] },
   { id: 'four', name: 'Cuire l\'argile', desc: 'Débloque le Four à poterie.', branch: 'ateliers', rank: 3, cost: { pierre: 700, argile: 250, outil: 60 }, req: ['glaise'] },
   { id: 'grenier', name: 'Greniers', desc: 'Débloque le Grenier : plus de place dans les réserves du camp.', branch: 'clan', rank: 3, cost: { bois: 700, pierre: 400 }, req: ['familles'] },
-  { id: 'familles2', name: 'Le clan grandit', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 3, cost: { bois: 800, baies: 500, outil: 60 }, req: ['familles'] },
+  { id: 'familles2', name: 'Maisons longues', desc: 'Débloque la Maison longue (8 villageois).', branch: 'clan', rank: 3, cost: { bois: 800, baies: 500, outil: 60 }, req: ['familles'] },
   { id: 'radeau', name: 'Le radeau', desc: 'Ton chef traverse l\'eau profonde sur un radeau (lentement).', branch: 'chef', rank: 3, cost: { bois: 600, corde: 60 }, req: ['regard1'], hero: { deepWater: 0.45 } },
   { id: 'pas2', name: 'Marcheur infatigable', desc: 'Ton chef marche encore 25 % plus vite.', branch: 'chef', rank: 3, cost: { baies: 400, corde: 40 }, req: ['pas1'], hero: { speed: 0.25 } },
   { id: 'paniers', name: 'Paniers tressés', desc: 'Débloque le Grand abri de cueillette.', branch: 'recolte', rank: 4, cost: { bois: 1500, corde: 250 }, req: ['pic', 'fibres'] },
   { id: 'maitre', name: 'Maîtres tailleurs', desc: 'Débloque l\'Atelier du maître tailleur.', branch: 'ateliers', rank: 4, cost: { outil: 600, corde: 150, poterie: 60 }, req: ['four'] },
   { id: 'grenier2', name: 'Greniers sur pilotis', desc: 'Débloque le Grand grenier.', branch: 'clan', rank: 4, cost: { bois: 2000, pierre: 1200, corde: 200 }, req: ['grenier'] },
   { id: 'rondins', name: 'Chemins de rondins', desc: 'Débloque le Chemin de rondins, le plus rapide de l\'âge.', branch: 'transport', rank: 5, cost: { bois: 3500, pierre: 2000, corde: 400 }, req: ['battu', 'paniers'] },
-  { id: 'familles3', name: 'Un grand clan', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 5, cost: { bois: 2500, baies: 2000, poterie: 250 }, req: ['familles2', 'grenier2'] },
+  { id: 'familles3', name: 'Conserver les vivres', desc: 'Pots et fumage : chaque villageois mange 30 % de moins.', eat: 0.3, branch: 'clan', rank: 5, cost: { bois: 2500, baies: 2000, poterie: 250 }, req: ['familles2', 'grenier2'] },
   // --- âge du bronze (rangs 6 à 9)
   { id: 'mines', name: 'Creuser la montagne', desc: 'Débloque la Mine (cuivre et étain).', branch: 'recolte', rank: 6, cost: { outil: 400, bois: 2000, corde: 200 }, req: ['pic'] },
   { id: 'charbon', name: 'La meule à charbon', desc: 'Débloque la Charbonnière (charbon de bois).', branch: 'ateliers', rank: 6, cost: { bois: 2500, argile: 400 }, req: ['four'] },
   { id: 'cheval', name: 'Dompter le cheval', desc: 'Ton chef part à cheval : bien plus rapide.', branch: 'chef', rank: 6, cost: { baies: 1500, corde: 300, bois: 1000 }, req: ['pas2'], hero: { horse: true } },
+  { id: 'chantier2', name: 'Treuils et poulies', desc: 'Les bâtisseurs travaillent encore 40 % plus vite (les machines de bronze sont longues à monter).', branch: 'clan', rank: 7, cost: { bois: 2500, corde: 500, bronze: 60 }, req: ['chantier1'], build: 0.4 },
+  { id: 'chariots', name: 'Chariots à bras', desc: 'Les bâtisseurs vont 25 cases plus loin de chez eux et marchent 50 % plus vite.', branch: 'clan', rank: 8, cost: { bois: 3000, bronze: 120, corde: 300 }, req: ['chantier2'], range: 25, walk: 0.5 },
   { id: 'fonte', name: 'La fonte du bronze', desc: 'Débloque la Fonderie (lingots de bronze).', branch: 'ateliers', rank: 7, cost: { cuivre: 400, etain: 150, charbon: 200, poterie: 100 }, req: ['mines', 'charbon'] },
   { id: 'routes', name: 'Routes dallées', desc: 'Débloque la Route dallée (4 cases/s).', branch: 'transport', rank: 7, cost: { pierre: 5000, outil: 500 }, req: ['rondins'] },
   { id: 'pirogue', name: 'La pirogue', desc: 'Sur l\'eau profonde, ton chef va presque aussi vite qu\'à terre.', branch: 'chef', rank: 7, cost: { bois: 2500, outil: 300 }, req: ['radeau'], hero: { deepWater: 0.4 } },
@@ -220,7 +246,7 @@ export const TECHS: TechDef[] = [
   { id: 'etais', name: 'Galeries étayées', desc: 'Débloque la Mine étayée.', branch: 'recolte', rank: 8, cost: { bronze: 250, bois: 5000 }, req: ['mines', 'fonte'] },
   { id: 'regard2', name: 'Le regard du cavalier', desc: 'Ton chef voit encore 3 cases plus loin.', branch: 'chef', rank: 8, cost: { bronze: 100, baies: 3000 }, req: ['cheval', 'regard1'], hero: { sight: 3 } },
   { id: 'soufflets', name: 'Soufflets de peau', desc: 'Débloque la Grande fonderie.', branch: 'ateliers', rank: 9, cost: { outilb: 300, corde: 600, bronze: 500 }, req: ['forge'] },
-  { id: 'familles4', name: 'Les familles du bourg', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 9, cost: { baies: 5000, poterie: 600, outilb: 150 }, req: ['familles3'] },
+  { id: 'familles4', name: 'Maisons de maître', desc: 'Débloque la Maison de maître (14 villageois).', branch: 'clan', rank: 9, cost: { baies: 5000, poterie: 600, outilb: 150 }, req: ['familles3'] },
   // --- âges à venir (visibles en « ? » : de quoi rêver)
   { id: 'voile', name: 'La voile', desc: 'Un bateau à voile pour ton chef : rapide sur l\'eau, et bientôt vers d\'autres rivages.', branch: 'chef', rank: 10, cost: {}, req: ['pirogue'] },
   { id: 'ballon', name: 'Le ballon', desc: 'Ton chef survole les montagnes en ballon.', branch: 'chef', rank: 18, cost: {}, req: ['voile'] },
@@ -261,15 +287,19 @@ export const rankWhen = (rank: number) => { const l = rankLabel(rank); return l.
 export const HERO = { speed: 2.4, sight: 7, horse: 2.0 };
 
 // ------------------------------------------------------------------------------------------------ lieux à découvrir
-/** Lieux cachés sous le brouillard : ton chef les découvre en explorant ; ils donnent un bonus permanent ou un trésor. */
+/**
+ * Ruines de civilisations perdues, cachées sous le brouillard. Les trouver ne donne rien d'emblée : il faut les
+ * restaurer en y amenant des ressources par des sentiers (comme les chantiers des grands projets). Elles viennent
+ * d'époques très différentes — certaines bien plus avancées que le clan…
+ */
 export type PlaceId = 'grotte' | 'campement' | 'source' | 'bosquet' | 'gue' | 'menhir';
-export interface PlaceDef { id: PlaceId; name: string; desc: string; mult?: [Mult, number]; builders?: number; gift?: Cost }
+export interface PlaceDef { id: PlaceId; name: string; era: string; desc: string; done: string; need: Cost; mult?: [Mult, number]; housing?: number; gift?: Cost }
 export const PLACES: Record<PlaceId, PlaceDef> = {
-  grotte: { id: 'grotte', name: 'Grotte ornée', desc: 'Des peintures d\'animaux couvrent les parois. Les anciens y trouvent l\'inspiration : les découvertes coûtent 25 % de moins.', mult: ['research', 0.33] },
-  campement: { id: 'campement', name: 'Campement abandonné', desc: 'Un ancien campement, avec des réserves oubliées. Ton chef rapporte ce qu\'il peut porter.', gift: { bois: 120, pierre: 80, outil: 15, corde: 10 } },
-  source: { id: 'source', name: 'Source chaude', desc: 'Une source fumante. Une famille vient s\'installer au camp : un bâtisseur de plus.', builders: 1 },
-  bosquet: { id: 'bosquet', name: 'Bosquet sacré', desc: 'Des arbres immenses. Le clan apprend à mieux récolter : +15 % pour toutes les huttes et carrières.', mult: ['extract', 0.15] },
-  gue: { id: 'gue', name: 'Gué des anciens', desc: 'Un passage de pierres plates sur la rivière. Les porteurs connaissent de meilleurs chemins : sentiers +15 %.', mult: ['path', 0.15] },
-  menhir: { id: 'menhir', name: 'Pierre des ancêtres', desc: 'Une pierre dressée couverte de signes. Les artisans s\'en inspirent : ateliers +15 %.', mult: ['craft', 0.15] },
+  grotte: { id: 'grotte', name: 'Sanctuaire peint', era: 'une préhistoire oubliée', desc: 'Une grotte effondrée aux parois couvertes de peintures.', done: 'Les anciens y retrouvent l\'inspiration : les découvertes coûtent 25 % de moins.', need: { pierre: 300, bois: 200 }, mult: ['research', 0.33] },
+  campement: { id: 'campement', name: 'Comptoir englouti', era: 'un âge du bronze disparu', desc: 'Les restes d\'un comptoir marchand à moitié enterré, plein de jarres scellées.', done: 'Les jarres retrouvées sont rapportées au camp.', need: { bois: 300, pierre: 150, corde: 20 }, gift: { bois: 400, pierre: 300, outil: 60, corde: 40, poterie: 30 } },
+  source: { id: 'source', name: 'Thermes oubliés', era: 'un empire ancien', desc: 'Des bassins de pierre où coule encore une source chaude.', done: 'Des familles viennent s\'installer près des thermes : 6 logements de plus.', need: { pierre: 500, argile: 120 }, housing: 6 },
+  bosquet: { id: 'bosquet', name: 'Jardin suspendu', era: 'une civilisation perdue', desc: 'Des terrasses de pierre envahies par des arbres immenses.', done: 'Le clan apprend à mieux récolter : +15 % pour les huttes, carrières et mines.', need: { bois: 300, baies: 300, fibres: 150 }, mult: ['extract', 0.15] },
+  gue: { id: 'gue', name: 'Pont des géants', era: 'un âge du fer légendaire', desc: 'Les piles d\'un pont de pierre gigantesque, effondré dans la rivière.', done: 'Les porteurs connaissent de meilleurs chemins : sentiers +15 %.', need: { pierre: 600, bois: 300 }, mult: ['path', 0.15] },
+  menhir: { id: 'menhir', name: 'Machine des anciens', era: 'un âge que personne ne connaît', desc: 'Des engrenages de métal rongés, enfouis sous une pierre dressée. D\'où viennent-ils ?', done: 'Les artisans comprennent quelques rouages : ateliers +15 %.', need: { pierre: 400, outil: 80, corde: 40 }, mult: ['craft', 0.15] },
 };
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];

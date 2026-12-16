@@ -17,6 +17,7 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 Commandes PC : clic, clic droit pour déplacer la vue, molette pour zoomer, R pour tourner le bâtiment à poser, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
 
 ## Nouveautés 1.1
+- 1.2 : le village (villageois, logements, nourriture, famine), ruines de civilisations perdues à restaurer, chef qui contourne les obstacles et construit partout où il voit, huttes au loin comme avant-postes.
 - Montagnes entièrement redessinées, vues du dessus en terrasses : paliers, hautes falaises, neige sur les sommets (1.1.1).
 - Nouvelle branche « Chef » dans le savoir : vitesse, vue, radeau, cheval, pirogue… et un aperçu des âges à venir (voile, ballon, avion, vaisseau).
 - Plus d'attente pour le savoir : une découverte se paie en ressources, en une ou plusieurs fois (« Apporter ce que j'ai »). Choisis une découverte : le surplus que le camp ne peut plus garder va vers elle, même quand tu ne joues pas.

@@ -29,7 +29,7 @@ export class Ui {
   private cat: Category | null = null;
   constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset') => void) {
     $('hud').innerHTML = `
-      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button></div><div id="stock"></div></div>
+      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
       <div id="proj"></div>
       <div id="hint"></div>
       <div id="toasts"></div>
@@ -170,7 +170,14 @@ export class Ui {
     setHtml($('techBadge'), r ? `<span class="tb">${Math.floor(this.sim.techProgress(r) * 100)} %</span>` : this.anyResearchable() ? '<span class="tb dot"></span>' : '');
   }
   private anyResearchable() { return TECHS.some(t => this.sim.canContribute(t.id)); }
+  private renderPop() {
+    const s = this.sim.s, p = s.pop, food = s.stock.baies || 0, eat = p.n * this.sim.eatRate() * 60;
+    const starving = food < 1, low = !starving && food < eat * 3;
+    setHtml($('popChip'), `<b>👥 ${p.n}/${this.sim.housing()}</b><span class="${starving ? 'bad' : low ? 'warn2' : 'muted'}">${starving ? '⚠ faim' : `🍓 −${dec(eat)}/min`}</span>`);
+    $('popChip').classList.toggle('hungry', starving);
+  }
   private renderStock() {
+    this.renderPop();
     const s = this.sim.s, st = $('stock'), cap = this.sim.cap();
     const shown = ITEM_ORDER.filter(k => (s.stock[k] || 0) > 0 || (s.produced[k] || 0) > 0 || (s.made[k] || 0) > 0);
     if (st.dataset.k !== shown.join()) {
@@ -232,6 +239,8 @@ export class Ui {
     let h = '';
     if (m.kind === 'build' && !s.hints.twoFingers) h = 'Tu dessines un schéma : rien n\'est construit avant « ▶ Construire ». Déplace la carte avec DEUX doigts (ou clic droit).';
     else if (this.scene.plan.length && !s.hints.planned) h = 'Quand le schéma te plaît, touche « ▶ Construire » : les bâtisseurs partent du camp.';
+    else if ((s.stock.baies || 0) < 1 && s.buildings.length > 4) h = 'Le village a faim ! Les villageois mangent des baies : pose un Abri de cueilleur sur des buissons et relie-le au camp.';
+    else if (s.pop.n >= this.sim.housing() && !placed('hutte') && s.buildings.length > 6) h = 'Le village est plein : construis une Hutte d\'habitation (⛺ Clan) pour que le clan grandisse (plus de villageois = plus de bâtisseurs).';
     else if (!placed('bucheron') && (s.stock.bois || 0) < 6) h = 'Touche les arbres pour ramasser du bois (il en faut 6 pour une hutte de bûcheron).';
     else if (!placed('bucheron')) h = 'Ouvre 🪓 Récolte en bas, choisis la Hutte de bûcheron, place-la à la lisière d\'un bois, puis touche « ▶ Construire ».';
     else if (!has('bucheron')) h = 'Un bâtisseur part du camp construire la hutte…';
@@ -281,7 +290,7 @@ export class Ui {
       if (!up && !b.job) { const next = BUILD_ORDER.find(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier); if (next) up = `<p class="muted">Plus tard : ${BUILDINGS[next].name} (savoir rang ${TECH[BUILDINGS[next].tech!].rank}).</p>`; }
       if (b.type === 'camp') {
         const cn = this.sim.campNeeds(), nx = cn.next;
-        up = nx ? `<div class="campup"><b>Agrandir en ${nx.name}</b><span class="muted"> : territoire ${nx.radius} cases, réserves ${nx.base} de base, +${nx.builders} bâtisseur</span>
+        up = nx ? `<div class="campup"><b>Agrandir en ${nx.name}</b><span class="muted"> : territoire ${nx.radius} cases, réserves ${nx.base} de base, ${nx.housing} logements au camp</span>
           <ul class="treq2">${cn.lines.map(l => `<li class="${l.ok ? 'ok' : 'no'}">${l.ok ? '✓' : '✗'} ${l.text}</li>`).join('')}</ul>
           <div class="uprow"><button id="iCamp" class="main">Agrandir le camp</button>${costHtml(nx.cost, s.stock)}</div></div>` : '<p class="muted">Le camp est au plus grand pour cet âge.</p>';
         up += `<p class="muted">${this.sim.has('grenier') ? 'Des Greniers collés au camp (⛺ Clan) donnent encore plus de place.' : 'Plus tard : des greniers pour agrandir les réserves.'}</p>`;
@@ -289,7 +298,7 @@ export class Ui {
       const canDel = this.sim.canRemove(b);
       // ressource choisie (sortie du camp, trieur)
       const filt = d.filter ? `<div class="filt"><span class="muted">${b.type === 'porte' ? 'Sortir :' : 'Tout droit :'}</span>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || k === b!.f).map(k => `<button data-f="${k}" class="${b!.f === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>` : '';
-      el.innerHTML = `<div class="ih"><b>${d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}<div id="iJob"></div><div id="iDetail"></div>${up}
+      el.innerHTML = `<div class="ih"><b>${b.ruin ? `Ruine : ${PLACES[b.ruin].name}` : d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}<div id="iJob"></div><div id="iDetail"></div>${up}
         ${canDel ? `<div class="row">${b.job?.k === 'del' ? '<button id="iKeep">↺ Garder</button>' : '<button id="iDel">✖ Démolir</button>'}</div>` : ''}`;
       el.style.display = 'block';
       $('iClose').onclick = () => this.scene.select(null);
@@ -312,7 +321,8 @@ export class Ui {
     let job = '';
     if (b.job) {
       const f = Math.floor((1 - b.job.w / b.job.total) * 100), busy = s.units.some(u => u.job === b!.id && u.ph === 'work');
-      job = `<p class="job">${b.job.to ? `Remplacement par ${BUILDINGS[b.job.to].name}` : b.job.k === 'up' ? `Agrandissement en ${CAMP_LEVELS[this.sim.campLevel()]?.name}` : b.job.k === 'build' ? 'Chantier' : 'Démolition'} : ${f} % · ${busy ? 'un bâtisseur travaille' : 'en attente d\'un bâtisseur'}</p>${b.job.to ? '<button id="iCancelRep">Annuler le remplacement</button>' : ''}`;
+      const n2 = BUILDINGS[b.type].size || 1, farAway = !this.sim.inBuilderRange(b.x + n2 / 2, b.y + n2 / 2);
+      job = `<p class="job">${b.job.to ? `Remplacement par ${BUILDINGS[b.job.to].name}` : b.job.k === 'up' ? `Agrandissement en ${CAMP_LEVELS[this.sim.campLevel()]?.name}` : b.job.k === 'build' ? 'Chantier' : 'Démolition'} : ${f} % · ${busy ? 'un bâtisseur travaille' : farAway ? 'trop loin de chez les bâtisseurs : emmène ton chef (il construit là où il voit), ou bâtis une hutte près d\'ici comme avant-poste' : 'en attente d\'un bâtisseur'}</p>${b.job.to ? '<button id="iCancelRep">Annuler le remplacement</button>' : ''}`;
     }
     setHtml(document.getElementById('iJob'), job);
     const icr = document.getElementById('iCancelRep'); if (icr) icr.onclick = () => { this.sim.cancelReplace(b!); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
@@ -339,9 +349,16 @@ export class Ui {
     if (d.kind === 'grenier') return `<p>${this.sim.linkedGreniers().has(b) ? `Relié au camp : +${d.room} de place.` : '<span class="warn">Pas relié au camp : colle-le au camp ou à un grenier relié.</span>'}</p>`;
     if (d.kind === 'store') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${RESERVE_CAP} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${why}`; }
     if (d.kind === 'site') { const st = this.sim.stageDef; return st?.site ? `<p>${(Object.entries(st.site.need) as [ItemId, number][]).map(([k, v]) => `<i data-ic="${k}"></i> ${s.delivered[k] || 0}/${v}`).join(' · ')}</p>` : '<p>Le cercle est levé. Le feu sacré y brûle.</p>'; }
+    if (d.kind === 'house') return `<p>Abrite <b>${d.housing}</b> villageois. Le village : ${s.pop.n} / ${this.sim.housing()} logements.</p>`;
+    if (d.kind === 'ruin' && b.ruin) {
+      const pl = PLACES[b.ruin], got = s.ruins[b.ruin] || {}, done = s.restored.includes(b.ruin);
+      return `<p><b>${pl.name}</b> — vestige d'${pl.era}.</p><p class="muted">${pl.desc}</p>${done ? `<p class="unl">Restauré : ${pl.done}</p>` : `<p>À restaurer, en amenant par des sentiers :</p>${(Object.entries(pl.need) as [ItemId, number][]).map(([k, v]) => `<div class="req"><i data-ic="${k}"></i><div class="bar"><div style="width:${Math.min(100, (got[k] || 0) / v * 100)}%"></div><span>${fmt(got[k] || 0)} / ${fmt(v)}</span></div><span></span></div>`).join('')}<p class="muted">Une fois restauré : ${pl.done}</p>`}`;
+    }
     if (d.kind === 'hub') {
-      const work = s.units.filter(u => u.ph === 'work' || u.ph === 'go').length;
-      return `<p>Place : <b>${fmt(this.sim.cap())}</b> par ressource (${this.sim.linkedGreniers().size} grenier${this.sim.linkedGreniers().size > 1 ? 's' : ''}). Bâtisseurs : <b>${s.units.length}</b> (${work} au travail) · travaux en attente : ${this.sim.pendingJobs()}</p>`;
+      const work = s.units.filter(u => u.ph === 'work' || u.ph === 'go').length, p = s.pop, food = s.stock.baies || 0;
+      return `<p>Villageois : <b>${p.n}</b> / ${this.sim.housing()} logements · ils mangent ${dec(p.n * this.sim.eatRate() * 60)} baies/min${food < 1 ? ' — <span class="warn">plus de baies : la famine guette !</span>' : ''}. ${p.n >= this.sim.housing() ? 'Plus de logement libre : construis des huttes (⛺ Clan).' : food >= 25 ? 'Une naissance arrive bientôt.' : 'Il faut des baies pour qu\'une famille s\'agrandisse.'}</p>
+        <p>Bâtisseurs : <b>${s.units.length}</b> (${work} au travail), jusqu'à ${this.sim.builderStats().range} cases du camp ou d'une maison · travaux en attente : ${this.sim.pendingJobs()}</p>
+        <p>Place : <b>${fmt(this.sim.cap())}</b> par ressource (${this.sim.linkedGreniers().size} grenier${this.sim.linkedGreniers().size > 1 ? 's' : ''}). Bâtisseurs : <b>${s.units.length}</b> (${work} au travail) · travaux en attente : ${this.sim.pendingJobs()}</p>`;
     }
     return '';
   }
@@ -377,7 +394,11 @@ export class Ui {
   }
   found(id: PlaceId) {
     const p = PLACES[id];
-    this.modal(`<h2>Découverte : ${p.name}</h2><p>${p.desc}</p>${p.gift ? `<div class="gain">${(Object.entries(p.gift) as [ItemId, number][]).map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${v}</span>`).join('')}</div>` : ''}`, [['Formidable', () => {}, true]]);
+    this.modal(`<h2>Ruine découverte : ${p.name}</h2><p class="muted">Vestige d'${p.era}.</p><p>${p.desc}</p><p>Pour la restaurer, amène-lui par des sentiers : ${(Object.entries(p.need) as [ItemId, number][]).map(([k, v]) => `<span class="cost"><i data-ic="${k}"></i>${v}</span>`).join(' ')}</p><p class="unl">Une fois restaurée : ${p.done}</p>`, [['Compris', () => {}, true]]);
+  }
+  restored(id: PlaceId) {
+    const p = PLACES[id];
+    this.modal(`<h2>${p.name} restauré !</h2><p>${p.done}</p>${p.gift ? `<div class="gain">${(Object.entries(p.gift) as [ItemId, number][]).map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${v}</span>`).join('')}</div>` : ''}`, [['Magnifique', () => {}, true]]);
   }
   tech(id: TechId) {
     const t = TECH[id], b = BUILD_ORDER.find(x => BUILDINGS[x].tech === id);

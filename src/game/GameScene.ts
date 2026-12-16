@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  grandeForgeSprite, nodeSprite, paintGround, pathSprite, personSprite, placeSprite, scaffoldSprite,
+  grandeForgeSprite, houseSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, BuildingId, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { getChunk, putChunk } from './groundCache';
@@ -26,6 +26,7 @@ export interface SceneHost {
   removeSel(n: number): void;
   plan(n: number): void;
   found(id: PlaceId): void;
+  restored(id: PlaceId): void;
   tech(id: TechId): void;
 }
 type BImg = { img: Phaser.GameObjects.Image; key: string; f?: number; filt?: Phaser.GameObjects.Image; arrow?: Phaser.GameObjects.Image; scaf?: Phaser.GameObjects.Image; badge?: Phaser.GameObjects.Image; had?: boolean };
@@ -77,7 +78,6 @@ export class GameScene extends Phaser.Scene {
     for (const k of ['full', 'need', 'cut', 'del'] as const) this.textures.addCanvas(`badge:${k}`, badgeSprite(k));
     this.textures.addCanvas('scaf', scaffoldSprite());
     // lieux des anciens
-    for (const p of w.places) this.add.image(p.x * TILE + 16, (p.y + 2) * TILE, this.tex(`place:${p.id}`, () => placeSprite(p.id))).setOrigin(0.5, 36 / 40).setDepth(10 + (p.y + 2) * TILE / 10000);
     // arbres abattus et chantiers terminés
     sim.onFell = (x, y) => {
       const img = this.trees.get(y * W + x); this.trees.delete(y * W + x);
@@ -90,7 +90,14 @@ export class GameScene extends Phaser.Scene {
       this.host.changed();
     };
     sim.onReveal = () => { this.fogDirty = true; };
-    sim.onFound = id => { sfx.discover(); this.host.found(id); };
+    sim.onFound = id => { sfx.discover(); this.syncBuildings(); this.host.found(id); };
+    sim.onRestored = id => { sfx.stage(); this.syncBuildings(); this.host.restored(id); };
+    sim.onPop = k => {
+      const c = sim.camp;
+      if (k === 'naissance') { sfx.deliver(); this.floatText(c.x * TILE + 24, c.y * TILE - 6, '+1 villageois', '#a8e890'); }
+      else if (k === 'mort') { sfx.deny(); this.floatText(c.x * TILE + 24, c.y * TILE - 6, 'Un villageois est mort de faim', '#f08070'); this.host.toast('Famine : un villageois est mort. Il faut des baies au camp !'); }
+      this.host.changed();
+    };
     sim.onTech = id => { sfx.upgrade(); this.host.tech(id); this.host.changed(); };
     // grille de construction (visible seulement en construction)
     { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d')!; g.fillStyle = 'rgba(255,240,200,0.10)'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16); this.textures.addCanvas('grid', c); }
@@ -239,6 +246,7 @@ export class GameScene extends Phaser.Scene {
       case 'camp': { const st = this.stageVisual(), l = [1, 3, 5, 5][this.sim.campLevel() - 1] || 5; return this.tex(`camp:${st}:${f}:${l}`, () => buildingSprite('camp', l, f, st)); }
       case 'cercle': { const p = Math.floor(this.sim.siteProgress('cercle') * 8); return this.tex(`cercle:${p}`, () => cercleSprite(p)); }
       case 'grandeforge': { const p = Math.floor(this.sim.siteProgress('grandeforge') * 8); return this.tex(`gforge:${p}`, () => grandeForgeSprite(p)); }
+      case 'ruine': { const id = b.ruin!, p = Math.floor(this.sim.ruinProgress(id) * 4); return this.tex(`ruin:${id}:${p}`, () => ruinSprite(id, p)); }
       case 'reserve': {
         let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
         const fill = n ? Math.min(3, 1 + Math.floor(n / RESERVE_CAP * 3)) : 0;
@@ -256,6 +264,7 @@ export class GameScene extends Phaser.Scene {
     if (d.kind === 'path') return this.tex(`p:${look}:s:0`, () => pathSprite(look, 's', 0));
     if (t === 'cercle') return this.tex('cercle:0', () => cercleSprite(0));
     if (t === 'grandeforge') return this.tex('gforge:0', () => grandeForgeSprite(0));
+    if (d.kind === 'house') { const ht = (t === 'hutte' ? 'hutte' : 'maison') as 'hutte' | 'maison'; return this.tex(`h:${ht}:${look}:${f}`, () => houseSprite(ht, look, f)); }
     return this.tex(`b:${base}:${look}:${f}`, () => buildingSprite(base, look, f));
   }
   private isPath(b: Building) { return BUILDINGS[b.type].kind === 'path'; }
@@ -299,7 +308,10 @@ export class GameScene extends Phaser.Scene {
       }
       e.img.setTexture(key); e.key = key; e.f = 0;
       if (b.type === 'camp') e.img.setOrigin(0, 0).setPosition(b.x * TILE - CAMP_OX, b.y * TILE - CAMP_OY).setDepth(10 + (b.y + 3) * TILE / 10000);
-      else if (b.type === 'cercle' || b.type === 'grandeforge') e.img.setOrigin(0, 0).setPosition(b.x * TILE - CERCLE_OX, b.y * TILE - CERCLE_OY).setDepth(10 + (b.y + 3) * TILE / 10000);
+      else if ((d.size || 1) > 1) { // grands bâtiments (plusieurs cases) : le dessin déborde un peu autour, pied en bas
+        const n = d.size!, fw = e.img.frame.width, fh = e.img.frame.height;
+        e.img.setOrigin(0, 0).setPosition(b.x * TILE - (fw - n * TILE) / 2, b.y * TILE - (fh - n * TILE - 2)).setDepth(10 + (b.y + n) * TILE / 10000);
+      }
       else if (this.isPath(b)) e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(b.dir * 90).setDepth(2);
       else e.img.setOrigin(0.5, B_FOOT / B_H).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
       if (e.arrow) e.arrow.setPosition(b.x * TILE + 8 + DX[b.dir] * 9, b.y * TILE + 8 + DY[b.dir] * 9).setAngle(b.dir * 90).setDepth(3);
@@ -411,6 +423,9 @@ export class GameScene extends Phaser.Scene {
       const r = this.add.image(h.x * TILE, h.y * TILE - 4, 'ripple').setScale(0.5).setDepth(this.hero.depth - 0.000001);
       this.tweens.add({ targets: r, scaleX: 2.4, scaleY: 2.4, alpha: 0, duration: 700, onComplete: () => r.destroy() });
     }
+    // il donne un coup de main sur un chantier qu'il voit : de la poussière sur le chantier
+    const hj = this.sim.heroJob;
+    if (hj && this.time.now - this.helpAt > 350) { this.helpAt = this.time.now; this.dust.setParticleTint(0xe8d8a8); this.dust.explode(3, hj[0] * TILE, hj[1] * TILE - 6); }
     // il bute sur un obstacle : on le dit (pas trop souvent)
     const bump = this.sim.heroBump;
     if (bump) { this.bumpT += dt; if (this.bumpT > 0.7 && this.time.now - this.bumpAt > 4000) { this.bumpAt = this.time.now; this.bumpT = 0;
@@ -419,6 +434,7 @@ export class GameScene extends Phaser.Scene {
     else this.bumpT = 0;
   }
   private bumpT = 0;
+  private helpAt = 0;
   private raft?: Phaser.GameObjects.Image;
   private bumpAt = -1e9;
   /** Frontière du territoire : un cercle de piquets en pointillés. */
@@ -458,7 +474,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'reserve';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
@@ -602,7 +618,7 @@ export class GameScene extends Phaser.Scene {
   private updateGhost() {
     if (this.mode.kind !== 'build' || !this.lastHover) { this.ghost.setVisible(false); this.ghostArrow.setVisible(false); return; }
     const { x, y } = this.lastHover, t = this.mode.type, ok = this.sim.canPlace(t, x, y, true).ok, d = BUILDINGS[t];
-    if (BUILDINGS[t].kind === 'site') this.ghost.setTexture(this.spriteKey(t)).setOrigin(0).setPosition(x * TILE - CERCLE_OX, y * TILE - CERCLE_OY).setAngle(0);
+    if ((d.size || 1) > 1) { this.ghost.setTexture(this.spriteKey(t)).setOrigin(0).setAngle(0); const n = d.size!, fw = this.ghost.frame.width, fh = this.ghost.frame.height; this.ghost.setPosition(x * TILE - (fw - n * TILE) / 2, y * TILE - (fh - n * TILE - 2)); }
     else if (d.kind === 'path') this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(this.dir * 90);
     else this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5, B_FOOT / B_H).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
     this.ghost.setVisible(true).setTint(ok && !this.planAt(x, y) ? 0xb0ffb0 : 0xff7070);
@@ -653,7 +669,7 @@ export class GameScene extends Phaser.Scene {
       const n = d.size || 1; // case du schéma : fond bleuté et contour
       g.fillStyle(ok ? 0x4aa8ff : 0xff6050, 0.18).fillRect(p.x * TILE, p.y * TILE, n * TILE, n * TILE);
       g.lineStyle(1, ok ? 0x8ac8ff : 0xff7070, 0.85).strokeRect(p.x * TILE + 0.5, p.y * TILE + 0.5, n * TILE - 1, n * TILE - 1);
-      if (d.kind === 'site') img.setOrigin(0).setPosition(p.x * TILE - CERCLE_OX, p.y * TILE - CERCLE_OY).setAngle(0).setDepth(10 + (p.y + 3) * TILE / 10000);
+      if ((d.size || 1) > 1) { img.setOrigin(0).setAngle(0); const n = d.size!, fw = img.frame.width, fh = img.frame.height; img.setPosition(p.x * TILE - (fw - n * TILE) / 2, p.y * TILE - (fh - n * TILE - 2)).setDepth(10 + (p.y + n) * TILE / 10000); }
       else if (d.kind === 'path') img.setOrigin(0.5).setPosition(p.x * TILE + 8, p.y * TILE + 8).setAngle(p.dir * 90).setDepth(2.5);
       else img.setOrigin(0.5, B_FOOT / B_H).setPosition(p.x * TILE + 8, p.y * TILE + 16).setAngle(0).setDepth(10 + (p.y + 1) * TILE / 10000);
       k++;

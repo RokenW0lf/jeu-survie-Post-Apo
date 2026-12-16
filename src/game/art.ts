@@ -721,3 +721,89 @@ export function grandeForgeSprite(p: number): HTMLCanvasElement {
   if (p < 8) { for (const x of [4, 60]) g.line(x, by, x, by - 34, 1.4, '#8a6038'); g.line(4, by - 24, 60, by - 24, 1, '#a07a48'); g.line(4, by - 34, 60, by - 34, 1, '#a07a48'); } // échafaudage
   return g.canvas();
 }
+
+// ---------------------------------------------------------------------------------------------- village et ruines
+/** Hutte d'habitation (2 × 2 cases, 44 × 48) et maisons (3 × 3, 64 × 64). Pied 2 px au-dessus du bas. */
+export function houseSprite(t: 'hutte' | 'maison', look: number, frame: number): HTMLCanvasElement {
+  if (t === 'hutte') {
+    const g = new Spr(44, 48), cx = 22, by = 45;
+    g.shadow(cx + 5, by, 18, 5, 0.35);
+    g.ell(cx, by - 9, 16, 11, '#8a6a3e');
+    for (let y = by - 18; y < by - 1; y += 2) for (let x = cx - 15; x < cx + 16; x += 3) g.line(x, y, x + 2, y + 1, 0.8, (x + y) % 2 ? '#a8865a' : '#6a4e2c');
+    thatch(g, [cx - 19, by - 15, cx, by - 38, cx + 19, by - 15], '#c8a456');
+    g.box(cx - 4, by - 11, 8, 10, '#2a1a10'); g.line(cx - 5, by - 11, cx + 5, by - 11, 1, '#6a4626');
+    g.ell(cx + 12, by - 3, 3, 2.2, '#9a7848', true); logs(g, cx - 12, by - 1, 2);
+    for (let k = 0; k < 3; k++) g.ell(cx + 3 + (k % 2), by - 40 - k * 3 - (frame ? 1 : 0), 1.5 + k * 0.6, 1.2 + k * 0.4, '#b4aea6', false, 0);
+    return g.canvas();
+  }
+  const g = new Spr(64, 64), cx = 32, by = 61, stone = look >= 2;
+  g.shadow(cx + 6, by, 28, 7, 0.35);
+  if (stone) { g.box(5, by - 10, 54, 10, '#8a867a', 'h'); for (let k = 0; k < 9; k++) g.line(5 + k * 6, by - 10, 5 + k * 6, by, 0.6, '#5e5a52'); }
+  planks(g, 7, by - (stone ? 26 : 22), 50, stone ? 16 : 22, '#8a5e36');
+  // grand toit (chaume, ou tuiles d'argile pour la maison de maître)
+  if (stone) { g.poly([1, by - 25, cx, by - 52, 63, by - 25], '#a8603a'); for (let y = by - 48; y < by - 25; y += 3) g.line(cx - (y - (by - 52)) * 1.15, y, cx + (y - (by - 52)) * 1.15, y, 0.7, '#7a3e24'); g.box(cx - 2, by - 56, 4, 6, '#c08a3a'); }
+  else thatch(g, [2, by - 21, cx, by - 50, 62, by - 21], '#c8a456');
+  g.box(cx - 5, by - 14, 10, 14, '#2a1a10'); g.box(13, by - 18, 6, 5, '#3a2414'); g.box(45, by - 18, 6, 5, '#3a2414');
+  if (frame) { g.dot(16, by - 16, '#f0c060'); g.dot(48, by - 16, '#f0c060'); }
+  for (let k = 0; k < 3; k++) g.ell(48 + (k % 2), by - 50 - k * 4, 2 + k * 0.6, 1.5 + k * 0.4, '#b4aea6', false, 0);
+  return g.canvas();
+}
+/** Monument restauré d'une civilisation perdue (64 × 64). */
+function monument(id: string): Spr {
+  const g = new Spr(64, 64), cx = 32, by = 61;
+  g.shadow(cx + 6, by, 28, 7, 0.35);
+  if (id === 'grotte') { // sanctuaire : butte rocheuse, entrée encadrée de piliers sculptés, peintures rouges
+    g.ell(cx, by - 18, 28, 20, '#7a7466', true, 0.12); g.ell(cx - 6, by - 26, 14, 8, '#928b7c');
+    g.ell(cx, by - 9, 10, 10, '#140e0a'); g.box(cx - 15, by - 26, 5, 26, '#a49c8a', 'cyl'); g.box(cx + 10, by - 26, 5, 26, '#a49c8a', 'cyl'); g.box(cx - 16, by - 29, 32, 4, '#b4ac9a');
+    for (const [x, y] of [[-20, -20], [16, -24], [-8, -32], [20, -14]]) { g.line(cx + x, by + y, cx + x + 3, by + y - 2, 1.2, '#b84a2a'); g.dot(cx + x + 1, by + y + 2, '#c86a2a'); }
+  } else if (id === 'campement') { // comptoir : entrepôt de pierre et bois, jarres
+    g.box(8, by - 24, 48, 24, '#9a8a6a', 'h'); for (let k = 0; k < 5; k++) g.line(8, by - 24 + k * 5, 56, by - 24 + k * 5, 0.6, '#6a5a40');
+    thatch(g, [4, by - 23, cx, by - 44, 60, by - 23], '#b89a50');
+    g.box(cx - 6, by - 14, 12, 14, '#2a1a10');
+    for (let k = 0; k < 4; k++) { g.ell(12 + k * 13 - (k > 1 ? 0 : 0), by - 4, 4, 5, '#b06a40', true); g.ell(12 + k * 13, by - 9, 2, 1, '#5a3020'); }
+  } else if (id === 'source') { // thermes : bassin de pierre, colonnes, vapeur
+    g.ell(cx, by - 10, 27, 10, '#8a867a'); g.ell(cx, by - 11, 23, 7.5, '#3a8aa0'); g.ell(cx - 6, by - 13, 8, 2.5, '#8ad0e0');
+    for (const x of [8, 22, 42, 56]) { g.box(x - 2.5, by - 40, 5, 30, '#c8c0ae', 'cyl'); g.box(x - 4, by - 42, 8, 3, '#d8d0be'); }
+    g.box(5, by - 45, 54, 4, '#d0c8b6'); g.poly([4, by - 45, cx, by - 56, 60, by - 45], '#bcb4a2');
+    for (let k = 0; k < 4; k++) g.line(cx - 12 + k * 8, by - 16, cx - 14 + k * 8, by - 30, 1, '#e8f0f0');
+  } else if (id === 'bosquet') { // jardin suspendu : terrasses de pierre et grands arbres
+    for (let k = 0; k < 3; k++) { const w = 28 - k * 7, y = by - k * 10; g.box(cx - w, y - 9, w * 2, 9, '#9a9080', 'h'); g.line(cx - w, y - 9, cx + w, y - 9, 1.2, '#5a8a3a'); }
+    for (const [x, y, r] of [[-16, -22, 7], [14, -22, 7], [0, -38, 10]] as [number, number, number][]) { g.line(cx + x, by + y + 4, cx + x, by + y - 2, 2.2, '#5a3e26'); g.ell(cx + x, by + y - r, r, r * 0.85, '#3e6a2e'); g.ell(cx + x - 2, by + y - r - 2, r * 0.6, r * 0.45, '#6a9a44'); }
+    for (let k = 0; k < 6; k++) g.dot(cx - 20 + k * 8, by - 14 - (k % 3) * 9, '#e86a8a');
+  } else if (id === 'gue') { // pont des géants : arches de pierre
+    g.box(2, by - 34, 60, 8, '#a49c8a', 'h'); g.line(2, by - 34, 62, by - 34, 1.2, '#c4bcaa');
+    for (const x of [6, 26, 46]) { g.box(x, by - 26, 12, 26, '#8e877a', 'cyl'); }
+    for (const x of [18, 38]) g.ell(x + 4, by - 8, 4, 18, '#2a3a44');
+    for (let k = 0; k < 10; k++) g.line(4 + k * 6, by - 38, 4 + k * 6, by - 34, 1.2, '#8e877a');
+  } else { // machine des anciens : pierre dressée, engrenages de bronze, cœur lumineux
+    g.ell(cx, by - 4, 18, 5, '#5e584c');
+    g.poly([cx - 9, by - 2, cx - 11, by - 40, cx - 4, by - 56, cx + 6, by - 52, cx + 11, by - 2], '#8e8a80');
+    for (const [x, y, r] of [[-12, -20, 8], [12, -30, 7], [6, -12, 5]] as [number, number, number][]) {
+      g.ell(cx + x, by + y, r, r, '#b07a30'); g.ell(cx + x, by + y, r * 0.55, r * 0.55, '#6a4418');
+      for (let k = 0; k < 8; k++) { const a = k / 8 * 6.28; g.dot(cx + x + Math.cos(a) * (r + 1), by + y + Math.sin(a) * (r + 1), '#d8a050', 1.3); }
+    }
+    g.ell(cx, by - 38, 3.5, 3.5, '#7af0ff'); g.ell(cx, by - 38, 1.6, 1.6, '#e8ffff');
+  }
+  return g;
+}
+/** Ruine : le monument à moitié effondré, terne, envahi de mousse ; il se relève à mesure qu'on le restaure (p de 0 à 4). */
+export function ruinSprite(id: string, p: number): HTMLCanvasElement {
+  const g = monument(id), px = g.pixels(), W2 = 64, H2 = 64, keep = 0.42 + p * 0.145, decay = (4 - p) / 4;
+  for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
+    const o = (y * W2 + x) * 4; if (!px[o + 3]) continue;
+    const top = 1 - y / H2, crumble = top > keep + (hash(x >> 2, 1, 7) - 0.5) * 0.2, hole = hash(x >> 1, y >> 1, 9) < decay * 0.22;
+    if (p < 4 && (crumble || hole)) { px[o + 3] = 0; continue; }
+    if (decay > 0) { // terne et moussu
+      const gr = (px[o] + px[o + 1] + px[o + 2]) / 3, k = decay * 0.55;
+      px[o] = px[o] * (1 - k) + gr * k * 0.9; px[o + 1] = px[o + 1] * (1 - k) + gr * k; px[o + 2] = px[o + 2] * (1 - k) + gr * k * 0.85;
+      if (hash(x, y, 11) < decay * 0.08) { px[o] = 70; px[o + 1] = 110; px[o + 2] = 50; }
+    }
+  }
+  const c = document.createElement('canvas'); c.width = W2; c.height = H2; const x2 = c.getContext('2d')!;
+  x2.putImageData(new ImageData(px, W2, H2), 0, 0);
+  if (p < 4) { // éboulis au pied
+    const r = new Spr(64, 64); for (let k = 0; k < 6 + (4 - p) * 3; k++) r.ell(6 + hash(k, 2, 13) * 52, 56 + hash(k, 3, 13) * 6, 1.8 + hash(k, 4, 13) * 2, 1.3, '#7a7466', true);
+    x2.drawImage(r.canvas(), 0, 0);
+  }
+  return c;
+}

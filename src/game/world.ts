@@ -23,7 +23,7 @@ export interface World {
   node: Uint8Array;   // 0 = rien, sinon index+1 dans NODE_IDS
   rich: Uint8Array;   // richesse d'un gisement : 1 à 3
   camp: { x: number; y: number };
-  /** Lieux à découvrir (2 × 2 tuiles, coin haut-gauche). */
+  /** Ruines à découvrir (3 × 3 tuiles, coin haut-gauche). */
   places: { id: PlaceId; x: number; y: number }[];
 }
 export const isWater = (g: number) => g === 3 || g === 4;
@@ -125,7 +125,8 @@ export function generate(seed: number): World {
     const px = Math.round(cx + Math.cos(a) * d), py = Math.round(cy + Math.sin(a) * d);
     let best: [number, number] | null = null, bd = 1e9;
     for (let y = py - 14; y <= py + 14; y++) for (let x = px - 14; x <= px + 14; x++) {
-      if (!(land(x, y) && land(x + 1, y) && land(x, y + 1) && land(x + 1, y + 1))) continue;
+      let ok = true; for (let j = 0; j < 3 && ok; j++) for (let i = 0; i < 3; i++) if (!land(x + i, y + j)) { ok = false; break; }
+      if (!ok) continue;
       let dd = Math.hypot(x - px, y - py);
       if (id === 'gue') { let sand = false; for (let j = -2; j <= 3 && !sand; j++) for (let i = -2; i <= 3; i++) if (ground[(y + j) * W + x + i] === 2 || isWater(ground[(y + j) * W + x + i])) { sand = true; break; } if (!sand) dd += 30; }
       if (dd < bd) { bd = dd; best = [x, y]; }
@@ -142,4 +143,4 @@ export const nodeAt = (w: World, x: number, y: number): NodeId | null => {
 export const richAt = (w: World, x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : w.rich[y * W + x];
 export const groundAt = (w: World, x: number, y: number): Ground => (x < 0 || y < 0 || x >= W || y >= H) ? 4 : w.ground[y * W + x] as Ground;
 /** Lieu à la case (x, y), s'il y en a un. */
-export const placeAt = (w: World, x: number, y: number) => w.places.find(p => x >= p.x && x <= p.x + 1 && y >= p.y && y <= p.y + 1) || null;
+export const placeAt = (w: World, x: number, y: number) => w.places.find(p => x >= p.x && x <= p.x + 2 && y >= p.y && y <= p.y + 2) || null;

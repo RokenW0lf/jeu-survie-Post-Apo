@@ -47,7 +47,10 @@ function onReady() {
   document.getElementById('loading')?.remove();
   console.log(`démarrage : monde ${(T1 - T0) | 0} ms, rattrapage ${(T2 - T1) | 0} ms, scène ${(performance.now() - T2) | 0} ms`);
   const refund = (sim.s.hints as unknown as Record<string, string>).refund07;
-  if (sim.s.hints.migrated07 && !sim.s.hints.migrated07seen) {
+  if (sim.s.hints.migrated12 && !sim.s.hints.migrated12seen) {
+    sim.s.hints.migrated12seen = true;
+    ui.modal(`<h2>Forge des Âges 1.2 : le village</h2><p>Tes bâtisseurs sont maintenant des <b>villageois</b> : ils ont besoin de <b>logements</b> (huttes, maisons) et mangent des <b>baies</b>. Avec de la place et des vivres, le clan grandit ; sans nourriture, une longue famine fait perdre des villageois (jamais le chef).</p><p>Les lieux découverts sont des <b>ruines de civilisations perdues</b> à restaurer. Ceux que tu avais déjà trouvés restent acquis.</p><p>Ton chef contourne maintenant les obstacles, et peut construire et aider partout où il voit.</p>`, [['Découvrir', () => {}, true]]);
+  } else   if (sim.s.hints.migrated07 && !sim.s.hints.migrated07seen) {
     sim.s.hints.migrated07seen = true;
     const r = refund ? Object.entries(JSON.parse(refund) as Record<string, number>).filter(([, v]) => v > 0) : [];
     ui.modal(`<h2>Forge des Âges 0.7</h2><p>Plus d'améliorations par niveau : le savoir débloque maintenant des <b>machines plus performantes</b> (sentier battu, grande carrière…) qu'on pose par-dessus les anciennes. L'arbre du savoir avance <b>par rangs</b>. On construit d'abord un <b>schéma</b>, puis on lance les travaux. Et ton <b>chef</b> suit la caméra pour découvrir la carte.</p>${r.length ? `<p>Ce que tu avais payé pour les anciennes améliorations t'est rendu :</p><div class="gain">${r.map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${Math.round(v)}</span>`).join('')}</div>` : ''}<p class="muted">Ce que tu avais déjà débloqué reste disponible.</p>`, [['Découvrir', () => {}, true]]);
@@ -68,7 +71,7 @@ preloadGround(state.seed, Math.ceil(H / 32)).finally(() => {
     host: {
       select: (b: Building | null) => ui?.select(b), toast: (m: string) => ui?.toast(m), changed: () => ui?.changed(),
       removeSel: (n: number) => ui?.removeSel(n), plan: (n: number) => ui?.plan(n),
-      found: (id: PlaceId) => ui?.found(id), tech: (id: TechId) => ui?.tech(id),
+      found: (id: PlaceId) => ui?.found(id), restored: (id: PlaceId) => ui?.restored(id), tech: (id: TechId) => ui?.tech(id),
     },
   });
 });

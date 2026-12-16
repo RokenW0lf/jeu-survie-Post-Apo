@@ -89,6 +89,17 @@ export function migrate(s: Any): GameState {
     if ((s.project || 0) >= 1) for (const id of ['pas1', 'pas2', 'cheval']) if (!t.includes(id)) t.push(id);
     s.tech = t; s.research = null; s.rpaid = {};
   }
+  if (s.version < 6) {
+    // 1.1 → 1.2 : les bâtisseurs deviennent des villageois (logements, nourriture). Chacun garde le nombre qu'il avait.
+    // Les lieux déjà découverts restent acquis (restaurés) ; les nouveaux se découvrent en ruines à restaurer.
+    let n = 2; const lvl = (s.buildings.find((b: Any) => b.type === 'camp')?.level || 1);
+    n += Math.max(0, lvl - 1);
+    for (const t of ['familles', 'familles2', 'familles3', 'familles4']) if ((s.tech || []).includes(t)) n++;
+    if ((s.found || []).includes('source')) n++;
+    s.pop = { n, eat: 0, hunger: 0, birth: 0 };
+    s.restored = [...(s.found || [])]; s.ruins = {};
+    s.hints = { ...s.hints, migrated12: true };
+  }
   s.version = SAVE_VERSION;
   s.hints = s.hints || {};
   return s as GameState;

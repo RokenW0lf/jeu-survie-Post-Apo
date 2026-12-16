@@ -4,7 +4,7 @@
  * Tout avance par pas de temps : la même boucle sert en jeu et pour rattraper le temps passé hors ligne.
  */
 import {
-  BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
+  BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
   RESERVE_CAP, rankWhen, TECH, TechId, VEINS,
 } from './data';
 import { groundAt, H, heroBlocked, isMountain, isWater, nodeAt, placeAt, richAt, W, World } from './world';
@@ -27,6 +27,7 @@ export interface Building {
   f?: ItemId;                         // sortie du camp, trieur : ressource choisie
   ja?: Slot | null; jb?: Slot | null; // croisement : un objet par axe (est-ouest, nord-sud)
   q?: ItemId[];                       // passerelle : objets en attente
+  ruin?: PlaceId;                     // ruine : quel lieu des anciens
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
 }
 /** Objet de passage dans un croisement. */
@@ -49,10 +50,13 @@ export interface GameState {
   units: Unit[];
   hero: { x: number; y: number };            // le chef du clan, qui découvre la carte
   reveal: number[];                          // cercles dévoilés : x, y, rayon, x, y, rayon…
-  found: PlaceId[];
+  found: PlaceId[];                          // ruines découvertes
+  restored: PlaceId[];                       // ruines restaurées (leur bonus est acquis)
+  ruins: Partial<Record<PlaceId, Cost>>;     // ce qui a été apporté à chaque ruine
+  pop: { n: number; eat: number; hunger: number; birth: number }; // villageois, repas, famine, naissance
   plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
 }
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const BUILDER_SPEED = 2.6; // cases par seconde
 export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
@@ -66,7 +70,7 @@ export function newState(seed: number, w: World): GameState {
   const s: GameState = {
     version: SAVE_VERSION, seed, created: Date.now(), lastSeen: Date.now(), playTime: 0,
     stock: {}, produced: {}, made: {}, used: {}, buildings: [], nextId: 1, project: 0, stage: 0, delivered: {}, hints: {},
-    felled: [], cut: [], tech: [], research: null, rpaid: {}, units: [], hero: { x: w.camp.x + 1.5, y: w.camp.y + 3.5 }, reveal: [w.camp.x + 1.5, w.camp.y + 1.5, 22], found: [],
+    felled: [], cut: [], tech: [], research: null, rpaid: {}, units: [], hero: { x: w.camp.x + 1.5, y: w.camp.y + 3.5 }, reveal: [w.camp.x + 1.5, w.camp.y + 1.5, 22], found: [], restored: [], ruins: {}, pop: { n: POP.start, eat: 0, hunger: 0, birth: 0 },
   };
   s.buildings.push({ id: s.nextId++, type: 'camp', x: w.camp.x, y: w.camp.y, dir: 1, level: 1, prog: 0, out: null, buf: {} });
   return s;
@@ -96,6 +100,7 @@ export class Sim {
     for (let k = 0; k < s.reveal.length; k += 3) this.paintSeen(s.reveal[k], s.reveal[k + 1], s.reveal[k + 2]);
     for (const b of s.buildings) if (BUILDINGS[b.type].kind === 'extractor') this.recount(b);
     for (const u of s.units) if (u.job !== null) this.claimed.add(u.job);
+    for (const id of s.found) this.addRuin(id); // les ruines découvertes sont sur la carte
     // un chef resté sur une case devenue montagne (0.9) revient au camp
     if (s.hero && isMountain(groundAt(w, Math.floor(s.hero.x), Math.floor(s.hero.y)))) { const c = this.camp; s.hero = { x: c.x + 1.5, y: c.y + 3.5 }; }
   }
@@ -138,10 +143,45 @@ export class Sim {
   /** Multiplicateur venu des lieux des anciens découverts. */
   mult(m: Mult) {
     let v = 1;
-    for (const p of this.s.found) { const x = PLACES[p].mult; if (x && x[0] === m) v += x[1]; }
+    for (const p of this.s.restored) { const x = PLACES[p].mult; if (x && x[0] === m) v += x[1]; }
     return v;
   }
-  builders() { let n = 2; for (let l = 0; l < this.campLevel(); l++) n += CAMP_LEVELS[l].builders; for (const t of this.s.tech) n += TECH[t].builders || 0; for (const p of this.s.found) n += PLACES[p].builders || 0; return n; }
+  /** Savoir des bâtisseurs : vitesse de travail, portée depuis le camp, vitesse de marche. */
+  builderStats() { let build = 1, range = BUILDER_RANGE, walk = 1; for (const t of this.s.tech) { const d = TECH[t]; build += d.build || 0; range += d.range || 0; walk += d.walk || 0; } return { build, range, walk }; }
+  /** Un chantier est-il à portée des bâtisseurs ? */
+  inBuilderRange(x: number, y: number) {
+    // on compte depuis là où vivent les villageois : le camp, ou une hutte/maison (un avant-poste au loin étend la portée)
+    const r = this.builderStats().range, [cx, cy] = this.campCenter();
+    if (Math.hypot(x - cx, y - cy) <= r) return true;
+    for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'house' && !(b.job?.k === 'build' && !b.job.to)) { const n = BUILDINGS[b.type].size || 1; if (Math.hypot(x - b.x - n / 2, y - b.y - n / 2) <= r) return true; }
+    return false;
+  }
+  /** Les bâtisseurs sont les villageois. */
+  builders() { return this.s.pop.n; }
+  /** Logements : le camp, les huttes et maisons construites, les ruines restaurées. */
+  housing() {
+    let n = CAMP_LEVELS[this.campLevel() - 1].housing;
+    for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'house' && !(b.job?.k === 'build' && !b.job.to)) n += BUILDINGS[b.type].housing || 0;
+    for (const p of this.s.restored) n += PLACES[p].housing || 0;
+    return n;
+  }
+  /** Repas par villageois et par minute, naissances : selon le savoir du clan. */
+  eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; return Math.max(0.3, k) / POP.eatEvery; }
+  birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; return k / POP.birthEvery; }
+  onPop: ((kind: 'naissance' | 'mort' | 'faim') => void) | null = null;
+  private tickPop(dt: number) {
+    const p = this.s.pop, food = POP.food;
+    // repas : chacun mange ; s'il n'y a plus rien, la faim monte
+    p.eat += dt * p.n * this.eatRate();
+    while (p.eat >= 1) { p.eat -= 1; if ((this.s.stock[food] || 0) >= 1) { this.s.stock[food]! -= 1; add(this.s.used, food, 1); p.hunger = Math.max(0, p.hunger - 60); } else { p.hunger += 60 / Math.max(1, p.n); } }
+    if ((this.s.stock[food] || 0) < 1 && p.n > 0) p.hunger += dt;
+    if (p.hunger >= POP.starve) { p.hunger = 0; if (p.n > 1) { p.n--; this.onPop?.('mort'); } }
+    // naissances : un logement libre et de quoi nourrir l'enfant
+    if (p.n < this.housing() && (this.s.stock[food] || 0) >= POP.birthCost + 5) {
+      p.birth += dt * this.birthRate();
+      if (p.birth >= 1) { p.birth = 0; this.s.stock[food]! -= POP.birthCost; add(this.s.used, food, POP.birthCost); p.n++; this.onPop?.('naissance'); }
+    }
+  }
   private capCache = -1;
   private linkCache: Set<Building> | null = null;
   private invalidateCap() { this.capCache = -1; this.linkCache = null; }
@@ -219,8 +259,30 @@ export class Sim {
   }
   private discover(id: PlaceId) {
     this.s.found.push(id);
-    const g = PLACES[id].gift; if (g) for (const [k, v] of entries(g)) this.store(k, v);
+    this.addRuin(id);
     this.onFound?.(id);
+  }
+  /** Pose la ruine d'un lieu découvert sur la carte (un grand bâtiment 3 × 3 à restaurer). */
+  addRuin(id: PlaceId) {
+    const p = this.w.places.find(q => q.id === id); if (!p || this.s.buildings.some(b => b.ruin === id)) return;
+    for (const [tx, ty] of this.tiles('ruine', p.x, p.y)) if (this.at(tx, ty)) return;
+    const b: Building = { id: this.s.nextId++, type: 'ruine', x: p.x, y: p.y, dir: 1, level: 1, prog: 0, out: null, buf: {}, ruin: id };
+    this.s.buildings.push(b); this.byId.set(b.id, b);
+    for (const [tx, ty] of this.tiles('ruine', p.x, p.y)) this.grid[ty * W + tx] = b;
+  }
+  /** Avancement (0 à 1) de la restauration d'une ruine. */
+  ruinProgress(id: PlaceId) {
+    if (this.s.restored.includes(id)) return 1;
+    const need = PLACES[id].need, got = this.s.ruins[id] || {}; let a = 0, t = 0;
+    for (const [k, v] of entries(need)) { a += Math.min(v, got[k] || 0); t += v; }
+    return t ? a / t : 1;
+  }
+  onRestored: ((id: PlaceId) => void) | null = null;
+  private restore(id: PlaceId) {
+    if (this.s.restored.includes(id)) return;
+    this.s.restored.push(id);
+    const g = PLACES[id].gift; if (g) for (const [k, v] of entries(g)) add(this.s.stock, k, v); // un trésor : rendu même au-delà de la place
+    this.invalidateCap(); this.onRestored?.(id);
   }
 
   // ------------------------------------------------------------------------------------------ construction
@@ -245,7 +307,7 @@ export class Sim {
   /** Bâtiment que `type` remplacerait en (x, y) (machine plus performante posée par-dessus), s'il y en a un. */
   replaceTarget(type: BuildingId, x: number, y: number): Building | null {
     const o = this.at(x, y);
-    return o && canReplace(o.type, type) && !o.job && (BUILDINGS[type].size || 1) === 1 ? o : null;
+    return o && canReplace(o.type, type) && !o.job && o.x === x && o.y === y && (BUILDINGS[type].size || 1) === (BUILDINGS[o.type].size || 1) ? o : null;
   }
   canPlace(type: BuildingId, x: number, y: number, free = false): { ok: boolean; why?: string; replace?: Building } {
     const d = BUILDINGS[type];
@@ -260,7 +322,7 @@ export class Sim {
     for (const [tx, ty] of this.tiles(type, x, y)) {
       if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= H - 1) return { ok: false, why: 'Hors de la carte' };
       if (!this.isSeen(tx, ty)) return { ok: false, why: 'Zone inconnue : emmène ton chef la découvrir' };
-      if (!this.inTerritory(tx, ty)) return { ok: false, why: 'Hors du territoire : agrandis le camp (touche-le)' };
+      if (!this.inTerritory(tx, ty) && !this.inHeroSight(tx, ty)) return { ok: false, why: 'Hors du territoire : agrandis le camp, ou emmène ton chef (on construit là où il voit)' };
       if (isWater(groundAt(this.w, tx, ty))) return { ok: false, why: 'Dans l\'eau' };
       if (isMountain(groundAt(this.w, tx, ty))) return { ok: false, why: 'Montagne : infranchissable à cet âge' };
       if (this.at(tx, ty)) return { ok: false, why: 'Case occupée' };
@@ -307,7 +369,7 @@ export class Sim {
     for (const [tx, ty] of this.tiles(b.type, b.x, b.y)) this.grid[ty * W + tx] = undefined;
     this.claimed.delete(b.id); this.jobsDirty = true; this.invalidateCap();
   }
-  canRemove(b: Building) { return b.type !== 'camp' && BUILDINGS[b.type].kind !== 'site'; }
+  canRemove(b: Building) { const k = BUILDINGS[b.type].kind; return b.type !== 'camp' && k !== 'site' && k !== 'ruin'; }
   /** Le camp (seul) a un niveau ; les autres bâtiments restent au niveau 1 depuis la 0.7. */
   /** Marquer pour démolition : un chantier pas encore commencé est annulé tout de suite, le reste est démonté par un bâtisseur. */
   markRemove(b: Building) {
@@ -353,14 +415,15 @@ export class Sim {
   private home(): [number, number] { const c = this.camp; return [c.x + 1.5, c.y + 2.6]; }
   private tickUnits(dt: number) {
     const s = this.s, want = this.builders();
+    while (s.units.length > want) { const u = s.units.pop()!; if (u.job !== null) this.claimed.delete(u.job); }
     while (s.units.length < want) { const [hx, hy] = this.home(); s.units.push({ x: hx + (Math.random() - 0.5), y: hy, job: null, ph: 'idle' }); }
-    const speed = BUILDER_SPEED * dt, jobs = this.jobList();
+    const bs = this.builderStats(), speed = BUILDER_SPEED * bs.walk * dt, jobs = this.jobList();
     for (const u of s.units) {
       if (u.job === null && jobs.length > this.claimed.size) { // choisir le travail libre le plus proche
         let best = -1, bd = 1e9;
         for (const k of jobs) {
           if (this.claimed.has(k)) continue;
-          const p = this.jobPos(k); if (!p) continue;
+          const p = this.jobPos(k); if (!p || !this.inBuilderRange(p[0], p[1])) continue; // trop loin : seul le chef peut y travailler
           const d = (p[0] - u.x) ** 2 + (p[1] - u.y) ** 2; if (d < bd) { bd = d; best = k; }
         }
         if (best !== -1) { u.job = best; u.ph = 'go'; this.claimed.add(best); }
@@ -383,12 +446,12 @@ export class Sim {
         if (key < 0) {
           const c = s.cut.find(c => c.i === -key - 1);
           if (!c) { this.claimed.delete(key); u.job = null; u.ph = 'home'; continue; }
-          c.w -= dt;
+          c.w -= dt * bs.build;
           if (c.w <= 0) { this.fell(c.i); this.claimed.delete(key); u.job = null; u.ph = 'home'; }
         } else {
           const b = this.byId.get(key);
           if (!b || !b.job) { this.claimed.delete(key); u.job = null; u.ph = 'home'; continue; }
-          b.job.w -= dt;
+          b.job.w -= dt * bs.build;
           if (b.job.w <= 0) { this.finish(b); this.claimed.delete(key); u.job = null; u.ph = 'home'; }
         }
       }
@@ -459,6 +522,14 @@ export class Sim {
         const need = d.recipe!.inputs[item]; if (!need) return false;
         if ((t.buf[item] || 0) >= need * 3) return false;
         add(t.buf, item, 1); return true;
+      }
+      case 'ruin': {
+        const id = t.ruin; if (!id || this.s.restored.includes(id)) return false;
+        const need = PLACES[id].need[item] || 0, got = this.s.ruins[id] || (this.s.ruins[id] = {});
+        if ((got[item] || 0) >= need) return false;
+        add(got, item, 1);
+        if (this.ruinProgress(id) >= 1) this.restore(id);
+        return true;
       }
       case 'site': {
         const st = this.stageDef; if (!st?.site || st.site.building !== t.type) return false;
@@ -574,7 +645,9 @@ export class Sim {
         }
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir)) { b.item = null; b.t = 0; }
     }
+    this.tickPop(dt);
     this.tickUnits(dt);
+    this.tickHeroWork(dt);
     const st = this.stageDef;
     if (st?.site && entries(st.site.need).every(([k, v]) => (s.delivered[k] || 0) >= v)) this.nextStage();
     s.playTime += dt;
@@ -664,34 +737,103 @@ export class Sim {
     if (isMountain(g) || (heroBlocked(g) && !this.heroStats().deep)) { this.heroBump = isMountain(g) ? 'montagne' : 'eau'; return false; }
     return true;
   }
+  /** Le chef voit-il la case (x, y) ? On peut y construire, même hors du territoire. */
+  inHeroSight(x: number, y: number) { const h = this.s.hero; return Math.hypot(x + 0.5 - h.x, y + 0.5 - h.y) <= this.heroStats().sight; }
+  /** Case praticable pour le chef (et son coût : l'eau ralentit). 0 = infranchissable. */
+  private heroCost(x: number, y: number, deep: number) {
+    if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
+    const [cx, cy] = this.campCenter();
+    if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > this.territory() + 0.5) return 0;
+    const g = this.w.ground[y * W + x];
+    if (isMountain(g)) return 0;
+    if (g === 4) return deep ? 1 / deep : 0;
+    return g === 3 ? 2 : 1;
+  }
+  private heroPath: [number, number][] = [];
+  private heroGoal = -1;
+  private heroRepath = 0;
   /**
-   * Le chef marche vers (tx, ty) — le centre de la vue — et découvre la carte autour de lui.
-   * Il ne passe ni la montagne, ni l'eau profonde, ni la frontière du territoire : il longe l'obstacle s'il peut.
-   * L'eau peu profonde se traverse à gué, deux fois plus lentement.
+   * Chemin du chef : A* sur les cases (montagne et frontière interdites, eau profonde seulement en bateau, eau peu
+   * profonde lente). Si le but est inaccessible, il va au plus près.
    */
+  private findPath(sx: number, sy: number, gx: number, gy: number, deep: number): [number, number][] {
+    const N = W * H, start = sy * W + sx, goal = gy * W + gx;
+    const gS = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+    const heap: [number, number][] = []; // [f, i]
+    const push = (f: number, i: number) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    const hfn = (i: number) => Math.hypot(i % W - gx, ((i / W) | 0) - gy);
+    gS[start] = 0; push(hfn(start), start);
+    let best = start, bestH = hfn(start), n = 0;
+    while (heap.length && n++ < 6000) {
+      const [, i] = pop(); if (closed[i]) continue; closed[i] = 1;
+      if (i === goal) { best = i; break; }
+      const hi = hfn(i); if (hi < bestH) { bestH = hi; best = i; }
+      const x = i % W, y = (i / W) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy, c = this.heroCost(nx, ny, deep); if (!c) continue;
+        if (dx && dy && (!this.heroCost(x + dx, y, deep) || !this.heroCost(x, y + dy, deep))) continue; // pas de coin coupé
+        const j = ny * W + nx, g2 = gS[i] + c * (dx && dy ? 1.414 : 1);
+        if (g2 < gS[j]) { gS[j] = g2; from[j] = i; push(g2 + hfn(j), j); }
+      }
+    }
+    const out: [number, number][] = [];
+    for (let i = best; i !== -1 && i !== start; i = from[i]) out.push([i % W + 0.5, ((i / W) | 0) + 0.5]);
+    return out.reverse();
+  }
+  /** Le chef suit la vue en contournant les obstacles, et découvre la carte autour de lui. */
   moveHero(tx: number, ty: number, dt: number): boolean {
     const h = this.s.hero, st = this.heroStats();
-    const dx = tx - h.x, dy = ty - h.y, d = Math.hypot(dx, dy);
     if (!this.heroLast) this.heroLast = [h.x, h.y];
     const gh = groundAt(this.w, Math.floor(h.x), Math.floor(h.y));
     this.heroWading = gh === 3; this.heroBoat = gh === 4;
-    let moving = false;
     this.heroBump = '';
-    if (d > 2) {
-      const v = Math.min(d - 2, st.speed * dt * (this.heroBoat ? st.deep : this.heroWading ? 0.5 : 1)), sx = dx / d * v, sy = dy / d * v;
-      if (this.heroOk(h.x + sx, h.y + sy)) { h.x += sx; h.y += sy; moving = true; }
-      else if (Math.abs(sx) > 0.001 && this.heroOk(h.x + Math.sign(sx) * v, h.y)) { h.x += Math.sign(sx) * v; moving = true; } // longer l'obstacle
-      else if (Math.abs(sy) > 0.001 && this.heroOk(h.x, h.y + Math.sign(sy) * v)) { h.y += Math.sign(sy) * v; moving = true; }
-      if (moving) this.heroBump = '';
+    const gx = Math.max(1, Math.min(W - 2, Math.floor(tx))), gy = Math.max(1, Math.min(H - 2, Math.floor(ty)));
+    const far = Math.hypot(tx - h.x, ty - h.y) > 2.2;
+    this.heroRepath -= dt;
+    if (far && (gy * W + gx !== this.heroGoal || (!this.heroPath.length && this.heroRepath <= 0))) {
+      if (this.heroRepath <= 0 || gy * W + gx !== this.heroGoal) {
+        this.heroGoal = gy * W + gx; this.heroRepath = 0.6;
+        this.heroPath = this.findPath(Math.floor(h.x), Math.floor(h.y), gx, gy, st.deep);
+        const end = this.heroPath[this.heroPath.length - 1];
+        if (!end || Math.hypot(end[0] - tx, end[1] - ty) > 3) { // but inaccessible : on dit pourquoi
+          const [cx, cy] = this.campCenter(), g = groundAt(this.w, gx, gy);
+          this.heroBump = Math.hypot(gx - cx, gy - cy) > this.territory() ? 'frontiere' : isMountain(g) ? 'montagne' : 'eau';
+        }
+      }
+    }
+    if (!far) this.heroPath = [];
+    let moving = false, budget = st.speed * dt * (this.heroBoat ? st.deep || 0.4 : this.heroWading ? 0.5 : 1);
+    while (budget > 0 && this.heroPath.length) {
+      const [wx, wy] = this.heroPath[0], dx = wx - h.x, dy = wy - h.y, d = Math.hypot(dx, dy);
+      if (d <= budget) { h.x = wx; h.y = wy; budget -= d; this.heroPath.shift(); moving = true; }
+      else { h.x += dx / d * budget; h.y += dy / d * budget; budget = 0; moving = true; }
     }
     if (Math.hypot(h.x - this.heroLast[0], h.y - this.heroLast[1]) >= 2 || !this.isSeen(Math.floor(h.x), Math.floor(h.y))) {
       this.heroLast = [h.x, h.y];
-      // on ne note le cercle que s'il dévoile du neuf (la sauvegarde reste petite)
       const r = st.sight; let fresh = false;
       for (let j = -r; j <= r && !fresh; j += 2) for (let i = -r; i <= r; i += 2) if (i * i + j * j <= r * r && !this.isSeen(Math.floor(h.x + i), Math.floor(h.y + j)) && h.x + i >= 0 && h.y + j >= 0 && h.x + i < W && h.y + j < H) { fresh = true; break; }
       if (fresh) this.reveal(h.x, h.y, r);
     }
     return moving;
+  }
+  /** Chantier sur lequel le chef donne un coup de main (à portée de vue), pour l'afficher. */
+  heroJob: [number, number] | null = null;
+  /** Le chef aide aux chantiers qu'il voit : il travaille comme un bâtisseur, sans marcher. */
+  private tickHeroWork(dt: number) {
+    this.heroJob = null;
+    const h = this.s.hero, sight = this.heroStats().sight, jobs = this.jobList();
+    if (!jobs.length) return;
+    let best = -1, bd = sight + 0.01;
+    for (const k of jobs) { const p = this.jobPos(k); if (!p) continue; const d = Math.hypot(p[0] - h.x, p[1] - h.y); if (d < bd) { bd = d; best = k; } }
+    if (best === -1) return;
+    const pos = this.jobPos(best)!; this.heroJob = pos;
+    const bs = this.builderStats().build;
+    if (best < 0) { const c = this.s.cut.find(c => c.i === -best - 1); if (c) { c.w -= dt * bs; if (c.w <= 0) { this.fell(c.i); this.claimed.delete(best); } } return; }
+    const b = this.byId.get(best); if (!b?.job) return;
+    b.job.w -= dt * bs;
+    if (b.job.w <= 0) { this.finish(b); this.claimed.delete(best); for (const u of this.s.units) if (u.job === best) { u.job = null; u.ph = 'home'; } }
   }
 
   // ------------------------------------------------------------------------------------------ schéma
