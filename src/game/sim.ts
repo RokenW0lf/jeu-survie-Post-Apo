@@ -43,14 +43,16 @@ export interface GameState {
   hints: Record<string, boolean>;
   felled: number[];                          // arbres abattus (index de tuile)
   cut: { i: number; w: number }[];           // arbres marqués pour être abattus
-  tech: TechId[]; research: { id: TechId; t: number } | null;
+  tech: TechId[];
+  research: TechId | null;                   // découverte choisie : elle reçoit le surplus que le camp ne peut plus garder
+  rpaid: Partial<Record<TechId, Cost>>;      // ce qui a déjà été apporté à chaque découverte
   units: Unit[];
   hero: { x: number; y: number };            // le chef du clan, qui découvre la carte
   reveal: number[];                          // cercles dévoilés : x, y, rayon, x, y, rayon…
   found: PlaceId[];
   plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
 }
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const BUILDER_SPEED = 2.6; // cases par seconde
 export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
@@ -64,7 +66,7 @@ export function newState(seed: number, w: World): GameState {
   const s: GameState = {
     version: SAVE_VERSION, seed, created: Date.now(), lastSeen: Date.now(), playTime: 0,
     stock: {}, produced: {}, made: {}, used: {}, buildings: [], nextId: 1, project: 0, stage: 0, delivered: {}, hints: {},
-    felled: [], cut: [], tech: [], research: null, units: [], hero: { x: w.camp.x + 1.5, y: w.camp.y + 3.5 }, reveal: [w.camp.x + 1.5, w.camp.y + 1.5, 22], found: [],
+    felled: [], cut: [], tech: [], research: null, rpaid: {}, units: [], hero: { x: w.camp.x + 1.5, y: w.camp.y + 3.5 }, reveal: [w.camp.x + 1.5, w.camp.y + 1.5, 22], found: [],
   };
   s.buildings.push({ id: s.nextId++, type: 'camp', x: w.camp.x, y: w.camp.y, dir: 1, level: 1, prog: 0, out: null, buf: {} });
   return s;
@@ -95,7 +97,7 @@ export class Sim {
     for (const b of s.buildings) if (BUILDINGS[b.type].kind === 'extractor') this.recount(b);
     for (const u of s.units) if (u.job !== null) this.claimed.add(u.job);
     // un chef resté sur une case devenue montagne (0.9) revient au camp
-    if (s.hero && heroBlocked(groundAt(w, Math.floor(s.hero.x), Math.floor(s.hero.y)))) { const c = this.camp; s.hero = { x: c.x + 1.5, y: c.y + 3.5 }; }
+    if (s.hero && isMountain(groundAt(w, Math.floor(s.hero.x), Math.floor(s.hero.y)))) { const c = this.camp; s.hero = { x: c.x + 1.5, y: c.y + 3.5 }; }
   }
   reindex() {
     this.grid = new Array(W * H); this.byId.clear(); this.linkCache = null; this.capCache = -1;
@@ -187,7 +189,21 @@ export class Sim {
     return this.capCache;
   }
   /** Ajoute au camp dans la limite de la place ; renvoie ce qui est entré. */
-  store(it: ItemId, n: number) { const room = Math.max(0, this.cap() - (this.s.stock[it] || 0)), k = Math.min(n, room); if (k > 0) { add(this.s.stock, it, k); add(this.s.produced, it, k); } return k; }
+  store(it: ItemId, n: number) {
+    const room = Math.max(0, this.cap() - (this.s.stock[it] || 0)), k = Math.min(n, room);
+    if (k > 0) { add(this.s.stock, it, k); add(this.s.produced, it, k); }
+    let o = 0; while (k + o < n && this.overflow(it)) o++;
+    return k + o;
+  }
+  /** Réserves pleines : le surplus va à la découverte choisie, si elle en a besoin. */
+  private overflow(it: ItemId) {
+    const id = this.s.research; if (!id || this.has(id)) return false;
+    const need = this.techCost(id)[it] || 0, paid = this.s.rpaid[id] || (this.s.rpaid[id] = {});
+    if ((paid[it] || 0) >= need) return false;
+    add(paid, it, 1); add(this.s.produced, it, 1);
+    if (this.techPaidUp(id)) this.finishTech(id);
+    return true;
+  }
 
   // ------------------------------------------------------------------------------------------ brouillard
   private paintSeen(cx: number, cy: number, r: number) {
@@ -416,7 +432,7 @@ export class Sim {
       // un grenier relié au camp reçoit comme le camp
       // falls through
       case 'hub':
-        if ((this.s.stock[item] || 0) >= this.cap()) return false; // réserves pleines : le sentier attend
+        if ((this.s.stock[item] || 0) >= this.cap()) return this.overflow(item); // réserves pleines : au savoir, sinon le sentier attend
         add(this.s.stock, item, 1); add(this.s.produced, item, 1); this.s.hints.hub = true; return true;
       case 'path':
         if (t.item || (t.dir + 2) % 4 === from) return false; // pas d'entrée par la sortie
@@ -559,7 +575,6 @@ export class Sim {
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir)) { b.item = null; b.t = 0; }
     }
     this.tickUnits(dt);
-    this.tickResearch(dt);
     const st = this.stageDef;
     if (st?.site && entries(st.site.need).every(([k, v]) => (s.delivered[k] || 0) >= v)) this.nextStage();
     s.playTime += dt;
@@ -593,28 +608,40 @@ export class Sim {
   }
 
   // ------------------------------------------------------------------------------------------ savoir
+  /** Coût d'une découverte (moins cher avec la Grotte ornée). */
+  techCost(id: TechId): Cost { const m = this.mult('research'), out: Cost = {}; for (const [k, v] of entries(TECH[id].cost)) out[k] = Math.ceil(v / m); return out; }
+  /** Part déjà apportée (0 à 1). */
+  techProgress(id: TechId) { const c = this.techCost(id), p = this.s.rpaid[id] || {}; let a = 0, t = 0; for (const [k, v] of entries(c)) { a += Math.min(v, p[k] || 0); t += v; } return t ? a / t : 0; }
+  private techPaidUp(id: TechId) { const p = this.s.rpaid[id] || {}; return entries(this.techCost(id)).every(([k, v]) => (p[k] || 0) >= v); }
   techState(id: TechId): 'done' | 'run' | 'ok' | 'locked' {
     if (this.has(id)) return 'done';
-    if (this.s.research?.id === id) return 'run';
     const t = TECH[id];
-    return t.req.every(r => this.has(r)) && rankOpen(t.rank, this.s.stage, this.s.project) ? 'ok' : 'locked';
+    if (!(t.req.every(r => this.has(r)) && rankOpen(t.rank, this.s.stage, this.s.project))) return 'locked';
+    return this.s.research === id ? 'run' : 'ok';
   }
   canResearch(id: TechId): { ok: boolean; why?: string } {
     const st = this.techState(id), t = TECH[id];
     if (st === 'done') return { ok: false, why: 'Déjà découvert' };
-    if (st === 'run') return { ok: false, why: 'En cours' };
     if (st === 'locked') return { ok: false, why: !rankOpen(t.rank, this.s.stage, this.s.project) ? `Le rang ${t.rank} s'ouvre ${rankWhen(t.rank)}` : `Il faut d'abord : ${t.req.filter(r => !this.has(r)).map(r => TECH[r].name).join(', ')}` };
-    if (this.s.research) return { ok: false, why: 'Une seule découverte à la fois' };
-    if (!hasAll(this.s.stock, t.cost)) return { ok: false, why: 'Pas assez de ressources' };
     return { ok: true };
   }
-  research(id: TechId) { if (!this.canResearch(id).ok) return false; pay(this.s.stock, TECH[id].cost); this.s.research = { id, t: 0 }; return true; }
-  /** Annuler une recherche en cours : tout est rendu. */
-  cancelResearch() { const r = this.s.research; if (!r) return; for (const [k, v] of entries(TECH[r.id].cost)) add(this.s.stock, k, v); this.s.research = null; }
-  private tickResearch(dt: number) {
-    const r = this.s.research; if (!r) return;
-    r.t += dt * this.mult('research');
-    if (r.t >= TECH[r.id].time) { this.s.tech.push(r.id); this.s.research = null; this.jobsDirty = true; this.onTech?.(r.id); }
+  /** Peut-on apporter quelque chose maintenant ? */
+  canContribute(id: TechId) { if (!this.canResearch(id).ok) return false; const c = this.techCost(id), p = this.s.rpaid[id] || {}; return entries(c).some(([k, v]) => (p[k] || 0) < v && (this.s.stock[k] || 0) >= 1); }
+  /** Apporter à une découverte tout ce que les réserves ont de ce qu'il lui faut. Elle devient la découverte choisie. */
+  contribute(id: TechId): Cost {
+    const moved: Cost = {}; if (!this.canResearch(id).ok) return moved;
+    this.s.research = id;
+    const c = this.techCost(id), p = this.s.rpaid[id] || (this.s.rpaid[id] = {});
+    for (const [k, v] of entries(c)) { const n = Math.min(v - (p[k] || 0), Math.floor(this.s.stock[k] || 0)); if (n > 0) { this.s.stock[k]! -= n; add(p, k, n); moved[k] = n; } }
+    if (this.techPaidUp(id)) this.finishTech(id);
+    return moved;
+  }
+  /** Choisir la découverte qui reçoit le surplus (sans rien apporter). */
+  focus(id: TechId | null) { if (!id || this.canResearch(id).ok) this.s.research = id; }
+  private finishTech(id: TechId) {
+    this.s.tech.push(id); delete this.s.rpaid[id];
+    if (this.s.research === id) this.s.research = null;
+    this.jobsDirty = true; this.onTech?.(id);
   }
 
   // ------------------------------------------------------------------------------------------ le chef du clan
@@ -622,12 +649,19 @@ export class Sim {
   /** Où le chef bute, pour l'afficher : 'eau', 'montagne', 'frontiere' ou ''. */
   heroBump: '' | 'eau' | 'montagne' | 'frontiere' = '';
   heroWading = false;
+  /** Ce que le savoir donne au chef : vitesse, vue, eau profonde (vitesse sur l'eau, 0 = interdit), cheval. */
+  heroStats() {
+    let speed = 1, sight = HERO.sight, deep = 0, horse = false;
+    for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; }
+    return { speed: HERO.speed * speed * (horse ? HERO.horse : 1), sight, deep: Math.min(0.9, deep), horse };
+  }
+  heroBoat = false;
   private heroOk(x: number, y: number) {
     if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false;
     const [cx, cy] = this.campCenter();
     if (Math.hypot(x - cx, y - cy) > this.territory() + 0.5) { this.heroBump = 'frontiere'; return false; }
     const g = groundAt(this.w, Math.floor(x), Math.floor(y));
-    if (heroBlocked(g)) { this.heroBump = isMountain(g) ? 'montagne' : 'eau'; return false; }
+    if (isMountain(g) || (heroBlocked(g) && !this.heroStats().deep)) { this.heroBump = isMountain(g) ? 'montagne' : 'eau'; return false; }
     return true;
   }
   /**
@@ -636,14 +670,15 @@ export class Sim {
    * L'eau peu profonde se traverse à gué, deux fois plus lentement.
    */
   moveHero(tx: number, ty: number, dt: number): boolean {
-    const h = this.s.hero, age = HERO[Math.min(HERO.length - 1, this.s.project)];
+    const h = this.s.hero, st = this.heroStats();
     const dx = tx - h.x, dy = ty - h.y, d = Math.hypot(dx, dy);
     if (!this.heroLast) this.heroLast = [h.x, h.y];
-    this.heroWading = isWater(groundAt(this.w, Math.floor(h.x), Math.floor(h.y)));
+    const gh = groundAt(this.w, Math.floor(h.x), Math.floor(h.y));
+    this.heroWading = gh === 3; this.heroBoat = gh === 4;
     let moving = false;
     this.heroBump = '';
     if (d > 2) {
-      const v = Math.min(d - 2, age.speed * dt * (this.heroWading ? 0.5 : 1)), sx = dx / d * v, sy = dy / d * v;
+      const v = Math.min(d - 2, st.speed * dt * (this.heroBoat ? st.deep : this.heroWading ? 0.5 : 1)), sx = dx / d * v, sy = dy / d * v;
       if (this.heroOk(h.x + sx, h.y + sy)) { h.x += sx; h.y += sy; moving = true; }
       else if (Math.abs(sx) > 0.001 && this.heroOk(h.x + Math.sign(sx) * v, h.y)) { h.x += Math.sign(sx) * v; moving = true; } // longer l'obstacle
       else if (Math.abs(sy) > 0.001 && this.heroOk(h.x, h.y + Math.sign(sy) * v)) { h.y += Math.sign(sy) * v; moving = true; }
@@ -652,7 +687,7 @@ export class Sim {
     if (Math.hypot(h.x - this.heroLast[0], h.y - this.heroLast[1]) >= 2 || !this.isSeen(Math.floor(h.x), Math.floor(h.y))) {
       this.heroLast = [h.x, h.y];
       // on ne note le cercle que s'il dévoile du neuf (la sauvegarde reste petite)
-      const r = age.sight; let fresh = false;
+      const r = st.sight; let fresh = false;
       for (let j = -r; j <= r && !fresh; j += 2) for (let i = -r; i <= r; i += 2) if (i * i + j * j <= r * r && !this.isSeen(Math.floor(h.x + i), Math.floor(h.y + j)) && h.x + i >= 0 && h.y + j >= 0 && h.x + i < W && h.y + j < H) { fresh = true; break; }
       if (fresh) this.reveal(h.x, h.y, r);
     }

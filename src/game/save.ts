@@ -81,6 +81,14 @@ export function migrate(s: Any): GameState {
     delete s.scouts;
     s.hints = { ...s.hints, migrated07: true, refund07: JSON.stringify(refund) };
   }
+  if (s.version < 5) {
+    // 1.0 → 1.1 : plus de temps d'attente pour le savoir. Une découverte en cours (déjà payée) est terminée tout de suite ;
+    // le chef tient maintenant sa vitesse du savoir : ceux qui étaient déjà à l'âge du bronze gardent leur cheval.
+    const t: string[] = s.tech || [];
+    if (s.research && typeof s.research === 'object' && s.research.id && !t.includes(s.research.id)) t.push(s.research.id);
+    if ((s.project || 0) >= 1) for (const id of ['pas1', 'pas2', 'cheval']) if (!t.includes(id)) t.push(id);
+    s.tech = t; s.research = null; s.rpaid = {};
+  }
   s.version = SAVE_VERSION;
   s.hints = s.hints || {};
   return s as GameState;

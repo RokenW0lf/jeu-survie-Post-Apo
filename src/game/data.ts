@@ -171,58 +171,76 @@ export const PROJECTS: Project[] = [{
 // ------------------------------------------------------------------------------------------------ savoir du clan
 /**
  * Arbre du savoir, en rangs : chaque rang s'ouvre avec une étape du grand projet, et chaque découverte en demande
- * d'autres avant elle. Dans un rang, on choisit l'ordre (une semi-liberté), mais on avance toujours dans le même sens.
- * Chaque découverte débloque une machine (ou un bâtisseur) ; elle coûte des ressources et du temps réel, une à la fois,
- * et avance même quand on ne joue pas.
+ * d'autres avant elle. Pas d'attente : comme dans Mindustry, une découverte se paie en ressources, qu'on lui apporte
+ * en plusieurs fois (bouton « Apporter »), et le surplus qui ne rentre plus dans les réserves du camp va tout seul
+ * à la découverte choisie (même hors ligne). Les coûts dépassent donc la place des réserves.
  */
 export type Mult = 'extract' | 'path' | 'craft' | 'research';
 export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | 'tri' | 'glaise' | 'fibres' | 'hache'
   | 'battu' | 'four' | 'grenier' | 'pic' | 'familles2' | 'paniers' | 'maitre' | 'grenier2' | 'rondins' | 'familles3'
-  | 'mines' | 'charbon' | 'fonte' | 'routes' | 'forge' | 'etais' | 'soufflets' | 'familles4';
-export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan';
-export interface TechDef { id: TechId; name: string; desc: string; branch: Branch; rank: number; cost: Cost; time: number; req: TechId[]; builders?: number }
-const M = 60, HR = 3600;
+  | 'mines' | 'charbon' | 'fonte' | 'routes' | 'forge' | 'etais' | 'soufflets' | 'familles4'
+  | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
+export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
+/** Ce qu'une découverte apporte au chef : vitesse (+%), vue (+cases), eau profonde, cheval. */
+export interface HeroBonus { speed?: number; sight?: number; deepWater?: number; horse?: boolean }
+export interface TechDef { id: TechId; name: string; desc: string; branch: Branch; rank: number; cost: Cost; req: TechId[]; builders?: number; hero?: HeroBonus }
 export const TECHS: TechDef[] = [
-  { id: 'chemins', name: 'Partage des chemins', desc: 'Débloque le Carrefour et le Croisement.', branch: 'transport', rank: 1, cost: { bois: 20, pierre: 20 }, time: 60, req: [] },
-  { id: 'silex', name: 'Tailler le silex', desc: 'Débloque l\'Atelier de taille (outils).', branch: 'ateliers', rank: 1, cost: { bois: 30, pierre: 30 }, time: 90, req: [] },
-  { id: 'familles', name: 'Familles nombreuses', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 1, cost: { bois: 40, baies: 20 }, time: 2 * M, req: [] },
-  { id: 'reserves', name: 'Les réserves', desc: 'Débloque la Réserve (stock tampon).', branch: 'transport', rank: 2, cost: { bois: 60, pierre: 40 }, time: 5 * M, req: ['chemins'] },
-  { id: 'ponts', name: 'Passerelles', desc: 'Débloque la Passerelle : un passage par-dessus les autres chemins.', branch: 'transport', rank: 2, cost: { bois: 80, pierre: 40 }, time: 6 * M, req: ['chemins'] },
-  { id: 'tri', name: 'Le tri', desc: 'Débloque le Trieur : une ressource tout droit, le reste sur les côtés.', branch: 'transport', rank: 2, cost: { bois: 60, pierre: 60 }, time: 7 * M, req: ['chemins'] },
-  { id: 'hache', name: 'Haches de silex', desc: 'Débloque le Camp de bûcherons.', branch: 'recolte', rank: 2, cost: { bois: 80, outil: 10 }, time: 6 * M, req: ['silex'] },
-  { id: 'glaise', name: 'La glaise des berges', desc: 'Débloque la Glaisière.', branch: 'ateliers', rank: 2, cost: { bois: 50, pierre: 30 }, time: 4 * M, req: ['silex'] },
-  { id: 'fibres', name: 'Tresser les fibres', desc: 'Débloque le Tresseur (corde).', branch: 'ateliers', rank: 2, cost: { bois: 60, outil: 6 }, time: 8 * M, req: ['silex'] },
-  { id: 'battu', name: 'Sentier battu', desc: 'Débloque le Sentier battu, presque deux fois plus rapide.', branch: 'transport', rank: 3, cost: { pierre: 150, outil: 10 }, time: 15 * M, req: ['reserves'] },
-  { id: 'pic', name: 'Pics et leviers', desc: 'Débloque la Grande carrière.', branch: 'recolte', rank: 3, cost: { bois: 150, outil: 30 }, time: 20 * M, req: ['hache'] },
-  { id: 'four', name: 'Cuire l\'argile', desc: 'Débloque le Four à poterie.', branch: 'ateliers', rank: 3, cost: { pierre: 100, argile: 40, outil: 10 }, time: 15 * M, req: ['glaise'] },
-  { id: 'grenier', name: 'Greniers', desc: 'Débloque le Grenier : plus de place dans les réserves du camp.', branch: 'clan', rank: 3, cost: { bois: 120, pierre: 60 }, time: 12 * M, req: ['familles'] },
-  { id: 'familles2', name: 'Le clan grandit', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 3, cost: { bois: 150, baies: 80, outil: 10 }, time: 25 * M, req: ['familles'] },
-  { id: 'paniers', name: 'Paniers tressés', desc: 'Débloque le Grand abri de cueillette.', branch: 'recolte', rank: 4, cost: { bois: 200, corde: 30 }, time: 45 * M, req: ['pic', 'fibres'] },
-  { id: 'maitre', name: 'Maîtres tailleurs', desc: 'Débloque l\'Atelier du maître tailleur.', branch: 'ateliers', rank: 4, cost: { outil: 80, corde: 20, poterie: 5 }, time: HR, req: ['four'] },
-  { id: 'grenier2', name: 'Greniers sur pilotis', desc: 'Débloque le Grand grenier.', branch: 'clan', rank: 4, cost: { bois: 400, pierre: 200, corde: 30 }, time: HR, req: ['grenier'] },
-  { id: 'rondins', name: 'Chemins de rondins', desc: 'Débloque le Chemin de rondins, le plus rapide de l\'âge.', branch: 'transport', rank: 5, cost: { bois: 600, pierre: 300, corde: 60 }, time: 2 * HR, req: ['battu', 'paniers'] },
-  { id: 'mines', name: 'Creuser la montagne', desc: 'Débloque la Mine (cuivre et étain).', branch: 'recolte', rank: 6, cost: { outil: 60, bois: 300, corde: 30 }, time: 20 * M, req: ['pic'] },
-  { id: 'charbon', name: 'La meule à charbon', desc: 'Débloque la Charbonnière (charbon de bois).', branch: 'ateliers', rank: 6, cost: { bois: 300, argile: 60 }, time: 25 * M, req: ['four'] },
-  { id: 'fonte', name: 'La fonte du bronze', desc: 'Débloque la Fonderie (lingots de bronze).', branch: 'ateliers', rank: 7, cost: { cuivre: 80, etain: 30, charbon: 40, poterie: 20 }, time: 45 * M, req: ['mines', 'charbon'] },
-  { id: 'routes', name: 'Routes dallées', desc: 'Débloque la Route dallée (4 cases/s).', branch: 'transport', rank: 7, cost: { pierre: 800, outil: 60 }, time: HR, req: ['rondins'] },
-  { id: 'forge', name: 'Le marteau et l\'enclume', desc: 'Débloque la Forge (outils de bronze).', branch: 'ateliers', rank: 8, cost: { bronze: 40, pierre: 300 }, time: 90 * M, req: ['fonte'] },
-  { id: 'etais', name: 'Galeries étayées', desc: 'Débloque la Mine étayée.', branch: 'recolte', rank: 8, cost: { bronze: 30, bois: 600 }, time: 2 * HR, req: ['mines', 'fonte'] },
-  { id: 'soufflets', name: 'Soufflets de peau', desc: 'Débloque la Grande fonderie.', branch: 'ateliers', rank: 9, cost: { outilb: 40, corde: 80, bronze: 60 }, time: 3 * HR, req: ['forge'] },
-  { id: 'familles4', name: 'Les familles du bourg', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 9, cost: { baies: 600, poterie: 80, outilb: 20 }, time: 4 * HR, req: ['familles3'] },
-  { id: 'familles3', name: 'Un grand clan', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 5, cost: { bois: 500, baies: 300, poterie: 30 }, time: 3 * HR, req: ['familles2', 'grenier2'] },
+  // --- préhistoire (rangs 1 à 5)
+  { id: 'chemins', name: 'Partage des chemins', desc: 'Débloque le Carrefour et le Croisement.', branch: 'transport', rank: 1, cost: { bois: 80, pierre: 80 }, req: [] },
+  { id: 'silex', name: 'Tailler le silex', desc: 'Débloque l\'Atelier de taille (outils).', branch: 'ateliers', rank: 1, cost: { bois: 100, pierre: 100 }, req: [] },
+  { id: 'familles', name: 'Familles nombreuses', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 1, cost: { bois: 120, baies: 80 }, req: [] },
+  { id: 'pas1', name: 'Pas sûrs', desc: 'Ton chef marche 25 % plus vite.', branch: 'chef', rank: 1, cost: { baies: 60, bois: 40 }, req: [], hero: { speed: 0.25 } },
+  { id: 'reserves', name: 'Les réserves', desc: 'Débloque la Réserve (stock tampon).', branch: 'transport', rank: 2, cost: { bois: 300, pierre: 200 }, req: ['chemins'] },
+  { id: 'ponts', name: 'Passerelles', desc: 'Débloque la Passerelle : un passage par-dessus les autres chemins.', branch: 'transport', rank: 2, cost: { bois: 350, pierre: 200 }, req: ['chemins'] },
+  { id: 'tri', name: 'Le tri', desc: 'Débloque le Trieur : une ressource tout droit, le reste sur les côtés.', branch: 'transport', rank: 2, cost: { bois: 300, pierre: 300 }, req: ['chemins'] },
+  { id: 'hache', name: 'Haches de silex', desc: 'Débloque le Camp de bûcherons.', branch: 'recolte', rank: 2, cost: { bois: 400, outil: 40 }, req: ['silex'] },
+  { id: 'glaise', name: 'La glaise des berges', desc: 'Débloque la Glaisière.', branch: 'ateliers', rank: 2, cost: { bois: 250, pierre: 200 }, req: ['silex'] },
+  { id: 'fibres', name: 'Tresser les fibres', desc: 'Débloque le Tresseur (corde).', branch: 'ateliers', rank: 2, cost: { bois: 300, outil: 30, fibres: 100 }, req: ['silex'] },
+  { id: 'regard1', name: 'Regard perçant', desc: 'Ton chef voit 2 cases plus loin.', branch: 'chef', rank: 2, cost: { baies: 200, outil: 15 }, req: ['pas1'], hero: { sight: 2 } },
+  { id: 'battu', name: 'Sentier battu', desc: 'Débloque le Sentier battu, presque deux fois plus rapide.', branch: 'transport', rank: 3, cost: { pierre: 1200, outil: 80 }, req: ['reserves'] },
+  { id: 'pic', name: 'Pics et leviers', desc: 'Débloque la Grande carrière.', branch: 'recolte', rank: 3, cost: { bois: 900, outil: 150 }, req: ['hache'] },
+  { id: 'four', name: 'Cuire l\'argile', desc: 'Débloque le Four à poterie.', branch: 'ateliers', rank: 3, cost: { pierre: 700, argile: 250, outil: 60 }, req: ['glaise'] },
+  { id: 'grenier', name: 'Greniers', desc: 'Débloque le Grenier : plus de place dans les réserves du camp.', branch: 'clan', rank: 3, cost: { bois: 700, pierre: 400 }, req: ['familles'] },
+  { id: 'familles2', name: 'Le clan grandit', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 3, cost: { bois: 800, baies: 500, outil: 60 }, req: ['familles'] },
+  { id: 'radeau', name: 'Le radeau', desc: 'Ton chef traverse l\'eau profonde sur un radeau (lentement).', branch: 'chef', rank: 3, cost: { bois: 600, corde: 60 }, req: ['regard1'], hero: { deepWater: 0.45 } },
+  { id: 'pas2', name: 'Marcheur infatigable', desc: 'Ton chef marche encore 25 % plus vite.', branch: 'chef', rank: 3, cost: { baies: 400, corde: 40 }, req: ['pas1'], hero: { speed: 0.25 } },
+  { id: 'paniers', name: 'Paniers tressés', desc: 'Débloque le Grand abri de cueillette.', branch: 'recolte', rank: 4, cost: { bois: 1500, corde: 250 }, req: ['pic', 'fibres'] },
+  { id: 'maitre', name: 'Maîtres tailleurs', desc: 'Débloque l\'Atelier du maître tailleur.', branch: 'ateliers', rank: 4, cost: { outil: 600, corde: 150, poterie: 60 }, req: ['four'] },
+  { id: 'grenier2', name: 'Greniers sur pilotis', desc: 'Débloque le Grand grenier.', branch: 'clan', rank: 4, cost: { bois: 2000, pierre: 1200, corde: 200 }, req: ['grenier'] },
+  { id: 'rondins', name: 'Chemins de rondins', desc: 'Débloque le Chemin de rondins, le plus rapide de l\'âge.', branch: 'transport', rank: 5, cost: { bois: 3500, pierre: 2000, corde: 400 }, req: ['battu', 'paniers'] },
+  { id: 'familles3', name: 'Un grand clan', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 5, cost: { bois: 2500, baies: 2000, poterie: 250 }, req: ['familles2', 'grenier2'] },
+  // --- âge du bronze (rangs 6 à 9)
+  { id: 'mines', name: 'Creuser la montagne', desc: 'Débloque la Mine (cuivre et étain).', branch: 'recolte', rank: 6, cost: { outil: 400, bois: 2000, corde: 200 }, req: ['pic'] },
+  { id: 'charbon', name: 'La meule à charbon', desc: 'Débloque la Charbonnière (charbon de bois).', branch: 'ateliers', rank: 6, cost: { bois: 2500, argile: 400 }, req: ['four'] },
+  { id: 'cheval', name: 'Dompter le cheval', desc: 'Ton chef part à cheval : bien plus rapide.', branch: 'chef', rank: 6, cost: { baies: 1500, corde: 300, bois: 1000 }, req: ['pas2'], hero: { horse: true } },
+  { id: 'fonte', name: 'La fonte du bronze', desc: 'Débloque la Fonderie (lingots de bronze).', branch: 'ateliers', rank: 7, cost: { cuivre: 400, etain: 150, charbon: 200, poterie: 100 }, req: ['mines', 'charbon'] },
+  { id: 'routes', name: 'Routes dallées', desc: 'Débloque la Route dallée (4 cases/s).', branch: 'transport', rank: 7, cost: { pierre: 5000, outil: 500 }, req: ['rondins'] },
+  { id: 'pirogue', name: 'La pirogue', desc: 'Sur l\'eau profonde, ton chef va presque aussi vite qu\'à terre.', branch: 'chef', rank: 7, cost: { bois: 2500, outil: 300 }, req: ['radeau'], hero: { deepWater: 0.4 } },
+  { id: 'forge', name: 'Le marteau et l\'enclume', desc: 'Débloque la Forge (outils de bronze).', branch: 'ateliers', rank: 8, cost: { bronze: 300, pierre: 3000 }, req: ['fonte'] },
+  { id: 'etais', name: 'Galeries étayées', desc: 'Débloque la Mine étayée.', branch: 'recolte', rank: 8, cost: { bronze: 250, bois: 5000 }, req: ['mines', 'fonte'] },
+  { id: 'regard2', name: 'Le regard du cavalier', desc: 'Ton chef voit encore 3 cases plus loin.', branch: 'chef', rank: 8, cost: { bronze: 100, baies: 3000 }, req: ['cheval', 'regard1'], hero: { sight: 3 } },
+  { id: 'soufflets', name: 'Soufflets de peau', desc: 'Débloque la Grande fonderie.', branch: 'ateliers', rank: 9, cost: { outilb: 300, corde: 600, bronze: 500 }, req: ['forge'] },
+  { id: 'familles4', name: 'Les familles du bourg', desc: 'Un bâtisseur de plus au camp.', branch: 'clan', rank: 9, cost: { baies: 5000, poterie: 600, outilb: 150 }, req: ['familles3'] },
+  // --- âges à venir (visibles en « ? » : de quoi rêver)
+  { id: 'voile', name: 'La voile', desc: 'Un bateau à voile pour ton chef : rapide sur l\'eau, et bientôt vers d\'autres rivages.', branch: 'chef', rank: 10, cost: {}, req: ['pirogue'] },
+  { id: 'ballon', name: 'Le ballon', desc: 'Ton chef survole les montagnes en ballon.', branch: 'chef', rank: 18, cost: {}, req: ['voile'] },
+  { id: 'avion', name: 'L\'avion', desc: 'Ton chef traverse le monde en avion.', branch: 'chef', rank: 26, cost: {}, req: ['ballon'] },
+  { id: 'vaisseau', name: 'Le vaisseau', desc: 'Ton chef quitte la planète.', branch: 'chef', rank: 34, cost: {}, req: ['avion'] },
 ];
 export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [t.id, t])) as Record<TechId, TechDef>;
 /** Place de chaque découverte dans l'arbre affiché (son « parent » visuel) ; les autres prérequis sont en pointillés. */
 export const TECH_PARENT: Partial<Record<TechId, string>> = {
+  pas1: 'root', cheval: 'pas2', regard2: 'regard1', pirogue: 'radeau',
   mines: 'pic', routes: 'rondins', etais: 'mines', charbon: 'four', fonte: 'charbon',
   chemins: 'b:sentier', silex: 'b:carriere', familles: 'root', hache: 'b:bucheron', paniers: 'b:cueilleur', rondins: 'battu', familles3: 'familles2',
 };
 export const BRANCHES: { id: Branch; name: string }[] = [
-  { id: 'transport', name: 'Transport' }, { id: 'recolte', name: 'Récolte' }, { id: 'ateliers', name: 'Ateliers' }, { id: 'clan', name: 'Clan' },
+  { id: 'transport', name: 'Transport' }, { id: 'recolte', name: 'Récolte' }, { id: 'ateliers', name: 'Ateliers' }, { id: 'clan', name: 'Clan' }, { id: 'chef', name: 'Chef' },
 ];
 export const RANKS = 9;
 /** Rangs de chaque âge : la préhistoire a les rangs 1 à 5, l'âge du bronze 6 à 9. */
-export const AGE_RANKS = [{ first: 1, last: 5 }, { first: 6, last: 9 }];
+export const AGE_RANKS = [{ first: 1, last: 5 }, { first: 6, last: 9 }, { first: 10, last: 17 }, { first: 18, last: 25 }, { first: 26, last: 33 }, { first: 34, last: 41 }];
+export const AGE_NAMES = ['la préhistoire', 'l\'âge du bronze', 'l\'âge du fer', 'l\'âge de la vapeur', 'l\'âge de l\'électricité', 'l\'âge de l\'espace'];
 export const ageOfRank = (rank: number) => AGE_RANKS.findIndex(a => rank >= a.first && rank <= a.last);
 /** Un rang du savoir s'ouvre avec l'étape correspondante du grand projet (rang 1 dès le début). */
 export const rankOpen = (rank: number, stage: number, project: number) => {
@@ -231,7 +249,7 @@ export const rankOpen = (rank: number, stage: number, project: number) => {
 };
 /** « étape 3 de la préhistoire », « début de l'âge du bronze »… */
 export const rankLabel = (rank: number) => {
-  const a = ageOfRank(rank), k = rank - AGE_RANKS[a].first, age = ['la préhistoire', 'l\'âge du bronze'][a];
+  const a = Math.max(0, ageOfRank(rank)), k = rank - AGE_RANKS[a].first, age = AGE_NAMES[a];
   return k === 0 ? `début de ${age}` : `étape ${k + 1} de ${age}`;
 };
 /** « au début de l'âge du bronze », « à l'étape 3 de la préhistoire ». */
@@ -239,14 +257,15 @@ export const rankWhen = (rank: number) => { const l = rankLabel(rank); return l.
 
 // ------------------------------------------------------------------------------------------------ le chef du clan
 /** Le chef suit la caméra et découvre la carte. Il va plus vite à chaque âge (à pied, puis à cheval, en vélo…). */
-export const HERO = [{ age: 'Préhistoire', how: 'à pied', speed: 2.4, sight: 7 }, { age: 'Âge du bronze', how: 'à cheval', speed: 4.5, sight: 9 }];
+/** Le chef de base (à pied) ; le savoir (branche Chef) le rend plus rapide, lui donne un radeau, un cheval… */
+export const HERO = { speed: 2.4, sight: 7, horse: 2.0 };
 
 // ------------------------------------------------------------------------------------------------ lieux à découvrir
 /** Lieux cachés sous le brouillard : ton chef les découvre en explorant ; ils donnent un bonus permanent ou un trésor. */
 export type PlaceId = 'grotte' | 'campement' | 'source' | 'bosquet' | 'gue' | 'menhir';
 export interface PlaceDef { id: PlaceId; name: string; desc: string; mult?: [Mult, number]; builders?: number; gift?: Cost }
 export const PLACES: Record<PlaceId, PlaceDef> = {
-  grotte: { id: 'grotte', name: 'Grotte ornée', desc: 'Des peintures d\'animaux couvrent les parois. Les anciens y trouvent l\'inspiration : le savoir avance 30 % plus vite.', mult: ['research', 0.3] },
+  grotte: { id: 'grotte', name: 'Grotte ornée', desc: 'Des peintures d\'animaux couvrent les parois. Les anciens y trouvent l\'inspiration : les découvertes coûtent 25 % de moins.', mult: ['research', 0.33] },
   campement: { id: 'campement', name: 'Campement abandonné', desc: 'Un ancien campement, avec des réserves oubliées. Ton chef rapporte ce qu\'il peut porter.', gift: { bois: 120, pierre: 80, outil: 15, corde: 10 } },
   source: { id: 'source', name: 'Source chaude', desc: 'Une source fumante. Une famille vient s\'installer au camp : un bâtisseur de plus.', builders: 1 },
   bosquet: { id: 'bosquet', name: 'Bosquet sacré', desc: 'Des arbres immenses. Le clan apprend à mieux récolter : +15 % pour toutes les huttes et carrières.', mult: ['extract', 0.15] },

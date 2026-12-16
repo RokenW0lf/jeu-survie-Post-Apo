@@ -10,11 +10,16 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 - Relie tes bâtiments au camp avec des sentiers ; ce qui arrive au camp entre dans les réserves, dans la limite de leur place (des greniers collés au camp en donnent plus).
 - Pendant la construction ou la démolition, déplace la carte avec deux doigts (ou clic droit).
 - Outils : Tourner (touche un bâtiment ou un élément du schéma), Démolir (choisis une zone, puis valide ; tout est rendu).
-- ✦ Savoir : par rangs, chaque découverte débloque une machine ; les machines plus performantes se posent par-dessus les anciennes.
+- ✦ Savoir : par rangs ; chaque découverte se paie en ressources et débloque une machine (ou fait progresser ton chef). Les machines plus performantes se posent par-dessus les anciennes.
 - Ton chef suit la vue et découvre la carte : emmène la caméra vers le brouillard.
 - Livre au grand projet de l'âge (en haut à droite) pour avancer.
 
 Commandes PC : clic, clic droit pour déplacer la vue, molette pour zoomer, R pour tourner le bâtiment à poser, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
+
+## Nouveautés 1.1
+- Montagnes entièrement redessinées (pics, falaises, neige).
+- Nouvelle branche « Chef » dans le savoir : vitesse, vue, radeau, cheval, pirogue… et un aperçu des âges à venir (voile, ballon, avion, vaisseau).
+- Plus d'attente pour le savoir : une découverte se paie en ressources, en une ou plusieurs fois (« Apporter ce que j'ai »). Choisis une découverte : le surplus que le camp ne peut plus garder va vers elle, même quand tu ne joues pas.
 
 ## Nouveautés 1.0 — L'âge du bronze
 - Quand le Feu sacré est achevé, le grand projet propose d'entrer dans l'âge du bronze.

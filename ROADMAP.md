@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.0 — L'âge du bronze**
+Version en ligne : **1.1 — Montagnes redessinées, branche du Chef, savoir sans attente**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -70,6 +70,12 @@ Version en ligne : **1.0 — L'âge du bronze**
 - [x] Savoir façon Mindustry : arbre de cases-icônes depuis le camp, glisser/zoomer, fiche avec prérequis et bouton Rechercher, « ? » pour les rangs pas encore ouverts
 - [ ] Âges suivants : le col à franchir (grand projet du bronze), monde plus grand généré par morceaux avec de nouveaux biomes (forêt dense, marais, steppe, désert, toundra…) au-delà des montagnes
 - [ ] Véhicule du chef à chaque âge (radeau pour l'eau profonde, cheval, vélo…)
+
+## 1 septies. Savoir et chef (1.1)
+- [x] Savoir sans temps d'attente : chaque découverte se paie en ressources (coûts bien plus élevés), apportées en plusieurs fois ; la découverte choisie reçoit le surplus que le camp ne peut plus garder (même hors ligne)
+- [x] Branche « Chef » : Pas sûrs, Regard perçant, Radeau (eau profonde), Marcheur infatigable, Dompter le cheval, Pirogue, Regard du cavalier ; Voile, Ballon, Avion, Vaisseau visibles en « ? » pour les âges à venir
+- [x] Montagnes redessinées : roche en tons francs, falaises striées, ombre au pied, pics avec épaulement et neige
+- [ ] Équilibrage des coûts du savoir à affiner avec de vraies parties
 
 ## 2. Les âges (chacun : nouvelles ressources, machines, améliorations sur place, grand projet)
 - [x] Préhistoire — le Feu sacré

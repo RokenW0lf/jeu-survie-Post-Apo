@@ -167,9 +167,9 @@ export class Ui {
     this.renderBuilds(); this.renderCats(); this.renderTools();
     this.renderProject(); this.renderHint(); this.renderInfo(); this.renderCtx();
     const r = this.sim.s.research;
-    setHtml($('techBadge'), r ? `<span class="tb">${Math.floor(r.t / TECH[r.id].time * 100)} %</span>` : this.anyResearchable() ? '<span class="tb dot"></span>' : '');
+    setHtml($('techBadge'), r ? `<span class="tb">${Math.floor(this.sim.techProgress(r) * 100)} %</span>` : this.anyResearchable() ? '<span class="tb dot"></span>' : '');
   }
-  private anyResearchable() { return TECHS.some(t => this.sim.canResearch(t.id).ok); }
+  private anyResearchable() { return TECHS.some(t => this.sim.canContribute(t.id)); }
   private renderStock() {
     const s = this.sim.s, st = $('stock'), cap = this.sim.cap();
     const shown = ITEM_ORDER.filter(k => (s.stock[k] || 0) > 0 || (s.produced[k] || 0) > 0 || (s.made[k] || 0) > 0);
@@ -237,7 +237,7 @@ export class Ui {
     else if (!has('bucheron')) h = 'Un bâtisseur part du camp construire la hutte…';
     else if (!s.hints.hub) h = 'Relie la hutte au camp : 👣 Transport → Sentier, puis glisse le doigt de la hutte jusqu\'au camp. La flèche de la hutte doit donner sur le sentier (outil Tourner).';
     else if (!placed('carriere')) h = 'Il faut de la pierre : pose une Carrière SUR un gisement de pierres (taches grises au sol). Les gisements riches (★★★) sont plus loin.';
-    else if (!s.tech.length && !s.research) h = 'Ouvre ✦ (en haut à gauche) : le savoir du clan. Chaque découverte débloque une machine, et avance même quand tu ne joues pas.';
+    else if (!s.tech.length && !s.research) h = 'Ouvre ✦ (en haut à gauche) : le savoir du clan. Chaque découverte débloque une machine ; elle se paie en ressources, et le surplus du camp peut y aller tout seul.';
     else if (!s.hints.heroMoved) h = 'Ton chef (cape de fourrure) suit la vue : déplace la carte vers le brouillard pour qu\'il aille le découvrir.';
     else if (s.stage === 0 && this.sim.stageDef?.deliver) h = 'Quand le camp a assez de bois et de pierre, livre-les au grand projet (en haut à droite).';
     else if (s.stage >= 1 && !placed('taille') && this.sim.has('silex')) h = 'Les outils : un Atelier de taille (⚒ Ateliers) reçoit du silex ET du bois par des sentiers, et renvoie des outils.';
@@ -369,7 +369,7 @@ export class Ui {
     this.modal(`<h2>Pendant ton absence</h2><p class="muted">Ton clan a travaillé ${dur(seconds)}${seconds >= 12 * 3600 ? ' (au plus 12 h comptées)' : ''}.</p>
       ${list.length ? `<div class="gain">${list.map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${fmt(v)}</span>`).join('')}</div>` : '<p>Rien n\'est arrivé au camp : relie tes bâtiments au camp par des sentiers.</p>'}
       ${full.length ? `<p class="warn">Réserves pleines : ${full.map(k => ITEMS[k].name.toLowerCase()).join(', ')}. Des greniers collés au camp donnent plus de place.</p>` : ''}
-      ${s.research ? `<p>✦ Découverte en cours : <b>${TECH[s.research.id].name}</b> (${Math.floor(s.research.t / TECH[s.research.id].time * 100)} %)</p>` : ''}`,
+      ${s.research ? `<p>✦ Découverte choisie : <b>${TECH[s.research].name}</b> (${Math.floor(this.sim.techProgress(s.research) * 100)} %) — le surplus du camp lui est allé.</p>` : full.length ? '<p class="muted">Astuce : choisis une découverte dans ✦ Savoir, le surplus du camp ira vers elle au lieu d\'être perdu.</p>' : ''}`,
     [['Reprendre', () => {}, true]]);
   }
   stageDone(title: string, story: string, unlocks: string) {
@@ -446,15 +446,15 @@ export class Ui {
         const n = byId.get(el.dataset.n!)!, st = stateOf(n);
         const hidden = st === 'locked' && n.tech && !rankOpen(TECH[n.tech].rank, s.stage, s.project);
         el.className = `tn ${st} ${hidden ? 'hid' : ''} ${sel === n ? 'sel' : ''} ${st === 'ok' && n.tech && !this.sim.canResearch(n.tech).ok ? 'cant' : ''}`;
-        const bar = el.querySelector('.tp i') as HTMLElement; bar.style.width = st === 'run' ? `${s.research!.t / TECH[n.tech!].time * 100}%` : '0';
+        const bar = el.querySelector('.tp i') as HTMLElement; bar.style.width = n.tech && st !== 'done' ? `${this.sim.techProgress(n.tech) * 100}%` : '0';
       });
       m.querySelectorAll<SVGPathElement>('path[data-to]').forEach(p => { const n = byId.get(p.dataset.to!)!; p.classList.toggle('on', stateOf(n) === 'done'); });
       setHtml($('ttStock'), ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0).map(k => `<span><i data-ic="${k}"></i>${fmt(s.stock[k] || 0)}</span>`).join(''));
       // fiche de la case choisie
       const info = $('ttInfo');
-      if (!sel) { const r = s.research; setHtml(info, r ? `<div class="ttrun">✦ En cours : <b>${TECH[r.id].name}</b> · reste ${dur((TECH[r.id].time - r.t) / this.sim.mult('research'))}<div class="bar"><div style="width:${r.t / TECH[r.id].time * 100}%"></div></div></div>` : '<p class="muted">Touche une case pour voir ce qu\'elle débloque et ce qu\'il faut pour la découvrir.</p>'); return; }
+      if (!sel) { const r = s.research; setHtml(info, (r ? `<div class="ttrun">✦ Choisie : <b>${TECH[r].name}</b> · ${Math.floor(this.sim.techProgress(r) * 100)} %<div class="bar"><div style="width:${this.sim.techProgress(r) * 100}%"></div></div><span class="muted">Le surplus que le camp ne peut plus garder va vers elle, même quand tu ne joues pas.</span></div>` : '') + '<p class="muted">Touche une case : une découverte se paie en ressources, en une ou plusieurs fois, sans attente.</p>'); return; }
       const n = sel, st = stateOf(n);
-      const key = `${n.id}|${st}|${s.research?.id || ''}`;
+      const key = `${n.id}|${st}|${s.research || ''}`;
       if (key !== infoKey) {
         infoKey = key;
         let html = `<div class="tih"><b>${nameOf(n)}</b>${st === 'done' ? '<span class="ok">✓ Connu</span>' : ''}</div>`;
@@ -466,20 +466,28 @@ export class Ui {
           if (st !== 'done') {
             const req = [{ text: `Rang ${t.rank} : ${rankLabel(t.rank)}`, ok: rankOpen(t.rank, s.stage, s.project) }, ...t.req.map(r => ({ text: TECH[r].name, ok: this.sim.has(r) }))];
             html += `<ul class="treq2">${req.map(r => `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? '✓' : '✗'} ${r.text}</li>`).join('')}</ul>
-              <div class="row">${costHtml(t.cost, s.stock)}<span class="muted">⏱ ${dur(t.time / this.sim.mult('research'))}</span></div>
-              ${st === 'run' ? '<div class="bar" id="ttBar"><div></div></div><button id="ttCancel">Annuler (tout est rendu)</button>' : `<button id="ttGo" class="main">Rechercher</button>`}`;
+              ${!Object.keys(t.cost).length ? `<p class="muted">Arrive avec ${rankLabel(t.rank).replace(/^(début|étape \d+) de /, '')}.</p>` : `<div class="tpay" id="ttPay"></div>
+              <div class="bar" id="ttBar"><div></div></div>
+              <button id="ttGo" class="main">Apporter ce que j'ai</button>
+              ${st === 'run' ? '<p class="muted" style="margin-top:6px">✦ Choisie : le surplus du camp va vers elle.</p>' : '<button id="ttFocus">Choisir (le surplus du camp ira ici)</button>'}`}`;
           }
         }
         info.innerHTML = html; fillIcons(info);
         const go = document.getElementById('ttGo'); if (go) go.onclick = () => {
           const c = this.sim.canResearch(n.tech!);
-          if (this.sim.research(n.tech!)) { sfx.upgrade(); this.toast(`Le clan commence : ${TECH[n.tech!].name}`); this.changed(); } else { sfx.deny(); this.toast(c.why || ''); }
-          infoKey = ''; tick();
+          if (!c.ok) { sfx.deny(); this.toast(c.why || ''); return; }
+          const moved = this.sim.contribute(n.tech!), k = Object.keys(moved).length;
+          if (!this.sim.has(n.tech!)) { if (k) { sfx.deliver(); } else { sfx.deny(); this.toast('Les réserves n\'ont rien de ce qu\'il faut pour l\'instant.'); } }
+          this.changed(); infoKey = ''; tick();
         };
-        const cn = document.getElementById('ttCancel'); if (cn) cn.onclick = () => { this.sim.cancelResearch(); this.changed(); infoKey = ''; tick(); };
+        const fo = document.getElementById('ttFocus'); if (fo) fo.onclick = () => { const c = this.sim.canResearch(n.tech!); if (!c.ok) { sfx.deny(); this.toast(c.why || ''); return; } this.sim.focus(n.tech!); sfx.click(); this.changed(); infoKey = ''; tick(); };
       }
-      const bar = document.querySelector('#ttBar > div') as HTMLElement | null; if (bar && s.research) bar.style.width = `${s.research.t / TECH[s.research.id].time * 100}%`;
-      document.getElementById('ttGo')?.classList.toggle('dim', !(n.tech && this.sim.canResearch(n.tech).ok));
+      if (n.tech && st !== 'done') {
+        const bar = document.querySelector('#ttBar > div') as HTMLElement | null; if (bar) bar.style.width = `${this.sim.techProgress(n.tech) * 100}%`;
+        const c = this.sim.techCost(n.tech), p = s.rpaid[n.tech] || {};
+        setHtml(document.getElementById('ttPay'), (Object.entries(c) as [ItemId, number][]).map(([k, v]) => `<div class="tpr ${(p[k] || 0) >= v ? 'ok' : ''}"><i data-ic="${k}"></i><span>${fmt(Math.min(v, p[k] || 0))} / ${fmt(v)}</span><em>réserve ${fmt(s.stock[k] || 0)}</em></div>`).join(''));
+      }
+      document.getElementById('ttGo')?.classList.toggle('dim', !(n.tech && this.sim.canContribute(n.tech)));
       markCosts(info, s.stock);
     };
     this.modalTick = tick; tick();

@@ -171,10 +171,10 @@ export function depositStamp(n: NodeId, rich: number, v: number): Uint8ClampedAr
   } else if (n === 'herbes') {
     for (let k = 0; k < 6 + rich * 4; k++) { const x = 1 + r(k) * 14, h = 4 + r(k + 30) * (3 + rich * 1.5), y = 14 - r(k + 50) * 4; g.line(x, y, x + (r(k + 60) - 0.5) * 3, y - h, 1, k % 3 ? '#a8a850' : '#8a9040'); }
   } else if (n === 'vcuivre' || n === 'vetain') {
-    // veine dans la roche : traînées vert-de-gris (cuivre) ou gris clair brillant (étain)
-    const [a, b2, c] = n === 'vcuivre' ? ['#2e8a6a', '#4ab08a', '#c87a40'] : ['#9aa0a8', '#d0d6dc', '#f4f6f8'];
-    for (let k = 0; k < 2 + rich; k++) { const x = 2 + r(k) * 11, y = 3 + r(k + 9) * 10, l = 3 + r(k + 3) * 4; g.line(x, y, x + l, y + (r(k + 5) - 0.5) * 4, 1.6, a); g.dot(x + l / 2, y, b2, 1.2); }
-    for (let k = 0; k < rich; k++) g.dot(3 + r(k + 20) * 10, 3 + r(k + 30) * 10, c, 1);
+    // veine dans la roche : pépites serrées vert-de-gris (cuivre) ou gris clair brillant (étain), discrètes
+    const [a, b2, c] = n === 'vcuivre' ? ['#2f5e4e', '#3f8a6e', '#b87a48'] : ['#6e737a', '#a4aab2', '#e4e8ec'];
+    for (let k = 0; k < 3 + rich * 2; k++) { const x = 2 + r(k) * 12, y = 3 + r(k + 9) * 11; g.ell(x, y, 1.3, 1, a); g.dot(x - 0.4, y - 0.4, b2); }
+    for (let k = 0; k < rich; k++) g.dot(3 + r(k + 20) * 10, 3 + r(k + 30) * 10, c);
   } else if (n === 'argile') {
     g.ell(8, 9, 6 + rich * 0.6, 4 + rich * 0.4, '#9a5434', false, 0.5); g.ell(6, 8, 2.6, 1.4, '#b8704a'); if (rich > 1) g.ell(11, 11, 2, 1.2, '#7a3e24'); if (rich > 2) g.ell(4, 12, 2, 1, '#a86040');
   }
@@ -452,6 +452,30 @@ export function arrowSprite(): HTMLCanvasElement {
 
 // ---------------------------------------------------------------------------------------------- sol
 const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1: ['#86764a', '#988656'], 2: ['#c2b080', '#d2c094'], 3: ['#3e7486', '#4a8494'], 4: ['#24506a', '#2e5e78'], 5: ['#425a28', '#4e6a30'], 6: ['#6a6152', '#857a68'], 7: ['#8a867e', '#a6a198'] };
+const MTN_LOW = ['#4e473d', '#625a4d', '#776d5d'], MTN_HIGH = ['#5e5a54', '#77726a', '#908a80'];
+/** Pic de montagne (32 × 30) : un sommet et un épaulement, face éclairée à gauche, ombre à droite, neige en haut. */
+const PK_W = 32, PK_H = 30;
+const peakCache = new Map<string, Uint8ClampedArray<ArrayBuffer>>();
+function peakStamp(v: number, high: boolean) {
+  const key = `${v}|${high}`; let p = peakCache.get(key); if (p) return p;
+  const r = (k: number) => hash(v, k, 91);
+  const g = new Spr(PK_W, PK_H), by = PK_H - 1, cx = 13 + r(1) * 6, top = 2 + r(2) * (high ? 4 : 9), w = 10 + r(3) * 4;
+  const [dark, mid, light, line] = high ? ['#5c5750', '#76716a', '#97918a', '#3c3832'] : ['#4c453b', '#61584b', '#7a705f', '#3a342b'];
+  // épaulement (un second sommet plus bas, derrière)
+  const sx = r(4) < 0.5 ? cx - w * 0.7 : cx + w * 0.7, st = top + 6 + r(5) * 5;
+  g.poly([sx - 8, by, sx, st, sx + 8, by], dark); g.poly([sx - 8, by, sx, st, sx - 1, by], mid);
+  // sommet principal
+  g.poly([cx - w, by, cx - w * 0.35, top + 7, cx, top, cx + w * 0.4, top + 8, cx + w, by], dark);
+  g.poly([cx - w, by, cx - w * 0.35, top + 7, cx, top, cx - 1, by], mid);
+  g.poly([cx - w * 0.7, by - 3, cx - w * 0.3, top + 9, cx - 1, top + 3, cx - 3, by - 8], light, false);
+  g.line(cx, top, cx + w * 0.4, top + 8, 1, line); g.line(cx + w * 0.4, top + 8, cx + w * 0.55, by - 4, 1, line);
+  for (let k = 0; k < 3; k++) g.line(cx - w * 0.5 + k * 3, by - 2 - k * 3, cx - w * 0.5 + k * 3 + 2, by - 6 - k * 3, 0.6, line); // éboulis
+  if (high) { // neige : déchiquetée sous le sommet
+    g.poly([cx - 5, top + 8, cx - 2, top + 5, cx, top, cx + 3, top + 5, cx + 5, top + 9, cx + 2, top + 7, cx, top + 10, cx - 2, top + 7], '#eef2f4');
+    g.poly([cx, top, cx + 3, top + 5, cx + 5, top + 9, cx + 2, top + 7], '#c8d0d8', false);
+  }
+  p = g.pixels(); peakCache.set(key, p); return p;
+}
 const DEPOSIT_TINT: Record<string, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94' };
 /**
  * Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux).
@@ -492,16 +516,19 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
     c = mul(c, 0.9 + 0.2 * vnoise(gx / 90, gy / 90, seed + 57));
     const h = hash(gx, gy, seed + 53);
     if (g === 6 || g === 7) {
-      // montagne : roche éclairée par le haut-gauche (relief tiré d'un bruit), falaise sombre au pied, neige sur les sommets
-      const r = (x: number, y: number) => vnoise(x / 13, y / 13, seed + 80) * 0.7 + vnoise(x / 5, y / 5, seed + 81) * 0.3;
-      const hc = r(gx, gy), slope = (hc - r(gx - 2, gy - 2)) * 10;
-      c = mul(c, 0.85 + Math.max(-0.25, Math.min(0.35, slope)));
-      if (hash(gx >> 1, gy >> 1, seed + 82) > 0.93) c = mul(c, 0.8); // fissures
+      // montagne en pixel art : 3 tons francs par facettes (pas de flou), falaise striée au pied, arête claire en haut
       const mtn = (q: number) => q === 6 || q === 7;
-      if (!mtn(ground(tx, ty + 1)) && fy > 0.45) { c = mixC(mul(c, 0.55), hex('#3e3528'), 0.4); if ((gx + Math.floor(hash(gx, 1, seed + 83) * 3)) % 4 === 0) c = mul(c, 0.8); } // pied de falaise
-      else if (!mtn(ground(tx, ty - 1)) && fy < 0.18) c = mul(c, 1.18); // arête éclairée
-      const peak = vnoise(gx / 40, gy / 40, seed + 84); // la neige seulement sur les plus hauts sommets, en plaques
-      if (g === 7 && peak > 0.55 && hc > 0.5 && !(fy > 0.45 && !mtn(ground(tx, ty + 1)))) c = mixC(c, hex('#e8eef0'), Math.min(0.95, (hc - 0.5) * 6 + (peak - 0.55) * 3) * (slope > -0.04 ? 1 : 0.65)); // neige
+      const tone = vnoise(gx / 10, gy / 10, seed + 80) + (hash(gx >> 2, gy >> 2, seed + 81) - 0.5) * 0.16;
+      const pal = g === 7 ? MTN_HIGH : MTN_LOW;
+      c = hex(pal[tone < 0.42 ? 0 : tone < 0.6 ? 1 : 2]);
+      if (hash(gx >> 1, gy >> 1, seed + 82) > 0.96) c = hex(pal[0]); // éclats sombres
+      const south = !mtn(ground(tx, ty + 1)), north = !mtn(ground(tx, ty - 1));
+      if (south && fy > 0.5) { // face de la falaise : strates verticales
+        const st = ((gx + Math.floor(hash(gx >> 1, 3, seed + 83) * 2)) >> 1) % 3;
+        c = hex(fy > 0.93 ? '#241f19' : ['#3a342c', '#463f35', '#40392f'][st]);
+        if (fy > 0.5 && fy < 0.56) c = hex('#2e2923'); // rebord
+      } else if (north && fy < 0.12) c = hex(g === 7 ? '#b4aea2' : '#9a917f'); // arête éclairée
+      else if ((fx < 0.07 && !mtn(ground(tx - 1, ty))) || (fx > 0.93 && !mtn(ground(tx + 1, ty)))) c = hex('#3a342c');
     } else if (!water(g)) {
       // grandes nappes de teintes (herbe jaunie, herbe drue) et brins d'herbe au pixel
       if (g === 0 || g === 5) {
@@ -511,8 +538,9 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
         if (blade > 0.86) c = mul(c, 0.82); else if (blade < 0.08) c = mul(c, 1.14);
       } else if (g === 1) { if (hash(gx >> 1, gy >> 1, seed + 74) > 0.9) c = mul(c, 0.88); }
       if (h > 0.97) c = mul(c, 1.12); else if (h < 0.03) c = mul(c, 0.86);
-      // ombre au bord de l'eau
+      // ombre au bord de l'eau, et au pied des falaises
       if (fy < 0.15 && water(ground(tx, ty - 1))) c = mul(c, 0.8);
+      if (fy < 0.3 && ground(tx, ty - 1) >= 6) c = mul(c, 0.62 + fy);
       if (fx < 0.15 && water(ground(tx - 1, ty))) c = mul(c, 0.8);
     } else {
       const wave = Math.sin(gx * 0.3 + gy * 0.18 + vnoise(gx / 9, gy / 9, seed + 54) * 6);
@@ -523,6 +551,13 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
     const o = (py * P + px) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
   }
   // petits détails par tuile (touffes, fleurs, cailloux) puis gisements tamponnés
+  const stamp24 = (data: Uint8ClampedArray, ox: number, oy: number) => {
+    for (let y = 0; y < PK_H; y++) for (let x = 0; x < PK_W; x++) {
+      const si = (y * PK_W + x) * 4, a = data[si + 3] / 255; if (!a) continue;
+      const X = ox + x, Y = oy + y; if (X < 0 || Y < 0 || X >= P || Y >= P) continue;
+      const o = (Y * P + X) * 4; for (let k = 0; k < 3; k++) d[o + k] = d[o + k] * (1 - a) + data[si + k] * a;
+    }
+  };
   const stamp = (data: Uint8ClampedArray, ox: number, oy: number) => {
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
       const si = (y * 16 + x) * 4, a = data[si + 3] / 255; if (!a) continue;
@@ -530,6 +565,15 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
       const o = (Y * P + X) * 4; for (let k = 0; k < 3; k++) d[o + k] = d[o + k] * (1 - a) + data[si + k] * a;
     }
   };
+  // pics : seulement au cœur des montagnes (toutes les cases voisines sont de la montagne), du haut vers le bas ;
+  // on parcourt une case de plus autour du morceau pour que les pics à cheval sur deux morceaux soient entiers
+  const mt = (x: number, y: number) => ground(x, y) >= 6;
+  for (let ty = -1; ty <= n + 1; ty++) for (let tx = -2; tx <= n + 1; tx++) {
+    const X = x0 + tx, Y = y0 + ty; if (!mt(X, Y)) continue;
+    let inner = true; for (let j = -1; j <= 1 && inner; j++) for (let i = -1; i <= 1; i++) if (!mt(X + i, Y + j)) { inner = false; break; }
+    if (!inner || hash(X, Y, seed + 85) > 0.33) continue;
+    stamp24(peakStamp(Math.floor(hash(X, Y, seed + 86) * 16), ground(X, Y) === 7), tx * 16 - 8 + Math.floor(hash(X, Y, seed + 87) * 11) - 5, ty * 16 - 14 + Math.floor(hash(X, Y, seed + 88) * 7) - 3);
+  }
   for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
     const X = x0 + tx, Y = y0 + ty, g = ground(X, Y), dn = node(X, Y), h = hash(X, Y, seed + 60);
     if (dn && dn !== 'arbre') { stamp(depositStamp(dn, rich(X, Y), Math.floor(h * 6)), tx * 16, ty * 16); continue; }

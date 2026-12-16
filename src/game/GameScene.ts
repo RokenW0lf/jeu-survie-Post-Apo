@@ -396,14 +396,17 @@ export class GameScene extends Phaser.Scene {
   private drawHero(dt: number) {
     const cam = this.cameras.main, h = this.sim.s.hero;
     const moving = this.sim.moveHero(cam.midPoint.x / TILE, cam.midPoint.y / TILE + 1.5, dt);
-    const kind: Folk = this.sim.s.project >= 1 ? 'cavalier' : 'chef';
+    const kind: Folk = this.sim.heroStats().horse ? 'cavalier' : 'chef';
     if (!this.hero) this.hero = this.add.image(0, 0, this.folkKey(kind, 0, 0)).setOrigin(0.5, 1);
     const step = moving ? Math.floor(this.time.now / (kind === 'cavalier' ? 110 : 160)) % 2 : 0;
     this.hero.setTexture(this.folkKey(kind, 0, step)).setPosition(h.x * TILE, h.y * TILE).setDepth(10 + h.y * TILE / 10000 + 0.00004);
     const dx = cam.midPoint.x / TILE - h.x; if (moving && Math.abs(dx) > 0.3) this.hero.setFlipX(dx < 0);
     // dans l'eau : on ne voit que le haut du corps, et des ronds dans l'eau
+    // sur l'eau profonde : un radeau (ou une pirogue) sous le chef
+    if (!this.raft) { const c = document.createElement('canvas'); c.width = 18; c.height = 7; const g = c.getContext('2d')!; g.fillStyle = '#4a3020'; g.fillRect(0, 1, 18, 6); g.fillStyle = '#8a6038'; for (let k = 0; k < 6; k++) g.fillRect(k * 3, 1, 2, 5); g.fillStyle = '#a8d8e8'; g.fillRect(0, 6, 18, 1); this.textures.addCanvas('raft', c); this.raft = this.add.image(0, 0, 'raft').setOrigin(0.5, 1); }
+    this.raft.setVisible(this.sim.heroBoat).setPosition(h.x * TILE, h.y * TILE + 2).setDepth(this.hero.depth - 0.000001);
     this.hero.setCrop(0, 0, 22, this.sim.heroWading ? (kind === 'cavalier' ? 14 : 11) : 22).setY(h.y * TILE + (this.sim.heroWading ? 0 : 0));
-    if (this.sim.heroWading && moving && Math.random() < dt * 6) {
+    if ((this.sim.heroWading || this.sim.heroBoat) && moving && Math.random() < dt * 6) {
       if (!this.textures.exists('ripple')) { const c = document.createElement('canvas'); c.width = 12; c.height = 6; const g = c.getContext('2d')!; g.strokeStyle = 'rgba(216,238,244,0.85)'; g.lineWidth = 1; g.beginPath(); g.ellipse(6, 3, 5.5, 2.5, 0, 0, 7); g.stroke(); this.textures.addCanvas('ripple', c); }
       const r = this.add.image(h.x * TILE, h.y * TILE - 4, 'ripple').setScale(0.5).setDepth(this.hero.depth - 0.000001);
       this.tweens.add({ targets: r, scaleX: 2.4, scaleY: 2.4, alpha: 0, duration: 700, onComplete: () => r.destroy() });
@@ -416,6 +419,7 @@ export class GameScene extends Phaser.Scene {
     else this.bumpT = 0;
   }
   private bumpT = 0;
+  private raft?: Phaser.GameObjects.Image;
   private bumpAt = -1e9;
   /** Frontière du territoire : un cercle de piquets en pointillés. */
   private terrG?: Phaser.GameObjects.Graphics;

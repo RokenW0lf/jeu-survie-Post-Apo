@@ -183,6 +183,12 @@ button.danger { background: var(--red); color: #fff; border-color: transparent; 
 .ttinfo button { width: 100%; margin-top: 8px; }
 .ttinfo .bar { margin-top: 8px; height: 8px; }
 .ttrun .bar { margin-top: 6px; height: 8px; }
+.tpay { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 4px; }
+.tpr { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tpr i canvas { width: 16px; height: 16px; }
+.tpr span { font-weight: 700; }
+.tpr em { font-style: normal; font-size: 10.5px; color: var(--mute); }
+.tpr.ok span { color: var(--green); }
 .campup { margin-top: 8px; padding: 8px; border: 1px solid rgba(242, 184, 75, .3); border-radius: 8px; background: rgba(242, 184, 75, .06); }
 .campup .treq2 { margin: 4px 0; }
 @media (max-height: 460px) { .tt { grid-template-columns: 1fr 250px; } .tthead { padding: 5px 10px; } .tthead .muted { display: none; } .ttinfo { padding: 8px 10px; font-size: 12px; } }
