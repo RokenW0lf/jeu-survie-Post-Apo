@@ -108,7 +108,11 @@ export class Sim {
   reindex() {
     this.grid = new Array(W * H); this.byId.clear(); this.linkCache = null; this.capCache = -1;
     for (const b of this.s.buildings) this.byId.set(b.id, b);
-    for (const b of this.s.buildings) for (const [x, y] of this.tiles(b.type, b.x, b.y)) this.grid[y * W + x] = b;
+    for (const b of this.s.buildings) {
+      // un remplacement par une machine plus grande réserve déjà ses cases
+      const t = b.job?.to && (BUILDINGS[b.job.to].size || 1) > (BUILDINGS[b.type].size || 1) ? b.job.to : b.type;
+      for (const [x, y] of this.tiles(t, b.x, b.y)) this.grid[y * W + x] = b;
+    }
     this.jobsDirty = true;
   }
   tiles(type: BuildingId, x: number, y: number): [number, number][] {
@@ -310,7 +314,18 @@ export class Sim {
   /** Bâtiment que `type` remplacerait en (x, y) (machine plus performante posée par-dessus), s'il y en a un. */
   replaceTarget(type: BuildingId, x: number, y: number): Building | null {
     const o = this.at(x, y);
-    return o && canReplace(o.type, type) && !o.job && o.x === x && o.y === y && (BUILDINGS[type].size || 1) === (BUILDINGS[o.type].size || 1) ? o : null;
+    if (!o || !canReplace(o.type, type) || o.job || o.x !== x || o.y !== y) return null;
+    const nn = BUILDINGS[type].size || 1, no = BUILDINGS[o.type].size || 1;
+    if (nn === no) return o;
+    if (nn < no) return null;
+    // une machine plus grande pousse sur l'ancienne (même coin en haut à gauche) : les cases en plus doivent être libres
+    const ox = o.x; o.x = -999; this.reindex(); const why = this.tilesWhy(type, x, y); o.x = ox; this.reindex();
+    return why ? null : o;
+  }
+  /** Case de sortie d'un bâtiment : devant lui, au milieu du côté (le premier des deux du milieu pour un 2 × 2). */
+  outTile(b: Building, type: BuildingId = b.type, dir: Dir = b.dir): [number, number] {
+    const n = BUILDINGS[type].size || 1, c = (n - 1) / 2;
+    return [Math.floor(b.x + c + DX[dir] * (c + 1)), Math.floor(b.y + c + DY[dir] * (c + 1))];
   }
   /** Les chantiers des grands projets se déplacent (tech « Rondins et leviers ») : ce qui a été livré reste acquis. */
   canMove(b: Building, x: number, y: number): { ok: boolean; why?: string } {
@@ -361,7 +376,7 @@ export class Sim {
     pay(this.s.stock, d.cost);
     if (c.replace) { // remplacement : chantier sur l'ancienne machine, qui continue de travailler
       const o = c.replace; o.dir = dir; o.job = { k: 'build', w: d.build, total: d.build, to: type };
-      this.jobsDirty = true; return o;
+      this.reindex(); return o;
     }
     const b: Building = { id: this.s.nextId++, type, x, y, dir, level: 1, prog: 0, out: null, buf: {} };
     if (d.kind === 'path' || d.kind === 'split') { b.item = null; b.t = 0; }
@@ -404,7 +419,7 @@ export class Sim {
   cancelReplace(b: Building) {
     if (!b.job?.to) return;
     for (const [k, v] of entries(BUILDINGS[b.job.to].cost)) add(this.s.stock, k, v);
-    delete b.job; this.claimed.delete(b.id); this.jobsDirty = true;
+    delete b.job; this.claimed.delete(b.id); this.reindex();
   }
   unmarkRemove(b: Building) { if (b.job?.k === 'del') { delete b.job; this.claimed.delete(b.id); this.jobsDirty = true; } }
   isCut(i: number) { return this.s.cut.some(c => c.i === i); }
@@ -491,7 +506,7 @@ export class Sim {
     if (k === 'del') { this.removeNow(b); this.onBuilt?.(b, k); return; }
     if (k === 'up') { b.level = (b.level || 1) + 1; delete b.job; this.jobsDirty = true; this.invalidateCap(); this.onBuilt?.(b, k); return; }
     const to = b.job!.to;
-    if (to) { for (const [kk, v] of entries(BUILDINGS[b.type].cost)) add(this.s.stock, kk, v); b.type = to; } // l'ancienne machine est rendue
+    if (to) { for (const [kk, v] of entries(BUILDINGS[b.type].cost)) add(this.s.stock, kk, v); b.type = to; this.reindex(); } // l'ancienne machine est rendue
     delete b.job; this.jobsDirty = true; this.invalidateCap();
     if (BUILDINGS[b.type].kind === 'extractor') this.recount(b);
     this.onBuilt?.(b, k);
@@ -564,7 +579,8 @@ export class Sim {
   }
   private push(b: Building): boolean {
     if (!b.out) return false;
-    if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.out, b.dir)) { b.out = null; return true; }
+    const [ox, oy] = this.outTile(b);
+    if (this.accept(ox, oy, b.out, b.dir)) { b.out = null; return true; }
     return false;
   }
   /** Passerelle de sortie reliée à celle-ci (même sens, jusqu'à 4 cases devant), s'il y en a une. */

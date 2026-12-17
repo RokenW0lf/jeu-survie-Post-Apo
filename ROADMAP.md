@@ -106,7 +106,9 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] chaîne plus longue : minerai → loupe → barre (affinage) → outils de fer (taillanderie, avec des planches) et clous (clouterie) ; scierie (planches), taille de pierre (moellons)
   - [x] chaussée pavée (5,5 cases/s), pont de pierre (8 cases), entrepôt (+2 000), maison de pierre (24 villageois), camp « Cité »
   - [x] grand projet en 4 étapes avec le chantier des Remparts, rangs 10 à 13 (16 découvertes : grues, charrettes ferrées, saloirs, étriers, cartographes…)
+  - [x] grands ateliers sur 2 × 2 cases (1.3.1) : Haut fourneau (pousse sur le bas fourneau, les cases en plus doivent être libres), Scierie, Entrepôt ; sortie au milieu du côté fléché
   - [ ] charrettes sur routes (vrai transport longue distance), forteresse qui change l'aspect du camp
+  - [ ] règle pour la suite : chaque âge a ses grands bâtiments, de plus en plus gros (3 × 3 aux empires et au Moyen Âge, 4 × 4 et plus à la vapeur et après)
 - [ ] Âges 4 à 18 (empires → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
 
 ## 3. Monde et durée

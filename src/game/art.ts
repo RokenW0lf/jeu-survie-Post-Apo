@@ -799,6 +799,48 @@ export function placeSprite(id: string): HTMLCanvasElement {
   return g.canvas();
 }
 
+/**
+ * Grands ateliers sur 2 × 2 cases (48 × 60) : le dessin couvre 32 px de large au sol et déborde en hauteur.
+ * f = 1 quand il travaille.
+ */
+export function bigSprite(t: BuildingId, f: number): HTMLCanvasElement {
+  const g = new Spr(48, 60), cx = 24, by = 57;
+  g.shadow(cx + 6, by, 22, 6, 0.38);
+  if (t === 'hautfourneau') {
+    // socle de moellons, tour tronconique cerclée de fer, gueulard qui crache, rampe de chargement, soufflets, coulée
+    g.box(6, by - 10, 36, 10, '#7e776a', 'h'); for (let k = 0; k < 6; k++) g.line(6 + k * 6, by - 10, 6 + k * 6, by, 0.5, '#5a554c');
+    g.poly([12, by - 10, 16, by - 50, 32, by - 50, 36, by - 10], '#948c7e');
+    for (let y = by - 46; y < by - 10; y += 5) g.line(12 + (by - 10 - y) * 0.1, y, 36 - (by - 10 - y) * 0.1, y, 0.5, '#6a6458');
+    for (const y of [by - 42, by - 30, by - 18]) g.box(12 + (by - 10 - y) * 0.1, y, 24 - (by - 10 - y) * 0.2, 2, '#4a5058');
+    g.ell(cx, by - 50, 8.5, 2.4, '#2a1a10'); g.ell(cx, by - 50, 5, 1.2, f ? '#ffc050' : '#a04a20');
+    g.line(44, by - 1, 33, by - 46, 2.4, '#7a5230'); for (let k = 1; k < 6; k++) g.line(44 - k * 2, by - 1 - k * 8, 41 - k * 2, by - 1 - k * 8, 1, '#6a4626');
+    hide(g, [1, by - 6, 6, by - 18, 10, by - 6], '#8a6a48'); g.line(6, by - 12, 13, by - 14, 1.4, '#6a4626');
+    g.ell(cx, by - 13, 5, 4, '#1a0c06'); g.ell(cx, by - 12, 3.6, 2, f ? '#ffe070' : '#e07020');
+    g.line(cx + 2, by - 9, cx + 10, by - 3, 1.6, f ? '#ffb040' : '#b04a1a'); g.ell(cx + 11, by - 3, 3, 1.4, f ? '#ffd060' : '#c05a20');
+    if (f) for (let k = 0; k < 4; k++) { g.dot(cx - 3 + k * 2, by - 53 - k * 2, k % 2 ? '#ffb040' : '#fff0a0'); g.ell(cx - 2 + k, by - 56 - k * 4, 2 + k * 0.8, 1.6 + k * 0.4, '#8a847a', false, 0); }
+  } else if (t === 'scierie') {
+    // hangar ouvert : poteaux, toit de planches, tronc sur chevalets, scie de long, tas de planches
+    for (const x of [6, 42]) g.line(x, by - 1, x, by - 30, 2, '#6a4626');
+    g.poly([2, by - 28, cx, by - 42, 46, by - 28], '#9a7448'); for (let k = 0; k < 8; k++) g.line(4 + k * 5.5, by - 29, cx, by - 41.5, 0.5, '#6a4e2c');
+    for (const x of [10, 34]) { g.line(x - 3, by - 1, x, by - 14, 1.6, '#6a4626'); g.line(x + 3, by - 1, x, by - 14, 1.6, '#6a4626'); }
+    g.line(5, by - 15, 41, by - 15, 5, '#7a5634'); g.ell(42, by - 15, 2, 2.6, '#d8a870'); g.dot(42, by - 15, '#8a6038');
+    const sx = f ? cx + 4 : cx - 4; g.line(sx, by - 26, sx, by - 5, 0.9, '#c8ccd4'); g.box(sx - 3, by - 27, 6, 1.6, '#7a5230'); g.box(sx - 3, by - 5, 6, 1.6, '#7a5230');
+    for (let k = 0; k < 4; k++) g.box(4 + k * 0.6, by - 4 - k * 1.8, 14, 1.8, k % 2 ? '#c89a60' : '#b0844c');
+    logs(g, 40, by - 2, 3);
+    if (f) for (let k = 0; k < 3; k++) g.dot(sx - 2 + k * 2, by - 11 + (k % 2), '#e8d0a0');
+  } else if (t === 'entrepot') {
+    // halle de charpente : murs de planches clouées sur soubassement de pierre, toit de tuiles, grandes portes
+    g.box(4, by - 8, 40, 8, '#8a8274', 'h');
+    planks(g, 5, by - 30, 38, 22, '#8a5e36');
+    for (const x of [5, 17, 30, 42]) g.line(x, by - 30, x, by - 8, 1.4, '#5a3e22');
+    g.line(5, by - 19, 43, by - 19, 1, '#5a3e22');
+    g.poly([0, by - 29, cx, by - 50, 48, by - 29], '#a8603a'); for (let y = by - 46; y < by - 29; y += 3) g.line(cx - (y - (by - 50)) * 1.14, y, cx + (y - (by - 50)) * 1.14, y, 0.7, '#7a3e24');
+    g.box(cx - 7, by - 20, 14, 20, '#2a1a10'); g.line(cx, by - 20, cx, by, 0.8, '#5a3e22'); g.line(cx - 7, by - 10, cx + 7, by - 10, 0.6, '#6a7078');
+    g.box(cx - 2, by - 54, 4, 6, '#c08a3a');
+    if (f) { g.ell(10, by - 3, 3, 2.4, '#9a7848', true); g.ell(38, by - 3, 2.6, 2, '#b06a40', true); }
+  }
+  return g.canvas();
+}
 /** Remparts (3 × 3 tuiles, 64 × 64) : p = 0 à 8, des fondations à la muraille crénelée avec sa porte et ses tours. */
 export function rempartsSprite(p: number): HTMLCanvasElement {
   const g = new Spr(CERCLE_W, CERCLE_W), cx = 32, by = 58;

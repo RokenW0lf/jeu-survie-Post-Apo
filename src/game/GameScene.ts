@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  grandeForgeSprite, rempartsSprite, houseSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  grandeForgeSprite, rempartsSprite, houseSprite, bigSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, BuildingId, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { getChunk, putChunk } from './groundCache';
@@ -266,6 +266,7 @@ export class GameScene extends Phaser.Scene {
     if (t === 'cercle') return this.tex('cercle:0', () => cercleSprite(0));
     if (t === 'grandeforge') return this.tex('gforge:0', () => grandeForgeSprite(0));
     if (t === 'remparts') return this.tex('remparts:0', () => rempartsSprite(0));
+    if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier')) return this.tex(`big:${t}:${f}`, () => bigSprite(t, f));
     if (d.kind === 'house') { const ht = (t === 'hutte' ? 'hutte' : 'maison') as 'hutte' | 'maison'; return this.tex(`h:${ht}:${look}:${f}`, () => houseSprite(ht, look, f)); }
     return this.tex(`b:${base}:${look}:${f}`, () => buildingSprite(base, look, f));
   }
@@ -316,7 +317,7 @@ export class GameScene extends Phaser.Scene {
       }
       else if (this.isPath(b)) e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(b.dir * 90).setDepth(2);
       else e.img.setOrigin(0.5, B_FOOT / B_H).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
-      if (e.arrow) e.arrow.setPosition(b.x * TILE + 8 + DX[b.dir] * 9, b.y * TILE + 8 + DY[b.dir] * 9).setAngle(b.dir * 90).setDepth(3);
+      if (e.arrow) { const [ox, oy] = this.sim.outTile(b); e.arrow.setPosition(ox * TILE + 8 - DX[b.dir] * 7, oy * TILE + 8 - DY[b.dir] * 7).setAngle(b.dir * 90).setDepth(3); }
       this.styleJob(b, e);
       // ressource choisie (sortie du camp, trieur) : petite icône au-dessus
       if (d.filter) { if (!e.filt) e.filt = this.add.image(0, 0, 'dot'); if (b.f) e.filt.setTexture(`i:${b.f}`).setVisible(true).setPosition(b.x * TILE + 8, b.y * TILE - 16).setDepth(1305); else e.filt.setVisible(false); }
@@ -627,7 +628,8 @@ export class GameScene extends Phaser.Scene {
     else this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5, B_FOOT / B_H).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
     this.ghost.setVisible(true).setTint(ok && !this.planAt(x, y) ? 0xb0ffb0 : 0xff7070);
     const hasOut = HAS_DIR(d.kind);
-    this.ghostArrow.setVisible(hasOut).setPosition(x * TILE + 8 + DX[this.dir] * 9, y * TILE + 8 + DY[this.dir] * 9).setAngle(this.dir * 90);
+    const [gx, gy] = this.sim.outTile({ x, y } as Building, t, this.dir);
+    this.ghostArrow.setVisible(hasOut).setPosition(gx * TILE + 8 - DX[this.dir] * 7, gy * TILE + 8 - DY[this.dir] * 7).setAngle(this.dir * 90);
   }
   // ------------------------------------------------------------------------------------------ schéma
   /**
