@@ -56,7 +56,13 @@ Une seconde lignée, facultative au début puis de plus en plus liée à la tech
 
 ## 3. Les civilisations perdues (âges annexes)
 
-Chaque ruine appartient à une civilisation. La restaurer ouvre son **petit arbre** (3 à 6 découvertes) et un **monument** à construire. Ce sont des raccourcis et du confort, jamais des passages obligés.
+**Rarissimes et lointaines.** Ce ne sont pas les vestiges de la vallée (Sanctuaire peint, Thermes oubliés…), qui restent de petits bonus assez courants. Une civilisation perdue :
+- ne se trouve jamais dans la vallée de départ, seulement **au-delà des montagnes**, dans les régions qu'ouvrent les âges suivants, et toujours **très loin** du camp ;
+- est **unique** dans le monde, et une région sur deux ou trois seulement en cache une : on ne les trouve pas toutes dans une partie ;
+- se signale par un indice (une colonne de lumière à l'horizon, une rumeur dans un vestige) plutôt que par hasard ;
+- se reconnaît à sa taille : une cité en ruines de 5 × 5 cases ou plus, pas un simple monument.
+
+Chaque civilisation perdue a sa ruine. La restaurer ouvre son **petit arbre** (3 à 6 découvertes) et un **monument** à construire. Ce sont des raccourcis et du confort, jamais des passages obligés.
 
 | Civilisation | Où on la trouve | Ce qu'elle apprend |
 |--------------|-----------------|--------------------|

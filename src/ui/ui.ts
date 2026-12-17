@@ -6,7 +6,7 @@
 import { buildingSprite, itemIcon, pathSprite, personSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
-  ageOfRank, AGE_NAMES, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
+   ageOfRank, AGE_NAMES, NODES, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
@@ -296,7 +296,7 @@ export class Ui {
     }
     if (!b) { el.style.display = 'none'; this.infoKey = ''; return; }
     const d = BUILDINGS[b.type];
-    const key = `${b.id}|${b.type}|${b.level}|${s.stage}|${b.job?.k || ''}|${b.job?.to || ''}|${s.tech.length}|${b.f || ''}|${b.type === 'camp' ? this.sim.campNeeds().lines.map(l => +l.ok).join('') : ''}`;
+    const key = `${b.id}|${b.type}|${b.level}|${s.stage}|${b.job?.k || ''}|${b.job?.to || ''}|${s.tech.length}|${b.f || ''}|${b.h !== undefined ? Math.round(b.h * 20) : ''}|${b.why || ''}|${b.type === 'camp' ? this.sim.campNeeds().lines.map(l => +l.ok).join('') : ''}`;
     if (force || key !== this.infoKey) {
       this.infoKey = key;
       const lvl = b.type === 'camp' ? `<span class="lv">${CAMP_LEVELS[this.sim.campLevel() - 1].name} · territoire ${this.sim.territory()} cases</span>` : d.tier > 1 ? `<span class="lv">${'★'.repeat(d.tier)}</span>` : '';
@@ -350,14 +350,18 @@ export class Ui {
     const d = BUILDINGS[t];
     const st = this.sim.s.stock, dispo = (k: ItemId) => `<small class="hv pill" data-k="${k}" title="au camp">${fmt(st[k] || 0)}</small>`;
     if (d.recipe) return `<p class="rcp">${(Object.entries(d.recipe.inputs) as [ItemId, number][]).map(([k, v]) => `${v} <i data-ic="${k}"></i>${dispo(k)}`).join(' + ')} → ${d.recipe.n} <i data-ic="${d.recipe.output}"></i>${dispo(d.recipe.output)} en ${d.recipe.seconds} s</p>`;
-    if (d.kind === 'extractor') return `<p>Produit ${(d.nodes || []).map(n => `<i data-ic="${({ arbre: 'bois', rocher: 'pierre', silex: 'silex', buisson: 'baies', herbes: 'fibres', argile: 'argile' } as Record<string, ItemId>)[n]}"></i>`).join(' ou ')}</p>`;
+    if (d.kind === 'extractor') return `<p>Produit ${(d.nodes || []).filter(n => this.sim.veinOk(n)).map(n => `<i data-ic="${NODES[n].gives}"></i>`).join(' ou ')}</p>`;
     return '';
   }
   private detailHtml(b: Building) {
     const d = BUILDINGS[b.type], s = this.sim.s;
     const why = !b.job && b.why && (b.stall || 0) > 2.5 ? `<p class="warn">${b.why === 'full' ? '■ À l\'arrêt : la sortie est pleine (rien ne part, ou le camp est plein).' : '? À l\'arrêt : il manque des matières premières.'}</p>` : '';
     if (d.kind === 'extractor') return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${why}`;
-    if (d.kind === 'machine') { const r = d.recipe!; return `${this.recipeHtml(b.type)}<p class="muted">${dec(this.sim.rate(b) * 60)} / min · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}</p>${why}`; }
+    if (d.kind === 'machine') {
+      const r = d.recipe!, h = Math.round((b.h || 0) * 100);
+      const heat = d.heat ? `<div class="req heat"><span>🔥 Chaleur</span><div class="bar"><div style="width:${h}%"></div><span>${h} %${h < 100 ? (b.why === 'need' || b.why === 'full' ? ' · refroidit' : ' · chauffe') : ' · brûlant'}</span></div></div><p class="muted tiny">Froid, il tourne à 15 %. Ne le laisse jamais manquer de minerai ni de charbon.</p>` : '';
+      return `${this.recipeHtml(b.type)}${heat}<p class="muted">${dec(this.sim.rate(b) * 60)} / min · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}</p>${why}`;
+    }
     if (d.kind === 'path') return `<p>Vitesse : ${dec((d.speed || 1) * this.sim.mult('path'))} case/s${b.item ? ` · porte <i data-ic="${b.item}"></i>` : ''}</p>`;
     if (d.kind === 'split') return `<p>Répartit à tour de rôle entre les 3 autres côtés.${b.item ? ` Porte <i data-ic="${b.item}"></i>` : ''}</p>`;
     if (d.kind === 'unloader') return `<p>${!this.sim.touchesCamp(b) ? '<span class="warn">Pas collée au camp (ni à un grenier relié).</span>' : !b.f ? '<span class="warn">Choisis la ressource à sortir.</span>' : `Sort <i data-ic="${b.f}"></i> : ${dec(d.speed! * 60)} / min au plus.`}</p>${why}`;
@@ -366,7 +370,7 @@ export class Ui {
     if (d.kind === 'bridge') { const o = this.sim.bridgeLink(b); return `<p>${o ? `Reliée à la passerelle ${Math.abs(o.x - b.x) + Math.abs(o.y - b.y)} cases plus loin.` : 'Sortie de passage (ou pose une autre passerelle dans le même sens, jusqu\'à 4 cases devant).'}${b.q?.length ? ` · ${b.q.length} en attente` : ''}</p>`; }
     if (d.kind === 'grenier') return `<p>${this.sim.linkedGreniers().has(b) ? `Relié au camp : +${d.room} de place.` : '<span class="warn">Pas relié au camp : colle-le au camp ou à un grenier relié.</span>'}</p>`;
     if (d.kind === 'store') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${RESERVE_CAP} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${why}`; }
-    if (d.kind === 'site') { const st = this.sim.stageDef; return st?.site ? `<p>${(Object.entries(st.site.need) as [ItemId, number][]).map(([k, v]) => `<i data-ic="${k}"></i> ${s.delivered[k] || 0}/${v}`).join(' · ')}</p>` : '<p>Le cercle est levé. Le feu sacré y brûle.</p>'; }
+    if (d.kind === 'site') { const st = this.sim.stageDef; return st?.site ? `<p>${(Object.entries(st.site.need) as [ItemId, number][]).map(([k, v]) => `<i data-ic="${k}"></i> ${s.delivered[k] || 0}/${v}`).join(' · ')}</p>` : '<p class="unl">Achevé : le monument se dresse, pour toujours.</p>'; }
     if (d.kind === 'house') return `<p>Abrite <b>${d.housing}</b> villageois. Le village : ${s.pop.n} / ${this.sim.housing()} logements.</p>`;
     if (d.kind === 'ruin' && b.ruin) {
       const pl = PLACES[b.ruin], got = s.ruins[b.ruin] || {}, done = s.restored.includes(b.ruin);
@@ -445,7 +449,7 @@ export class Ui {
     place(nodes[0], 0);
     const byId = new Map(nodes.map(n => [n.id, n])), W = Math.max(...nodes.map(n => n.x)) + 80, H = row * DY;
     const iconOf = (n: Node): HTMLCanvasElement => {
-      if (n.id === 'root') return buildingSprite('camp', [1, 3, 5][this.sim.campLevel() - 1], 0, 0);
+      if (n.id === 'root') return buildingSprite('camp', [1, 3, 5, 5, 5][this.sim.campLevel() - 1] || 5, 0, 0);
       const b = n.build || BUILD_ORDER.find(t => BUILDINGS[t].tech === n.tech);
       if (b) return this.spriteOf(b);
       return personSprite('villageois', 0, 1);

@@ -14,7 +14,7 @@ export const W = 192, H = 192, TILE = 16;
 export type Ground = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7; // herbe, terre sèche, sable, eau peu profonde, eau profonde, prairie sombre, montagne, sommet
 /** Rayon de la vallée de la préhistoire : au-delà, des montagnes qu'on ne franchira qu'aux âges suivants. */
 export const VALLEY_R = 84;
-export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain'];
+export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer'];
 /** Gisements posés au sol (tout sauf l'arbre). */
 export const isDeposit = (n: NodeId | null) => !!n && n !== 'arbre';
 
@@ -63,6 +63,8 @@ export function generate(seed: number): World {
     const cu = fbm(x / 9, y / 9, seed + 120), sn = fbm(x / 7, y / 7, seed + 121);
     if (cu > 0.62) { node[i] = 7; rich[i] = Math.min(3, 1 + Math.floor((cu - 0.62) * 14)); }
     else if (sn > 0.68) { node[i] = 8; rich[i] = Math.min(3, 1 + Math.floor((sn - 0.68) * 16)); }
+    // le fer (ajouté avec l'âge du fer) : seulement sur la roche restée libre, la carte des anciennes parties ne bouge pas
+    else if (fbm(x / 8, y / 8, seed + 122) > 0.64) { const fe = fbm(x / 8, y / 8, seed + 122); node[i] = 9; rich[i] = Math.min(3, 1 + Math.floor((fe - 0.64) * 15)); }
   }
   const free = (x: number, y: number) => x > 1 && y > 1 && x < W - 2 && y < H - 2 && !isBlocked(ground[y * W + x]) && !node[y * W + x] && Math.hypot(x - cx, y - cy) > 8;
   /** Tache de gisement organique autour de (px, py), richesse plus forte au centre. */

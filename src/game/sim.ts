@@ -4,8 +4,8 @@
  * Tout avance par pas de temps : la même boucle sert en jeu et pour rattraper le temps passé hors ligne.
  */
 import {
-  BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
-  RESERVE_CAP, rankWhen, TECH, TechId, VEINS,
+  BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
+  RESERVE_CAP, rankWhen, TECH, TechId, VEIN_AGE,
 } from './data';
 import { groundAt, H, heroBlocked, isMountain, isWater, nodeAt, placeAt, richAt, W, World } from './world';
 
@@ -28,6 +28,7 @@ export interface Building {
   ja?: Slot | null; jb?: Slot | null; // croisement : un objet par axe (est-ouest, nord-sud)
   q?: ItemId[];                       // passerelle : objets en attente
   ruin?: PlaceId;                     // ruine : quel lieu des anciens
+  h?: number;                         // fourneau : chaleur (0 froid à 1 brûlant)
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
 }
 /** Objet de passage dans un croisement. */
@@ -134,7 +135,7 @@ export class Sim {
       return pi > this.s.project ? PROJECTS[pi].age : `Étape ${i + 1}`;
     }
     if (d.tech && !this.has(d.tech)) return `Savoir rang ${TECH[d.tech].rank}`;
-    if (d.nodes?.some(n => VEINS.includes(n)) && this.s.project < 1) return 'Âge du bronze';
+    if (d.nodes?.length && d.nodes.every(n => !this.veinOk(n))) return PROJECTS[Math.min(...d.nodes.map(n => VEIN_AGE[n] ?? 0))]?.age || 'Plus tard';
     return '';
   }
 
@@ -291,7 +292,7 @@ export class Sim {
    * les autres exploitent le gisement SOUS elles (richesse 1 à 3).
    */
   nodesAround(type: BuildingId, x: number, y: number): { count: number; res: ItemId | null } {
-    const d = BUILDINGS[type], ok = d.nodes || [];
+    const d = BUILDINGS[type], ok = (d.nodes || []).filter(k => this.veinOk(k));
     if (!d.radius) {
       const n = nodeAt(this.w, x, y);
       return n && ok.includes(n) ? { count: richAt(this.w, x, y), res: NODES[n].gives } : { count: 0, res: null };
@@ -303,6 +304,8 @@ export class Sim {
     const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
     return { count: Math.min(d.maxN || 4, best[1]), res: NODES[best[0] as keyof typeof NODES].gives };
   }
+  /** Une veine de montagne ne se creuse qu'à partir de son âge (le fer à l'âge du fer). */
+  veinOk(n: NodeId) { return (VEIN_AGE[n] ?? 0) <= this.s.project; }
   private recount(b: Building) { const n = this.nodesAround(b.type, b.x, b.y); b.n = n.count; b.res = n.res || undefined; }
   /** Bâtiment que `type` remplacerait en (x, y) (machine plus performante posée par-dessus), s'il y en a un. */
   replaceTarget(type: BuildingId, x: number, y: number): Building | null {
@@ -499,9 +502,11 @@ export class Sim {
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
     if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract');
-    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft');
+    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft') * this.heatK(b);
     return 0;
   }
+  /** Un fourneau froid tourne à 15 %, brûlant à 100 %. */
+  heatK(b: Building) { return BUILDINGS[b.type].heat ? 0.15 + 0.85 * (b.h || 0) : 1; }
   private active(b: Building | undefined) { return !!b && !(b.job?.k === 'build' && !b.job.to); }
   /** Un objet peut-il entrer dans la case (x, y), venant de la direction `from` ? */
   private accept(x: number, y: number, item: ItemId, from: Dir): boolean {
@@ -598,11 +603,13 @@ export class Sim {
         if (!b.out) {
           for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
           if (ready) {
-            b.prog += dt * craft / r.seconds;
+            b.prog += dt * craft / r.seconds * this.heatK(b);
             if (b.prog >= 1) { b.prog = 0; for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); } b.out = r.output; add(s.made, r.output, r.n); }
           }
         }
         this.push(b);
+        // fourneau : il chauffe en travaillant, refroidit à l'arrêt (deux fois plus vite qu'il ne chauffe)
+        if (d.heat) { const on = !b.out && ready; b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / d.heat : -dt * 2 / d.heat))); }
         this.stall(b, dt, b.out ? 'full' : !ready ? 'need' : '');
       } else if (d.kind === 'store') {
         let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
@@ -687,7 +694,12 @@ export class Sim {
   /** L'âge suivant existe-t-il (et le grand projet de celui-ci est-il achevé) ? */
   canNextAge() { return this.projectDone && !!PROJECTS[this.s.project + 1]; }
   /** Passer à l'âge suivant : nouveau grand projet, nouveaux rangs du savoir, le chef va plus vite. */
-  nextAge() { if (!this.canNextAge()) return false; this.s.project++; this.s.stage = 0; this.s.delivered = {}; this.onStage?.(); return true; }
+  nextAge() {
+    if (!this.canNextAge()) return false;
+    this.s.project++; this.s.stage = 0; this.s.delivered = {};
+    for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'extractor') this.recount(b); // de nouvelles veines se creusent
+    this.onStage?.(); return true;
+  }
   /** Avancement (0 à 1) du chantier `t` du grand projet, ou 1 s'il est achevé. */
   siteProgress(t: BuildingId) {
     const pi = PROJECTS.findIndex(p => p.stages.some(st => st.site?.building === t)); if (pi < 0) return 1;
@@ -871,7 +883,7 @@ export class Sim {
   harvest(x: number, y: number): ItemId | 'full' | 'locked' | null {
     if (!this.isSeen(x, y)) return null;
     const n = nodeAt(this.w, x, y); if (!n) return null;
-    if (VEINS.includes(n) && this.s.project < 1) return 'locked';
+    if (!this.veinOk(n)) return 'locked';
     const it = NODES[n].gives;
     if (!this.store(it, 1)) return 'full';
     add(this.s.made, it, 1);

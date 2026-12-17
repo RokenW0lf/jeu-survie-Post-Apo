@@ -2,7 +2,7 @@
  * Cache du sol peint, gardé sur l'appareil (IndexedDB, images PNG) : la carte n'est peinte qu'une fois par partie,
  * les lancements suivants la relisent presque instantanément.
  */
-const DB = 'ages-sol', STORE = 'morceaux', VERSION = 'sol14'; // changer VERSION si le dessin du sol change
+const DB = 'ages-sol', STORE = 'morceaux', VERSION = 'sol15'; // changer VERSION si le dessin du sol change
 const ready = new Map<string, ImageBitmap>();
 const key = (seed: number, cx: number, cy: number) => `${VERSION}:${seed}:${cx},${cy}`;
 let dbp: Promise<IDBDatabase | null> | null = null;

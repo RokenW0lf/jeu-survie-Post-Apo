@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  grandeForgeSprite, houseSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  grandeForgeSprite, rempartsSprite, houseSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, BuildingId, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { getChunk, putChunk } from './groundCache';
@@ -246,6 +246,7 @@ export class GameScene extends Phaser.Scene {
       case 'camp': { const st = this.stageVisual(), l = [1, 3, 5, 5][this.sim.campLevel() - 1] || 5; return this.tex(`camp:${st}:${f}:${l}`, () => buildingSprite('camp', l, f, st)); }
       case 'cercle': { const p = Math.floor(this.sim.siteProgress('cercle') * 8); return this.tex(`cercle:${p}`, () => cercleSprite(p)); }
       case 'grandeforge': { const p = Math.floor(this.sim.siteProgress('grandeforge') * 8); return this.tex(`gforge:${p}`, () => grandeForgeSprite(p)); }
+      case 'remparts': { const p = Math.floor(this.sim.siteProgress('remparts') * 8); return this.tex(`remparts:${p}`, () => rempartsSprite(p)); }
       case 'ruine': { const id = b.ruin!, p = Math.floor(this.sim.ruinProgress(id) * 4); return this.tex(`ruin:${id}:${p}`, () => ruinSprite(id, p)); }
       case 'reserve': {
         let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
@@ -264,6 +265,7 @@ export class GameScene extends Phaser.Scene {
     if (d.kind === 'path') return this.tex(`p:${look}:s:0`, () => pathSprite(look, 's', 0));
     if (t === 'cercle') return this.tex('cercle:0', () => cercleSprite(0));
     if (t === 'grandeforge') return this.tex('gforge:0', () => grandeForgeSprite(0));
+    if (t === 'remparts') return this.tex('remparts:0', () => rempartsSprite(0));
     if (d.kind === 'house') { const ht = (t === 'hutte' ? 'hutte' : 'maison') as 'hutte' | 'maison'; return this.tex(`h:${ht}:${look}:${f}`, () => houseSprite(ht, look, f)); }
     return this.tex(`b:${base}:${look}:${f}`, () => buildingSprite(base, look, f));
   }
@@ -474,7 +476,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
@@ -721,7 +723,7 @@ export class GameScene extends Phaser.Scene {
       const m = this.mode.kind;
       let act: Down['act'] = 'pan';
       if (p.rightButtonDown() || p.middleButtonDown()) act = 'pan';
-      else if (m === 'build') act = this.mode.kind === 'build' && this.mode.type === 'cercle' ? 'pan' : 'paint';
+      else if (m === 'build') act = this.mode.kind === 'build' && BUILDINGS[this.mode.type].kind === 'site' ? 'pan' : 'paint';
       else if (m === 'remove') act = 'rect';
       down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, moved: false, act };
       const t = tileAt(p.x, p.y);

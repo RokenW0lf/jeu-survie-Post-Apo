@@ -268,3 +268,5 @@ body.ctx #hint { bottom: 140px; }
   #info { bottom: 70px; width: 270px; max-height: calc(100vh - 100px); overflow: auto; }
   #info > p.muted:first-of-type { display: none; }
 }
+.req.heat { grid-template-columns: auto 1fr; }
+.req.heat .bar > div { background: linear-gradient(90deg, #c05a20, #ffb040); }

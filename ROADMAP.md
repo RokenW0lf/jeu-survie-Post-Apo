@@ -100,7 +100,14 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] Charbonnière, Fonderie, Grande fonderie, Forge (outils de bronze), Route dallée (4 cases/s)
   - [x] grand projet en 4 étapes avec le chantier de la Grande Forge, rangs 6 à 9 du savoir, camp « Bourg », chef à cheval
   - [ ] chariots, ponts de pierre plus longs, embellissement du bourg
-- [ ] Âges 3 à 18 (fer → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
+- [x] Âge du fer — la Cité fortifiée (1.3) :
+  - [x] veines de fer dans la roche (creusées par les mines à partir de l'âge du fer), sans toucher à la carte des anciennes parties
+  - [x] nouvelle mécanique : **la chaleur**. Bas fourneau (chauffe en 40 s) et Haut fourneau (90 s, 3× plus rapide) : froids, ils tournent à 15 % ; ils refroidissent dès qu'ils manquent de minerai ou de charbon
+  - [x] chaîne plus longue : minerai → loupe → barre (affinage) → outils de fer (taillanderie, avec des planches) et clous (clouterie) ; scierie (planches), taille de pierre (moellons)
+  - [x] chaussée pavée (5,5 cases/s), pont de pierre (8 cases), entrepôt (+2 000), maison de pierre (24 villageois), camp « Cité »
+  - [x] grand projet en 4 étapes avec le chantier des Remparts, rangs 10 à 13 (16 découvertes : grues, charrettes ferrées, saloirs, étriers, cartographes…)
+  - [ ] charrettes sur routes (vrai transport longue distance), forteresse qui change l'aspect du camp
+- [ ] Âges 4 à 18 (empires → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
 
 ## 3. Monde et durée
 - [ ] Carte qui s'agrandit avec les âges (régions à ouvrir, gisements lointains)
