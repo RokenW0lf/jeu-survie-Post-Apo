@@ -465,12 +465,30 @@ export class Ui {
       const p = TECH_PARENT[t.id] || (t.req[0] ?? 'root');
       nodes.push({ id: t.id, parent: p, extra: t.req.filter(r => r !== p), tech: t.id, x: 0, y: 0 });
     }
+    // frise chronologique : une bande par âge, de gauche à droite, séparées par des pointillés.
+    // On ne voit que les âges déjà ouverts ; le suivant n'est qu'un nom derrière un cadenas.
+    const ageOf = (n: Node) => n.tech ? Math.max(0, ageOfRank(TECH[n.tech].rank)) : 0, cur = s.project;
+    const vis = nodes.filter(n => ageOf(n) <= cur), visId = new Set(vis.map(n => n.id));
+    for (const n of vis) { if (n.parent && !visId.has(n.parent)) n.parent = 'root'; n.extra = n.extra.filter(e => visId.has(e)); }
+    nodes.splice(0, nodes.length, ...vis);
     const kids = (id: string) => nodes.filter(n => n.parent === id);
-    // disposition : de gauche à droite, chaque feuille prend une ligne
-    const DX = 118, DY = 72; let row = 0;
-    const place = (n: Node, depth: number) => { const k = kids(n.id); n.x = depth * DX; if (!k.length) { n.y = row++ * DY; return; } k.forEach(c => place(c, depth + 1)); n.y = (k[0].y + k[k.length - 1].y) / 2; };
-    place(nodes[0], 0);
-    const byId = new Map(nodes.map(n => [n.id, n])), W = Math.max(...nodes.map(n => n.x)) + 80, H = row * DY;
+    const DX = 118, DY = 72, TOP = 70, GAP = 70; let row = 0;
+    const place = (n: Node) => { const k = kids(n.id); if (!k.length) { n.y = TOP + row++ * DY; return; } k.forEach(c => place(c)); n.y = (k[0].y + k[k.length - 1].y) / 2; };
+    place(nodes[0]);
+    const byId = new Map(nodes.map(n => [n.id, n]));
+    // colonne d'une case dans son âge : 0 si son parent est d'un âge plus ancien
+    const local = new Map<string, number>();
+    const loc = (n: Node): number => { if (local.has(n.id)) return local.get(n.id)!; const p = n.parent ? byId.get(n.parent) : null; const v = p && ageOf(p) === ageOf(n) ? loc(p) + 1 : 0; local.set(n.id, v); return v; };
+    const cols: number[] = []; for (const n of nodes) { const a = ageOf(n); cols[a] = Math.max(cols[a] ?? 0, loc(n) + 1); }
+    const bandX: number[] = []; let bx = 40; for (let a = 0; a <= cur; a++) { bandX[a] = bx; bx += (cols[a] || 1) * DX + GAP; }
+    for (const n of nodes) n.x = bandX[ageOf(n)] + loc(n) * DX;
+    const W = bx + 60, H = TOP + row * DY;
+    const ageName = (a: number) => { const t = PROJECTS[a]?.age || AGE_NAMES[a] || ''; return t.charAt(0).toUpperCase() + t.slice(1); };
+    const seps = Array.from({ length: cur + 1 }, (_, a) => {
+      const x0 = a === 0 ? 0 : bandX[a] - (GAP + DX) / 2 + 26;
+      const reps = Array.from({ length: Math.max(1, Math.ceil(H / 520)) }, (_, k) => `<div class="tage ${a === cur ? 'now' : ''}" style="left:${x0 + 14}px;top:${12 + k * 520}px">${ageName(a)}</div>`).join('');
+      return `${a ? `<div class="tsep" style="left:${x0}px;height:${H}px"></div>` : ''}${reps}`;
+    }).join('') + (AGE_NAMES[cur + 1] ? `<div class="tsep" style="left:${bx - GAP / 2 - DX / 2 + 26}px;height:${H}px"></div><div class="tage lock" style="left:${bx - GAP / 2 - DX / 2 + 40}px">🔒 ${ageName(cur + 1)}<br><span>se dévoilera quand le clan y entrera</span></div>` : '');
     const iconOf = (n: Node): HTMLCanvasElement => {
       if (n.id === 'root') return buildingSprite('camp', [1, 3, 5, 5, 5][this.sim.campLevel() - 1] || 5, 0, 0);
       const b = n.build || BUILD_ORDER.find(t => BUILDINGS[t].tech === n.tech);
@@ -478,10 +496,10 @@ export class Ui {
       return personSprite('villageois', 0, 1);
     };
     const nameOf = (n: Node) => n.id === 'root' ? CAMP_LEVELS[this.sim.campLevel() - 1].name : n.tech ? TECH[n.tech].name : BUILDINGS[n.build!].name;
-    const lines = nodes.filter(n => n.parent).map(n => { const p = byId.get(n.parent!)!, mx = p.x + DX / 2; return `<path d="M${p.x + 26},${p.y} H${mx} V${n.y} H${n.x - 26}" class="ln" data-to="${n.id}"/>`; }).join('')
+    const lines = nodes.filter(n => n.parent).map(n => { const p = byId.get(n.parent!)!, mx = n.x - DX / 2; return `<path d="M${p.x + 26},${p.y} H${mx} V${n.y} H${n.x - 26}" class="ln" data-to="${n.id}"/>`; }).join('')
       + nodes.flatMap(n => n.extra.map(e => { const p = byId.get(e)!; return `<path d="M${p.x + 26},${p.y + 6} C${p.x + 70},${p.y + 6} ${n.x - 60},${n.y + 6} ${n.x - 26},${n.y + 6}" class="ln dash" data-to="${n.id}"/>`; })).join('');
     m.innerHTML = `<div class="tt"><div class="tthead"><b>Savoir du clan</b><span class="muted">Glisse pour te déplacer · touche une case</span><span class="x" id="uClose">✕</span></div>
-      <div class="ttview" id="ttView"><div class="ttworld" id="ttWorld" style="width:${W + 60}px;height:${H}px"><svg width="${W + 60}" height="${H}" style="position:absolute;left:0;top:0;overflow:visible">${lines}</svg>
+      <div class="ttview" id="ttView"><div class="ttworld" id="ttWorld" style="width:${W + 60}px;height:${H}px">${seps}<svg width="${W + 60}" height="${H}" style="position:absolute;left:0;top:0;overflow:visible">${lines}</svg>
       ${nodes.map(n => `<button class="tn" data-n="${n.id}" style="left:${n.x - 26}px;top:${n.y - 26}px"><span class="ti"></span><span class="tp"><i></i></span></button>`).join('')}</div></div>
       <div class="ttinfo" id="ttInfo"></div></div>`;
     m.style.display = 'flex';
@@ -489,7 +507,9 @@ export class Ui {
     $('uClose').onclick = () => this.closeModal();
     // déplacement (glisser) et zoom (molette, deux doigts)
     const view = $('ttView'), world = $('ttWorld');
-    let tx = 70, ty = Math.max(30, view.clientHeight / 2 - (byId.get('root')!.y)), sc = window.innerHeight < 460 ? 0.8 : 1;
+    let sc = window.innerHeight < 460 ? 0.8 : 1, tx = 70 - Math.max(0, bandX[cur] - 60) * sc;
+    const nowY = nodes.filter(n => ageOf(n) === cur).map(n => n.y).sort((a, b) => a - b), midY = nowY.length ? nowY[0] : byId.get('root')!.y; // haut de l'âge en cours
+    let ty = Math.min(10, view.clientHeight / 3 - midY * sc);
     const apply = () => { world.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
     apply();
     const pts = new Map<number, { x: number; y: number }>(); let moved = 0, pinch = 0;

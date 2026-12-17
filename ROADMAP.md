@@ -123,6 +123,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] maison à colombages (60 villageois), camp « Cité épiscopale », la voile pour le chef, chantier de la Cathédrale en 4 × 4, 13 découvertes (rangs 26 à 29)
   - [ ] engrenages d'angle / courroies longues, foires et marchés
 - [x] Mode développeur (1.5.1, Menu ≡) : tout débloquer (dernier âge, tout le savoir, camp au maximum, carte dévoilée, réserves pleines), ressources infinies, retour à la partie d'avant (mise de côté sous `ages-save-avant-dev`)
+- [x] Savoir en frise chronologique (1.5.3) : une bande par âge, pointillés entre les âges, les âges pas encore ouverts restent cachés (seul le nom du suivant apparaît, avec un cadenas)
 - [ ] Âges 6 à 18 (Renaissance → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
 
 ## 3. Monde et durée

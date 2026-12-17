@@ -272,3 +272,9 @@ body.ctx #hint { bottom: 140px; }
 .req.heat .bar > div { background: linear-gradient(90deg, #c05a20, #ffb040); }
 .req.heat.water .bar > div { background: linear-gradient(90deg, #2a6a98, #6ac0ec); }
 .req.heat.power .bar > div { background: linear-gradient(90deg, #7a5a2a, #e8c060); }
+/* frise des âges dans le savoir */
+.tsep { position: absolute; top: 0; width: 0; border-left: 2px dashed rgba(232, 220, 190, .28); pointer-events: none; }
+.tage { position: absolute; top: 12px; padding: 2px 6px; border-radius: 5px; background: rgba(20, 22, 26, .85); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); white-space: nowrap; pointer-events: none; }
+.tage.now { color: var(--acc); }
+.tage.lock { color: var(--mute); opacity: .75; text-transform: none; letter-spacing: 0; font-size: 13px; }
+.tage.lock span { font-weight: 400; font-size: 11px; }
