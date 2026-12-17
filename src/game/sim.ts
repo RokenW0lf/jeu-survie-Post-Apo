@@ -54,7 +54,7 @@ export interface GameState {
   found: PlaceId[];                          // ruines découvertes
   restored: PlaceId[];                       // ruines restaurées (leur bonus est acquis)
   ruins: Partial<Record<PlaceId, Cost>>;     // ce qui a été apporté à chaque ruine
-  pop: { n: number; eat: number; hunger: number; birth: number }; // villageois, repas, famine, naissance
+  pop: { n: number; eat: number; hunger: number; birth: number; bread?: number }; // villageois, repas, famine, naissance, repas restants du pain entamé
   plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
 }
 export const SAVE_VERSION = 6;
@@ -113,7 +113,7 @@ export class Sim {
       const t = b.job?.to && (BUILDINGS[b.job.to].size || 1) > (BUILDINGS[b.type].size || 1) ? b.job.to : b.type;
       for (const [x, y] of this.tiles(t, b.x, b.y, b.dir)) this.grid[y * W + x] = b;
     }
-    this.jobsDirty = true;
+    this.jobsDirty = true; this.waterDirty = true;
   }
   /** Cases du sol occupées par un bâtiment (carré, ou forme spéciale tournée selon `dir`). */
   tiles(type: BuildingId, x: number, y: number, dir = 0): [number, number][] {
@@ -167,28 +167,80 @@ export class Sim {
     let n = CAMP_LEVELS[this.campLevel() - 1].housing;
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'house' && !(b.job?.k === 'build' && !b.job.to)) n += BUILDINGS[b.type].housing || 0;
     for (const p of this.s.restored) n += PLACES[p].housing || 0;
+    n += this.fountains() * 8;
     return n;
   }
+  /** Fontaines arrosées (au moins à moitié) : elles attirent des familles. */
+  fountains() { let k = 0; for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'fountain' && this.active(b) && this.waterSat(b) >= 0.5) k++; return k; }
+
+  // ------------------------------------------------------------------------------------------ l'eau (réseaux de canaux)
+  private waterDirty = true;
+  private waterNet = new Map<number, { sat: number; supply: number; demand: number }>();
+  private isWaterNode(b: Building) { const d = BUILDINGS[b.type]; return d.kind === 'canal' || d.kind === 'well' || !!d.water; }
+  /** Piles d'aqueduc reliées à celle-ci : la première pile alignée, dans chaque direction, jusqu'à sa portée. */
+  aqueductLinks(b: Building): Building[] {
+    const r = BUILDINGS[b.type].range; if (!r || BUILDINGS[b.type].kind !== 'canal') return [];
+    const out: Building[] = [];
+    for (let d = 0; d < 4; d++) for (let k = 1; k <= r; k++) { const o = this.at(b.x + DX[d] * k, b.y + DY[d] * k); if (o && o.type === b.type) { if (this.active(o)) out.push(o); break; } }
+    return out;
+  }
+  /** Réseaux d'eau : sources, canaux et bâtiments qui boivent, reliés en se touchant (ou par les arches des aqueducs). */
+  private computeWater() {
+    this.waterDirty = false; this.waterNet.clear();
+    const nodes = this.s.buildings.filter(b => this.active(b) && this.isWaterNode(b)), seen = new Set<Building>();
+    for (const start of nodes) {
+      if (seen.has(start)) continue;
+      const comp: Building[] = [], todo = [start]; seen.add(start);
+      while (todo.length) {
+        const b = todo.pop()!; comp.push(b);
+        const kb = BUILDINGS[b.type].kind, near: Building[] = [...this.aqueductLinks(b)];
+        for (const [x, y] of this.tiles(b.type, b.x, b.y, b.dir)) for (let d = 0; d < 4; d++) {
+          const o = this.at(x + DX[d], y + DY[d]); if (!o || o === b || !this.active(o) || !this.isWaterNode(o)) continue;
+          const ko = BUILDINGS[o.type].kind; // deux bâtiments qui boivent ne se passent pas l'eau : il faut un canal, ou une source contre eux
+          if (kb === 'canal' || ko === 'canal' || kb === 'well' || ko === 'well') near.push(o);
+        }
+        for (const o of near) if (!seen.has(o)) { seen.add(o); todo.push(o); }
+      }
+      let supply = 0, demand = 0; for (const b of comp) { supply += BUILDINGS[b.type].waterOut || 0; demand += BUILDINGS[b.type].water || 0; }
+      const sat = demand > 0 ? Math.min(1, supply / demand) : supply > 0 ? 1 : 0;
+      for (const b of comp) this.waterNet.set(b.id, { sat, supply, demand });
+    }
+  }
+  /** Réseau d'eau d'un bâtiment : part de sa demande servie, et ce que donne / demande tout le réseau. */
+  waterInfo(b: Building) { if (this.waterDirty) this.computeWater(); return this.waterNet.get(b.id) || { sat: 0, supply: 0, demand: 0 }; }
+  waterSat(b: Building) { return this.waterInfo(b).sat; }
+  /** Un bâtiment qui boit tourne à 10 % sans eau, à plein s'il en a assez. */
+  waterK(b: Building) { return BUILDINGS[b.type].water ? 0.1 + 0.9 * this.waterSat(b) : 1; }
   /** Repas par villageois et par minute, naissances : selon le savoir du clan. */
   eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; return Math.max(0.3, k) / POP.eatEvery; }
-  birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; return k / POP.birthEvery; }
+  birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += Math.min(3, this.fountains()) * 0.3; return k / POP.birthEvery; }
+  /** Vivres du clan, comptés en repas : une baie = un repas, un pain = trois. */
+  meals() { return (this.s.stock[POP.food] || 0) + (this.s.stock[POP.bread] || 0) * POP.breadMeals + (this.s.pop.bread || 0); }
+  /** Un repas : d'abord le pain entamé, puis un pain, sinon des baies. */
+  private eatOne(): boolean {
+    const p = this.s.pop, st = this.s.stock;
+    if ((p.bread || 0) > 0) { p.bread!--; return true; }
+    if ((st[POP.bread] || 0) >= 1) { st[POP.bread]! -= 1; add(this.s.used, POP.bread, 1); p.bread = POP.breadMeals - 1; return true; }
+    if ((st[POP.food] || 0) >= 1) { st[POP.food]! -= 1; add(this.s.used, POP.food, 1); return true; }
+    return false;
+  }
   onPop: ((kind: 'naissance' | 'mort' | 'faim') => void) | null = null;
   private tickPop(dt: number) {
-    const p = this.s.pop, food = POP.food;
+    const p = this.s.pop;
     // repas : chacun mange ; s'il n'y a plus rien, la faim monte
     p.eat += dt * p.n * this.eatRate();
-    while (p.eat >= 1) { p.eat -= 1; if ((this.s.stock[food] || 0) >= 1) { this.s.stock[food]! -= 1; add(this.s.used, food, 1); p.hunger = Math.max(0, p.hunger - 60); } else { p.hunger += 60 / Math.max(1, p.n); } }
-    if ((this.s.stock[food] || 0) < 1 && p.n > 0) p.hunger += dt;
+    while (p.eat >= 1) { p.eat -= 1; if (this.eatOne()) p.hunger = Math.max(0, p.hunger - 60); else p.hunger += 60 / Math.max(1, p.n); }
+    if (this.meals() < 1 && p.n > 0) p.hunger += dt;
     if (p.hunger >= POP.starve) { p.hunger = 0; if (p.n > 1) { p.n--; this.onPop?.('mort'); } }
     // naissances : un logement libre et de quoi nourrir l'enfant
-    if (p.n < this.housing() && (this.s.stock[food] || 0) >= POP.birthCost + 5) {
+    if (p.n < this.housing() && this.meals() >= POP.birthCost + 5) {
       p.birth += dt * this.birthRate();
-      if (p.birth >= 1) { p.birth = 0; this.s.stock[food]! -= POP.birthCost; add(this.s.used, food, POP.birthCost); p.n++; this.onPop?.('naissance'); }
+      if (p.birth >= 1) { p.birth = 0; for (let k = 0; k < POP.birthCost; k++) this.eatOne(); p.n++; this.onPop?.('naissance'); }
     }
   }
   private capCache = -1;
   private linkCache: Set<Building> | null = null;
-  private invalidateCap() { this.capCache = -1; this.linkCache = null; }
+  private invalidateCap() { this.capCache = -1; this.linkCache = null; this.waterDirty = true; }
   /** Greniers reliés au camp (collés au camp, ou à un grenier relié). */
   linkedGreniers(): Set<Building> {
     if (this.linkCache) return this.linkCache;
@@ -375,6 +427,7 @@ export class Sim {
       return { ok: true, replace: rep };
     }
     const tw = this.tilesWhy(type, x, y, dir); if (tw) return { ok: false, why: tw };
+    if (d.nearWater && !this.tiles(type, x, y, dir).some(([tx, ty]) => [0, 1, 2, 3].some(k => isWater(groundAt(this.w, tx + DX[k], ty + DY[k]))))) return { ok: false, why: 'À poser contre l\'eau (rivière ou lac)' };
     if (d.kind === 'extractor' && !this.nodesAround(type, x, y).count)
       return { ok: false, why: type === 'bucheron' ? 'Il faut des arbres tout autour' : `À poser sur un gisement : ${(d.nodes || []).map(n => NODES[n].name.toLowerCase()).join(' ou ')}` };
     if (!free && !hasAll(this.s.stock, d.cost)) return { ok: false, why: 'Pas assez de ressources' };
@@ -394,7 +447,7 @@ export class Sim {
     if (d.build > 0) b.job = { k: 'build', w: d.build, total: d.build };
     this.s.buildings.push(b); this.byId.set(b.id, b); this.invalidateCap();
     for (const [tx, ty] of this.tiles(type, x, y, dir)) this.grid[ty * W + tx] = b;
-    this.jobsDirty = true;
+    this.jobsDirty = true; this.waterDirty = true;
     return b;
   }
   /** Ce que rend un bâtiment démoli : tout ce qu'il a coûté (améliorations comprises) et ce qu'il contient. */
@@ -527,7 +580,7 @@ export class Sim {
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
     if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract');
-    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft') * this.heatK(b);
+    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft') * this.heatK(b) * this.waterK(b);
     return 0;
   }
   /** Un fourneau froid tourne à 15 %, brûlant à 100 %. */
@@ -629,7 +682,7 @@ export class Sim {
         if (!b.out) {
           for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
           if (ready) {
-            b.prog += dt * craft / r.seconds * this.heatK(b);
+            b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b);
             if (b.prog >= 1) { b.prog = 0; for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); } b.out = r.output; add(s.made, r.output, r.n); }
           }
         }

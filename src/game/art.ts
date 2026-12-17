@@ -118,6 +118,12 @@ const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
   outilf: g => { g.line(5, 21, 13, 11, 3, '#7a5634'); g.poly([10, 12, 14, 3, 21, 5, 21, 9, 15, 14], '#7a8490'); g.line(14, 5, 20, 6, 1, '#d8dee4'); g.dot(13, 12, '#3a3e44'); },
   planche: g => { g.poly([3, 14, 17, 6, 21, 9, 7, 17], '#c89a60'); g.poly([3, 18, 17, 10, 21, 13, 7, 21], '#b0844c'); g.line(5, 15, 18, 8, 0.6, '#8a6438'); g.line(5, 19, 18, 12, 0.6, '#7a5634'); },
   roue: g => { g.ell(12, 12, 9, 9, '#4a5058'); g.ell(12, 12, 7.4, 7.4, '#8a6038'); g.ell(12, 12, 6, 6, '#14110d'); for (let a = 0; a < 6; a++) g.line(12, 12, 12 + Math.cos(a * 1.047) * 6.4, 12 + Math.sin(a * 1.047) * 6.4, 1.4, '#a07a48'); g.ell(12, 12, 2.2, 2.2, '#6a4626', true); g.dot(9, 5, '#c8ccd4'); },
+  ble: g => { for (let k = 0; k < 5; k++) { const x = 6 + k * 3; g.line(x, 21, x + 1, 9, 1, '#8a7a2a'); for (let j = 0; j < 4; j++) { g.ell(x + 1 - 1.2, 10 + j * 2.2, 1.1, 1.4, '#e0b848'); g.ell(x + 1 + 1.2, 11 + j * 2.2, 1.1, 1.4, '#c89a30'); } } g.line(5, 17, 19, 17, 1.4, '#a8865a'); },
+  farine: g => { g.ell(12, 15, 8, 6.5, '#d8ccb0', true); g.box(5, 7, 14, 9, '#e0d4b8', 'cyl'); g.ell(12, 7, 6, 1.6, '#a89878'); g.line(8, 7, 16, 7, 1, '#8a6a44'); g.ell(12, 6, 3.5, 1.2, '#f4f0e6'); },
+  pain: g => { g.ell(12, 14, 9, 6, '#b8783a', true); g.ell(12, 13, 7.5, 4.5, '#d09048'); for (let k = 0; k < 3; k++) g.line(7 + k * 4, 11, 9 + k * 4, 16, 1, '#f0c888'); },
+  chaux: g => { g.ell(12, 15, 9, 6, '#cfcabe', true); g.ell(10, 12, 5, 3.5, '#eeebe2'); g.ell(15, 14, 3, 2, '#f8f6f0'); g.dot(8, 16, '#b0aa9c'); },
+  brique: g => { for (const [x, y, c] of [[3, 13, '#a0503a'], [12, 13, '#b05a3a'], [7, 8, '#c06a48']] as [number, number, string][]) { g.box(x, y, 9, 5, c, 'flat'); g.line(x, y + 5, x + 9, y + 5, 0.6, '#5a2a1a'); } },
+  mortier: g => { g.ell(12, 16, 9, 5, '#6a6458', true); g.ell(12, 14, 7.5, 3.5, '#b0aca2'); g.ell(10, 13, 3, 1.4, '#cac6bc'); g.line(15, 13, 21, 5, 1.4, '#7a5634'); g.poly([12, 14, 15, 11, 17, 13], '#9aa4ac'); },
   moellon: g => { g.box(4, 9, 16, 10, '#a8a090', 'flat'); g.poly([4, 9, 8, 5, 22, 5, 20, 9], '#c4bcac'); g.poly([20, 9, 22, 5, 22, 15, 20, 19], '#8a8476'); g.line(6, 14, 18, 14, 0.5, '#7a7468'); },
 };
 const iconCache = new Map<string, HTMLCanvasElement>();
@@ -401,6 +407,38 @@ export function buildingSprite(t: BuildingId, level: number, frame = 0, stage = 
       for (let k = 0; k < 4; k++) g.ell(cx + 10 + (k % 2) * 2, by - 1 - Math.floor(k / 2) * 1.6, 1.6, 1.2, '#3a3230', true);
       if (f) for (let k = 0; k < 2; k++) g.ell(cx + k * 2, by - 28 - k * 4, 2 + k, 1.6 + k * 0.5, '#8a847a', false, 0);
     }
+  } else if (t === 'noria') {
+    // noria : grande roue à godets dans son bâti, une goulotte qui verse l'eau
+    g.line(cx - 10, by, cx - 8, by - 26, 1.6, '#6a4626'); g.line(cx + 10, by, cx + 8, by - 26, 1.6, '#6a4626');
+    const a0 = f ? 0.4 : 0; g.ell(cx, by - 14, 11, 11, '#5a3e22'); g.ell(cx, by - 14, 9, 9, '#14110d');
+    for (let k = 0; k < 8; k++) { const a = a0 + k * Math.PI / 4; g.line(cx, by - 14, cx + Math.cos(a) * 9, by - 14 + Math.sin(a) * 9, 1, '#a07a48'); g.box(cx + Math.cos(a) * 10 - 1.5, by - 14 + Math.sin(a) * 10 - 1.5, 3, 3, '#8a6038'); }
+    g.ell(cx, by - 14, 2, 2, '#4a5058', true);
+    g.box(cx + 6, by - 27, 9, 2.4, '#8a8274', 'h'); g.line(cx + 14, by - 25, cx + 14, by - 20, 1.6, '#5aa0d0'); if (f) g.dot(cx + 14, by - 19, '#c8e8f8');
+    g.ell(cx, by - 1, 9, 2.2, '#3a6a8a');
+  } else if (t === 'puits') {
+    // puits maçonné : margelle ronde, deux montants, treuil et seau
+    g.ell(cx, by - 4, 8, 4, '#7a766c'); g.box(cx - 8, by - 10, 16, 6, '#9a968a', 'cyl'); g.ell(cx, by - 10, 8, 3, '#b0aa9c'); g.ell(cx, by - 10, 6, 2, '#1e3a4e');
+    g.line(cx - 7, by - 10, cx - 7, by - 24, 1.6, '#6a4626'); g.line(cx + 7, by - 10, cx + 7, by - 24, 1.6, '#6a4626'); g.line(cx - 8, by - 23, cx + 8, by - 23, 2, '#7a5230');
+    g.poly([cx - 10, by - 24, cx, by - 30, cx + 10, by - 24], '#a8603a');
+    const sy = f ? by - 20 : by - 14; g.line(cx, by - 23, cx, sy, 0.6, '#d8c090'); g.box(cx - 2, sy, 4, 3, '#8a6038');
+  } else if (t === 'aqueduc') {
+    // pile d'aqueduc : pilier de moellons, chapiteau et rigole bleue au sommet (les arches sont dessinées entre les piles)
+    g.box(cx - 5, by - 30, 10, 29, '#a8a090', 'cyl'); for (let y = by - 27; y < by; y += 4) g.line(cx - 5, y, cx + 5, y, 0.5, '#7a7468');
+    g.box(cx - 8, by - 33, 16, 4, '#c4bcac', 'h'); g.box(cx - 6, by - 34, 12, 1.6, f ? '#6ab8e0' : '#4a88b0');
+  } else if (t === 'meule') {
+    // meule : grosse pierre ronde sur sa table, tirée par un âne qui tourne
+    g.ell(cx, by - 4, 11, 4.5, '#6a665c'); g.ell(cx, by - 6, 9, 3.5, '#9a968a');
+    g.box(cx - 3, by - 16, 6, 10, '#8a867a', 'cyl'); g.ell(cx, by - 16, 3, 1.2, '#b0aa9c');
+    const ax = f ? cx + 8 : cx - 8; g.line(cx, by - 12, ax, by - 9, 1.2, '#7a5230');
+    g.ell(ax, by - 8, 4, 2.6, '#8a7e70', true); g.ell(ax + (f ? 3 : -3), by - 10, 1.8, 1.6, '#7a6e60'); g.line(ax - 2, by - 6, ax - 2, by - 3, 1, '#5a5048'); g.line(ax + 2, by - 6, ax + 2, by - 3, 1, '#5a5048');
+    g.ell(cx + 3, by - 5, 2, 1, '#e8e0c8');
+  } else if (t === 'chaufour') {
+    // four à chaux : tour de pierre trapue, gueule rougeoyante, tas de chaux blanche
+    g.poly([cx - 11, by - 1, cx - 8, by - 22, cx + 8, by - 22, cx + 11, by - 1], '#8e887c'); for (let k = 0; k < 5; k++) g.line(cx - 10 + k * 0.6, by - 4 - k * 4, cx + 10 - k * 0.6, by - 4 - k * 4, 0.5, '#5e584e');
+    g.ell(cx, by - 22, 8, 2, '#2a1a10'); if (f) g.ell(cx, by - 22, 5, 1, '#ffb040');
+    g.ell(cx - 2, by - 6, 3.6, 3, '#1a0c06'); g.ell(cx - 2, by - 5, 2.4, 1.6, f ? '#ffd060' : '#c05a20');
+    g.ell(cx + 10, by - 2, 4, 2.4, '#e8e4d8', true);
+    if (f) for (let k = 0; k < 2; k++) g.ell(cx + k * 2, by - 26 - k * 4, 2.4 + k, 1.8 + k * 0.5, '#c8c4bc', false, 0);
   } else if (t === 'affinerie') {
     // affinage : foyer de pierre et gros marteau à manche (martinet) qui frappe la loupe
     g.box(cx - 13, by - 12, 11, 11, '#7a7064', 'cyl'); g.ell(cx - 7.5, by - 12, 4, 1.4, f ? '#ffb040' : '#c05a20');
@@ -521,7 +559,9 @@ export function pathSprite(level: number, shape: 's' | 'l' | 'r' = 's', frame = 
   if (level >= 2) for (let k = 0; k < 16; k += 3) { // bordure de galets
     for (const [x, y] of shape === 's' ? [[k, 2], [k + 1, 13]] : [[k, shape === 'l' ? 15 - k : k]]) if (x < 16 && y < 16 && !inside(x, y)) g.dot(x, y, '#9a9488');
   }
-  if (level >= 5) { // chaussée pavée : pavés serrés et bordures de moellons
+  if (level >= 6) { // voie dallée : grandes dalles rectangulaires jointes au mortier, bordures blanches
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (inside(x, y)) { const j = (x % 6 === 0) || (y % 5 === 0); g.set(x, y, hex(j ? '#c8c4b8' : '#8a8478'), 0.92 + 0.12 * hash(x >> 2, y >> 2, 17)); }
+  } else if (level >= 5) { // chaussée pavée : pavés serrés et bordures de moellons
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (inside(x, y)) { const px = (x + (y >> 1) % 2 * 1) % 3, py = y % 2; g.set(x, y, hex(px === 0 || py === 0 ? '#5e5a52' : '#8e887c'), 0.9 + 0.15 * hash(x >> 1, y >> 1, 13)); }
   } else if (level >= 4) { // dalles jointes
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (inside(x, y) && (shape === 's' ? (x % 5 === 0 || y === 7) : hash(x >> 2, y >> 2, 11) < 0.25 && (x + y) % 4 === 0)) g.set(x, y, hex('#6e6a60'), 0.9);
@@ -805,6 +845,7 @@ export function placeSprite(id: string): HTMLCanvasElement {
  * f = 1 quand il travaille.
  */
 export function bigSprite(t: BuildingId, f: number): HTMLCanvasElement {
+  if (t === 'champ') return fieldSprite(f);
   const g = new Spr(48, 60), cx = 24, by = 57;
   g.shadow(cx + 6, by, 22, 6, 0.38);
   if (t === 'hautfourneau') {
@@ -829,6 +870,14 @@ export function bigSprite(t: BuildingId, f: number): HTMLCanvasElement {
     for (let k = 0; k < 4; k++) g.box(4 + k * 0.6, by - 4 - k * 1.8, 14, 1.8, k % 2 ? '#c89a60' : '#b0844c');
     logs(g, 40, by - 2, 3);
     if (f) for (let k = 0; k < 3; k++) g.dot(sx - 2 + k * 2, by - 11 + (k % 2), '#e8d0a0');
+  } else if (t === 'boulangerie') {
+    // boulangerie : maison de briques, four à pain bombé sur le côté, pains sur l'étal, fumée
+    g.box(4, by - 24, 26, 24, '#b05a3a', 'h'); for (let y = by - 21; y < by; y += 3) g.line(4, y, 30, y, 0.5, '#7a3a24');
+    g.poly([1, by - 23, 17, by - 36, 33, by - 23], '#a8603a'); g.box(13, by - 12, 8, 12, '#2a1a10');
+    g.ell(38, by - 9, 9, 9, '#a05a3a', true, 0.1); g.ell(38, by - 5, 4, 3.4, '#1a0c06'); g.ell(38, by - 4, 2.8, 2, f ? '#ffb040' : '#c05a20');
+    g.box(34, by - 22, 4, 8, '#8a5638', 'cyl');
+    g.box(4, by - 4, 10, 3, '#8a6038', 'h'); for (let k = 0; k < 3; k++) g.ell(6 + k * 3, by - 5, 1.6, 1.1, '#d09048', true);
+    if (f) for (let k = 0; k < 3; k++) g.ell(36 + k, by - 25 - k * 4, 2 + k * 0.7, 1.6 + k * 0.4, '#b4aea6', false, 0);
   } else if (t === 'entrepot') {
     // halle de charpente : murs de planches clouées sur soubassement de pierre, toit de tuiles, grandes portes
     g.box(4, by - 8, 40, 8, '#8a8274', 'h');
@@ -882,9 +931,69 @@ export function shapeSprite(t: BuildingId, cells: [number, number][], w: number,
         g.ell(x + 2, y - 8, 4, 2, '#5a5a5e'); const hy = f ? y - 10 : y - 15; g.line(x + 7, y - 4, x + 3, hy, 1.2, '#7a5230'); g.box(x + 1, hy - 1.5, 4, 2.4, '#6a7078');
       }
     }
+  } else if (t === 'briqueterie') {
+    // moules à briques, séchoir couvert, four : la brique avance vers la sortie
+    const ord = [...cells].sort((a, b) => Math.hypot(b[0] - out[0], b[1] - out[1]) - Math.hypot(a[0] - out[0], a[1] - out[1]));
+    ord.forEach(([i, j], k) => {
+      const [x, y] = C(i, j);
+      if (k === 0) { g.box(x - 6, y - 4, 12, 6, '#a05a3a', 'h'); for (let q = 0; q < 3; q++) g.box(x - 5 + q * 3.6, y - 3, 3, 4, '#5a2a1a'); g.ell(x + 3, y - 8, 3, 2, '#6a5a3e'); }
+      else if (k === ord.length - 1) { g.ell(x, y - 6, 7, 7, '#a05a3a', true, 0.1); g.ell(x, y - 2, 3, 2.4, '#1a0c06'); g.ell(x, y - 1.5, 2, 1.2, f ? '#ffb040' : '#c05a20'); g.box(x + 3, y - 18, 3, 6, '#8a5638', 'cyl'); }
+      else { for (const sx of [-6, 6]) g.line(x + sx, y + 3, x + sx, y - 12, 1.2, '#6a4626'); g.box(x - 8, y - 14, 16, 2.4, '#b8925a', 'h'); for (let q = 0; q < 4; q++) g.box(x - 6 + q * 3.2, y - 6 + (q % 2), 2.6, 4, q % 2 ? '#c06a48' : '#b05a3a'); }
+    });
+  } else if (t === 'gacheuse') {
+    // fosse à mortier : bacs de chaux et d'argile, fosse où l'on gâche (centre), seaux d'eau
+    for (const [i, j] of cells) {
+      const [x, y] = C(i, j);
+      if (i === out[0] && j === out[1]) { g.ell(x, y - 1, 7, 4.5, '#5a554c'); g.ell(x, y - 2, 6, 3.4, '#b0aca2'); const hx = f ? x + 3 : x - 3; g.line(hx, y - 2, hx + 3, y - 12, 1.2, '#7a5634'); }
+      else { g.box(x - 6, y - 6, 12, 8, '#8a6038', 'h'); g.box(x - 5, y - 6, 10, 2, (i + j) % 2 ? '#e8e4d8' : '#a85e3a'); }
+    }
+    g.box(ox + 6, oy - 4, 3, 4, '#6a4626'); g.box(ox + 6, oy - 5, 3, 1.2, '#5aa0d0');
+  } else if (t === 'fontaine') {
+    // fontaine en croix : quatre bassins autour d'une vasque, l'eau jaillit au centre
+    for (const [i, j] of cells) { const [x, y] = C(i, j); if (i === out[0] && j === out[1]) continue; g.box(x - 6, y - 4, 12, 8, '#b8b0a0', 'h'); g.box(x - 4.5, y - 3, 9, 5, f ? '#5ab0e0' : '#3a7aa8'); }
+    g.ell(ox, oy, 8, 5, '#c4bcac', true); g.ell(ox, oy - 1, 6, 3.4, f ? '#6ac0ec' : '#3a7aa8');
+    g.box(ox - 2, oy - 14, 4, 13, '#c4bcac', 'cyl'); g.ell(ox, oy - 14, 5, 2, '#d8d0c0');
+    if (f) for (let k = 0; k < 5; k++) { const a = k * 1.26; g.dot(ox + Math.cos(a) * 4, oy - 16 - Math.abs(Math.sin(a)) * 3, '#c8ecff'); }
   }
   void dir;
   return g.canvas();
+}
+/** Champ irrigué (3 × 3 cases, 64 × 64) : sillons de blé et rigoles ; f = 1 quand il pousse (épis mûrs). */
+function fieldSprite(f: number): HTMLCanvasElement {
+  const g = new Spr(64, 64), by = 61;
+  g.box(8, by - 49, 48, 48, '#6a5232', 'flat');
+  for (let r = 0; r < 6; r++) { const y = by - 46 + r * 8; g.box(9, y, 46, 4, '#5a4428', 'h');
+    for (let x = 11; x < 54; x += 3) { const h = f ? 6 : 3.5; g.line(x, y + 3, x + 0.4, y + 3 - h, 1, f ? '#c8a030' : '#6a8a3a'); if (f) g.dot(x + 0.4, y + 3 - h, '#e8c858'); } }
+  for (const y of [by - 33, by - 17]) g.line(8, y, 56, y, 1.4, '#4a88b0');
+  g.box(6, by - 50, 52, 1.4, '#8a6a44'); g.box(6, by - 2, 52, 1.4, '#8a6a44');
+  for (const x of [6, 56]) g.line(x, by - 50, x, by - 1, 1.2, '#7a5634');
+  return g.canvas();
+}
+/** Grand Aqueduc (chantier 5 × 2 cases, 96 × 62) : p = 0 à 8, des piles aux arches portant l'eau. */
+export function aqueducSiteSprite(p: number): HTMLCanvasElement {
+  const g = new Spr(96, 62), by = 59;
+  g.shadow(54, by, 44, 6, 0.35);
+  g.box(6, by - 6, 84, 6, '#6e685c', 'h');
+  const piles = Math.min(6, Math.max(1, Math.ceil(p * 6 / 5)));
+  for (let k = 0; k < piles; k++) { const x = 8 + k * 16, h = p >= 5 ? 40 : 14 + p * 5; g.box(x, by - 6 - h, 8, h, '#b05a3a', 'cyl'); for (let y = by - 8; y > by - 6 - h; y -= 3) g.line(x, y, x + 8, y, 0.5, '#7a3a24'); }
+  if (p >= 6) for (let k = 0; k < 5; k++) { const x = 16 + k * 16; g.box(x, by - 46, 8, 10, '#b05a3a'); g.ell(x + 4, by - 36, 4.5, 6, '#1a1612'); }
+  if (p >= 7) { g.box(6, by - 50, 84, 5, '#c4bcac', 'h'); g.box(8, by - 51, 80, 1.6, p >= 8 ? '#6ab8e0' : '#4a6a7a'); }
+  if (p >= 8) for (let k = 0; k < 4; k++) g.dot(14 + k * 22, by - 51, '#e0f4ff', 1.3);
+  if (p < 8) { for (const x of [4, 92]) g.line(x, by, x, by - 46, 1.4, '#8a6038'); g.line(4, by - 22, 92, by - 22, 1, '#a07a48'); g.line(4, by - 40, 92, by - 40, 1, '#a07a48'); }
+  return g.canvas();
+}
+/** Canal (une case, 16 × 16, posé à plat) : rigole de pierre qui rejoint ses voisins (masque 4 bits est, sud, ouest, nord). */
+export function canalSprite(mask: number, wet: boolean, frame: number): HTMLCanvasElement {
+  const g = new Spr(16, 16), arm = (k: number) => (mask >> k) & 1;
+  const inside = (x: number, y: number, r: number) => {
+    if (Math.abs(x - 7.5) <= r && Math.abs(y - 7.5) <= r) return true;
+    return (arm(0) && x > 7.5 && Math.abs(y - 7.5) <= r) || (arm(2) && x < 7.5 && Math.abs(y - 7.5) <= r) || (arm(1) && y > 7.5 && Math.abs(x - 7.5) <= r) || (arm(3) && y < 7.5 && Math.abs(x - 7.5) <= r);
+  };
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    if (inside(x, y, 2.6)) { const ripple = wet && ((x + y + frame * 2) % 6 === 0); g.set(x, y, hex(wet ? (ripple ? '#8ad0f0' : '#3a7aa8') : '#5a4a36'), 0.95 + 0.1 * hash(x, y, 21)); }
+    else if (inside(x, y, 4.6)) g.set(x, y, hex('#9a948a'), 0.85 + 0.2 * hash(x, y, 22));
+  }
+  return g.canvas(false);
 }
 /** Remparts (3 × 3 tuiles, 64 × 64) : p = 0 à 8, des fondations à la muraille crénelée avec sa porte et ses tours. */
 export function rempartsSprite(p: number): HTMLCanvasElement {
@@ -929,6 +1038,16 @@ export function houseSprite(t: 'hutte' | 'maison', look: number, frame: number):
     return g.canvas();
   }
   const g = new Spr(64, 64), cx = 32, by = 61, stone = look >= 2;
+  if (look >= 4) {
+    // insula : immeuble de briques à trois étages, boutiques au rez-de-chaussée, toit de tuiles
+    g.shadow(cx + 6, by, 28, 7, 0.35);
+    g.box(5, by - 44, 54, 44, '#b05a3a', 'h'); for (let y = by - 41; y < by; y += 3) g.line(5, y, 59, y, 0.5, '#7a3a24');
+    for (const y of [by - 30, by - 16]) g.box(4, y, 56, 2, '#c4bcac');
+    g.poly([1, by - 43, cx, by - 60, 63, by - 43], '#9a5636');
+    for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) { const x = 9 + k * 8.5, y = by - 40 + r * 14; g.box(x, y, 4.5, 7, '#2a1a10'); if (frame && (k + r) % 2) g.dot(x + 2, y + 3, '#f0c060'); }
+    for (let k = 0; k < 4; k++) { const x = 8 + k * 13; g.box(x, by - 12, 9, 12, '#3a2414'); g.box(x - 1, by - 14, 11, 2, k % 2 ? '#c83a2a' : '#e8c050'); }
+    return g.canvas();
+  }
   if (look >= 3) {
     // maison de pierre : deux étages de moellons, colombages cloués, toit de tuiles, cheminée
     g.shadow(cx + 6, by, 28, 7, 0.35);

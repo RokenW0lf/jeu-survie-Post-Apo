@@ -1,11 +1,13 @@
 /**
  * Données du jeu : objets, ressources de la carte, bâtiments, recettes, grand projet, arbre du savoir, lieux à découvrir.
- * Âges jouables : la préhistoire (le Feu sacré), le bronze (la Grande Forge) et le fer (la Cité fortifiée).
+ * Âges jouables : la préhistoire (le Feu sacré), le bronze (la Grande Forge), le fer (la Cité fortifiée) et les empires
+ * (le Grand Aqueduc, avec l'eau qui coule dans les canaux).
  */
 
 export type ItemId = 'bois' | 'pierre' | 'silex' | 'baies' | 'fibres' | 'argile' | 'outil' | 'corde' | 'poterie'
   | 'cuivre' | 'etain' | 'charbon' | 'bronze' | 'outilb'
-  | 'fer' | 'loupe' | 'barre' | 'clous' | 'outilf' | 'planche' | 'moellon' | 'roue';
+  | 'fer' | 'loupe' | 'barre' | 'clous' | 'outilf' | 'planche' | 'moellon' | 'roue'
+  | 'ble' | 'farine' | 'pain' | 'chaux' | 'brique' | 'mortier';
 export interface ItemDef { id: ItemId; name: string; color: string }
 export const ITEMS: Record<ItemId, ItemDef> = {
   bois: { id: 'bois', name: 'Bois', color: '#8a6440' },
@@ -30,8 +32,14 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   planche: { id: 'planche', name: 'Planche', color: '#c89a60' },
   moellon: { id: 'moellon', name: 'Moellon', color: '#a8a090' },
   roue: { id: 'roue', name: 'Roue cerclée', color: '#8a6038' },
+  ble: { id: 'ble', name: 'Blé', color: '#d8b040' },
+  farine: { id: 'farine', name: 'Farine', color: '#e8e0c8' },
+  pain: { id: 'pain', name: 'Pain', color: '#c08040' },
+  chaux: { id: 'chaux', name: 'Chaux', color: '#e8e4d8' },
+  brique: { id: 'brique', name: 'Brique', color: '#b05a3a' },
+  mortier: { id: 'mortier', name: 'Mortier', color: '#a8a49a' },
 };
-export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue'];
+export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier'];
 
 /** Ressources posées sur la carte (inépuisables) : récolte à la main ou par un bâtiment. */
 export type NodeId = 'arbre' | 'rocher' | 'silex' | 'buisson' | 'herbes' | 'argile' | 'vcuivre' | 'vetain' | 'vfer';
@@ -59,7 +67,8 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'mine' | 'mine2' | 'charbonniere' | 'fonderie' | 'fonderie2' | 'forge' | 'route' | 'grandeforge'
   | 'hutte' | 'maison' | 'grandemaison' | 'ruine'
   | 'basfourneau' | 'hautfourneau' | 'affinerie' | 'taillanderie' | 'clouterie' | 'scierie' | 'taillerie' | 'chaussee' | 'pontpierre' | 'entrepot' | 'maisonpierre' | 'remparts'
-  | 'corderie' | 'charronnerie';
+  | 'corderie' | 'charronnerie'
+  | 'noria' | 'puits' | 'canal' | 'aqueduc' | 'champ' | 'meule' | 'boulangerie' | 'chaufour' | 'briqueterie' | 'gacheuse' | 'fontaine' | 'voie' | 'insula' | 'grandaqueduc';
 export type Category = 'recolte' | 'transport' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -69,7 +78,8 @@ export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
 ];
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
-  kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site' | 'house' | 'ruin';
+  kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site' | 'house' | 'ruin'
+    | 'canal' | 'well' | 'fountain';
   /** Logement : nombre de villageois qu'il abrite. */
   housing?: number;
   /** Se règle sur une ressource (sortie du camp, trieur). */
@@ -101,6 +111,12 @@ export interface BuildingDef {
    * et refroidit dès qu'il s'arrête (matières qui manquent, sortie bouchée) : il faut le nourrir sans interruption.
    */
   heat?: number;
+  /**
+   * L'eau (âge des empires) : `waterOut` = ce qu'une source (noria, puits) donne par seconde, `water` = ce qu'un bâtiment
+   * demande. Les canaux relient sources et bâtiments en réseaux ; dans un réseau, si la demande dépasse ce que donnent
+   * les sources, tous les bâtiments qui boivent ralentissent d'autant. `nearWater` : doit toucher l'eau (noria).
+   */
+  waterOut?: number; water?: number; nearWater?: boolean;
   /** Découverte du savoir qui le débloque (aucune = connu dès le début). */
   tech?: TechId;
 }
@@ -157,11 +173,27 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   maisonpierre: B({ id: 'maisonpierre', name: 'Maison de pierre', desc: 'Murs de moellons et charpente clouée : abrite 24 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { moellon: 220, planche: 160, clous: 80 }, cat: 'clan', kind: 'house', size: 3, housing: 24, family: 'maison', tier: 3, look: 3, build: 40, tech: 'maisonspierre' }),
   corderie: B({ id: 'corderie', name: 'Corderie', desc: 'Une longue allée où l\'on file et tord la corde en marchant : 2 fibres → 1 corde, bien plus vite qu\'au tresseur. En ligne sur 4 cases : la corde sort au bout.', cost: { planche: 60, bois: 80, barre: 6 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], recipe: { inputs: { fibres: 2 }, output: 'corde', n: 1, seconds: 1.5 }, build: 18, tech: 'corderie' }),
   charronnerie: B({ id: 'charronnerie', name: 'Charronnerie', desc: 'Le charron assemble moyeu, rayons et jante, puis le forgeron cercle la roue de fer : 2 planches + 1 barre + 2 clous + 1 corde → 1 roue cerclée. En L sur 3 cases.', cost: { planche: 80, moellon: 40, barre: 20 }, cat: 'ateliers', kind: 'machine', shape: ['XO', 'X.'], recipe: { inputs: { planche: 2, barre: 1, clous: 2, corde: 1 }, output: 'roue', n: 1, seconds: 8 }, build: 22, tech: 'charron' }),
+  // ---- âge des empires : l'eau
+  noria: B({ id: 'noria', name: 'Noria', desc: 'Une grande roue à godets au bord de l\'eau : elle monte 4 d\'eau par seconde dans les canaux. À poser contre l\'eau.', cost: { planche: 40, barre: 6, clous: 20 }, cat: 'recolte', kind: 'well', waterOut: 4, nearWater: true, build: 14, tech: 'irrigation' }),
+  puits: B({ id: 'puits', name: 'Puits', desc: 'Un puits maçonné, n\'importe où : 1 d\'eau par seconde, pour un réseau loin de la rivière.', cost: { moellon: 30, corde: 10 }, cat: 'recolte', kind: 'well', waterOut: 1, build: 10, tech: 'puits' }),
+  canal: B({ id: 'canal', name: 'Canal', desc: 'Une rigole de pierre. Les canaux qui se touchent forment un réseau : l\'eau des sources y va à tous les bâtiments qui boivent et qui les touchent. On ne marche pas dessus (pas d\'objets).', cost: { pierre: 2, argile: 1 }, cat: 'transport', kind: 'canal', build: 0.8, tech: 'irrigation' }),
+  aqueduc: B({ id: 'aqueduc', name: 'Pile d\'aqueduc', desc: 'Une arche porte l\'eau par-dessus tout : deux piles alignées, jusqu\'à 6 cases l\'une de l\'autre, se relient. Elles touchent aussi les canaux à leur pied.', cost: { moellon: 8, mortier: 4 }, cat: 'transport', kind: 'canal', range: 6, build: 6, tech: 'aqueducs' }),
+  champ: B({ id: 'champ', name: 'Champ irrigué', desc: 'Du blé qui pousse tout seul s\'il est arrosé : 1 blé toutes les 5 s, avec 1 d\'eau par seconde (sans eau, presque rien). (3 × 3 cases)', cost: { bois: 40, outilf: 4 }, cat: 'recolte', kind: 'machine', size: 3, water: 1, recipe: { inputs: {}, output: 'ble', n: 1, seconds: 5 }, build: 12, tech: 'irrigation' }),
+  meule: B({ id: 'meule', name: 'Meule à grain', desc: 'Un âne tourne la meule : 2 blé → 1 farine.', cost: { pierre: 80, planche: 20, corde: 10 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { ble: 2 }, output: 'farine', n: 1, seconds: 4 }, build: 12, tech: 'meunerie' }),
+  boulangerie: B({ id: 'boulangerie', name: 'Boulangerie', desc: 'Pétrin et four à pain : 1 farine + 1 bois → 1 pain, avec un peu d\'eau (0,5/s). Un pain nourrit un villageois trois repas. (2 × 2 cases)', cost: { brique: 80, planche: 40, barre: 10 }, cat: 'ateliers', kind: 'machine', size: 2, water: 0.5, recipe: { inputs: { farine: 1, bois: 1 }, output: 'pain', n: 1, seconds: 5 }, build: 20, tech: 'boulangerie' }),
+  chaufour: B({ id: 'chaufour', name: 'Four à chaux', desc: 'On cuit la pierre calcaire jusqu\'à la chaux : 2 pierre + 1 charbon → 1 chaux. Il doit chauffer (30 s), comme un fourneau.', cost: { moellon: 50, argile: 40, barre: 4 }, cat: 'ateliers', kind: 'machine', heat: 30, recipe: { inputs: { pierre: 2, charbon: 1 }, output: 'chaux', n: 1, seconds: 5 }, build: 16, tech: 'chaux' }),
+  briqueterie: B({ id: 'briqueterie', name: 'Briqueterie', desc: 'Moules, séchoir et four en ligne sur 3 cases : 2 argile → 1 brique, avec un peu d\'eau (0,5/s). La brique sort au bout.', cost: { planche: 50, moellon: 30, outilf: 6 }, cat: 'ateliers', kind: 'machine', shape: ['XXO'], water: 0.5, recipe: { inputs: { argile: 2 }, output: 'brique', n: 1, seconds: 3 }, build: 18, tech: 'briques' }),
+  gacheuse: B({ id: 'gacheuse', name: 'Fosse à mortier', desc: 'On gâche la chaux, l\'argile et l\'eau en T sur 4 cases : 1 chaux + 1 argile → 1 mortier, avec 1 d\'eau par seconde.', cost: { moellon: 40, planche: 30, outilf: 4 }, cat: 'ateliers', kind: 'machine', shape: ['X.', 'XO', 'X.'], water: 1, recipe: { inputs: { chaux: 1, argile: 1 }, output: 'mortier', n: 1, seconds: 3 }, build: 16, tech: 'mortier' }),
+  fontaine: B({ id: 'fontaine', name: 'Fontaine publique', desc: 'Une fontaine en croix au cœur du village : arrosée (1 d\'eau/s), elle attire des familles (+8 logements) et les naissances vont 30 % plus vite.', cost: { moellon: 60, mortier: 30, brique: 30 }, cat: 'clan', kind: 'fountain', shape: ['.X.', 'XOX', '.X.'], water: 1, build: 20, tech: 'fontaines' }),
+  voie: B({ id: 'voie', name: 'Voie dallée', desc: 'Une voie bâtie sur un lit de mortier : 7,5 cases par seconde. Se pose par-dessus un sentier.', cost: { moellon: 1, mortier: 1 }, cat: 'transport', kind: 'path', speed: 7.5, family: 'sentier', tier: 6, look: 6, build: 1.6, tech: 'voies' }),
+  insula: B({ id: 'insula', name: 'Insula', desc: 'Un immeuble de briques à étages : abrite 40 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { brique: 400, mortier: 200, planche: 150 }, cat: 'clan', kind: 'house', size: 3, housing: 40, family: 'maison', tier: 4, look: 4, build: 50, tech: 'insulae' }),
+  grandaqueduc: B({ id: 'grandaqueduc', name: 'Grand Aqueduc', desc: 'Le chantier du grand projet de l\'âge des empires : des arches sur 5 × 2 cases. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', shape: ['XXXXX', 'XXXXX'], build: 0 }),
   remparts: B({ id: 'remparts', name: 'Remparts', desc: 'Le chantier du grand projet de l\'âge du fer : les murailles de la cité. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
   cercle: B({ id: 'cercle', name: 'Cercle de pierres', desc: 'Le chantier du grand projet. Il se remplit seulement par des sentiers : amène-lui ce qu\'il demande.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
 };
 export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', 'carriere2', 'cueilleur', 'cueilleur2', 'glaisiere', 'sentier', 'sentier2', 'sentier3', 'porte', 'carrefour', 'croisement', 'trieur', 'pont', 'reserve', 'taille', 'taille2', 'tresseur', 'four', 'hutte', 'maison', 'grandemaison', 'grenier', 'grenier2', 'cercle', 'mine', 'mine2', 'charbonniere', 'fonderie', 'fonderie2', 'forge', 'route', 'grandeforge',
-  'basfourneau', 'hautfourneau', 'affinerie', 'scierie', 'taillerie', 'taillanderie', 'clouterie', 'corderie', 'charronnerie', 'chaussee', 'pontpierre', 'entrepot', 'maisonpierre', 'remparts'];
+  'basfourneau', 'hautfourneau', 'affinerie', 'scierie', 'taillerie', 'taillanderie', 'clouterie', 'corderie', 'charronnerie', 'chaussee', 'pontpierre', 'entrepot', 'maisonpierre', 'remparts',
+  'noria', 'puits', 'canal', 'aqueduc', 'champ', 'meule', 'boulangerie', 'chaufour', 'briqueterie', 'gacheuse', 'fontaine', 'voie', 'insula', 'grandaqueduc'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
 export interface Foot { cells: [number, number][]; w: number; h: number; out: [number, number] }
@@ -193,7 +225,7 @@ export const RESERVE_CAP = 30;  // objets dans une réserve
  * (par le chef) sert donc d'avant-poste. Le chef, lui, construit partout où il voit.
  */
 export const BUILDER_RANGE = 30;
-export const POP = { start: 2, eatEvery: 60, birthEvery: 90, birthCost: 20, starve: 300, food: 'baies' as const };
+export const POP = { start: 2, eatEvery: 60, birthEvery: 90, birthCost: 20, starve: 300, food: 'baies' as const, bread: 'pain' as const, breadMeals: 3 };
 /**
  * Le camp grandit avec les âges : on l'agrandit en le touchant, quand ses prérequis sont remplis (étape du grand
  * projet, découvertes, ressources). Chaque niveau élargit le territoire (où l'on peut construire et où le chef
@@ -206,6 +238,7 @@ export const CAMP_LEVELS: CampLevel[] = [
   { name: 'Village', radius: 80, base: 600, housing: 7, project: 0, stage: 3, tech: ['grenier', 'fibres'], cost: { bois: 400, pierre: 300, outil: 60, corde: 30 }, work: 90 },
   { name: 'Bourg', radius: 90, base: 1200, housing: 10, project: 1, stage: 1, tech: ['fonte'], cost: { bois: 800, pierre: 600, bronze: 40, poterie: 40 }, work: 150 },
   { name: 'Cité', radius: 100, base: 2500, housing: 16, project: 2, stage: 1, tech: ['affinage', 'scie'], cost: { moellon: 300, planche: 300, barre: 80, outilb: 100 }, work: 240 },
+  { name: 'Ville', radius: 110, base: 5000, housing: 24, project: 3, stage: 1, tech: ['briques', 'meunerie'], cost: { brique: 500, chaux: 200, ble: 600, roue: 40 }, work: 320 },
 ];
 
 /** Grand projet de l'âge : étapes de livraison au camp, ou chantier à remplir par des sentiers. */
@@ -253,9 +286,22 @@ export const PROJECTS: Project[] = [{
     { title: 'Lever les remparts', story: 'Autour du bourg, une muraille de moellons, des portes cloutées et des tours. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
       site: { building: 'remparts', need: { moellon: 900, barre: 200, planche: 400, clous: 400 } }, unlocks: 'Rang 13 du savoir' },
     { title: 'La porte de fer', story: 'Pour couronner la cité, une porte bardée de fer et une armurerie pleine d\'outils pour chaque métier.',
-      deliver: { outilf: 300, clous: 800, barre: 400, roue: 120 }, unlocks: 'L\'âge des empires (bientôt)' },
+      deliver: { outilf: 300, clous: 800, barre: 400, roue: 120 }, unlocks: 'L\'âge des empires' },
   ],
   done: 'Les remparts de la Cité dominent la vallée. Au-delà des montagnes, des empires se lèvent : leurs aqueducs t\'attendent.',
+}, {
+  id: 'aqueduc', age: 'Âge des empires', name: 'Le Grand Aqueduc',
+  stages: [
+    { title: 'Faire couler l\'eau', story: 'Les empires ont dompté l\'eau : des norias la montent de la rivière, des canaux la portent jusqu\'aux champs. Arrose les champs de blé, et cuis la pierre en chaux.',
+      deliver: { ble: 500, chaux: 200, roue: 60 }, unlocks: 'Rang 19 du savoir (meules, briques, aqueducs)' },
+    { title: 'Le pain et la brique', story: 'Une ville se nourrit de pain et se bâtit en briques. Meules à grain, briqueteries : la ville s\'organise.',
+      deliver: { brique: 400, farine: 300, planche: 400 }, unlocks: 'Rang 20 du savoir, chantier du Grand Aqueduc' },
+    { title: 'Lever le Grand Aqueduc', story: 'Une file d\'arches de briques et de mortier, longue de cinq cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
+      site: { building: 'grandaqueduc', need: { brique: 1500, mortier: 600, moellon: 800, barre: 200 } }, unlocks: 'Rang 21 du savoir' },
+    { title: 'Le pain pour tous', story: 'L\'eau coule au cœur de la ville. Pour fêter l\'aqueduc, la ville distribue le pain et bâtit un forum de briques.',
+      deliver: { pain: 1500, brique: 800, outilf: 300 }, unlocks: 'Le Moyen Âge (bientôt)' },
+  ],
+  done: 'L\'eau de la montagne coule jusqu\'aux fontaines de la ville. Les empires passent ; viendront les moulins et les cathédrales du Moyen Âge.',
 }];
 
 // ------------------------------------------------------------------------------------------------ savoir du clan
@@ -272,6 +318,8 @@ export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | '
   | 'chantier1' | 'chantier2' | 'chariots' | 'rouleaux'
   | 'fourneau' | 'scie' | 'moellons' | 'etriers' | 'affinage' | 'chaussees' | 'charpente' | 'chantier3' | 'taillanderie' | 'clous'
   | 'pontspierre' | 'maisonspierre' | 'cartes' | 'hautfourneau' | 'chariots2' | 'conserves' | 'corderie' | 'charron'
+  | 'irrigation' | 'puits' | 'chaux' | 'char' | 'meunerie' | 'briques' | 'aqueducs' | 'chantier4' | 'boulangerie' | 'mortier' | 'voies' | 'fontaines'
+  | 'insulae' | 'annone' | 'chariots3'
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
 /** Ce qu'une découverte apporte au chef : vitesse (+%), vue (+cases), eau profonde, cheval. */
@@ -341,6 +389,22 @@ export const TECHS: TechDef[] = [
   { id: 'hautfourneau', name: 'Le haut fourneau', desc: 'Débloque le Haut fourneau : trois fois plus de loupes, mais long à chauffer.', branch: 'ateliers', rank: 13, cost: { barre: 900, moellon: 2000, outilf: 200 }, req: ['affinage', 'taillanderie'] },
   { id: 'chariots2', name: 'Charrettes ferrées', desc: 'Roues cerclées de fer : les bâtisseurs vont 30 cases plus loin et marchent 50 % plus vite.', branch: 'clan', rank: 13, cost: { barre: 500, planche: 1200, clous: 600, roue: 150 }, req: ['chantier3', 'charron'], range: 30, walk: 0.5 },
   { id: 'conserves', name: 'Saloirs et fumoirs', desc: 'Le sel et la fumée gardent les vivres : chaque villageois mange encore 25 % de moins.', branch: 'clan', rank: 13, cost: { poterie: 2000, planche: 800, baies: 10000 }, req: ['maisonspierre'], eat: 0.25 },
+  // --- âge des empires (rangs 18 à 21)
+  { id: 'irrigation', name: 'L\'irrigation', desc: 'Débloque la Noria, le Canal et le Champ irrigué : l\'eau coule dans des réseaux.', branch: 'recolte', rank: 18, cost: { planche: 2000, barre: 400, roue: 80 }, req: ['scie', 'charron'] },
+  { id: 'puits', name: 'Les puits', desc: 'Débloque le Puits : de l\'eau partout, même loin de la rivière.', branch: 'recolte', rank: 18, cost: { moellon: 1500, corde: 1500 }, req: ['moellons'] },
+  { id: 'chaux', name: 'La chaux', desc: 'Débloque le Four à chaux.', branch: 'ateliers', rank: 18, cost: { moellon: 1500, charbon: 3000, argile: 1500 }, req: ['fourneau'] },
+  { id: 'char', name: 'Le char', desc: 'Ton chef mène un char léger : 30 % plus vite.', branch: 'chef', rank: 18, cost: { roue: 60, planche: 800, bronze: 600 }, req: ['etriers'], hero: { speed: 0.3 } },
+  { id: 'meunerie', name: 'La meule', desc: 'Débloque la Meule à grain (farine).', branch: 'ateliers', rank: 19, cost: { ble: 1500, pierre: 6000 }, req: ['irrigation'] },
+  { id: 'briques', name: 'Les briques', desc: 'Débloque la Briqueterie, en ligne sur 3 cases.', branch: 'ateliers', rank: 19, cost: { argile: 4000, planche: 1000, chaux: 300 }, req: ['chaux', 'irrigation'] },
+  { id: 'aqueducs', name: 'Les aqueducs', desc: 'Débloque la Pile d\'aqueduc : l\'eau passe par-dessus tout, jusqu\'à 6 cases.', branch: 'transport', rank: 19, cost: { moellon: 3000, chaux: 500, barre: 400 }, req: ['irrigation', 'pontspierre'] },
+  { id: 'chantier4', name: 'Les ingénieurs', desc: 'Les bâtisseurs travaillent encore 50 % plus vite.', branch: 'clan', rank: 19, cost: { planche: 2000, roue: 150, chaux: 400 }, req: ['chantier3'], build: 0.5 },
+  { id: 'boulangerie', name: 'Le pain', desc: 'Débloque la Boulangerie : un pain vaut trois repas.', branch: 'ateliers', rank: 20, cost: { farine: 1500, brique: 800 }, req: ['meunerie', 'briques'] },
+  { id: 'mortier', name: 'Le mortier', desc: 'Débloque la Fosse à mortier, en T.', branch: 'ateliers', rank: 20, cost: { chaux: 1200, brique: 1000 }, req: ['briques'] },
+  { id: 'voies', name: 'Les voies dallées', desc: 'Débloque la Voie dallée (7,5 cases/s).', branch: 'transport', rank: 20, cost: { moellon: 4000, chaux: 800 }, req: ['chaussees', 'chaux'] },
+  { id: 'fontaines', name: 'Les fontaines', desc: 'Débloque la Fontaine publique, en croix.', branch: 'clan', rank: 20, cost: { brique: 1200, moellon: 2000, ble: 2000 }, req: ['aqueducs'] },
+  { id: 'insulae', name: 'Les insulae', desc: 'Débloque l\'Insula (40 villageois).', branch: 'clan', rank: 21, cost: { brique: 3000, mortier: 1500, pain: 1000 }, req: ['maisonspierre', 'mortier'] },
+  { id: 'annone', name: 'L\'annone', desc: 'Des greniers publics distribuent les vivres : chaque villageois mange encore 20 % de moins.', branch: 'clan', rank: 21, cost: { pain: 2000, brique: 1500 }, req: ['boulangerie', 'conserves'], eat: 0.2 },
+  { id: 'chariots3', name: 'Les relais de poste', desc: 'Les bâtisseurs vont 35 cases plus loin et marchent 50 % plus vite.', branch: 'clan', rank: 21, cost: { roue: 400, pain: 800, mortier: 600 }, req: ['chariots2', 'voies'], range: 35, walk: 0.5 },
   // --- âges à venir (visibles en « ? » : de quoi rêver)
   { id: 'voile', name: 'La voile', desc: 'Un bateau à voile pour ton chef : rapide sur l\'eau, et bientôt vers d\'autres rivages.', branch: 'chef', rank: 26, cost: {}, req: ['pirogue'] },
   { id: 'ballon', name: 'Le ballon', desc: 'Ton chef survole les montagnes en ballon.', branch: 'chef', rank: 42, cost: {}, req: ['voile'] },
@@ -352,14 +416,15 @@ export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [
 export const TECH_PARENT: Partial<Record<TechId, string>> = {
   pas1: 'root', cheval: 'pas2', regard2: 'regard1', pirogue: 'radeau',
   mines: 'pic', routes: 'rondins', etais: 'mines', charbon: 'four', fonte: 'charbon',
-  corderie: 'fibres', charron: 'affinage', fourneau: 'forge', scie: 'b:bucheron', moellons: 'etais', etriers: 'cheval', chaussees: 'routes', charpente: 'grenier2', chantier3: 'chariots',
+  corderie: 'fibres', charron: 'affinage', irrigation: 'charron', puits: 'moellons', chaux: 'fourneau', char: 'etriers', meunerie: 'irrigation', briques: 'chaux',
+  aqueducs: 'irrigation', chantier4: 'chantier3', boulangerie: 'meunerie', mortier: 'briques', voies: 'chaussees', fontaines: 'aqueducs', insulae: 'maisonspierre', annone: 'conserves', chariots3: 'chariots2', fourneau: 'forge', scie: 'b:bucheron', moellons: 'etais', etriers: 'cheval', chaussees: 'routes', charpente: 'grenier2', chantier3: 'chariots',
   pontspierre: 'ponts', maisonspierre: 'familles4', cartes: 'regard2', hautfourneau: 'affinage', chariots2: 'chantier3', conserves: 'maisonspierre',
   chemins: 'b:sentier', silex: 'b:carriere', familles: 'root', hache: 'b:bucheron', paniers: 'b:cueilleur', rondins: 'battu', familles3: 'familles2',
 };
 export const BRANCHES: { id: Branch; name: string }[] = [
   { id: 'transport', name: 'Transport' }, { id: 'recolte', name: 'Récolte' }, { id: 'ateliers', name: 'Ateliers' }, { id: 'clan', name: 'Clan' }, { id: 'chef', name: 'Chef' },
 ];
-export const RANKS = 13;
+export const RANKS = 21;
 /** Rangs de chaque âge : la préhistoire a les rangs 1 à 5, l'âge du bronze 6 à 9, puis 8 rangs par âge (le fer : 10 à 17). */
 export const AGE_RANKS = [{ first: 1, last: 5 }, { first: 6, last: 9 }, ...Array.from({ length: 16 }, (_, i) => ({ first: 10 + i * 8, last: 17 + i * 8 }))];
 export const AGE_NAMES = ['la préhistoire', 'l\'âge du bronze', 'l\'âge du fer', 'l\'âge des empires', 'le Moyen Âge', 'la Renaissance', 'l\'âge de la vapeur', 'l\'âge du pétrole', 'l\'âge de l\'électricité', 'l\'âge de l\'atome', 'l\'âge du numérique', 'l\'ère néo', 'l\'âge de l\'espace', 'l\'âge des planètes', 'l\'âge des étoiles', 'l\'âge galactique', 'l\'âge de l\'impossible', 'la Genèse'];

@@ -180,7 +180,7 @@ export class Ui {
   }
   private anyResearchable() { return TECHS.some(t => this.sim.canContribute(t.id)); }
   private renderPop() {
-    const s = this.sim.s, p = s.pop, food = s.stock.baies || 0, eat = p.n * this.sim.eatRate() * 60;
+    const s = this.sim.s, p = s.pop, food = this.sim.meals(), eat = p.n * this.sim.eatRate() * 60;
     const starving = food < 1, low = !starving && food < eat * 3;
     setHtml($('popChip'), `<b>👥 ${p.n}/${this.sim.housing()}</b><span class="${starving ? 'bad' : low ? 'warn2' : 'muted'}">${starving ? '⚠ faim' : `🍓 −${dec(eat)}/min`}</span>`);
     $('popChip').classList.toggle('hungry', starving);
@@ -257,7 +257,7 @@ export class Ui {
     let h = '';
     if (m.kind === 'build' && !s.hints.twoFingers) h = 'Tu dessines un schéma : rien n\'est construit avant « ▶ Construire ». Déplace la carte avec DEUX doigts (ou clic droit).';
     else if (this.scene.plan.length && !s.hints.planned) h = 'Quand le schéma te plaît, touche « ▶ Construire » : les bâtisseurs partent du camp.';
-    else if ((s.stock.baies || 0) < 1 && s.buildings.length > 4) h = 'Le village a faim ! Les villageois mangent des baies : pose un Abri de cueilleur sur des buissons et relie-le au camp.';
+    else if (this.sim.meals() < 1 && s.buildings.length > 4) h = 'Le village a faim ! Les villageois mangent des baies (ou du pain, à partir des empires) : pose un Abri de cueilleur sur des buissons et relie-le au camp.';
     else if (s.pop.n >= this.sim.housing() && !placed('hutte') && s.buildings.length > 6) h = 'Le village est plein : construis une Hutte d\'habitation (⛺ Clan) pour que le clan grandisse (plus de villageois = plus de bâtisseurs).';
     else if (!placed('bucheron') && (s.stock.bois || 0) < 6) h = 'Touche les arbres pour ramasser du bois (il en faut 6 pour une hutte de bûcheron).';
     else if (!placed('bucheron')) h = 'Ouvre 🪓 Récolte en bas, choisis la Hutte de bûcheron, place-la à la lisière d\'un bois, puis touche « ▶ Construire ».';
@@ -351,7 +351,8 @@ export class Ui {
   private recipeHtml(t: BuildingId) {
     const d = BUILDINGS[t];
     const st = this.sim.s.stock, dispo = (k: ItemId) => `<small class="hv pill" data-k="${k}" title="au camp">${fmt(st[k] || 0)}</small>`;
-    if (d.recipe) return `<p class="rcp">${(Object.entries(d.recipe.inputs) as [ItemId, number][]).map(([k, v]) => `${v} <i data-ic="${k}"></i>${dispo(k)}`).join(' + ')} → ${d.recipe.n} <i data-ic="${d.recipe.output}"></i>${dispo(d.recipe.output)} en ${d.recipe.seconds} s</p>`;
+    const wat = d.water ? ` <span class="muted">+ 💧 ${dec(d.water)}/s</span>` : '';
+    if (d.recipe) return `<p class="rcp">${(Object.entries(d.recipe.inputs) as [ItemId, number][]).map(([k, v]) => `${v} <i data-ic="${k}"></i>${dispo(k)}`).join(' + ') || 'Pousse seul'}${wat} → ${d.recipe.n} <i data-ic="${d.recipe.output}"></i>${dispo(d.recipe.output)} en ${d.recipe.seconds} s</p>`;
     if (d.kind === 'extractor') return `<p>Produit ${(d.nodes || []).filter(n => this.sim.veinOk(n)).map(n => `<i data-ic="${NODES[n].gives}"></i>`).join(' ou ')}</p>`;
     return '';
   }
@@ -362,7 +363,9 @@ export class Ui {
     if (d.kind === 'machine') {
       const r = d.recipe!, h = Math.round((b.h || 0) * 100);
       const heat = d.heat ? `<div class="req heat"><span>🔥 Chaleur</span><div class="bar"><div style="width:${h}%"></div><span>${h} %${h < 100 ? (b.why === 'need' || b.why === 'full' ? ' · refroidit' : ' · chauffe') : ' · brûlant'}</span></div></div><p class="muted tiny">Froid, il tourne à 15 %. Ne le laisse jamais manquer de minerai ni de charbon.</p>` : '';
-      return `${this.recipeHtml(b.type)}${heat}<p class="muted">${dec(this.sim.rate(b) * 60)} / min · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}</p>${why}`;
+      const wi = d.water ? this.sim.waterInfo(b) : null, ws = wi ? Math.round(wi.sat * 100) : 0;
+      const water = wi ? `<div class="req heat water"><span>💧 Eau</span><div class="bar"><div style="width:${ws}%"></div><span>${ws} %${wi.demand ? ` · réseau ${dec(wi.supply)}/s pour ${dec(wi.demand)}/s` : ' · pas relié'}</span></div></div>${ws < 100 ? `<p class="muted tiny">${wi.demand ? 'Pas assez d\'eau : ajoute une noria ou un puits sur ce réseau.' : 'Relie-le à une noria ou un puits par des canaux.'} Sans eau, il tourne à 10 %.</p>` : ''}` : '';
+      return `${this.recipeHtml(b.type)}${heat}${water}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
     }
     if (d.kind === 'path') return `<p>Vitesse : ${dec((d.speed || 1) * this.sim.mult('path'))} case/s${b.item ? ` · porte <i data-ic="${b.item}"></i>` : ''}</p>`;
     if (d.kind === 'split') return `<p>Répartit à tour de rôle entre les 3 autres côtés.${b.item ? ` Porte <i data-ic="${b.item}"></i>` : ''}</p>`;
@@ -373,14 +376,21 @@ export class Ui {
     if (d.kind === 'grenier') return `<p>${this.sim.linkedGreniers().has(b) ? `Relié au camp : +${d.room} de place.` : '<span class="warn">Pas relié au camp : colle-le au camp ou à un grenier relié.</span>'}</p>`;
     if (d.kind === 'store') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${RESERVE_CAP} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${why}`; }
     if (d.kind === 'site') { const st = this.sim.stageDef; return st?.site ? `<p>${(Object.entries(st.site.need) as [ItemId, number][]).map(([k, v]) => `<i data-ic="${k}"></i> ${s.delivered[k] || 0}/${v}`).join(' · ')}</p>` : '<p class="unl">Achevé : le monument se dresse, pour toujours.</p>'; }
+    if (d.kind === 'canal' || d.kind === 'well' || d.kind === 'fountain') {
+      const wi = this.sim.waterInfo(b);
+      const link = d.kind === 'canal' && d.range ? ` · ${this.sim.aqueductLinks(b).length} arche(s)` : '';
+      const net = wi.supply || wi.demand ? `Réseau : les sources donnent <b>${dec(wi.supply)}</b>/s, on demande <b>${dec(wi.demand)}</b>/s${wi.demand ? ` (${Math.round(wi.sat * 100)} % servi)` : ''}.` : 'Pas encore relié à un réseau d\'eau.';
+      const fx = d.kind === 'fountain' ? `<p>${wi.sat >= 0.5 ? '<span class="unl">Arrosée : +8 logements, naissances +30 %.</span>' : '<span class="warn">Pas assez d\'eau : elle ne donne rien.</span>'}</p>` : '';
+      return `<p>${net}${link}</p>${fx}`;
+    }
     if (d.kind === 'house') return `<p>Abrite <b>${d.housing}</b> villageois. Le village : ${s.pop.n} / ${this.sim.housing()} logements.</p>`;
     if (d.kind === 'ruin' && b.ruin) {
       const pl = PLACES[b.ruin], got = s.ruins[b.ruin] || {}, done = s.restored.includes(b.ruin);
       return `<p><b>${pl.name}</b> — vestige d'${pl.era}.</p><p class="muted">${pl.desc}</p>${done ? `<p class="unl">Restauré : ${pl.done}</p>` : `<p>À restaurer, en amenant par des sentiers :</p>${(Object.entries(pl.need) as [ItemId, number][]).map(([k, v]) => `<div class="req"><i data-ic="${k}"></i><div class="bar"><div style="width:${Math.min(100, (got[k] || 0) / v * 100)}%"></div><span>${fmt(got[k] || 0)} / ${fmt(v)}</span></div><span></span></div>`).join('')}<p class="muted">Une fois restauré : ${pl.done}</p>`}`;
     }
     if (d.kind === 'hub') {
-      const work = s.units.filter(u => u.ph === 'work' || u.ph === 'go').length, p = s.pop, food = s.stock.baies || 0;
-      return `<p>Villageois : <b>${p.n}</b> / ${this.sim.housing()} logements · ils mangent ${dec(p.n * this.sim.eatRate() * 60)} baies/min${food < 1 ? ' — <span class="warn">plus de baies : la famine guette !</span>' : ''}. ${p.n >= this.sim.housing() ? 'Plus de logement libre : construis des huttes (⛺ Clan).' : food >= 25 ? 'Une naissance arrive bientôt.' : 'Il faut des baies pour qu\'une famille s\'agrandisse.'}</p>
+      const work = s.units.filter(u => u.ph === 'work' || u.ph === 'go').length, p = s.pop, food = this.sim.meals();
+      return `<p>Villageois : <b>${p.n}</b> / ${this.sim.housing()} logements · ils mangent ${dec(p.n * this.sim.eatRate() * 60)} repas/min (1 baie = 1 repas, 1 pain = 3) · vivres : ${fmt(this.sim.meals())} repas${this.sim.meals() < 1 ? ' — <span class="warn">plus rien à manger : la famine guette !</span>' : ''}. ${p.n >= this.sim.housing() ? 'Plus de logement libre : construis des huttes (⛺ Clan).' : food >= 25 ? 'Une naissance arrive bientôt.' : 'Il faut des vivres (baies ou pain) pour qu\'une famille s\'agrandisse.'}</p>
         <p>Bâtisseurs : <b>${s.units.length}</b> (${work} au travail), jusqu'à ${this.sim.builderStats().range} cases du camp ou d'une maison · travaux en attente : ${this.sim.pendingJobs()}</p>
         <p>Place : <b>${fmt(this.sim.cap())}</b> par ressource (${this.sim.linkedGreniers().size} grenier${this.sim.linkedGreniers().size > 1 ? 's' : ''}). Bâtisseurs : <b>${s.units.length}</b> (${work} au travail) · travaux en attente : ${this.sim.pendingJobs()}</p>`;
     }

@@ -111,7 +111,12 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] formes spéciales qui tournent avec le bâtiment (1.3.2) : `shape` dans data.ts (lignes, L…, 'O' = case de sortie). Corderie en ligne de 4 cases, Charronnerie en L de 3 cases avec la première recette à 4 matières (roues cerclées, demandées par le grand projet et les charrettes ferrées). Tourner une forme vérifie que ses nouvelles cases sont libres
   - [ ] formes à venir : croix, T, U, lignes de 5-6 (aqueducs, moulins, ateliers de montage), recettes à 4-6 matières
   - [ ] règle pour la suite : chaque âge a ses grands bâtiments, de plus en plus gros (3 × 3 aux empires et au Moyen Âge, 4 × 4 et plus à la vapeur et après)
-- [ ] Âges 4 à 18 (empires → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
+- [x] Âge des empires — le Grand Aqueduc (1.4) :
+  - [x] nouvelle mécanique : **l'eau qui coule**. Sources (noria contre l'eau : 4/s, puits partout : 1/s), canaux qui forment des réseaux, piles d'aqueduc reliées jusqu'à 6 cases par-dessus tout. Dans un réseau, si la demande dépasse les sources, tout ce qui boit ralentit (10 % sans eau)
+  - [x] champ irrigué 3 × 3 (blé), meule (farine), boulangerie 2 × 2 (pain = 3 repas, mangé avant les baies), four à chaux (chauffe), briqueterie en ligne de 3, fosse à mortier en T, fontaine en croix (+8 logements, naissances +30 %)
+  - [x] voie dallée (7,5 cases/s), insula (40 villageois), camp « Ville », grand projet en 4 étapes avec le chantier du Grand Aqueduc (forme 5 × 2), 15 découvertes (rangs 18 à 21)
+  - [ ] canaux qui passent sous les sentiers (ponceaux), moulins à eau (Moyen Âge)
+- [ ] Âges 5 à 18 (Moyen Âge → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
 
 ## 3. Monde et durée
 - [ ] Carte qui s'agrandit avec les âges (régions à ouvrir, gisements lointains)
