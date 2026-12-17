@@ -17,6 +17,7 @@ Jeu d'usine et d'automatisation en pixel art : ton clan commence à la préhisto
 Commandes PC : clic, clic droit pour déplacer la vue, molette pour zoomer, R pour tourner le bâtiment à poser, Échap pour revenir à la récolte, ZQSD/flèches pour se déplacer.
 
 ## Nouveautés 1.1
+- 1.5 : le Moyen Âge — moulins à vent et à eau, arbres de transmission, acier, verre, vitraux, cloches, maisons à colombages et la Cathédrale.
 - 1.4 : l'âge des empires — l'eau coule dans des réseaux de canaux (norias, puits, aqueducs), champs irrigués, pain, briques, mortier, fontaines en croix, insulae et le Grand Aqueduc.
 - 1.3 : l'âge du fer — veines de fer, fourneaux qu'il faut garder chauds, barres, planches, moellons, clous et outils de fer, la Cité fortifiée et ses remparts.
 - 1.2 : le village (villageois, logements, nourriture, famine), ruines de civilisations perdues à restaurer, chef qui contourne les obstacles et construit partout où il voit, huttes au loin comme avant-postes.

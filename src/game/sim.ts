@@ -114,7 +114,7 @@ export class Sim {
       const t = b.job?.to && (BUILDINGS[b.job.to].size || 1) > (BUILDINGS[b.type].size || 1) ? b.job.to : b.type;
       for (const [x, y] of this.tiles(t, b.x, b.y, b.dir)) this.grid[y * W + x] = b;
     }
-    this.jobsDirty = true; this.waterDirty = true;
+    this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true;
   }
   /** Cases du sol occupées par un bâtiment (carré, ou forme spéciale tournée selon `dir`). */
   tiles(type: BuildingId, x: number, y: number, dir = 0): [number, number][] {
@@ -212,6 +212,41 @@ export class Sim {
   waterSat(b: Building) { return this.waterInfo(b).sat; }
   /** Un bâtiment qui boit tourne à 10 % sans eau, à plein s'il en a assez. */
   waterK(b: Building) { return BUILDINGS[b.type].water ? 0.1 + 0.9 * this.waterSat(b) : 1; }
+
+  // ------------------------------------------------------------------------------------------ la force (moulins, arbres)
+  private powerDirty = true; private powerT = 0;
+  private powerNet = new Map<number, { sat: number; supply: number; demand: number }>();
+  private isPowerNode(b: Building) { const d = BUILDINGS[b.type]; return d.kind === 'axle' || d.kind === 'mill' || !!d.power; }
+  /** Le vent forcit et retombe lentement (un cycle de 5 minutes de jeu) : de 10 % à 100 % de la force des moulins à vent. */
+  wind() { return 0.55 + 0.45 * Math.sin(this.s.playTime * Math.PI * 2 / 300); }
+  /** Force que fournit un moulin en ce moment. */
+  millOut(b: Building) {
+    const d = BUILDINGS[b.type]; if (!d.powerOut || !this.active(b)) return 0;
+    return d.powerOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1);
+  }
+  private computePower() {
+    this.powerDirty = false; this.powerNet.clear();
+    const nodes = this.s.buildings.filter(b => this.active(b) && this.isPowerNode(b)), seen = new Set<Building>();
+    for (const start of nodes) {
+      if (seen.has(start)) continue;
+      const comp: Building[] = [], todo = [start]; seen.add(start);
+      while (todo.length) {
+        const b = todo.pop()!; comp.push(b); const kb = BUILDINGS[b.type].kind;
+        for (const [x, y] of this.tiles(b.type, b.x, b.y, b.dir)) for (let d = 0; d < 4; d++) {
+          const o = this.at(x + DX[d], y + DY[d]); if (!o || o === b || seen.has(o) || !this.active(o) || !this.isPowerNode(o)) continue;
+          const ko = BUILDINGS[o.type].kind; // deux machines ne se passent pas la force : il faut un arbre, ou un moulin contre elles
+          if (kb === 'axle' || ko === 'axle' || kb === 'mill' || ko === 'mill') { seen.add(o); todo.push(o); }
+        }
+      }
+      let supply = 0, demand = 0; for (const b of comp) { supply += this.millOut(b); demand += BUILDINGS[b.type].power || 0; }
+      const sat = demand > 0 ? Math.min(1, supply / demand) : supply > 0 ? 1 : 0;
+      for (const b of comp) this.powerNet.set(b.id, { sat, supply, demand });
+    }
+  }
+  /** Réseau de force d'un bâtiment : part de sa demande servie, et ce que fournit / demande tout le réseau. */
+  powerInfo(b: Building) { if (this.powerDirty || this.waterDirty) this.computePower(); return this.powerNet.get(b.id) || { sat: 0, supply: 0, demand: 0 }; }
+  /** Une machine qui demande de la force s'arrête sans elle, et tourne d'autant qu'elle en reçoit. */
+  powerK(b: Building) { return BUILDINGS[b.type].power ? this.powerInfo(b).sat : 1; }
   /** Repas par villageois et par minute, naissances : selon le savoir du clan. */
   eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; return Math.max(0.3, k) / POP.eatEvery; }
   birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += Math.min(3, this.fountains()) * 0.3; return k / POP.birthEvery; }
@@ -241,7 +276,7 @@ export class Sim {
   }
   private capCache = -1;
   private linkCache: Set<Building> | null = null;
-  private invalidateCap() { this.capCache = -1; this.linkCache = null; this.waterDirty = true; }
+  private invalidateCap() { this.capCache = -1; this.linkCache = null; this.waterDirty = true; this.powerDirty = true; }
   /** Greniers reliés au camp (collés au camp, ou à un grenier relié). */
   linkedGreniers(): Set<Building> {
     if (this.linkCache) return this.linkCache;
@@ -448,7 +483,7 @@ export class Sim {
     if (d.build > 0) b.job = { k: 'build', w: d.build, total: d.build };
     this.s.buildings.push(b); this.byId.set(b.id, b); this.invalidateCap();
     for (const [tx, ty] of this.tiles(type, x, y, dir)) this.grid[ty * W + tx] = b;
-    this.jobsDirty = true; this.waterDirty = true;
+    this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true;
     return b;
   }
   /** Ce que rend un bâtiment démoli : tout ce qu'il a coûté (améliorations comprises) et ce qu'il contient. */
@@ -581,7 +616,7 @@ export class Sim {
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
     if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract');
-    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft') * this.heatK(b) * this.waterK(b);
+    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b);
     return 0;
   }
   /** Un fourneau froid tourne à 15 %, brûlant à 100 %. */
@@ -694,7 +729,7 @@ export class Sim {
         if (!b.out) {
           for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
           if (ready) {
-            b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b);
+            b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b);
             if (b.prog >= 1) { b.prog = 0; for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); } b.out = r.output; add(s.made, r.output, r.n); }
           }
         }
@@ -765,6 +800,7 @@ export class Sim {
         }
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
     }
+    this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; } // le vent change
     this.tickPop(dt);
     this.tickUnits(dt);
     this.tickHeroWork(dt);
@@ -851,7 +887,7 @@ export class Sim {
   heroStats() {
     let speed = 1, sight = HERO.sight, deep = 0, horse = false;
     for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; }
-    return { speed: HERO.speed * speed * (horse ? HERO.horse : 1), sight, deep: Math.min(0.9, deep), horse };
+    return { speed: HERO.speed * speed * (horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse };
   }
   heroBoat = false;
   private heroOk(x: number, y: number) {

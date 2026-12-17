@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  grandeForgeSprite, rempartsSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  grandeForgeSprite, rempartsSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { getChunk, putChunk } from './groundCache';
@@ -247,6 +247,8 @@ export class GameScene extends Phaser.Scene {
       case 'cercle': { const p = Math.floor(this.sim.siteProgress('cercle') * 8); return this.tex(`cercle:${p}`, () => cercleSprite(p)); }
       case 'grandeforge': { const p = Math.floor(this.sim.siteProgress('grandeforge') * 8); return this.tex(`gforge:${p}`, () => grandeForgeSprite(p)); }
       case 'grandaqueduc': { const p = Math.floor(this.sim.siteProgress('grandaqueduc') * 8); return this.tex(`gaq:${p}`, () => aqueducSiteSprite(p)); }
+      case 'cathedrale': { const p = Math.floor(this.sim.siteProgress('cathedrale') * 8); return this.tex(`cath:${p}`, () => cathedraleSprite(p)); }
+      case 'arbre': { const m = this.axleMask(b), on = this.sim.powerInfo(b).supply > 0, fr = on ? this.pathFrame % 3 : 0; return this.tex(`ax:${m}:${+on}:${fr}`, () => axleSprite(m, on, fr)); }
       case 'canal': { const m = this.canalMask(b), wet = this.sim.waterInfo(b).supply > 0, fr = wet ? this.pathFrame % 3 : 0; return this.tex(`cn:${m}:${+wet}:${fr}`, () => canalSprite(m, wet, fr)); }
       case 'remparts': { const p = Math.floor(this.sim.siteProgress('remparts') * 8); return this.tex(`remparts:${p}`, () => rempartsSprite(p)); }
       case 'ruine': { const id = b.ruin!, p = Math.floor(this.sim.ruinProgress(id) * 4); return this.tex(`ruin:${id}:${p}`, () => ruinSprite(id, p)); }
@@ -266,12 +268,14 @@ export class GameScene extends Phaser.Scene {
     const d = BUILDINGS[t], base = d.family as BuildingId, look = d.look;
     if (t === 'grandaqueduc') return this.tex('gaq:0', () => aqueducSiteSprite(0));
     if (t === 'canal') return this.tex('cn:5:0:0', () => canalSprite(5, false, 0));
+    if (t === 'arbre') return this.tex('ax:5:0:0', () => axleSprite(5, false, 0));
+    if (t === 'cathedrale') return this.tex('cath:0', () => cathedraleSprite(0));
     if (d.shape) return this.tex(`sh:${t}:${dir}:${f}`, () => { const fp = footprint(t, dir); return shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, dir, f); });
     if (d.kind === 'path') return this.tex(`p:${look}:s:0`, () => pathSprite(look, 's', 0));
     if (t === 'cercle') return this.tex('cercle:0', () => cercleSprite(0));
     if (t === 'grandeforge') return this.tex('gforge:0', () => grandeForgeSprite(0));
     if (t === 'remparts') return this.tex('remparts:0', () => rempartsSprite(0));
-    if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier')) return this.tex(`big:${t}:${f}`, () => bigSprite(t, f));
+    if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill')) return this.tex(`big:${t}:${f}`, () => bigSprite(t, f));
     if (d.kind === 'house') { const ht = (t === 'hutte' ? 'hutte' : 'maison') as 'hutte' | 'maison'; return this.tex(`h:${ht}:${look}:${f}`, () => houseSprite(ht, look, f)); }
     return this.tex(`b:${base}:${look}:${f}`, () => buildingSprite(base, look, f));
   }
@@ -288,6 +292,12 @@ export class GameScene extends Phaser.Scene {
     for (let d = 0; d < 4; d++) { const o = this.sim.at(b.x + DX[d], b.y + DY[d]); if (!o) continue; const od = BUILDINGS[o.type]; if (od.kind === 'canal' || od.kind === 'well' || od.water) m |= 1 << d; }
     return m || 5;
   }
+  /** Arbre de transmission : à quels voisins il se raccorde (arbres, moulins, machines qui demandent de la force). */
+  private axleMask(b: Building) {
+    let m = 0;
+    for (let d = 0; d < 4; d++) { const o = this.sim.at(b.x + DX[d], b.y + DY[d]); if (!o) continue; const od = BUILDINGS[o.type]; if (od.kind === 'axle' || od.kind === 'mill' || od.power) m |= 1 << d; }
+    return m || 5;
+  }
   private isPath(b: Building) { return BUILDINGS[b.type].kind === 'path'; }
   private working(b: Building) {
     if (b.job?.k === 'build') return false;
@@ -300,6 +310,7 @@ export class GameScene extends Phaser.Scene {
     if (k === 'junction') return !!(b.ja || b.jb);
     if (k === 'well') return this.sim.waterInfo(b).demand > 0;
     if (k === 'fountain') return this.sim.waterSat(b) >= 0.5;
+    if (k === 'mill') return this.sim.millOut(b) > 0.5;
     return false;
   }
   /** Forme d'un sentier : droit, ou virage si rien n'arrive par l'arrière mais par un côté. */
@@ -333,7 +344,7 @@ export class GameScene extends Phaser.Scene {
       if (b.type === 'camp') e.img.setOrigin(0, 0).setPosition(b.x * TILE - CAMP_OX, b.y * TILE - CAMP_OY).setDepth(10 + (b.y + 3) * TILE / 10000);
       else if (this.multi(b.type, b.dir)) this.placeBig(e.img, b.type, b.x, b.y, b.dir);
       else if (this.isPath(b)) e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(b.dir * 90).setDepth(2);
-      else if (b.type === 'canal') e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(0).setDepth(2);
+      else if (b.type === 'canal' || b.type === 'arbre') e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(0).setDepth(2);
       else e.img.setOrigin(0.5, B_FOOT / B_H).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
       if (e.arrow) { const [ox, oy] = this.sim.outTile(b); e.arrow.setPosition(ox * TILE + 8 - DX[b.dir] * 7, oy * TILE + 8 - DY[b.dir] * 7).setAngle(b.dir * 90).setDepth(3); }
       this.styleJob(b, e);
@@ -507,7 +518,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
@@ -654,7 +665,7 @@ export class GameScene extends Phaser.Scene {
     const { x, y } = this.lastHover, t = mv ? mv.type : (this.mode as { type: BuildingId }).type, d = BUILDINGS[t];
     const ok = mv ? this.sim.canMove(mv, x, y).ok : this.sim.canPlace(t, x, y, true, this.dir).ok;
     if (this.multi(t, this.dir)) { this.ghost.setTexture(this.spriteKey(t, 0, this.dir)).setAngle(0); this.placeBig(this.ghost, t, x, y, this.dir); }
-    else if (d.kind === 'path' || t === 'canal') this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(t === 'canal' ? 0 : this.dir * 90);
+    else if (d.kind === 'path' || t === 'canal' || t === 'arbre') this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(d.kind === 'path' ? this.dir * 90 : 0);
     else this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5, B_FOOT / B_H).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
     this.ghost.setVisible(true).setTint(ok && !this.planAt(x, y) ? 0xb0ffb0 : 0xff7070);
     const hasOut = HAS_DIR(d.kind);
@@ -707,7 +718,7 @@ export class GameScene extends Phaser.Scene {
         g.lineStyle(1, ok ? 0x8ac8ff : 0xff7070, 0.85).strokeRect(cx * TILE + 0.5, cy * TILE + 0.5, TILE - 1, TILE - 1);
       }
       if (this.multi(p.type, p.dir)) { img.setAngle(0); this.placeBig(img, p.type, p.x, p.y, p.dir); }
-      else if (d.kind === 'path' || p.type === 'canal') img.setOrigin(0.5).setPosition(p.x * TILE + 8, p.y * TILE + 8).setAngle(p.type === 'canal' ? 0 : p.dir * 90).setDepth(2.5);
+      else if (d.kind === 'path' || p.type === 'canal' || p.type === 'arbre') img.setOrigin(0.5).setPosition(p.x * TILE + 8, p.y * TILE + 8).setAngle(d.kind === 'path' ? p.dir * 90 : 0).setDepth(2.5);
       else img.setOrigin(0.5, B_FOOT / B_H).setPosition(p.x * TILE + 8, p.y * TILE + 16).setAngle(0).setDepth(10 + (p.y + 1) * TILE / 10000);
       k++;
       if (HAS_DIR(d.kind)) {

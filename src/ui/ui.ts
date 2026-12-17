@@ -3,7 +3,7 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { bigSprite, buildingSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, bigSprite, buildingSprite, cathedraleSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
    ageOfRank, AGE_NAMES, NODES, footprint, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
@@ -116,8 +116,10 @@ export class Ui {
     if (!c) {
       const d = BUILDINGS[t];
       if (d.kind === 'path') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(pathSprite(d.look, 's', 0), 8, 18); }
+      else if (t === 'grandaqueduc') c = aqueducSiteSprite(8);
+      else if (t === 'cathedrale') c = cathedraleSprite(8);
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
-      else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier')) c = bigSprite(t, 0);
+      else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill')) c = bigSprite(t, 0);
       else c = buildingSprite(t === 'cercle' ? t : d.family as BuildingId, d.look, 0, 0);
       this.sprites.set(t, c);
     }
@@ -351,7 +353,7 @@ export class Ui {
   private recipeHtml(t: BuildingId) {
     const d = BUILDINGS[t];
     const st = this.sim.s.stock, dispo = (k: ItemId) => `<small class="hv pill" data-k="${k}" title="au camp">${fmt(st[k] || 0)}</small>`;
-    const wat = d.water ? ` <span class="muted">+ 💧 ${dec(d.water)}/s</span>` : '';
+    const wat = (d.water ? ` <span class="muted">+ 💧 ${dec(d.water)}/s</span>` : '') + (d.power ? ` <span class="muted">+ ⚙ ${dec(d.power)}</span>` : '');
     if (d.recipe) return `<p class="rcp">${(Object.entries(d.recipe.inputs) as [ItemId, number][]).map(([k, v]) => `${v} <i data-ic="${k}"></i>${dispo(k)}`).join(' + ') || 'Pousse seul'}${wat} → ${d.recipe.n} <i data-ic="${d.recipe.output}"></i>${dispo(d.recipe.output)} en ${d.recipe.seconds} s</p>`;
     if (d.kind === 'extractor') return `<p>Produit ${(d.nodes || []).filter(n => this.sim.veinOk(n)).map(n => `<i data-ic="${NODES[n].gives}"></i>`).join(' ou ')}</p>`;
     return '';
@@ -365,7 +367,9 @@ export class Ui {
       const heat = d.heat ? `<div class="req heat"><span>🔥 Chaleur</span><div class="bar"><div style="width:${h}%"></div><span>${h} %${h < 100 ? (b.why === 'need' || b.why === 'full' ? ' · refroidit' : ' · chauffe') : ' · brûlant'}</span></div></div><p class="muted tiny">Froid, il tourne à 15 %. Ne le laisse jamais manquer de minerai ni de charbon.</p>` : '';
       const wi = d.water ? this.sim.waterInfo(b) : null, ws = wi ? Math.round(wi.sat * 100) : 0;
       const water = wi ? `<div class="req heat water"><span>💧 Eau</span><div class="bar"><div style="width:${ws}%"></div><span>${ws} %${wi.demand ? ` · réseau ${dec(wi.supply)}/s pour ${dec(wi.demand)}/s` : ' · pas relié'}</span></div></div>${ws < 100 ? `<p class="muted tiny">${wi.demand ? 'Pas assez d\'eau : ajoute une noria ou un puits sur ce réseau.' : 'Relie-le à une noria ou un puits par des canaux.'} Sans eau, il tourne à 10 %.</p>` : ''}` : '';
-      return `${this.recipeHtml(b.type)}${heat}${water}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
+      const pi = d.power ? this.sim.powerInfo(b) : null, ps = pi ? Math.round(pi.sat * 100) : 0;
+      const power = pi ? `<div class="req heat power"><span>⚙ Force</span><div class="bar"><div style="width:${ps}%"></div><span>${ps} %${pi.demand ? ` · réseau ${dec(pi.supply)} pour ${dec(pi.demand)}` : ' · pas relié'}</span></div></div>${ps < 100 ? `<p class="muted tiny">${pi.demand ? 'Pas assez de force : ajoute un moulin sur ce réseau.' : 'Relie-la à un moulin par des arbres de transmission.'} Sans force, elle s'arrête.</p>` : ''}` : '';
+      return `${this.recipeHtml(b.type)}${heat}${water}${power}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
     }
     const lv = d.kind === 'split' || d.kind === 'sorter' || d.kind === 'junction' || d.kind === 'bridge'
       ? `<p class="muted">Va toujours au rythme du sentier qui l'alimente : ${dec(((d.kind === 'junction' ? (b.ja?.v || b.jb?.v) : b.v) || this.sim.outSpeed(b)) * this.sim.mult('path'))} case/s.</p>` : '';
@@ -378,6 +382,11 @@ export class Ui {
     if (d.kind === 'grenier') return `<p>${this.sim.linkedGreniers().has(b) ? `Relié au camp : +${d.room} de place.` : '<span class="warn">Pas relié au camp : colle-le au camp ou à un grenier relié.</span>'}</p>`;
     if (d.kind === 'store') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${RESERVE_CAP} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${why}`; }
     if (d.kind === 'site') { const st = this.sim.stageDef; return st?.site ? `<p>${(Object.entries(st.site.need) as [ItemId, number][]).map(([k, v]) => `<i data-ic="${k}"></i> ${s.delivered[k] || 0}/${v}`).join(' · ')}</p>` : '<p class="unl">Achevé : le monument se dresse, pour toujours.</p>'; }
+    if (d.kind === 'axle' || d.kind === 'mill') {
+      const pi = this.sim.powerInfo(b), out = d.kind === 'mill' ? this.sim.millOut(b) : 0;
+      const mill = d.kind === 'mill' ? `<p>Fournit <b>${dec(out)}</b> de force${d.wind ? ` (vent : ${Math.round(this.sim.wind() * 100)} %)` : d.water ? ` (eau : ${Math.round(this.sim.waterSat(b) * 100)} %${this.sim.waterSat(b) < 1 ? ' — relie-le à une noria par des canaux' : ''})` : ''}.</p>` : '';
+      return `${mill}<p>${pi.supply || pi.demand ? `Réseau de force : les moulins fournissent <b>${dec(pi.supply)}</b>, les machines demandent <b>${dec(pi.demand)}</b>${pi.demand ? ` (${Math.round(pi.sat * 100)} % servi)` : ''}.` : 'Pas encore relié à un réseau de force.'}</p>`;
+    }
     if (d.kind === 'canal' || d.kind === 'well' || d.kind === 'fountain') {
       const wi = this.sim.waterInfo(b);
       const link = d.kind === 'canal' && d.range ? ` · ${this.sim.aqueductLinks(b).length} arche(s)` : '';

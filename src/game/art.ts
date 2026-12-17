@@ -124,6 +124,11 @@ const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
   chaux: g => { g.ell(12, 15, 9, 6, '#cfcabe', true); g.ell(10, 12, 5, 3.5, '#eeebe2'); g.ell(15, 14, 3, 2, '#f8f6f0'); g.dot(8, 16, '#b0aa9c'); },
   brique: g => { for (const [x, y, c] of [[3, 13, '#a0503a'], [12, 13, '#b05a3a'], [7, 8, '#c06a48']] as [number, number, string][]) { g.box(x, y, 9, 5, c, 'flat'); g.line(x, y + 5, x + 9, y + 5, 0.6, '#5a2a1a'); } },
   mortier: g => { g.ell(12, 16, 9, 5, '#6a6458', true); g.ell(12, 14, 7.5, 3.5, '#b0aca2'); g.ell(10, 13, 3, 1.4, '#cac6bc'); g.line(15, 13, 21, 5, 1.4, '#7a5634'); g.poly([12, 14, 15, 11, 17, 13], '#9aa4ac'); },
+  acier: g => { g.poly([3, 15, 7, 10, 21, 10, 21, 13, 17, 18, 3, 18], '#5a6a78'); g.poly([7, 10, 21, 10, 17, 13, 3, 13], '#c8d8e4'); g.line(8, 11, 19, 11, 1, '#f0f8ff'); g.poly([3, 13, 17, 13, 17, 18, 3, 18], '#7a8c9a'); g.line(5, 15, 15, 15, 0.5, '#a8bccb'); },
+  verre: g => { g.poly([5, 19, 7, 7, 17, 7, 19, 19], '#a8d8d0'); g.poly([7, 7, 17, 7, 16, 10, 8, 10], '#d8f4f0'); g.line(9, 9, 8, 17, 1, '#f4fffd'); g.ell(12, 19, 7, 1.6, '#6a9a94'); },
+  vitrail: g => { g.box(5, 5, 14, 15, '#3a3e44'); const c = ['#3a5ad0', '#c83a3a', '#e8c040', '#3aa060']; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) g.box(6 + i * 4.3, 6 + j * 4.5, 3.6, 3.8, c[(i + j * 2) % 4]); g.poly([5, 5, 12, 1, 19, 5], '#3a3e44'); g.poly([7, 5, 12, 2.5, 17, 5], '#7a5ad0'); },
+  taille: g => { g.box(5, 8, 14, 12, '#c8c0a8', 'flat'); g.poly([5, 8, 8, 5, 22, 5, 19, 8], '#e0d8c4'); g.poly([19, 8, 22, 5, 22, 17, 19, 20], '#a8a090'); g.ell(12, 14, 3.4, 3.4, '#a8a090'); g.ell(12, 14, 2, 2, '#e0d8c4'); for (let k = 0; k < 4; k++) g.dot(7 + k * 3.5, 10, '#8a8270'); },
+  cloche: g => { g.poly([6, 18, 8, 9, 10, 6, 14, 6, 16, 9, 18, 18], '#c8962e'); g.ell(12, 18, 7, 2, '#8a6420'); g.ell(12, 6, 2.4, 1.4, '#e8c060'); g.line(9, 9, 8, 16, 1, '#f0d080'); g.dot(12, 20, '#6a4a18', 1.4); g.box(11, 2, 2, 4, '#6a4626'); },
   moellon: g => { g.box(4, 9, 16, 10, '#a8a090', 'flat'); g.poly([4, 9, 8, 5, 22, 5, 20, 9], '#c4bcac'); g.poly([20, 9, 22, 5, 22, 15, 20, 19], '#8a8476'); g.line(6, 14, 18, 14, 0.5, '#7a7468'); },
 };
 const iconCache = new Map<string, HTMLCanvasElement>();
@@ -439,6 +444,13 @@ export function buildingSprite(t: BuildingId, level: number, frame = 0, stage = 
     g.ell(cx - 2, by - 6, 3.6, 3, '#1a0c06'); g.ell(cx - 2, by - 5, 2.4, 1.6, f ? '#ffd060' : '#c05a20');
     g.ell(cx + 10, by - 2, 4, 2.4, '#e8e4d8', true);
     if (f) for (let k = 0; k < 2; k++) g.ell(cx + k * 2, by - 26 - k * 4, 2.4 + k, 1.8 + k * 0.5, '#c8c4bc', false, 0);
+  } else if (t === 'verrerie') {
+    // verrerie : four bombé de briques avec ses ouvreaux rougeoyants, cannes du verrier
+    g.ell(cx, by - 9, 12, 10, '#a05a3a', true, 0.1); for (let k = 0; k < 3; k++) g.line(cx - 10 + k, by - 6 - k * 4, cx + 10 - k, by - 6 - k * 4, 0.5, '#6a3420');
+    for (const ox of [-6, 0, 6]) { g.ell(cx + ox, by - 8, 2, 1.8, '#1a0c06'); g.ell(cx + ox, by - 7.6, 1.4, 1.1, f ? '#ffd060' : '#c05a20'); }
+    g.box(cx - 2, by - 26, 4, 8, '#8a5638', 'cyl');
+    g.line(cx + 8, by - 1, cx + 14, by - 12, 1, '#5a5e64'); g.ell(cx + 14, by - 12, 1.6, 1.6, f ? '#ffb040' : '#a8d8d0');
+    if (f) for (let k = 0; k < 2; k++) g.ell(cx + k, by - 30 - k * 4, 2.2 + k, 1.6 + k * 0.5, '#b4aea6', false, 0);
   } else if (t === 'affinerie') {
     // affinage : foyer de pierre et gros marteau à manche (martinet) qui frappe la loupe
     g.box(cx - 13, by - 12, 11, 11, '#7a7064', 'cyl'); g.ell(cx - 7.5, by - 12, 4, 1.4, f ? '#ffb040' : '#c05a20');
@@ -878,6 +890,54 @@ export function bigSprite(t: BuildingId, f: number): HTMLCanvasElement {
     g.box(34, by - 22, 4, 8, '#8a5638', 'cyl');
     g.box(4, by - 4, 10, 3, '#8a6038', 'h'); for (let k = 0; k < 3; k++) g.ell(6 + k * 3, by - 5, 1.6, 1.1, '#d09048', true);
     if (f) for (let k = 0; k < 3; k++) g.ell(36 + k, by - 25 - k * 4, 2 + k * 0.7, 1.6 + k * 0.4, '#b4aea6', false, 0);
+  } else if (t === 'moulinvent') {
+    // moulin à vent : tour de pierre conique, toit, quatre grandes ailes de toile qui tournent
+    g.poly([12, by - 1, 16, by - 34, 32, by - 34, 36, by - 1], '#c4bcac'); for (let y = by - 30; y < by; y += 5) g.line(13 + (by - y) * 0.11, y, 35 - (by - y) * 0.11, y, 0.5, '#8a8476');
+    g.box(20, by - 12, 8, 11, '#5a3e22'); g.box(22, by - 26, 4, 5, '#2a1a10');
+    g.poly([14, by - 33, cx, by - 46, 34, by - 33], '#7a4a2a');
+    const hx = cx, hy = by - 38, a0 = f ? Math.PI / 4 : 0;
+    for (let k = 0; k < 4; k++) { const a = a0 + k * Math.PI / 2, ex = hx + Math.cos(a) * 21, ey = hy + Math.sin(a) * 21; g.line(hx, hy, ex, ey, 1.4, '#6a4626'); const px = -Math.sin(a) * 3.5, py = Math.cos(a) * 3.5; g.poly([hx + Math.cos(a) * 6, hy + Math.sin(a) * 6, ex, ey, ex + px, ey + py, hx + Math.cos(a) * 6 + px, hy + Math.sin(a) * 6 + py], '#e8e0cc'); }
+    g.ell(hx, hy, 2, 2, '#4a5058', true);
+  } else if (t === 'moulineau') {
+    // moulin à eau : maison de pierre, grande roue à aubes sur le côté dans son bief
+    g.box(4, by - 24, 26, 24, '#a8a090', 'h'); for (let y = by - 21; y < by; y += 4) g.line(4, y, 30, y, 0.5, '#7a7468');
+    g.poly([1, by - 23, 17, by - 36, 33, by - 23], '#7a4a2a'); g.box(13, by - 12, 8, 12, '#2a1a10');
+    g.box(30, by - 4, 16, 4, '#3a7aa8');
+    const a0 = f ? 0.3 : 0; g.ell(38, by - 12, 10, 10, '#5a3e22'); g.ell(38, by - 12, 8, 8, '#14110d');
+    for (let k = 0; k < 10; k++) { const a = a0 + k * Math.PI / 5; g.line(38, by - 12, 38 + Math.cos(a) * 9.5, by - 12 + Math.sin(a) * 9.5, 1.2, '#a07a48'); }
+    g.ell(38, by - 12, 2, 2, '#4a5058', true); if (f) { g.dot(33, by - 3, '#c8ecff'); g.dot(43, by - 4, '#c8ecff'); }
+  } else if (t === 'minoterie') {
+    // moulin à farine : halle à colombages, axe qui entre par le côté, sacs de farine
+    g.box(4, by - 26, 40, 26, '#d8c8a0', 'h'); for (const x of [4, 14, 24, 34, 44]) g.line(x, by - 26, x, by, 1.4, '#5a3e22'); g.line(4, by - 13, 44, by - 13, 1.2, '#5a3e22'); g.line(4, by - 26, 14, by - 13, 1, '#5a3e22'); g.line(34, by - 13, 44, by - 26, 1, '#5a3e22');
+    g.poly([1, by - 25, cx, by - 42, 47, by - 25], '#9a5636'); g.box(19, by - 12, 10, 12, '#2a1a10');
+    g.box(0, by - 9, 6, 3, '#7a5634'); const sp = f ? 1 : 0; g.ell(4, by - 7.5, 2.4, 2.4, sp ? '#c89a60' : '#a07a48');
+    for (let k = 0; k < 3; k++) g.ell(36 + k * 3, by - 2, 2.4, 2, '#e8e0c8', true);
+    if (f) for (let k = 0; k < 3; k++) g.dot(20 + k * 4, by - 30 - k, '#f4f0e6');
+  } else if (t === 'scierie2') {
+    // scierie à force : hangar de charpente, châssis de scie qui monte et descend, tronc sur son chariot
+    for (const x of [4, 44]) g.line(x, by - 1, x, by - 32, 2.2, '#6a4626');
+    g.poly([0, by - 30, cx, by - 44, 48, by - 30], '#9a5636');
+    g.line(4, by - 14, 44, by - 14, 6, '#7a5634'); g.ell(45, by - 14, 2.2, 3, '#d8a870');
+    const sy = f ? by - 20 : by - 26; g.box(20, sy, 8, 18, '#5a5e64'); g.line(24, sy, 24, sy + 18, 1, '#e0e4e8'); g.box(18, by - 30, 12, 3, '#4a4e54');
+    g.box(0, by - 9, 6, 3, '#7a5634');
+    for (let k = 0; k < 4; k++) g.box(6 + k * 0.6, by - 4 - k * 1.8, 12, 1.8, k % 2 ? '#c89a60' : '#b0844c');
+    if (f) for (let k = 0; k < 4; k++) g.dot(22 + k * 2, by - 10 + (k % 2), '#e8d0a0');
+  } else if (t === 'martinet') {
+    // martinet : foyer, enclume, grand manche de bois et sa tête de fer, came entraînée par l'arbre
+    g.box(4, by - 10, 18, 10, '#7a7064', 'cyl'); g.ell(13, by - 10, 6, 2, f ? '#ffb040' : '#c05a20');
+    g.box(26, by - 8, 14, 8, '#4a4e54', 'h'); g.ell(33, by - 9, 4, 1.6, f ? '#ffd060' : '#e07020');
+    g.line(46, by - 1, 46, by - 22, 3, '#6a4626'); const hy = f ? by - 13 : by - 26;
+    g.line(46, by - 18, 30, hy, 3, '#7a5230'); g.box(26, hy - 3, 8, 6, '#3a3e44');
+    g.ell(44, by - 6, 4, 4, '#5a3e22'); g.dot(44, by - 6, '#a07a48', 1.4);
+    if (f) { g.dot(30, by - 13, '#ffe080'); g.dot(36, by - 12, '#ffb040'); g.dot(32, by - 15, '#fff0a0'); }
+  } else if (t === 'campanier') {
+    // fonderie de cloches : fosse de coulée, moule d'argile, four, cloche finie suspendue à sa potence
+    g.ell(18, by - 6, 13, 6, '#3a3230'); g.ell(18, by - 9, 7, 9, '#8a5a3a', true, 0.1); g.ell(18, by - 16, 3, 1.4, f ? '#ffb040' : '#6a3a22');
+    g.box(34, by - 22, 12, 22, '#a05a3a', 'cyl'); g.ell(40, by - 6, 3, 2.4, f ? '#ffd060' : '#c05a20');
+    g.line(30, by - 4, 22, by - 13, 1.4, f ? '#ffb040' : '#7a3a1a');
+    g.line(4, by - 1, 4, by - 36, 2, '#6a4626'); g.line(3, by - 35, 16, by - 35, 2, '#6a4626'); g.line(14, by - 35, 14, by - 31, 0.8, '#5a5e64');
+    g.poly([9, by - 21, 11, by - 29, 17, by - 29, 19, by - 21], '#c8962e'); g.ell(14, by - 21, 5, 1.4, '#8a6420');
+    if (f) for (let k = 0; k < 3; k++) g.ell(40 + k, by - 25 - k * 4, 2 + k * 0.7, 1.6, '#b4aea6', false, 0);
   } else if (t === 'entrepot') {
     // halle de charpente : murs de planches clouées sur soubassement de pierre, toit de tuiles, grandes portes
     g.box(4, by - 8, 40, 8, '#8a8274', 'h');
@@ -954,9 +1014,53 @@ export function shapeSprite(t: BuildingId, cells: [number, number][], w: number,
     g.ell(ox, oy, 8, 5, '#c4bcac', true); g.ell(ox, oy - 1, 6, 3.4, f ? '#6ac0ec' : '#3a7aa8');
     g.box(ox - 2, oy - 14, 4, 13, '#c4bcac', 'cyl'); g.ell(ox, oy - 14, 5, 2, '#d8d0c0');
     if (f) for (let k = 0; k < 5; k++) { const a = k * 1.26; g.dot(ox + Math.cos(a) * 4, oy - 16 - Math.abs(Math.sin(a)) * 3, '#c8ecff'); }
+  } else if (t === 'loge') {
+    // loge des tailleurs : un U d'établis abrités, blocs sculptés au centre (la case qui sort), tour à pierre entraîné
+    for (const [i, j] of cells) {
+      const [x, y] = C(i, j);
+      if (i === out[0] && j === out[1]) { g.box(x - 5, y - 4, 10, 8, '#c8c0a8', 'flat'); g.ell(x, y - 6, 4, 4, '#d8d0b8', true); g.ell(x, y - 6, 2, 2, '#a8a090'); continue; }
+      for (const sx of [-6, 6]) g.line(x + sx, y + 3, x + sx, y - 14, 1.2, '#6a4626');
+      g.box(x - 8, y - 16, 16, 3, '#9a5636', 'h');
+      g.box(x - 5, y - 6, 10, 4, '#a8a090', 'h'); const hy = f && (i + j) % 2 ? y - 8 : y - 11; g.line(x + 2, y - 5, x + 4, hy, 1, '#9aa4ac'); g.dot(x - 2, y - 7, '#f0f0e0');
+    }
+  } else if (t === 'vitraux') {
+    // atelier des vitraux : table de sertissage, vitrail coloré dressé sur la case de sortie
+    for (const [i, j] of cells) {
+      const [x, y] = C(i, j);
+      if (i === out[0] && j === out[1]) { g.box(x - 4, y - 18, 8, 16, '#3a3e44'); const c = ['#3a5ad0', '#c83a3a', '#e8c040', '#3aa060']; for (let k = 0; k < 6; k++) g.box(x - 3 + (k % 2) * 3.4, y - 17 + Math.floor(k / 2) * 5, 2.8, 4.4, c[k % 4]); g.poly([x - 4, y - 18, x, y - 22, x + 4, y - 18], '#3a3e44'); }
+      else { g.box(x - 7, y - 7, 14, 3, '#8a6038', 'h'); g.line(x - 5, y - 4, x - 5, y + 2, 1, '#6a4626'); g.line(x + 5, y - 4, x + 5, y + 2, 1, '#6a4626'); for (let k = 0; k < 3; k++) g.box(x - 5 + k * 3.5, y - 9, 3, 2, ['#a8d8d0', '#3a5ad0', '#c83a3a'][k]); if (f) g.dot(x + 4, y - 10, '#ffb040'); }
+    }
   }
   void dir;
   return g.canvas();
+}
+/** Cathédrale (chantier 4 × 4 cases, 80 × 100) : p = 0 à 8, des fondations à la façade, ses tours, sa rosace et ses cloches. */
+export function cathedraleSprite(p: number): HTMLCanvasElement {
+  const g = new Spr(80, 100), by = 97, cx = 40;
+  g.shadow(cx + 8, by, 36, 8, 0.4);
+  g.box(6, by - 8, 68, 8, '#8a8476', 'h');
+  const h = Math.min(1, p / 4) * 40;
+  if (p >= 1) { g.box(12, by - 8 - h, 56, h, '#d8d0b8', 'h'); for (let y = by - 12; y > by - 8 - h; y -= 5) g.line(12, y, 68, y, 0.5, '#a8a090'); }
+  if (p >= 3) for (const x of [18, 30, 46, 58]) g.box(x, by - 8 - h, 4, h, '#c8c0a8');
+  if (p >= 4) { g.ell(cx, by - 26, 9, 12, '#2a1a10'); g.box(cx - 9, by - 26, 18, 18, '#2a1a10'); }
+  if (p >= 5) { g.poly([12, by - 48, cx, by - 68, 68, by - 48], '#7a6e5c'); for (const x of [2, 62]) { g.box(x, by - 72, 16, 72, '#d0c8b0', 'cyl'); for (let y = by - 66; y < by; y += 6) g.line(x, y, x + 16, y, 0.5, '#a8a090'); g.box(x + 5, by - 60, 6, 10, '#2a1a10'); } }
+  if (p >= 6) { g.ell(cx, by - 46, 8, 8, '#3a3e44'); const c = ['#3a5ad0', '#c83a3a', '#e8c040', '#3aa060']; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; g.ell(cx + Math.cos(a) * 4.5, by - 46 + Math.sin(a) * 4.5, 2, 2, c[k % 4]); } g.ell(cx, by - 46, 2, 2, '#e8c040'); }
+  if (p >= 7) for (const x of [2, 62]) { g.poly([x, by - 72, x + 8, by - 92, x + 16, by - 72], '#7a6e5c'); g.line(x + 8, by - 92, x + 8, by - 97, 1, '#c8962e'); }
+  if (p >= 8) for (const x of [10, 70]) { g.poly([x - 3, by - 57, x - 2, by - 61, x + 2, by - 61, x + 3, by - 57], '#c8962e'); }
+  if (p < 8) { for (const x of [0, 78]) g.line(x, by, x, by - 70, 1.4, '#8a6038'); for (const y of [by - 24, by - 46, by - 66]) g.line(0, y, 78, y, 1, '#a07a48'); }
+  return g.canvas();
+}
+/** Arbre de transmission (une case, 16 × 16, à plat) : axe de bois sur paliers vers ses voisins ; frame = rotation. */
+export function axleSprite(mask: number, turning: boolean, frame: number): HTMLCanvasElement {
+  const g = new Spr(16, 16), arm = (k: number) => (mask >> k) & 1;
+  const horiz = arm(0) || arm(2), vert = arm(1) || arm(3);
+  const rod = (x0: number, y0: number, x1: number, y1: number) => { g.line(x0, y0 + 1, x1, y1 + 1, 3, '#3a2814'); g.line(x0, y0, x1, y1, 2.4, '#8a6038'); };
+  if (horiz) rod(arm(2) ? 0 : 7.5, 7.5, arm(0) ? 16 : 7.5, 7.5);
+  if (vert) rod(7.5, arm(3) ? 0 : 7.5, 7.5, arm(1) ? 16 : 7.5);
+  for (let k = 0; k < 3; k++) { const o = ((k * 6 + (turning ? frame * 2 : 0)) % 16); if (horiz) g.line(o, 6.5, o, 8.5, 0.8, '#5a3e22'); if (vert) g.line(6.5, o, 8.5, o, 0.8, '#5a3e22'); }
+  if (horiz && vert) { g.ell(7.5, 7.5, 3.4, 3.4, '#5a5e64'); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + (turning ? frame * 0.5 : 0); g.dot(7.5 + Math.cos(a) * 3.6, 7.5 + Math.sin(a) * 3.6, '#a8b0b8'); } }
+  for (const [x, y] of [[3, 7.5], [12, 7.5]] as [number, number][]) if (horiz) g.box(x - 1.2, y - 2.6, 2.4, 2, '#4a4e54');
+  return g.canvas(false);
 }
 /** Champ irrigué (3 × 3 cases, 64 × 64) : sillons de blé et rigoles ; f = 1 quand il pousse (épis mûrs). */
 function fieldSprite(f: number): HTMLCanvasElement {
@@ -1038,6 +1142,14 @@ export function houseSprite(t: 'hutte' | 'maison', look: number, frame: number):
     return g.canvas();
   }
   const g = new Spr(64, 64), cx = 32, by = 61, stone = look >= 2;
+  if (look >= 5) {
+    // maison à colombages : rez-de-chaussée de pierre, trois étages en encorbellement, pans de bois croisés, toit raide
+    g.shadow(cx + 6, by, 28, 7, 0.35);
+    g.box(7, by - 14, 50, 14, '#a8a090', 'h'); for (let k = 0; k < 3; k++) { g.box(12 + k * 16, by - 11, 8, 11, '#3a2414'); }
+    for (let f2 = 0; f2 < 3; f2++) { const y0 = by - 14 - (f2 + 1) * 13, x0 = 5 - f2, w2 = 54 + f2 * 2; g.box(x0, y0, w2, 13, '#e8dcc0', 'h'); for (let x = x0; x <= x0 + w2; x += 9) g.line(x, y0, x, y0 + 13, 1.4, '#4a3018'); g.line(x0, y0, x0 + w2, y0, 1.4, '#4a3018'); for (let x = x0; x < x0 + w2 - 9; x += 18) { g.line(x, y0, x + 9, y0 + 13, 1, '#4a3018'); g.line(x + 9, y0, x, y0 + 13, 1, '#4a3018'); } for (let x = x0 + 3; x < x0 + w2 - 3; x += 9) { g.box(x + 1, y0 + 4, 3, 5, '#2a1a10'); if (frame && (x + f2) % 2) g.dot(x + 2.5, y0 + 6, '#f0c060'); } }
+    g.poly([0, by - 53, cx, by - 63 - 0, 64, by - 53], '#6a3a26'); g.poly([4, by - 53, cx, by - 63, 60, by - 53], '#8a4a2e');
+    return g.canvas();
+  }
   if (look >= 4) {
     // insula : immeuble de briques à trois étages, boutiques au rez-de-chaussée, toit de tuiles
     g.shadow(cx + 6, by, 28, 7, 0.35);

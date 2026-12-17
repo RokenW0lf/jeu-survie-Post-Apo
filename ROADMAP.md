@@ -117,7 +117,12 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] voie dallée (7,5 cases/s), insula (40 villageois), camp « Ville », grand projet en 4 étapes avec le chantier du Grand Aqueduc (forme 5 × 2), 15 découvertes (rangs 18 à 21)
   - [ ] canaux qui passent sous les sentiers (ponceaux), moulins à eau (Moyen Âge)
 - [x] Logistique au rythme de son entrée (1.4.1) : carrefour, trieur, croisement, passerelle et pont de pierre reprennent la vitesse du sentier qui les alimente (la sortie du camp, celle du sentier qu'elle remplit) — plus de goulot à changer quand on améliore les sentiers
-- [ ] Âges 5 à 18 (Moyen Âge → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
+- [x] Moyen Âge — la Cathédrale (1.5) :
+  - [x] nouvelle mécanique : **la force**. Moulin à vent (jusqu'à 12, suit le vent qui forcit et retombe sur 5 min), moulin à eau (10, régulier, s'il reçoit ses 2 d'eau/s : l'eau des empires sert ici), arbres de transmission en réseaux. Sans force, une machine qui en demande s'arrête ; avec une partie, elle tourne d'autant
+  - [x] moulin à farine (sur la meule), scierie à force (sur la scierie), martinet (acier), verrerie (chauffe), loge des tailleurs en U (pierre sculptée), atelier des vitraux sur 2 cases, fonderie de cloches (le vieux bronze resservi)
+  - [x] maison à colombages (60 villageois), camp « Cité épiscopale », la voile pour le chef, chantier de la Cathédrale en 4 × 4, 13 découvertes (rangs 26 à 29)
+  - [ ] engrenages d'angle / courroies longues, foires et marchés
+- [ ] Âges 6 à 18 (Renaissance → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
 
 ## 3. Monde et durée
 - [ ] Carte qui s'agrandit avec les âges (régions à ouvrir, gisements lointains)

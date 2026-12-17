@@ -271,3 +271,4 @@ body.ctx #hint { bottom: 140px; }
 .req.heat { grid-template-columns: auto 1fr; }
 .req.heat .bar > div { background: linear-gradient(90deg, #c05a20, #ffb040); }
 .req.heat.water .bar > div { background: linear-gradient(90deg, #2a6a98, #6ac0ec); }
+.req.heat.power .bar > div { background: linear-gradient(90deg, #7a5a2a, #e8c060); }
