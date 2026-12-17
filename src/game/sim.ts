@@ -40,6 +40,7 @@ export interface Unit { x: number; y: number; job: number | null; ph: 'idle' | '
 export interface PlanItem { type: BuildingId; x: number; y: number; dir: Dir }
 export interface GameState {
   version: number; seed: number; created: number; lastSeen: number; playTime: number;
+  dev?: boolean; devInf?: boolean; // mode développeur : tout débloqué ; ressources toujours pleines
   stock: Cost; produced: Cost; made: Cost; used: Cost;
   buildings: Building[]; nextId: number;
   project: number; stage: number; delivered: Cost;
@@ -395,6 +396,21 @@ export class Sim {
     const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
     return { count: Math.min(d.maxN || 4, best[1]), res: NODES[best[0] as keyof typeof NODES].gives };
   }
+  // ------------------------------------------------------------------------------------------ mode développeur
+  /** Tout débloquer : dernier âge jouable, tout le savoir, camp au plus haut niveau, réserves pleines, carte dévoilée. */
+  devUnlock(infinite: boolean) {
+    const s = this.s;
+    s.dev = true; s.devInf = infinite;
+    s.project = PROJECTS.length - 1; s.stage = 0; s.delivered = {};
+    for (const t of Object.values(TECH)) if (Object.keys(t.cost).length && !s.tech.includes(t.id)) s.tech.push(t.id);
+    s.research = null; s.rpaid = {};
+    this.camp.level = CAMP_LEVELS.length;
+    s.pop.n = Math.max(s.pop.n, 30); s.pop.hunger = 0;
+    this.reveal(this.camp.x, this.camp.y, 200);
+    this.invalidateCap(); this.devFill();
+  }
+  /** Remplir toutes les réserves (ressources de tous les âges). */
+  devFill() { const c = this.cap(); for (const k of ITEM_ORDER) this.s.stock[k] = c; }
   /** Une veine de montagne ne se creuse qu'à partir de son âge (le fer à l'âge du fer). */
   veinOk(n: NodeId) { return (VEIN_AGE[n] ?? 0) <= this.s.project; }
   private recount(b: Building) { const n = this.nodesAround(b.type, b.x, b.y); b.n = n.count; b.res = n.res || undefined; }
@@ -800,7 +816,7 @@ export class Sim {
         }
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
     }
-    this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; } // le vent change
+    this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; if (s.devInf) this.devFill(); } // le vent change
     this.tickPop(dt);
     this.tickUnits(dt);
     this.tickHeroWork(dt);

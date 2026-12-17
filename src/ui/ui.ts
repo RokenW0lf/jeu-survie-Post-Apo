@@ -32,7 +32,7 @@ export class Ui {
   private sel: Building | null = null;
   private projOpen = window.innerWidth > 900;
   private cat: Category | null = null;
-  constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset') => void) {
+  constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset' | 'dev' | 'devinf' | 'undev') => void) {
     $('hud').innerHTML = `
       <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
       <div id="proj"></div>
@@ -604,8 +604,18 @@ export class Ui {
       [muted ? 'Activer le son' : 'Couper le son', () => { setMuted(!muted); }],
       ['Exporter la sauvegarde', () => this.menu('export')],
       ['Importer une sauvegarde', () => this.menu('import')],
+      ['Mode développeur…', () => setTimeout(() => this.openDev(), 0)],
       ['Nouvelle partie', () => { if (confirm('Effacer cette partie et recommencer ?')) this.menu('reset'); }],
       ['Fermer', () => {}, true],
     ]);
+  }
+  private openDev() {
+    const s = this.sim.s, saved = (() => { try { return !!localStorage.getItem('ages-save-avant-dev'); } catch { return false; } })();
+    const btns: [string, () => void, boolean?][] = [];
+    if (!s.dev) btns.push(['Tout débloquer', () => this.menu('dev'), true]);
+    btns.push([s.devInf ? 'Ressources normales' : 'Ressources infinies', () => this.menu('devinf')]);
+    if (saved) btns.push(['Revenir à ma partie d\'avant', () => { if (confirm('Revenir à la partie telle qu\'elle était avant le mode développeur ?')) this.menu('undev'); }]);
+    btns.push(['Fermer', () => {}]);
+    this.modal(`<h2>Mode développeur</h2>${s.dev ? '<p class="unl">Activé sur cette partie.</p>' : ''}<p>« Tout débloquer » met la partie au <b>dernier âge jouable</b> (${PROJECTS[PROJECTS.length - 1].age}), avec <b>tout le savoir</b>, le camp à son plus haut niveau, 30 villageois, la carte dévoilée et les réserves pleines de tout.</p><p>« Ressources infinies » garde les réserves pleines en permanence.</p><p class="muted">Ta partie actuelle est d'abord mise de côté sur cet appareil : tu peux y revenir ici à tout moment.</p>`, btns);
   }
 }

@@ -35,6 +35,11 @@ function onReady() {
     if (cmd === 'export') { navigator.clipboard?.writeText(exportSave(state!)).then(() => ui.toast('Sauvegarde copiée dans le presse-papiers.'), () => prompt('Copie ce texte :', exportSave(state!))); }
     if (cmd === 'import') { const t = prompt('Colle ta sauvegarde :'); const s = t && importSave(t); if (s) { resetting = true; localStorage.setItem('ages-save', JSON.stringify(s)); location.reload(); } else if (t) ui.toast('Sauvegarde illisible.'); }
     if (cmd === 'reset') { resetting = true; wipe(); clearGroundCache().finally(() => location.reload()); }
+    // mode développeur : la partie d'avant est mise de côté (une seule fois), puis on recharge pour tout remettre à plat
+    const keep = () => { try { if (!localStorage.getItem('ages-save-avant-dev')) localStorage.setItem('ages-save-avant-dev', JSON.stringify(sim.s)); } catch { /* stockage plein */ } };
+    if (cmd === 'dev') { keep(); sim.devUnlock(true); save(sim.s); resetting = true; location.reload(); }
+    if (cmd === 'devinf') { if (!sim.s.dev) keep(); sim.s.dev = true; sim.s.devInf = !sim.s.devInf; if (sim.s.devInf) sim.devFill(); save(sim.s); ui.changed(); ui.toast(sim.s.devInf ? 'Ressources infinies : les réserves restent pleines.' : 'Ressources normales.'); }
+    if (cmd === 'undev') { const t = localStorage.getItem('ages-save-avant-dev'); if (t) { resetting = true; localStorage.setItem('ages-save', t); localStorage.removeItem('ages-save-avant-dev'); location.reload(); } }
   });
   sim.onStage = () => {
     sfx.stage(); scene.syncBuildings(); ui.changed();
