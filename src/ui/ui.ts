@@ -429,8 +429,8 @@ export class Ui {
     const list = (Object.entries(gained) as [ItemId, number][]), cap = this.sim.cap(), s = this.sim.s;
     const full = ITEM_ORDER.filter(k => (s.stock[k] || 0) >= cap);
     this.modal(`<h2>Pendant ton absence</h2><p class="muted">Ton clan a travaillé ${dur(seconds)}${seconds >= 12 * 3600 ? ' (au plus 12 h comptées)' : ''}.</p>
-      ${list.length ? `<div class="gain">${list.map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${fmt(v)}</span>`).join('')}</div>` : '<p>Rien n\'est arrivé au camp : relie tes bâtiments au camp par des sentiers.</p>'}
-      ${full.length ? `<p class="warn">Réserves pleines : ${full.map(k => ITEMS[k].name.toLowerCase()).join(', ')}. Des greniers collés au camp donnent plus de place.</p>` : ''}
+      ${list.length ? `<div class="gain">${list.slice(0, 12).map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${fmt(v)}</span>`).join('')}</div>` : '<p>Rien n\'est arrivé au camp : relie tes bâtiments au camp par des sentiers.</p>'}
+      ${full.length && !s.devInf ? `<p class="warn">Réserves pleines : ${full.slice(0, 5).map(k => ITEMS[k].name.toLowerCase()).join(', ')}${full.length > 5 ? ` et ${full.length - 5} autres` : ''}. Des greniers collés au camp donnent plus de place.</p>` : ''}
       ${s.research ? `<p>✦ Découverte choisie : <b>${TECH[s.research].name}</b> (${Math.floor(this.sim.techProgress(s.research) * 100)} %) — le surplus du camp lui est allé.</p>` : full.length ? '<p class="muted">Astuce : choisis une découverte dans ✦ Savoir, le surplus du camp ira vers elle au lieu d\'être perdu.</p>' : ''}`,
     [['Reprendre', () => {}, true]]);
   }
@@ -480,7 +480,7 @@ export class Ui {
     const nameOf = (n: Node) => n.id === 'root' ? CAMP_LEVELS[this.sim.campLevel() - 1].name : n.tech ? TECH[n.tech].name : BUILDINGS[n.build!].name;
     const lines = nodes.filter(n => n.parent).map(n => { const p = byId.get(n.parent!)!, mx = p.x + DX / 2; return `<path d="M${p.x + 26},${p.y} H${mx} V${n.y} H${n.x - 26}" class="ln" data-to="${n.id}"/>`; }).join('')
       + nodes.flatMap(n => n.extra.map(e => { const p = byId.get(e)!; return `<path d="M${p.x + 26},${p.y + 6} C${p.x + 70},${p.y + 6} ${n.x - 60},${n.y + 6} ${n.x - 26},${n.y + 6}" class="ln dash" data-to="${n.id}"/>`; })).join('');
-    m.innerHTML = `<div class="tt"><div class="tthead"><b>Savoir du clan</b><span class="muted">Glisse pour te déplacer · touche une case</span><div class="ttstock" id="ttStock"></div><span class="x" id="uClose">✕</span></div>
+    m.innerHTML = `<div class="tt"><div class="tthead"><b>Savoir du clan</b><span class="muted">Glisse pour te déplacer · touche une case</span><span class="x" id="uClose">✕</span></div>
       <div class="ttview" id="ttView"><div class="ttworld" id="ttWorld" style="width:${W + 60}px;height:${H}px"><svg width="${W + 60}" height="${H}" style="position:absolute;left:0;top:0;overflow:visible">${lines}</svg>
       ${nodes.map(n => `<button class="tn" data-n="${n.id}" style="left:${n.x - 26}px;top:${n.y - 26}px"><span class="ti"></span><span class="tp"><i></i></span></button>`).join('')}</div></div>
       <div class="ttinfo" id="ttInfo"></div></div>`;
@@ -515,7 +515,6 @@ export class Ui {
         const bar = el.querySelector('.tp i') as HTMLElement; bar.style.width = n.tech && st !== 'done' ? `${this.sim.techProgress(n.tech) * 100}%` : '0';
       });
       m.querySelectorAll<SVGPathElement>('path[data-to]').forEach(p => { const n = byId.get(p.dataset.to!)!; p.classList.toggle('on', stateOf(n) === 'done'); });
-      setHtml($('ttStock'), ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0).map(k => `<span><i data-ic="${k}"></i>${fmt(s.stock[k] || 0)}</span>`).join(''));
       // fiche de la case choisie
       const info = $('ttInfo');
       if (!sel) { const r = s.research; setHtml(info, (r ? `<div class="ttrun">✦ Choisie : <b>${TECH[r].name}</b> · ${Math.floor(this.sim.techProgress(r) * 100)} %<div class="bar"><div style="width:${this.sim.techProgress(r) * 100}%"></div></div><span class="muted">Le surplus que le camp ne peut plus garder va vers elle, même quand tu ne joues pas.</span></div>` : '') + '<p class="muted">Touche une case : une découverte se paie en ressources, en une ou plusieurs fois, sans attente.</p>'); return; }
