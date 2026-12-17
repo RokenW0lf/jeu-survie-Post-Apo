@@ -3,10 +3,10 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { buildingSprite, itemIcon, pathSprite, personSprite } from '../game/art';
+import { bigSprite, buildingSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
-   ageOfRank, AGE_NAMES, NODES, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
+   ageOfRank, AGE_NAMES, NODES, footprint, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
@@ -116,6 +116,8 @@ export class Ui {
     if (!c) {
       const d = BUILDINGS[t];
       if (d.kind === 'path') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(pathSprite(d.look, 's', 0), 8, 18); }
+      else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
+      else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier')) c = bigSprite(t, 0);
       else c = buildingSprite(t === 'cercle' ? t : d.family as BuildingId, d.look, 0, 0);
       this.sprites.set(t, c);
     }
@@ -338,7 +340,7 @@ export class Ui {
     let job = '';
     if (b.job) {
       const f = Math.floor((1 - b.job.w / b.job.total) * 100), busy = s.units.some(u => u.job === b!.id && u.ph === 'work');
-      const n2 = BUILDINGS[b.type].size || 1, farAway = !this.sim.inBuilderRange(b.x + n2 / 2, b.y + n2 / 2);
+      const fp2 = footprint(b.type, b.dir), farAway = !this.sim.inBuilderRange(b.x + fp2.w / 2, b.y + fp2.h / 2);
       job = `<p class="job">${b.job.to ? `Remplacement par ${BUILDINGS[b.job.to].name}` : b.job.k === 'up' ? `Agrandissement en ${CAMP_LEVELS[this.sim.campLevel()]?.name}` : b.job.k === 'build' ? 'Chantier' : 'Démolition'} : ${f} % · ${busy ? 'un bâtisseur travaille' : farAway ? 'trop loin de chez les bâtisseurs : emmène ton chef (il construit là où il voit), ou bâtis une hutte près d\'ici comme avant-poste' : 'en attente d\'un bâtisseur'}</p>${b.job.to ? '<button id="iCancelRep">Annuler le remplacement</button>' : ''}`;
     }
     setHtml(document.getElementById('iJob'), job);

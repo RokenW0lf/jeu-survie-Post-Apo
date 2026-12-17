@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  grandeForgeSprite, rempartsSprite, houseSprite, bigSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  grandeForgeSprite, rempartsSprite, houseSprite, bigSprite, shapeSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
-import { BUILDINGS, BuildingId, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
+import { BUILDINGS, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { getChunk, putChunk } from './groundCache';
 import { setFire, sfx, startAmbience } from './sfx';
 import { Building, Dir, DX, DY, Job, PlanItem, Sim } from './sim';
@@ -255,13 +255,14 @@ export class GameScene extends Phaser.Scene {
       }
       default: {
         if (BUILDINGS[b.type].kind === 'path') { const sh = this.pathShape.get(b.id) || 's', l = BUILDINGS[b.type].look, pf = this.pathFrame; return this.tex(`p:${l}:${sh}:${pf}`, () => pathSprite(l, sh, pf)); }
-        return this.spriteKey(b.type, f);
+        return this.spriteKey(b.type, f, b.dir);
       }
     }
   }
   /** Texture d'un type de bâtiment : les machines plus performantes reprennent le dessin de leur famille, en plus riche. */
-  spriteKey(t: BuildingId, f = 0) {
+  spriteKey(t: BuildingId, f = 0, dir = 0) {
     const d = BUILDINGS[t], base = d.family as BuildingId, look = d.look;
+    if (d.shape) return this.tex(`sh:${t}:${dir}:${f}`, () => { const fp = footprint(t, dir); return shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, dir, f); });
     if (d.kind === 'path') return this.tex(`p:${look}:s:0`, () => pathSprite(look, 's', 0));
     if (t === 'cercle') return this.tex('cercle:0', () => cercleSprite(0));
     if (t === 'grandeforge') return this.tex('gforge:0', () => grandeForgeSprite(0));
@@ -269,6 +270,13 @@ export class GameScene extends Phaser.Scene {
     if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier')) return this.tex(`big:${t}:${f}`, () => bigSprite(t, f));
     if (d.kind === 'house') { const ht = (t === 'hutte' ? 'hutte' : 'maison') as 'hutte' | 'maison'; return this.tex(`h:${ht}:${look}:${f}`, () => houseSprite(ht, look, f)); }
     return this.tex(`b:${base}:${look}:${f}`, () => buildingSprite(base, look, f));
+  }
+  /** Bâtiment sur plusieurs cases (grand carré ou forme spéciale) ? */
+  private multi(t: BuildingId, dir: number) { const fp = footprint(t, dir); return fp.w > 1 || fp.h > 1; }
+  /** Place l'image d'un bâtiment sur plusieurs cases : le dessin déborde un peu autour, pied en bas. */
+  private placeBig(img: Phaser.GameObjects.Image, t: BuildingId, x: number, y: number, dir: number) {
+    const fp = footprint(t, dir), fw = img.frame.width, fh = img.frame.height;
+    img.setOrigin(0, 0).setPosition(x * TILE - (fw - fp.w * TILE) / 2, y * TILE - (fh - fp.h * TILE - 2)).setDepth(10 + (y + fp.h) * TILE / 10000);
   }
   private isPath(b: Building) { return BUILDINGS[b.type].kind === 'path'; }
   private working(b: Building) {
@@ -311,10 +319,7 @@ export class GameScene extends Phaser.Scene {
       }
       e.img.setTexture(key); e.key = key; e.f = 0;
       if (b.type === 'camp') e.img.setOrigin(0, 0).setPosition(b.x * TILE - CAMP_OX, b.y * TILE - CAMP_OY).setDepth(10 + (b.y + 3) * TILE / 10000);
-      else if ((d.size || 1) > 1) { // grands bâtiments (plusieurs cases) : le dessin déborde un peu autour, pied en bas
-        const n = d.size!, fw = e.img.frame.width, fh = e.img.frame.height;
-        e.img.setOrigin(0, 0).setPosition(b.x * TILE - (fw - n * TILE) / 2, b.y * TILE - (fh - n * TILE - 2)).setDepth(10 + (b.y + n) * TILE / 10000);
-      }
+      else if (this.multi(b.type, b.dir)) this.placeBig(e.img, b.type, b.x, b.y, b.dir);
       else if (this.isPath(b)) e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(b.dir * 90).setDepth(2);
       else e.img.setOrigin(0.5, B_FOOT / B_H).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
       if (e.arrow) { const [ox, oy] = this.sim.outTile(b); e.arrow.setPosition(ox * TILE + 8 - DX[b.dir] * 7, oy * TILE + 8 - DY[b.dir] * 7).setAngle(b.dir * 90).setDepth(3); }
@@ -333,8 +338,8 @@ export class GameScene extends Phaser.Scene {
     const scaf = j?.k === 'build' || j?.k === 'up';
     if (scaf && !this.isPath(b) && b.type !== 'carrefour' && b.type !== 'camp') {
       if (!e.scaf) e.scaf = this.add.image(0, 0, 'scaf').setOrigin(0.5, B_FOOT / B_H);
-      const n = BUILDINGS[b.type].size || 1;
-      e.scaf.setVisible(true).setPosition(b.x * TILE + n * 8, (b.y + n) * TILE).setDepth(e.img.depth + 0.00001);
+      const fp = footprint(b.type, b.dir);
+      e.scaf.setVisible(true).setPosition(b.x * TILE + fp.w * 8, (b.y + fp.h) * TILE).setDepth(e.img.depth + 0.00001);
     } else e.scaf?.setVisible(false);
   }
   /** Un bâtiment vient de produire : petit rebond. */
@@ -550,7 +555,7 @@ export class GameScene extends Phaser.Scene {
     const g = this.jobG; g.clear();
     const bar = (x: number, y: number, f: number, col: number) => { g.fillStyle(0x14110d, 0.85).fillRect(x - 8, y, 16, 3); g.fillStyle(col, 1).fillRect(x - 7, y + 1, Math.max(1, 14 * f), 1); };
     for (const b of this.sim.s.buildings) if (b.job) {
-      const n = BUILDINGS[b.type].size || 1, f = 1 - b.job.w / b.job.total;
+      const n = footprint(b.type, b.dir).w, f = 1 - b.job.w / b.job.total;
       bar(b.x * TILE + n * 8, this.isPath(b) ? b.y * TILE + 2 : b.y * TILE - 12, f, b.job.k === 'del' ? 0xf06c5c : 0xf2b84b);
     }
     for (const c of this.sim.s.cut) { const x = c.i % W, y = (c.i / W) | 0; if (c.w < 2.5) bar(x * TILE + 8, y * TILE - 22, 1 - c.w / 2.5, 0xf06c5c); }
@@ -558,11 +563,11 @@ export class GameScene extends Phaser.Scene {
   private drawSelection() {
     const g = this.selG; g.clear();
     if (this.selected && this.sim.s.buildings.includes(this.selected)) {
-      const sz = BUILDINGS[this.selected.type].size || 1;
-      g.lineStyle(1, 0xf2b84b, 0.95).strokeRect(this.selected.x * TILE - 0.5, this.selected.y * TILE - 0.5, sz * TILE + 1, sz * TILE + 1);
+      const b = this.selected; g.lineStyle(1, 0xf2b84b, 0.95);
+      for (const [x, y] of this.sim.tiles(b.type, b.x, b.y, b.dir)) g.strokeRect(x * TILE - 0.5, y * TILE - 0.5, TILE + 1, TILE + 1);
     }
     if (this.mode.kind === 'remove') {
-      for (const id of this.remSel.b) { const b = this.sim.byId.get(id); if (!b) continue; const sz = BUILDINGS[b.type].size || 1; g.fillStyle(0xf06c5c, 0.25).fillRect(b.x * TILE, b.y * TILE, sz * TILE, sz * TILE); }
+      for (const id of this.remSel.b) { const b = this.sim.byId.get(id); if (!b) continue; for (const [x, y] of this.sim.tiles(b.type, b.x, b.y, b.dir)) g.fillStyle(0xf06c5c, 0.25).fillRect(x * TILE, y * TILE, TILE, TILE); }
       for (const i of this.remSel.t) g.fillStyle(0xf06c5c, 0.25).fillRect((i % W) * TILE, ((i / W) | 0) * TILE, TILE, TILE);
       if (this.remRect) {
         const r = this.remRect, x0 = Math.min(r.x0, r.x1), y0 = Math.min(r.y0, r.y1), x1 = Math.max(r.x0, r.x1), y1 = Math.max(r.y0, r.y1);
@@ -622,8 +627,8 @@ export class GameScene extends Phaser.Scene {
     const mv = this.mode.kind === 'move' ? this.sim.byId.get(this.mode.id) : undefined;
     if ((this.mode.kind !== 'build' && !mv) || !this.lastHover) { this.ghost.setVisible(false); this.ghostArrow.setVisible(false); return; }
     const { x, y } = this.lastHover, t = mv ? mv.type : (this.mode as { type: BuildingId }).type, d = BUILDINGS[t];
-    const ok = mv ? this.sim.canMove(mv, x, y).ok : this.sim.canPlace(t, x, y, true).ok;
-    if ((d.size || 1) > 1) { this.ghost.setTexture(this.spriteKey(t)).setOrigin(0).setAngle(0); const n = d.size!, fw = this.ghost.frame.width, fh = this.ghost.frame.height; this.ghost.setPosition(x * TILE - (fw - n * TILE) / 2, y * TILE - (fh - n * TILE - 2)); }
+    const ok = mv ? this.sim.canMove(mv, x, y).ok : this.sim.canPlace(t, x, y, true, this.dir).ok;
+    if (this.multi(t, this.dir)) { this.ghost.setTexture(this.spriteKey(t, 0, this.dir)).setAngle(0); this.placeBig(this.ghost, t, x, y, this.dir); }
     else if (d.kind === 'path') this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(this.dir * 90);
     else this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5, B_FOOT / B_H).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
     this.ghost.setVisible(true).setTint(ok && !this.planAt(x, y) ? 0xb0ffb0 : 0xff7070);
@@ -640,13 +645,13 @@ export class GameScene extends Phaser.Scene {
   set plan(v: PlanItem[]) { this.sim.s.plan = v; }
   private planImgs: Phaser.GameObjects.Image[] = [];
   planAt(x: number, y: number) {
-    return this.plan.find(p => { const n = BUILDINGS[p.type].size || 1; return x >= p.x && x < p.x + n && y >= p.y && y < p.y + n; });
+    return this.plan.find(p => this.sim.tiles(p.type, p.x, p.y, p.dir).some(([a, b]) => a === x && b === y));
   }
   /** Ajoute au schéma à la case (x, y). Renvoie vrai si ajouté. */
   private tryPlace(x: number, y: number, quiet = false): boolean {
     if (this.mode.kind !== 'build') return false;
-    const t = this.mode.type, c = this.sim.canPlace(t, x, y, true), n = BUILDINGS[t].size || 1;
-    let clash = false; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (this.planAt(x + i, y + j)) clash = true;
+    const t = this.mode.type, c = this.sim.canPlace(t, x, y, true, this.dir);
+    const clash = this.sim.tiles(t, x, y, this.dir).some(([a, b]) => !!this.planAt(a, b));
     if (!c.ok || clash) { if (!quiet) { this.host.toast(clash ? 'Déjà dans le schéma' : c.why!); sfx.deny(); } return false; }
     if (BUILDINGS[t].kind === 'site' && this.plan.some(p => p.type === t)) { if (!quiet) this.host.toast('Le chantier est déjà dans le schéma'); return false; }
     this.plan.push({ type: t, x, y, dir: this.dir });
@@ -669,13 +674,14 @@ export class GameScene extends Phaser.Scene {
     if (!this.planG) this.planG = this.add.graphics().setDepth(1349);
     const g = this.planG; g.clear();
     for (const p of this.plan) {
-      const d = BUILDINGS[p.type], ok = this.sim.canPlace(p.type, p.x, p.y, true).ok;
+      const d = BUILDINGS[p.type], ok = this.sim.canPlace(p.type, p.x, p.y, true, p.dir).ok;
       let img = this.planImgs[k]; if (!img) { img = this.add.image(0, 0, 'arrow'); this.planImgs.push(img); }
-      img.setTexture(this.spriteKey(p.type)).setVisible(true).setAlpha(0.8).setTint(ok ? 0x8ac8ff : 0xff7070);
-      const n = d.size || 1; // case du schéma : fond bleuté et contour
-      g.fillStyle(ok ? 0x4aa8ff : 0xff6050, 0.18).fillRect(p.x * TILE, p.y * TILE, n * TILE, n * TILE);
-      g.lineStyle(1, ok ? 0x8ac8ff : 0xff7070, 0.85).strokeRect(p.x * TILE + 0.5, p.y * TILE + 0.5, n * TILE - 1, n * TILE - 1);
-      if ((d.size || 1) > 1) { img.setOrigin(0).setAngle(0); const n = d.size!, fw = img.frame.width, fh = img.frame.height; img.setPosition(p.x * TILE - (fw - n * TILE) / 2, p.y * TILE - (fh - n * TILE - 2)).setDepth(10 + (p.y + n) * TILE / 10000); }
+      img.setTexture(this.spriteKey(p.type, 0, p.dir)).setVisible(true).setAlpha(0.8).setTint(ok ? 0x8ac8ff : 0xff7070);
+      for (const [cx, cy] of this.sim.tiles(p.type, p.x, p.y, p.dir)) { // case du schéma : fond bleuté et contour
+        g.fillStyle(ok ? 0x4aa8ff : 0xff6050, 0.18).fillRect(cx * TILE, cy * TILE, TILE, TILE);
+        g.lineStyle(1, ok ? 0x8ac8ff : 0xff7070, 0.85).strokeRect(cx * TILE + 0.5, cy * TILE + 0.5, TILE - 1, TILE - 1);
+      }
+      if (this.multi(p.type, p.dir)) { img.setAngle(0); this.placeBig(img, p.type, p.x, p.y, p.dir); }
       else if (d.kind === 'path') img.setOrigin(0.5).setPosition(p.x * TILE + 8, p.y * TILE + 8).setAngle(p.dir * 90).setDepth(2.5);
       else img.setOrigin(0.5, B_FOOT / B_H).setPosition(p.x * TILE + 8, p.y * TILE + 16).setAngle(0).setDepth(10 + (p.y + 1) * TILE / 10000);
       k++;
@@ -804,7 +810,7 @@ export class GameScene extends Phaser.Scene {
           const pi = this.planAt(t.x, t.y);
           if (pi && BUILDINGS[pi.type].kind !== 'site') { pi.dir = ((pi.dir + 1) % 4) as Dir; this.drawPlan(); sfx.click(); return; }
           const b = this.sim.at(t.x, t.y);
-          if (b && b.type !== 'camp' && BUILDINGS[b.type].kind !== 'site') { b.dir = ((b.dir + 1) % 4) as Dir; this.syncBuildings(); sfx.click(); const e = this.bImgs.get(b.id); if (e && !this.isPath(b)) this.tweens.add({ targets: e.img, scaleX: { from: 0.8, to: 1 }, duration: 150 }); }
+          if (b && b.type !== 'camp' && BUILDINGS[b.type].kind !== 'site') { const r = this.sim.canRotate(b); if (!r.ok) { this.host.toast(r.why!); sfx.deny(); return; } this.sim.rotate(b); this.syncBuildings(); sfx.click(); const e = this.bImgs.get(b.id); if (e && !this.isPath(b)) this.tweens.add({ targets: e.img, scaleX: { from: 0.8, to: 1 }, duration: 150 }); }
           return;
         }
       }

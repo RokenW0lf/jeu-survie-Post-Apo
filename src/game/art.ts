@@ -117,6 +117,7 @@ const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
   clous: g => { g.ell(12, 17, 8, 4, '#8a6a44'); g.box(5, 9, 14, 8, '#a8865a', 'cyl'); g.ell(12, 9, 7, 2, '#5a3e22'); for (let k = 0; k < 5; k++) { const x = 7 + k * 2.5; g.line(x, 9, x + 0.5, 3 + (k % 2) * 2, 1, '#8a9098'); g.dot(x + 0.5, 3 + (k % 2) * 2, '#c8ccd4'); } },
   outilf: g => { g.line(5, 21, 13, 11, 3, '#7a5634'); g.poly([10, 12, 14, 3, 21, 5, 21, 9, 15, 14], '#7a8490'); g.line(14, 5, 20, 6, 1, '#d8dee4'); g.dot(13, 12, '#3a3e44'); },
   planche: g => { g.poly([3, 14, 17, 6, 21, 9, 7, 17], '#c89a60'); g.poly([3, 18, 17, 10, 21, 13, 7, 21], '#b0844c'); g.line(5, 15, 18, 8, 0.6, '#8a6438'); g.line(5, 19, 18, 12, 0.6, '#7a5634'); },
+  roue: g => { g.ell(12, 12, 9, 9, '#4a5058'); g.ell(12, 12, 7.4, 7.4, '#8a6038'); g.ell(12, 12, 6, 6, '#14110d'); for (let a = 0; a < 6; a++) g.line(12, 12, 12 + Math.cos(a * 1.047) * 6.4, 12 + Math.sin(a * 1.047) * 6.4, 1.4, '#a07a48'); g.ell(12, 12, 2.2, 2.2, '#6a4626', true); g.dot(9, 5, '#c8ccd4'); },
   moellon: g => { g.box(4, 9, 16, 10, '#a8a090', 'flat'); g.poly([4, 9, 8, 5, 22, 5, 20, 9], '#c4bcac'); g.poly([20, 9, 22, 5, 22, 15, 20, 19], '#8a8476'); g.line(6, 14, 18, 14, 0.5, '#7a7468'); },
 };
 const iconCache = new Map<string, HTMLCanvasElement>();
@@ -839,6 +840,50 @@ export function bigSprite(t: BuildingId, f: number): HTMLCanvasElement {
     g.box(cx - 2, by - 54, 4, 6, '#c08a3a');
     if (f) { g.ell(10, by - 3, 3, 2.4, '#9a7848', true); g.ell(38, by - 3, 2.6, 2, '#b06a40', true); }
   }
+  return g.canvas();
+}
+/**
+ * Bâtiment de forme spéciale (ligne, L…) : un dessin par orientation, qui suit ses cases. Image de (w × 16 + 16) sur
+ * (h × 16 + 30) px ; la case (i, j) a son centre en (8 + i × 16 + 8, 28 + j × 16 + 8).
+ */
+export function shapeSprite(t: BuildingId, cells: [number, number][], w: number, h: number, out: [number, number], dir: number, f: number): HTMLCanvasElement {
+  const g = new Spr(w * 16 + 16, h * 16 + 30), C = (i: number, j: number): [number, number] => [16 + i * 16, 36 + j * 16];
+  const has = (i: number, j: number) => cells.some(([a, b]) => a === i && b === j);
+  for (const [i, j] of cells) { const [x, y] = C(i, j); g.shadow(x + 3, y + 6, 10, 3.5, 0.3); }
+  // dallage sous chaque case, joint avec ses voisines
+  for (const [i, j] of cells) {
+    const [x, y] = C(i, j), x0 = x - 7 - (has(i - 1, j) ? 1 : 0), x1 = x + 7 + (has(i + 1, j) ? 1 : 0), y0 = y - 4 - (has(i, j - 1) ? 4 : 0), y1 = y + 6 + (has(i, j + 1) ? 2 : 0);
+    g.box(x0, y0, x1 - x0, y1 - y0, t === 'corderie' ? '#8a6a44' : '#8e887c', 'flat');
+    if (t === 'corderie') for (let yy = y0 + 2; yy < y1; yy += 3) g.line(x0, yy, x1, yy, 0.5, '#5a3e22');
+  }
+  const [ox, oy] = C(out[0], out[1]);
+  if (t === 'corderie') {
+    // allée couverte : poteaux à chaque case, un auvent tout du long, la corde tendue d'un bout à l'autre, rouet au départ
+    const first = cells.find(([i, j]) => i !== out[0] || j !== out[1])!, far = cells.reduce((a, c) => Math.hypot(c[0] - out[0], c[1] - out[1]) > Math.hypot(a[0] - out[0], a[1] - out[1]) ? c : a, first);
+    const [sx, sy] = C(far[0], far[1]);
+    for (const [i, j] of cells) { const [x, y] = C(i, j); g.line(x - 5, y + 4, x - 5, y - 14, 1.4, '#6a4626'); g.line(x + 5, y + 4, x + 5, y - 14, 1.4, '#6a4626'); }
+    for (const [i, j] of cells) { const [x, y] = C(i, j); g.box(x - 8, y - 17, 16, 3, '#b8925a', 'h'); }
+    g.line(sx, sy - 6, ox, oy - 6, 1.6, '#d8c088'); g.line(sx, sy - 4, ox, oy - 4, 0.8, '#a89060');
+    if (f) for (let k = 0; k < 3; k++) { const t2 = (k + 0.5) / 3; g.dot(sx + (ox - sx) * t2, sy - 6 + (oy - sy) * t2, '#fff0c0'); }
+    g.ell(sx, sy - 2, 5, 5, '#6a4626'); g.ell(sx, sy - 2, 3.5, 3.5, '#a07a48'); g.line(sx - 3.5, sy - 2, sx + 3.5, sy - 2, 0.8, '#5a3e22'); g.line(sx, sy - 5.5, sx, sy + 1.5, 0.8, '#5a3e22');
+    g.ell(ox, oy + 2, 4, 3, '#b89a68'); g.ell(ox, oy + 2, 1.8, 1.2, '#6a5030');
+  } else if (t === 'charronnerie') {
+    // atelier au coin (la case qui a deux voisines), roues debout et planches sur les autres cases, une roue finie à la sortie
+    const corner = cells.find(([i, j]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => has(i + a, j + b)).length >= 2) || cells[0];
+    for (const [i, j] of cells) {
+      const [x, y] = C(i, j);
+      if (i === corner[0] && j === corner[1]) {
+        planks(g, x - 7, y - 12, 14, 14, '#8a5e36'); g.poly([x - 9, y - 11, x, y - 22, x + 9, y - 11], '#a8603a'); g.box(x - 2.5, y - 6, 5, 8, '#2a1a10');
+        g.box(x + 4, y - 26, 3, 6, '#7a7064'); if (f) g.dot(x + 5.5, y - 28, '#ffb040');
+      } else if (i === out[0] && j === out[1]) {
+        for (let k = 0; k < 2; k++) { const wx = x - 3 + k * 6, wy = y - 4; g.ell(wx, wy, 4.5, 6, '#4a5058'); g.ell(wx, wy, 3.4, 4.8, '#14110d'); g.line(wx, wy - 4.5, wx, wy + 4.5, 0.8, '#a07a48'); g.line(wx - 3, wy, wx + 3, wy, 0.8, '#a07a48'); }
+      } else {
+        for (let k = 0; k < 3; k++) g.box(x - 7 + k * 0.5, y - 1 - k * 1.8, 13, 1.8, k % 2 ? '#c89a60' : '#b0844c');
+        g.ell(x + 2, y - 8, 4, 2, '#5a5a5e'); const hy = f ? y - 10 : y - 15; g.line(x + 7, y - 4, x + 3, hy, 1.2, '#7a5230'); g.box(x + 1, hy - 1.5, 4, 2.4, '#6a7078');
+      }
+    }
+  }
+  void dir;
   return g.canvas();
 }
 /** Remparts (3 × 3 tuiles, 64 × 64) : p = 0 à 8, des fondations à la muraille crénelée avec sa porte et ses tours. */

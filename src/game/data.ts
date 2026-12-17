@@ -5,7 +5,7 @@
 
 export type ItemId = 'bois' | 'pierre' | 'silex' | 'baies' | 'fibres' | 'argile' | 'outil' | 'corde' | 'poterie'
   | 'cuivre' | 'etain' | 'charbon' | 'bronze' | 'outilb'
-  | 'fer' | 'loupe' | 'barre' | 'clous' | 'outilf' | 'planche' | 'moellon';
+  | 'fer' | 'loupe' | 'barre' | 'clous' | 'outilf' | 'planche' | 'moellon' | 'roue';
 export interface ItemDef { id: ItemId; name: string; color: string }
 export const ITEMS: Record<ItemId, ItemDef> = {
   bois: { id: 'bois', name: 'Bois', color: '#8a6440' },
@@ -29,8 +29,9 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   outilf: { id: 'outilf', name: 'Outil de fer', color: '#7a8a98' },
   planche: { id: 'planche', name: 'Planche', color: '#c89a60' },
   moellon: { id: 'moellon', name: 'Moellon', color: '#a8a090' },
+  roue: { id: 'roue', name: 'Roue cerclée', color: '#8a6038' },
 };
-export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon'];
+export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue'];
 
 /** Ressources posées sur la carte (inépuisables) : récolte à la main ou par un bâtiment. */
 export type NodeId = 'arbre' | 'rocher' | 'silex' | 'buisson' | 'herbes' | 'argile' | 'vcuivre' | 'vetain' | 'vfer';
@@ -57,7 +58,8 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'taille' | 'taille2' | 'tresseur' | 'four' | 'cercle'
   | 'mine' | 'mine2' | 'charbonniere' | 'fonderie' | 'fonderie2' | 'forge' | 'route' | 'grandeforge'
   | 'hutte' | 'maison' | 'grandemaison' | 'ruine'
-  | 'basfourneau' | 'hautfourneau' | 'affinerie' | 'taillanderie' | 'clouterie' | 'scierie' | 'taillerie' | 'chaussee' | 'pontpierre' | 'entrepot' | 'maisonpierre' | 'remparts';
+  | 'basfourneau' | 'hautfourneau' | 'affinerie' | 'taillanderie' | 'clouterie' | 'scierie' | 'taillerie' | 'chaussee' | 'pontpierre' | 'entrepot' | 'maisonpierre' | 'remparts'
+  | 'corderie' | 'charronnerie';
 export type Category = 'recolte' | 'transport' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -78,6 +80,11 @@ export interface BuildingDef {
   nodes?: NodeId[]; period?: number; radius?: number; maxN?: number;
   recipe?: Recipe;
   size?: number;
+  /**
+   * Forme spéciale (ligne, L, croix…), dessinée tournée vers l'est : 'X' une case, 'O' la case qui sort (vers l'avant),
+   * '.' rien. Elle tourne avec le bâtiment. Sans forme : un carré de `size` cases.
+   */
+  shape?: string[];
   /** Sentier : vitesse (cases par seconde). Grenier : place ajoutée au camp. */
   speed?: number; room?: number;
   /**
@@ -148,12 +155,33 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   pontpierre: B({ id: 'pontpierre', name: 'Pont de pierre', desc: 'Une arche de moellons : relie une autre arche jusqu\'à 8 cases plus loin, dans le même sens. Se pose par-dessus une passerelle.', cost: { moellon: 12, barre: 4 }, cat: 'transport', kind: 'bridge', range: 8, speed: 3, family: 'pont', tier: 2, look: 2, build: 8, tech: 'pontspierre' }),
   entrepot: B({ id: 'entrepot', name: 'Entrepôt', desc: 'Une halle de charpente clouée et de tuiles : +2 000 de place. Se pose par-dessus un grenier et s\'étend sur 2 × 2 cases.', cost: { planche: 200, moellon: 120, clous: 60 }, cat: 'clan', kind: 'grenier', size: 2, room: 2000, family: 'grenier', tier: 3, look: 3, build: 30, tech: 'charpente' }),
   maisonpierre: B({ id: 'maisonpierre', name: 'Maison de pierre', desc: 'Murs de moellons et charpente clouée : abrite 24 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { moellon: 220, planche: 160, clous: 80 }, cat: 'clan', kind: 'house', size: 3, housing: 24, family: 'maison', tier: 3, look: 3, build: 40, tech: 'maisonspierre' }),
+  corderie: B({ id: 'corderie', name: 'Corderie', desc: 'Une longue allée où l\'on file et tord la corde en marchant : 2 fibres → 1 corde, bien plus vite qu\'au tresseur. En ligne sur 4 cases : la corde sort au bout.', cost: { planche: 60, bois: 80, barre: 6 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], recipe: { inputs: { fibres: 2 }, output: 'corde', n: 1, seconds: 1.5 }, build: 18, tech: 'corderie' }),
+  charronnerie: B({ id: 'charronnerie', name: 'Charronnerie', desc: 'Le charron assemble moyeu, rayons et jante, puis le forgeron cercle la roue de fer : 2 planches + 1 barre + 2 clous + 1 corde → 1 roue cerclée. En L sur 3 cases.', cost: { planche: 80, moellon: 40, barre: 20 }, cat: 'ateliers', kind: 'machine', shape: ['XO', 'X.'], recipe: { inputs: { planche: 2, barre: 1, clous: 2, corde: 1 }, output: 'roue', n: 1, seconds: 8 }, build: 22, tech: 'charron' }),
   remparts: B({ id: 'remparts', name: 'Remparts', desc: 'Le chantier du grand projet de l\'âge du fer : les murailles de la cité. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
   cercle: B({ id: 'cercle', name: 'Cercle de pierres', desc: 'Le chantier du grand projet. Il se remplit seulement par des sentiers : amène-lui ce qu\'il demande.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
 };
 export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', 'carriere2', 'cueilleur', 'cueilleur2', 'glaisiere', 'sentier', 'sentier2', 'sentier3', 'porte', 'carrefour', 'croisement', 'trieur', 'pont', 'reserve', 'taille', 'taille2', 'tresseur', 'four', 'hutte', 'maison', 'grandemaison', 'grenier', 'grenier2', 'cercle', 'mine', 'mine2', 'charbonniere', 'fonderie', 'fonderie2', 'forge', 'route', 'grandeforge',
-  'basfourneau', 'hautfourneau', 'affinerie', 'scierie', 'taillerie', 'taillanderie', 'clouterie', 'chaussee', 'pontpierre', 'entrepot', 'maisonpierre', 'remparts'];
+  'basfourneau', 'hautfourneau', 'affinerie', 'scierie', 'taillerie', 'taillanderie', 'clouterie', 'corderie', 'charronnerie', 'chaussee', 'pontpierre', 'entrepot', 'maisonpierre', 'remparts'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
+/** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
+export interface Foot { cells: [number, number][]; w: number; h: number; out: [number, number] }
+const footCache = new Map<string, Foot>();
+export function footprint(t: BuildingId, dir: number): Foot {
+  const d = BUILDINGS[t], key = `${t}:${d.shape ? dir : 0}`;
+  let f = footCache.get(key); if (f) return f;
+  if (!d.shape) {
+    const n = d.size || 1, cells: [number, number][] = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) cells.push([i, j]);
+    f = { cells, w: n, h: n, out: [0, 0] }; // la sortie d'un carré se calcule à part (milieu du côté)
+  } else {
+    let rows = d.shape;
+    for (let r = 0; r < dir; r++) { const h = rows.length, w = rows[0].length; rows = Array.from({ length: w }, (_, y) => Array.from({ length: h }, (_, x) => rows[h - 1 - x][y]).join('')); } // quart de tour horaire
+    const cells: [number, number][] = []; let out: [number, number] = [0, 0];
+    rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { cells.push([x, y]); if (ch === 'O') out = [x, y]; } }));
+    f = { cells, w: rows[0].length, h: rows.length, out };
+  }
+  footCache.set(key, f); return f;
+}
 export const canReplace = (from: BuildingId, to: BuildingId) => from !== to && BUILDINGS[from].family === BUILDINGS[to].family;
 export const RESERVE_CAP = 30;  // objets dans une réserve
 /**
@@ -225,7 +253,7 @@ export const PROJECTS: Project[] = [{
     { title: 'Lever les remparts', story: 'Autour du bourg, une muraille de moellons, des portes cloutées et des tours. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
       site: { building: 'remparts', need: { moellon: 900, barre: 200, planche: 400, clous: 400 } }, unlocks: 'Rang 13 du savoir' },
     { title: 'La porte de fer', story: 'Pour couronner la cité, une porte bardée de fer et une armurerie pleine d\'outils pour chaque métier.',
-      deliver: { outilf: 300, clous: 800, barre: 400 }, unlocks: 'L\'âge des empires (bientôt)' },
+      deliver: { outilf: 300, clous: 800, barre: 400, roue: 120 }, unlocks: 'L\'âge des empires (bientôt)' },
   ],
   done: 'Les remparts de la Cité dominent la vallée. Au-delà des montagnes, des empires se lèvent : leurs aqueducs t\'attendent.',
 }];
@@ -243,7 +271,7 @@ export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | '
   | 'mines' | 'charbon' | 'fonte' | 'routes' | 'forge' | 'etais' | 'soufflets' | 'familles4'
   | 'chantier1' | 'chantier2' | 'chariots' | 'rouleaux'
   | 'fourneau' | 'scie' | 'moellons' | 'etriers' | 'affinage' | 'chaussees' | 'charpente' | 'chantier3' | 'taillanderie' | 'clous'
-  | 'pontspierre' | 'maisonspierre' | 'cartes' | 'hautfourneau' | 'chariots2' | 'conserves'
+  | 'pontspierre' | 'maisonspierre' | 'cartes' | 'hautfourneau' | 'chariots2' | 'conserves' | 'corderie' | 'charron'
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
 /** Ce qu'une découverte apporte au chef : vitesse (+%), vue (+cases), eau profonde, cheval. */
@@ -303,13 +331,15 @@ export const TECHS: TechDef[] = [
   { id: 'chaussees', name: 'Chaussées pavées', desc: 'Débloque la Chaussée pavée (5,5 cases/s).', branch: 'transport', rank: 11, cost: { moellon: 1000, outilb: 400 }, req: ['routes', 'moellons'] },
   { id: 'charpente', name: 'La charpente', desc: 'Débloque l\'Entrepôt (+2 000 de place).', branch: 'clan', rank: 11, cost: { planche: 1000, moellon: 500 }, req: ['grenier2', 'scie'] },
   { id: 'chantier3', name: 'Grues à roue', desc: 'Les bâtisseurs travaillent encore 50 % plus vite : les bâtiments du fer sont longs à monter.', branch: 'clan', rank: 11, cost: { planche: 800, corde: 1500, bronze: 300 }, req: ['chariots'], build: 0.5 },
+  { id: 'corderie', name: 'La corderie', desc: 'Débloque la Corderie : une allée de 4 cases qui fait la corde à toute vitesse.', branch: 'ateliers', rank: 11, cost: { planche: 500, corde: 800, fibres: 1500 }, req: ['fibres', 'scie'] },
+  { id: 'charron', name: 'Le charron', desc: 'Débloque la Charronnerie (roues cerclées), en L, avec une recette à 4 matières.', branch: 'ateliers', rank: 12, cost: { barre: 250, planche: 700, corde: 400 }, req: ['affinage'] },
   { id: 'taillanderie', name: 'Les taillandiers', desc: 'Débloque la Taillanderie (outils de fer).', branch: 'ateliers', rank: 12, cost: { barre: 300, planche: 600 }, req: ['affinage'] },
   { id: 'clous', name: 'Le cloutier', desc: 'Débloque la Clouterie (clous).', branch: 'ateliers', rank: 12, cost: { barre: 250, moellon: 400 }, req: ['affinage'] },
   { id: 'pontspierre', name: 'Ponts de pierre', desc: 'Débloque le Pont de pierre (jusqu\'à 8 cases).', branch: 'transport', rank: 12, cost: { moellon: 1800, barre: 200 }, req: ['ponts', 'chaussees'] },
   { id: 'maisonspierre', name: 'Maisons de pierre', desc: 'Débloque la Maison de pierre (24 villageois).', branch: 'clan', rank: 12, cost: { moellon: 1200, planche: 900, baies: 8000 }, req: ['familles4', 'charpente'] },
   { id: 'cartes', name: 'Les cartographes', desc: 'Ton chef lit les cartes : il voit 3 cases plus loin.', branch: 'chef', rank: 12, cost: { planche: 600, poterie: 1000 }, req: ['regard2'], hero: { sight: 3 } },
   { id: 'hautfourneau', name: 'Le haut fourneau', desc: 'Débloque le Haut fourneau : trois fois plus de loupes, mais long à chauffer.', branch: 'ateliers', rank: 13, cost: { barre: 900, moellon: 2000, outilf: 200 }, req: ['affinage', 'taillanderie'] },
-  { id: 'chariots2', name: 'Charrettes ferrées', desc: 'Roues cerclées de fer : les bâtisseurs vont 30 cases plus loin et marchent 50 % plus vite.', branch: 'clan', rank: 13, cost: { barre: 500, planche: 1200, clous: 600 }, req: ['chantier3', 'clous'], range: 30, walk: 0.5 },
+  { id: 'chariots2', name: 'Charrettes ferrées', desc: 'Roues cerclées de fer : les bâtisseurs vont 30 cases plus loin et marchent 50 % plus vite.', branch: 'clan', rank: 13, cost: { barre: 500, planche: 1200, clous: 600, roue: 150 }, req: ['chantier3', 'charron'], range: 30, walk: 0.5 },
   { id: 'conserves', name: 'Saloirs et fumoirs', desc: 'Le sel et la fumée gardent les vivres : chaque villageois mange encore 25 % de moins.', branch: 'clan', rank: 13, cost: { poterie: 2000, planche: 800, baies: 10000 }, req: ['maisonspierre'], eat: 0.25 },
   // --- âges à venir (visibles en « ? » : de quoi rêver)
   { id: 'voile', name: 'La voile', desc: 'Un bateau à voile pour ton chef : rapide sur l\'eau, et bientôt vers d\'autres rivages.', branch: 'chef', rank: 26, cost: {}, req: ['pirogue'] },
@@ -322,7 +352,7 @@ export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [
 export const TECH_PARENT: Partial<Record<TechId, string>> = {
   pas1: 'root', cheval: 'pas2', regard2: 'regard1', pirogue: 'radeau',
   mines: 'pic', routes: 'rondins', etais: 'mines', charbon: 'four', fonte: 'charbon',
-  fourneau: 'forge', scie: 'b:bucheron', moellons: 'etais', etriers: 'cheval', chaussees: 'routes', charpente: 'grenier2', chantier3: 'chariots',
+  corderie: 'fibres', charron: 'affinage', fourneau: 'forge', scie: 'b:bucheron', moellons: 'etais', etriers: 'cheval', chaussees: 'routes', charpente: 'grenier2', chantier3: 'chariots',
   pontspierre: 'ponts', maisonspierre: 'familles4', cartes: 'regard2', hautfourneau: 'affinage', chariots2: 'chantier3', conserves: 'maisonspierre',
   chemins: 'b:sentier', silex: 'b:carriere', familles: 'root', hache: 'b:bucheron', paniers: 'b:cueilleur', rondins: 'battu', familles3: 'familles2',
 };

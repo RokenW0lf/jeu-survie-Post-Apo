@@ -108,6 +108,8 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] grand projet en 4 étapes avec le chantier des Remparts, rangs 10 à 13 (16 découvertes : grues, charrettes ferrées, saloirs, étriers, cartographes…)
   - [x] grands ateliers sur 2 × 2 cases (1.3.1) : Haut fourneau (pousse sur le bas fourneau, les cases en plus doivent être libres), Scierie, Entrepôt ; sortie au milieu du côté fléché
   - [ ] charrettes sur routes (vrai transport longue distance), forteresse qui change l'aspect du camp
+  - [x] formes spéciales qui tournent avec le bâtiment (1.3.2) : `shape` dans data.ts (lignes, L…, 'O' = case de sortie). Corderie en ligne de 4 cases, Charronnerie en L de 3 cases avec la première recette à 4 matières (roues cerclées, demandées par le grand projet et les charrettes ferrées). Tourner une forme vérifie que ses nouvelles cases sont libres
+  - [ ] formes à venir : croix, T, U, lignes de 5-6 (aqueducs, moulins, ateliers de montage), recettes à 4-6 matières
   - [ ] règle pour la suite : chaque âge a ses grands bâtiments, de plus en plus gros (3 × 3 aux empires et au Moyen Âge, 4 × 4 et plus à la vapeur et après)
 - [ ] Âges 4 à 18 (empires → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
 

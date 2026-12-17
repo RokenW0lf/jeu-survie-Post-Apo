@@ -4,7 +4,7 @@
  * Tout avance par pas de temps : la même boucle sert en jeu et pour rattraper le temps passé hors ligne.
  */
 import {
-  BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
+  BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
   RESERVE_CAP, rankWhen, TECH, TechId, VEIN_AGE,
 } from './data';
 import { groundAt, H, heroBlocked, isMountain, isWater, nodeAt, placeAt, richAt, W, World } from './world';
@@ -64,7 +64,7 @@ export const CUT_WORK = 2.5, CUT_WOOD = 3;
 export function applyWorldChanges(s: GameState, w: World) {
   for (const i of s.felled) w.node[i] = 0;
   // une ancienne partie ne perd rien : sous un bâtiment, la montagne (apparue en 0.9) redevient de la terre
-  for (const b of s.buildings) { const n = BUILDINGS[b.type]?.size || 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (b.y + j) * W + b.x + i; if (isMountain(w.ground[k])) w.ground[k] = 1; } }
+  for (const b of s.buildings) { if (!BUILDINGS[b.type]) continue; for (const [i, j] of footprint(b.type, b.dir).cells) { const k = (b.y + j) * W + b.x + i; if (isMountain(w.ground[k])) w.ground[k] = 1; } }
 }
 
 export function newState(seed: number, w: World): GameState {
@@ -111,14 +111,13 @@ export class Sim {
     for (const b of this.s.buildings) {
       // un remplacement par une machine plus grande réserve déjà ses cases
       const t = b.job?.to && (BUILDINGS[b.job.to].size || 1) > (BUILDINGS[b.type].size || 1) ? b.job.to : b.type;
-      for (const [x, y] of this.tiles(t, b.x, b.y)) this.grid[y * W + x] = b;
+      for (const [x, y] of this.tiles(t, b.x, b.y, b.dir)) this.grid[y * W + x] = b;
     }
     this.jobsDirty = true;
   }
-  tiles(type: BuildingId, x: number, y: number): [number, number][] {
-    const n = BUILDINGS[type].size || 1, out: [number, number][] = [];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) out.push([x + i, y + j]);
-    return out;
+  /** Cases du sol occupées par un bâtiment (carré, ou forme spéciale tournée selon `dir`). */
+  tiles(type: BuildingId, x: number, y: number, dir = 0): [number, number][] {
+    return footprint(type, dir).cells.map(([i, j]) => [x + i, y + j] as [number, number]);
   }
   at(x: number, y: number) { return x < 0 || y < 0 || x >= W || y >= H ? undefined : this.grid[y * W + x]; }
   get camp() { return this.s.buildings.find(b => b.type === 'camp')!; }
@@ -324,6 +323,7 @@ export class Sim {
   }
   /** Case de sortie d'un bâtiment : devant lui, au milieu du côté (le premier des deux du milieu pour un 2 × 2). */
   outTile(b: Building, type: BuildingId = b.type, dir: Dir = b.dir): [number, number] {
+    if (BUILDINGS[type].shape) { const o = footprint(type, dir).out; return [b.x + o[0] + DX[dir], b.y + o[1] + DY[dir]]; }
     const n = BUILDINGS[type].size || 1, c = (n - 1) / 2;
     return [Math.floor(b.x + c + DX[dir] * (c + 1)), Math.floor(b.y + c + DY[dir] * (c + 1))];
   }
@@ -337,24 +337,34 @@ export class Sim {
     b.x = ox; b.y = oy; this.reindex();
     return why ? { ok: false, why } : { ok: true };
   }
+  /** Tourner un bâtiment : une forme spéciale doit trouver ses nouvelles cases libres. */
+  canRotate(b: Building): { ok: boolean; why?: string } {
+    const d = BUILDINGS[b.type]; if (!d.shape) return { ok: true };
+    const why = this.tilesWhy(b.type, b.x, b.y, (b.dir + 1) % 4, b);
+    return why ? { ok: false, why: `Impossible de tourner : ${why.toLowerCase()}` } : { ok: true };
+  }
+  rotate(b: Building) {
+    if (!this.canRotate(b).ok) return false;
+    b.dir = ((b.dir + 1) % 4) as Dir; if (BUILDINGS[b.type].shape) this.reindex(); return true;
+  }
   moveBuilding(b: Building, x: number, y: number) {
     if (!this.canMove(b, x, y).ok) return false;
     b.x = x; b.y = y; this.reindex(); return true;
   }
-  private tilesWhy(type: BuildingId, x: number, y: number): string | null {
-    for (const [tx, ty] of this.tiles(type, x, y)) {
+  tilesWhy(type: BuildingId, x: number, y: number, dir = 0, ignore?: Building): string | null {
+    for (const [tx, ty] of this.tiles(type, x, y, dir)) {
       if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= H - 1) return 'Hors de la carte';
       if (!this.isSeen(tx, ty)) return 'Zone inconnue : emmène ton chef la découvrir';
       if (!this.inTerritory(tx, ty) && !this.inHeroSight(tx, ty)) return 'Hors du territoire : agrandis le camp, ou emmène ton chef (on construit là où il voit)';
       if (isWater(groundAt(this.w, tx, ty))) return 'Dans l\'eau';
       if (isMountain(groundAt(this.w, tx, ty))) return 'Montagne : infranchissable à cet âge';
-      if (this.at(tx, ty)) return 'Case occupée';
+      { const o = this.at(tx, ty); if (o && o !== ignore) return 'Case occupée'; }
       if (nodeAt(this.w, tx, ty) === 'arbre') return 'Un arbre gêne : abats-le avec Démolir';
       if (placeAt(this.w, tx, ty)) return 'Un lieu des anciens : on n\'y construit pas';
     }
     return null;
   }
-  canPlace(type: BuildingId, x: number, y: number, free = false): { ok: boolean; why?: string; replace?: Building } {
+  canPlace(type: BuildingId, x: number, y: number, free = false, dir = 0): { ok: boolean; why?: string; replace?: Building } {
     const d = BUILDINGS[type];
     if (!this.unlocked(type)) return { ok: false, why: this.lockReason(type) || 'Pas encore disponible' };
     if (d.kind === 'site' && this.s.buildings.some(b => b.type === type)) return { ok: false, why: 'Le chantier est déjà posé' };
@@ -364,14 +374,14 @@ export class Sim {
       if (!free && !hasAll(this.s.stock, d.cost)) return { ok: false, why: 'Pas assez de ressources' };
       return { ok: true, replace: rep };
     }
-    const tw = this.tilesWhy(type, x, y); if (tw) return { ok: false, why: tw };
+    const tw = this.tilesWhy(type, x, y, dir); if (tw) return { ok: false, why: tw };
     if (d.kind === 'extractor' && !this.nodesAround(type, x, y).count)
       return { ok: false, why: type === 'bucheron' ? 'Il faut des arbres tout autour' : `À poser sur un gisement : ${(d.nodes || []).map(n => NODES[n].name.toLowerCase()).join(' ou ')}` };
     if (!free && !hasAll(this.s.stock, d.cost)) return { ok: false, why: 'Pas assez de ressources' };
     return { ok: true };
   }
   place(type: BuildingId, x: number, y: number, dir: Dir, free = false): Building | null {
-    const c = this.canPlace(type, x, y, free); if (!c.ok) return null;
+    const c = this.canPlace(type, x, y, free, dir); if (!c.ok) return null;
     const d = BUILDINGS[type];
     pay(this.s.stock, d.cost);
     if (c.replace) { // remplacement : chantier sur l'ancienne machine, qui continue de travailler
@@ -383,7 +393,7 @@ export class Sim {
     if (d.kind === 'extractor') this.recount(b);
     if (d.build > 0) b.job = { k: 'build', w: d.build, total: d.build };
     this.s.buildings.push(b); this.byId.set(b.id, b); this.invalidateCap();
-    for (const [tx, ty] of this.tiles(type, x, y)) this.grid[ty * W + tx] = b;
+    for (const [tx, ty] of this.tiles(type, x, y, dir)) this.grid[ty * W + tx] = b;
     this.jobsDirty = true;
     return b;
   }
@@ -402,7 +412,7 @@ export class Sim {
   private removeNow(b: Building) {
     for (const [k, v] of entries(this.refundOf(b))) add(this.s.stock, k, v); // rendu même au-delà de la place : on ne perd jamais rien
     this.s.buildings = this.s.buildings.filter(x => x !== b); this.byId.delete(b.id);
-    for (const [tx, ty] of this.tiles(b.type, b.x, b.y)) this.grid[ty * W + tx] = undefined;
+    for (const [tx, ty] of this.tiles(b.type, b.x, b.y, b.dir)) this.grid[ty * W + tx] = undefined;
     this.claimed.delete(b.id); this.jobsDirty = true; this.invalidateCap();
   }
   canRemove(b: Building) { const k = BUILDINGS[b.type].kind; return b.type !== 'camp' && k !== 'site' && k !== 'ruin'; }
@@ -434,8 +444,8 @@ export class Sim {
   private jobPos(key: number): [number, number] | null {
     if (key < 0) { const i = -key - 1; return [i % W + 0.5, Math.floor(i / W) + 0.9]; }
     const b = this.byId.get(key); if (!b || !b.job) return null;
-    const n = BUILDINGS[b.type].size || 1;
-    return [b.x + n / 2, b.y + n - 0.1];
+    const f = footprint(b.type, b.dir);
+    return [b.x + f.w / 2, b.y + f.h - 0.1];
   }
   private jobList() {
     if (this.jobsDirty) {
