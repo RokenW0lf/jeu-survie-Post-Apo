@@ -26,13 +26,14 @@ export interface Building {
   job?: Job;
   f?: ItemId;                         // sortie du camp, trieur : ressource choisie
   ja?: Slot | null; jb?: Slot | null; // croisement : un objet par axe (est-ouest, nord-sud)
+  v?: number;                         // carrefour, trieur, passerelle : vitesse du sentier qui les alimente
   q?: ItemId[];                       // passerelle : objets en attente
   ruin?: PlaceId;                     // ruine : quel lieu des anciens
   h?: number;                         // fourneau : chaleur (0 froid à 1 brûlant)
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
 }
 /** Objet de passage dans un croisement. */
-export interface Slot { i: ItemId; t: number; d: Dir }
+export interface Slot { i: ItemId; t: number; d: Dir; v?: number } // v : vitesse héritée de ce qui l'a apporté
 /** Bâtisseur : marche jusqu'à un chantier, y travaille, puis passe au suivant ou rentre au camp. */
 export interface Unit { x: number; y: number; job: number | null; ph: 'idle' | 'go' | 'work' | 'home' }
 /** Un élément du schéma : ce que le joueur prévoit de construire, avant de lancer les travaux. */
@@ -585,11 +586,22 @@ export class Sim {
   }
   /** Un fourneau froid tourne à 15 %, brûlant à 100 %. */
   heatK(b: Building) { return BUILDINGS[b.type].heat ? 0.15 + 0.85 * (b.h || 0) : 1; }
+  /** Vitesse du sentier le plus rapide qui touche une pièce de logistique (quand ce qui l'alimente n'est pas un sentier : machine, camp…). */
+  outSpeed(b: Building) {
+    let v = 0;
+    for (let k = 0; k < 4; k++) { const o = this.at(b.x + DX[k], b.y + DY[k]); if (o && BUILDINGS[o.type].kind === 'path') v = Math.max(v, BUILDINGS[o.type].speed || 1); }
+    return v || BUILDINGS[b.type].speed || 1;
+  }
   private active(b: Building | undefined) { return !!b && !(b.job?.k === 'build' && !b.job.to); }
   /** Un objet peut-il entrer dans la case (x, y), venant de la direction `from` ? */
-  private accept(x: number, y: number, item: ItemId, from: Dir): boolean {
+  /**
+   * Donner un objet à la case (x, y), arrivant dans la direction `from`. `v` : vitesse de ce qui l'apporte. Les pièces de
+   * logistique (carrefour, trieur, croisement, passerelle) la reprennent : elles vont toujours au rythme de leur entrée.
+   */
+  private accept(x: number, y: number, item: ItemId, from: Dir, v = 0): boolean {
     const t = this.at(x, y); if (!t || !this.active(t)) return false;
     const d = BUILDINGS[t.type];
+    if (!v && (d.kind === 'split' || d.kind === 'sorter' || d.kind === 'junction' || d.kind === 'bridge')) v = this.outSpeed(t);
     switch (d.kind) {
       case 'grenier':
         if (!this.linkedGreniers().has(t)) return false;
@@ -603,15 +615,15 @@ export class Sim {
         t.item = item; t.t = 0; return true;
       case 'split': case 'sorter':
         if (t.item) return false;
-        t.item = item; t.t = 0; t.from = from; return true;
+        t.item = item; t.t = 0; t.from = from; t.v = v; return true;
       case 'junction': {
         const k = from % 2 === 0 ? 'ja' : 'jb'; if (t[k]) return false;
-        t[k] = { i: item, t: 0, d: from }; return true;
+        t[k] = { i: item, t: 0, d: from, v }; return true;
       }
       case 'bridge': {
         if ((t.dir + 2) % 4 === from) return false; // pas d'entrée par la sortie
         t.q = t.q || []; if (t.q.length >= 4) return false;
-        t.q.push(item); return true;
+        t.q.push(item); t.v = v; return true;
       }
       case 'store': {
         if ((t.dir + 2) % 4 === from) return false;
@@ -713,41 +725,45 @@ export class Sim {
         const f = b.f, front = this.at(b.x + DX[b.dir], b.y + DY[b.dir]);
         const ok = !!f && this.touchesCamp(b) && (s.stock[f] || 0) >= 1 && !(front && (front.type === 'camp' || BUILDINGS[front.type].kind === 'grenier'));
         if (!ok) { this.stall(b, dt, 'need'); continue; }
-        b.prog = Math.min(1, b.prog + dt * d.speed!);
-        if (b.prog >= 1) { if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], f!, b.dir)) { s.stock[f!]! -= 1; b.prog = 0; this.stall(b, dt, ''); } else this.stall(b, dt, 'full'); }
+        const uv = this.outSpeed(b); // la sortie du camp suit le sentier qu'elle remplit
+        b.prog = Math.min(1, b.prog + dt * uv);
+        if (b.prog >= 1) { if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], f!, b.dir, uv)) { s.stock[f!]! -= 1; b.prog = 0; this.stall(b, dt, ''); } else this.stall(b, dt, 'full'); }
       } else if (d.kind === 'junction') {
         for (const k of ['ja', 'jb'] as const) {
           const sl = b[k]; if (!sl) continue;
-          sl.t = Math.min(1, sl.t + dt * d.speed! * pathV);
-          if (sl.t >= 1 && this.accept(b.x + DX[sl.d], b.y + DY[sl.d], sl.i, sl.d)) b[k] = null;
+          const sv = sl.v || d.speed!;
+          sl.t = Math.min(1, sl.t + dt * sv * pathV);
+          if (sl.t >= 1 && this.accept(b.x + DX[sl.d], b.y + DY[sl.d], sl.i, sl.d, sv)) b[k] = null;
         }
       } else if (d.kind === 'bridge' && b.q?.length) {
-        b.prog = Math.min(1, b.prog + dt * d.speed! * pathV);
+        const bv = b.v || d.speed!; // la passerelle va au rythme du sentier qui l'alimente
+        b.prog = Math.min(1, b.prog + dt * bv * pathV);
         if (b.prog < 1) continue;
         const to = this.bridgeLink(b);
-        if (to) { to.q = to.q || []; if (to.q.length < 4) { to.q.push(b.q.shift()!); b.prog = 0; this.onBridge?.(b, to, to.q[to.q.length - 1]); } }
-        else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.q[0], b.dir)) { b.q.shift(); b.prog = 0; }
+        if (to) { to.q = to.q || []; if (to.q.length < 4) { to.q.push(b.q.shift()!); to.v = bv; b.prog = 0; this.onBridge?.(b, to, to.q[to.q.length - 1]); } }
+        else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.q[0], b.dir, bv)) { b.q.shift(); b.prog = 0; }
       }
     }
     // sentiers et carrefours : les objets avancent, et passent à la case suivante quand ils arrivent au bout
     for (const b of s.buildings) {
       if (!b.item || (b.job?.k === 'build' && !b.job.to)) continue;
-      b.t = Math.min(1, (b.t || 0) + dt * pathV * (BUILDINGS[b.type].speed || 1));
+      const pv = BUILDINGS[b.type].kind === 'path' ? BUILDINGS[b.type].speed || 1 : b.v || BUILDINGS[b.type].speed || 1; // carrefour et trieur : vitesse de leur entrée
+      b.t = Math.min(1, (b.t || 0) + dt * pathV * pv);
       if (b.t < 1) continue;
       if (b.type === 'trieur') { // la ressource choisie va tout droit, le reste sur les côtés (à tour de rôle)
         const f = b.from ?? 0, rr = b.rr || 0;
         const outs = (b.item === b.f ? [f] : [(f + 1) % 4, (f + 3) % 4]) as Dir[];
         for (let k = 0; k < outs.length; k++) {
           const o = outs[(rr + k) % outs.length];
-          if (this.accept(b.x + DX[o], b.y + DY[o], b.item, o)) { b.item = null; b.t = 0; b.rr = (rr + k + 1) % 2; break; }
+          if (this.accept(b.x + DX[o], b.y + DY[o], b.item, o, pv)) { b.item = null; b.t = 0; b.rr = (rr + k + 1) % 2; break; }
         }
       } else if (b.type === 'carrefour') {
         const f = b.from ?? 0, outs = [f, (f + 1) % 4, (f + 3) % 4] as Dir[], rr = b.rr || 0;
         for (let k = 0; k < 3; k++) {
           const o = outs[(rr + k) % 3];
-          if (this.accept(b.x + DX[o], b.y + DY[o], b.item, o)) { b.item = null; b.t = 0; b.rr = (rr + k + 1) % 3; break; }
+          if (this.accept(b.x + DX[o], b.y + DY[o], b.item, o, pv)) { b.item = null; b.t = 0; b.rr = (rr + k + 1) % 3; break; }
         }
-      } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir)) { b.item = null; b.t = 0; }
+      } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
     }
     this.tickPop(dt);
     this.tickUnits(dt);

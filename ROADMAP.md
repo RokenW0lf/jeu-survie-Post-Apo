@@ -116,6 +116,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] champ irrigué 3 × 3 (blé), meule (farine), boulangerie 2 × 2 (pain = 3 repas, mangé avant les baies), four à chaux (chauffe), briqueterie en ligne de 3, fosse à mortier en T, fontaine en croix (+8 logements, naissances +30 %)
   - [x] voie dallée (7,5 cases/s), insula (40 villageois), camp « Ville », grand projet en 4 étapes avec le chantier du Grand Aqueduc (forme 5 × 2), 15 découvertes (rangs 18 à 21)
   - [ ] canaux qui passent sous les sentiers (ponceaux), moulins à eau (Moyen Âge)
+- [x] Logistique au rythme de son entrée (1.4.1) : carrefour, trieur, croisement, passerelle et pont de pierre reprennent la vitesse du sentier qui les alimente (la sortie du camp, celle du sentier qu'elle remplit) — plus de goulot à changer quand on améliore les sentiers
 - [ ] Âges 5 à 18 (Moyen Âge → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
 
 ## 3. Monde et durée
