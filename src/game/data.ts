@@ -77,12 +77,38 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'corderie' | 'charronnerie'
   | 'noria' | 'puits' | 'canal' | 'aqueduc' | 'champ' | 'meule' | 'boulangerie' | 'chaufour' | 'briqueterie' | 'gacheuse' | 'fontaine' | 'voie' | 'insula' | 'grandaqueduc'
   | 'arbre' | 'moulinvent' | 'moulineau' | 'minoterie' | 'scierie2' | 'martinet' | 'verrerie' | 'loge' | 'vitraux' | 'campanier' | 'colombage' | 'cathedrale';
-export type Category = 'recolte' | 'transport' | 'ateliers' | 'clan';
+export type Category = 'recolte' | 'transport' | 'energie' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
   { id: 'transport', name: 'Transport', icon: '👣' },
+  { id: 'energie', name: 'Eau, force', icon: '💧' },
   { id: 'ateliers', name: 'Ateliers', icon: '⚒' },
   { id: 'clan', name: 'Clan', icon: '⛺' },
+];
+/**
+ * Sous-catégories du menu de construction : chaque catégorie est rangée par familles de bâtiments, dans l'ordre du jeu.
+ * Un bâtiment absent d'ici tombe dans « Autres » de sa catégorie.
+ */
+export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingId[] }[] = [
+  { id: 'bois', cat: 'recolte', name: 'Bois et pierre', list: ['bucheron', 'bucheron2', 'carriere', 'carriere2'] },
+  { id: 'vivres', cat: 'recolte', name: 'Cueillette et champs', list: ['cueilleur', 'cueilleur2', 'champ'] },
+  { id: 'mines', cat: 'recolte', name: 'Mines et argile', list: ['glaisiere', 'mine', 'mine2'] },
+  { id: 'sentiers', cat: 'transport', name: 'Sentiers et routes', list: ['sentier', 'sentier2', 'sentier3', 'route', 'chaussee', 'voie'] },
+  { id: 'aiguillages', cat: 'transport', name: 'Aiguillages', list: ['carrefour', 'croisement', 'trieur'] },
+  { id: 'ponts', cat: 'transport', name: 'Ponts', list: ['pont', 'pontpierre'] },
+  { id: 'sorties', cat: 'transport', name: 'Sorties et réserves', list: ['porte', 'reserve'] },
+  { id: 'eau', cat: 'energie', name: 'Eau', list: ['noria', 'puits', 'canal', 'aqueduc'] },
+  { id: 'force', cat: 'energie', name: 'Force des moulins', list: ['moulinvent', 'moulineau', 'arbre'] },
+  { id: 'fibres', cat: 'ateliers', name: 'Bois et fibres', list: ['tresseur', 'corderie', 'scierie', 'scierie2'] },
+  { id: 'pierre', cat: 'ateliers', name: 'Pierre', list: ['taille', 'taille2', 'taillerie', 'loge'] },
+  { id: 'metal', cat: 'ateliers', name: 'Métal', list: ['charbonniere', 'fonderie', 'fonderie2', 'forge', 'basfourneau', 'hautfourneau', 'affinerie', 'martinet', 'campanier'] },
+  { id: 'outils', cat: 'ateliers', name: 'Outils et montage', list: ['taillanderie', 'clouterie', 'charronnerie'] },
+  { id: 'argile', cat: 'ateliers', name: 'Argile, chaux et verre', list: ['four', 'chaufour', 'briqueterie', 'gacheuse', 'verrerie', 'vitraux'] },
+  { id: 'cuisine', cat: 'ateliers', name: 'Vivres', list: ['meule', 'minoterie', 'boulangerie'] },
+  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage'] },
+  { id: 'greniers', cat: 'clan', name: 'Réserves du camp', list: ['grenier', 'grenier2', 'entrepot'] },
+  { id: 'village', cat: 'clan', name: 'Village', list: ['fontaine'] },
+  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale'] },
 ];
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
@@ -189,10 +215,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   corderie: B({ id: 'corderie', name: 'Corderie', desc: 'Une longue allée où l\'on file et tord la corde en marchant : 2 fibres → 1 corde, bien plus vite qu\'au tresseur. En ligne sur 4 cases : la corde sort au bout.', cost: { planche: 60, bois: 80, barre: 6 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], recipe: { inputs: { fibres: 2 }, output: 'corde', n: 1, seconds: 1.5 }, build: 18, tech: 'corderie' }),
   charronnerie: B({ id: 'charronnerie', name: 'Charronnerie', desc: 'Le charron assemble moyeu, rayons et jante, puis le forgeron cercle la roue de fer : 2 planches + 1 barre + 2 clous + 1 corde → 1 roue cerclée. En L sur 3 cases.', cost: { planche: 80, moellon: 40, barre: 20 }, cat: 'ateliers', kind: 'machine', shape: ['XO', 'X.'], recipe: { inputs: { planche: 2, barre: 1, clous: 2, corde: 1 }, output: 'roue', n: 1, seconds: 8 }, build: 22, tech: 'charron' }),
   // ---- âge des empires : l'eau
-  noria: B({ id: 'noria', name: 'Noria', desc: 'Une grande roue à godets au bord de l\'eau : elle monte 4 d\'eau par seconde dans les canaux. À poser contre l\'eau.', cost: { planche: 40, barre: 6, clous: 20 }, cat: 'recolte', kind: 'well', waterOut: 4, nearWater: true, build: 14, tech: 'irrigation' }),
-  puits: B({ id: 'puits', name: 'Puits', desc: 'Un puits maçonné, n\'importe où : 1 d\'eau par seconde, pour un réseau loin de la rivière.', cost: { moellon: 30, corde: 10 }, cat: 'recolte', kind: 'well', waterOut: 1, build: 10, tech: 'puits' }),
-  canal: B({ id: 'canal', name: 'Canal', desc: 'Une rigole de pierre. Les canaux qui se touchent forment un réseau : l\'eau des sources y va à tous les bâtiments qui boivent et qui les touchent. On ne marche pas dessus (pas d\'objets).', cost: { pierre: 2, argile: 1 }, cat: 'transport', kind: 'canal', build: 0.8, tech: 'irrigation' }),
-  aqueduc: B({ id: 'aqueduc', name: 'Pile d\'aqueduc', desc: 'Une arche porte l\'eau par-dessus tout : deux piles alignées, jusqu\'à 6 cases l\'une de l\'autre, se relient. Elles touchent aussi les canaux à leur pied.', cost: { moellon: 8, mortier: 4 }, cat: 'transport', kind: 'canal', range: 6, build: 6, tech: 'aqueducs' }),
+  noria: B({ id: 'noria', name: 'Noria', desc: 'Une grande roue à godets au bord de l\'eau : elle monte 4 d\'eau par seconde dans les canaux. À poser contre l\'eau.', cost: { planche: 40, barre: 6, clous: 20 }, cat: 'energie', kind: 'well', waterOut: 4, nearWater: true, build: 14, tech: 'irrigation' }),
+  puits: B({ id: 'puits', name: 'Puits', desc: 'Un puits maçonné, n\'importe où : 1 d\'eau par seconde, pour un réseau loin de la rivière.', cost: { moellon: 30, corde: 10 }, cat: 'energie', kind: 'well', waterOut: 1, build: 10, tech: 'puits' }),
+  canal: B({ id: 'canal', name: 'Canal', desc: 'Une rigole de pierre. Les canaux qui se touchent forment un réseau : l\'eau des sources y va à tous les bâtiments qui boivent et qui les touchent. On ne marche pas dessus (pas d\'objets).', cost: { pierre: 2, argile: 1 }, cat: 'energie', kind: 'canal', build: 0.8, tech: 'irrigation' }),
+  aqueduc: B({ id: 'aqueduc', name: 'Pile d\'aqueduc', desc: 'Une arche porte l\'eau par-dessus tout : deux piles alignées, jusqu\'à 6 cases l\'une de l\'autre, se relient. Elles touchent aussi les canaux à leur pied.', cost: { moellon: 8, mortier: 4 }, cat: 'energie', kind: 'canal', range: 6, build: 6, tech: 'aqueducs' }),
   champ: B({ id: 'champ', name: 'Champ irrigué', desc: 'Du blé qui pousse tout seul s\'il est arrosé : 1 blé toutes les 5 s, avec 1 d\'eau par seconde (sans eau, presque rien). (3 × 3 cases)', cost: { bois: 40, outilf: 4 }, cat: 'recolte', kind: 'machine', size: 3, water: 1, recipe: { inputs: {}, output: 'ble', n: 1, seconds: 5 }, build: 12, tech: 'irrigation' }),
   meule: B({ id: 'meule', name: 'Meule à grain', desc: 'Un âne tourne la meule : 2 blé → 1 farine.', cost: { pierre: 80, planche: 20, corde: 10 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { ble: 2 }, output: 'farine', n: 1, seconds: 4 }, build: 12, tech: 'meunerie' }),
   boulangerie: B({ id: 'boulangerie', name: 'Boulangerie', desc: 'Pétrin et four à pain : 1 farine + 1 bois → 1 pain, avec un peu d\'eau (0,5/s). Un pain nourrit un villageois trois repas. (2 × 2 cases)', cost: { brique: 80, planche: 40, barre: 10 }, cat: 'ateliers', kind: 'machine', size: 2, water: 0.5, recipe: { inputs: { farine: 1, bois: 1 }, output: 'pain', n: 1, seconds: 5 }, build: 20, tech: 'boulangerie' }),
@@ -204,9 +230,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   insula: B({ id: 'insula', name: 'Insula', desc: 'Un immeuble de briques à étages : abrite 40 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { brique: 400, mortier: 200, planche: 150 }, cat: 'clan', kind: 'house', size: 3, housing: 40, family: 'maison', tier: 4, look: 4, build: 50, tech: 'insulae' }),
   grandaqueduc: B({ id: 'grandaqueduc', name: 'Grand Aqueduc', desc: 'Le chantier du grand projet de l\'âge des empires : des arches sur 5 × 2 cases. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', shape: ['XXXXX', 'XXXXX'], build: 0 }),
   // ---- Moyen Âge : la force des moulins
-  arbre: B({ id: 'arbre', name: 'Arbre de transmission', desc: 'Un long axe de bois sur ses paliers : les arbres qui se touchent relient moulins et machines en un réseau de force. On ne marche pas dessus.', cost: { planche: 2, barre: 1 }, cat: 'transport', kind: 'axle', build: 1, tech: 'engrenages' }),
-  moulinvent: B({ id: 'moulinvent', name: 'Moulin à vent', desc: 'Ses ailes donnent jusqu\'à 12 de force, selon le vent qui forcit et retombe. (2 × 2 cases)', cost: { planche: 120, barre: 20, corde: 40, moellon: 60 }, cat: 'recolte', kind: 'mill', size: 2, powerOut: 12, wind: true, build: 30, tech: 'moulins' }),
-  moulineau: B({ id: 'moulineau', name: 'Moulin à eau', desc: 'Une roue à aubes : 10 de force, régulière, s\'il reçoit ses 2 d\'eau par seconde d\'un réseau de canaux. (2 × 2 cases)', cost: { planche: 140, barre: 30, moellon: 80 }, cat: 'recolte', kind: 'mill', size: 2, powerOut: 10, water: 2, build: 30, tech: 'moulins' }),
+  arbre: B({ id: 'arbre', name: 'Arbre de transmission', desc: 'Un long axe de bois sur ses paliers : les arbres qui se touchent relient moulins et machines en un réseau de force. On ne marche pas dessus.', cost: { planche: 2, barre: 1 }, cat: 'energie', kind: 'axle', build: 1, tech: 'engrenages' }),
+  moulinvent: B({ id: 'moulinvent', name: 'Moulin à vent', desc: 'Ses ailes donnent jusqu\'à 12 de force, selon le vent qui forcit et retombe. (2 × 2 cases)', cost: { planche: 120, barre: 20, corde: 40, moellon: 60 }, cat: 'energie', kind: 'mill', size: 2, powerOut: 12, wind: true, build: 30, tech: 'moulins' }),
+  moulineau: B({ id: 'moulineau', name: 'Moulin à eau', desc: 'Une roue à aubes : 10 de force, régulière, s\'il reçoit ses 2 d\'eau par seconde d\'un réseau de canaux. (2 × 2 cases)', cost: { planche: 140, barre: 30, moellon: 80 }, cat: 'energie', kind: 'mill', size: 2, powerOut: 10, water: 2, build: 30, tech: 'moulins' }),
   minoterie: B({ id: 'minoterie', name: 'Moulin à farine', desc: 'Les meules tournent à la force des moulins (3) : 1 blé → 1 farine, très vite. Se pose par-dessus une meule et s\'étend sur 2 × 2 cases.', cost: { moellon: 80, planche: 60, barre: 10 }, cat: 'ateliers', kind: 'machine', size: 2, power: 3, recipe: { inputs: { ble: 1 }, output: 'farine', n: 1, seconds: 1.2 }, family: 'meule', tier: 2, look: 2, build: 24, tech: 'minoterie' }),
   scierie2: B({ id: 'scierie2', name: 'Scierie à force', desc: 'Une lame qui monte et descend à la force des moulins (4) : 2 bois → 1 planche, trois fois plus vite. Se pose par-dessus une scierie. (2 × 2 cases)', cost: { planche: 80, barre: 20, moellon: 40 }, cat: 'ateliers', kind: 'machine', size: 2, power: 4, recipe: { inputs: { bois: 2 }, output: 'planche', n: 1, seconds: 1 }, family: 'scierie', tier: 2, look: 2, build: 26, tech: 'scieries' }),
   martinet: B({ id: 'martinet', name: 'Martinet', desc: 'Un énorme marteau soulevé par la force (6) bat le fer au charbon jusqu\'à l\'acier : 2 barres + 2 charbon → 1 acier. (2 × 2 cases)', cost: { moellon: 100, planche: 60, barre: 40 }, cat: 'ateliers', kind: 'machine', size: 2, power: 6, recipe: { inputs: { barre: 2, charbon: 2 }, output: 'acier', n: 1, seconds: 4 }, build: 30, tech: 'acier' }),

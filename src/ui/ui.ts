@@ -3,10 +3,10 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, bigSprite, buildingSprite, cathedraleSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
-   ageOfRank, AGE_NAMES, NODES, footprint, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
+    ageOfRank, AGE_NAMES, NODES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
@@ -40,7 +40,8 @@ export class Ui {
       <div id="toasts"></div>
       <div id="info"></div>
       <div id="ctx"></div>
-      <div id="bar"><div id="tools"></div><div id="cats"></div><div id="builds"></div></div>
+      <div id="bpanel"><div class="bsubs" id="bsubs"></div><div class="bgrid" id="builds"></div><div class="bdesc" id="bdesc"></div></div>
+      <div id="bar"><div id="tools"></div><div id="cats"></div></div>
       <div id="modal"></div>`;
     $('bMenu').onclick = () => this.openMenu();
     $('bTech').onclick = () => this.openTech();
@@ -68,6 +69,7 @@ export class Ui {
       const b = document.createElement('button'); b.className = 'cat'; b.dataset.c = c.id; b.title = c.name;
       b.innerHTML = `<b>${c.icon}</b><span>${c.name}</span><i class="new"></i>`;
       b.onclick = () => { this.cat = this.cat === c.id ? null : c.id; sfx.click(); this.renderCats(); this.renderBuilds(); };
+      b.querySelector('span')!.textContent = c.name;
       box.appendChild(b);
     }
     box.querySelectorAll<HTMLElement>('.cat').forEach(b => {
@@ -76,38 +78,89 @@ export class Ui {
       const fresh = BUILD_ORDER.some(t => BUILDINGS[t].cat === c && this.sim.unlocked(t) && !this.sim.s.hints['vu:' + t]);
       b.querySelector('.new')!.classList.toggle('show', fresh);
     });
-    $('bar').classList.toggle('open', !!this.cat);
   }
   private buildsSig = '';
+  /** Sous-catégorie choisie dans chaque catégorie (retenue pendant la partie). */
+  private sub: Partial<Record<Category, string>> = {};
+  private hover: BuildingId | null = null;
+  /** Bâtiment pas encore de cet âge : on ne le montre pas (le menu reste lisible). */
+  private future(t: BuildingId) {
+    const d = BUILDINGS[t], s = this.sim.s;
+    if (d.tech && ageOfRank(TECH[d.tech].rank) > s.project) return true;
+    if (d.kind === 'site') return PROJECTS.findIndex(p => p.stages.some(st => st.site?.building === t)) > s.project;
+    return false;
+  }
+  /** Sous-catégories d'une catégorie, avec les bâtiments déjà de cet âge (« Autres » pour ceux qui ne sont rangés nulle part). */
+  private subsOf(c: Category) {
+    const shown = (t: BuildingId) => BUILDINGS[t].cat === c && !this.future(t) && !(BUILDINGS[t].kind === 'site' && this.sim.lockReason(t) === 'Achevé');
+    const subs = SUBCATS.filter(x => x.cat === c).map(x => ({ id: x.id, name: x.name, list: x.list.filter(shown) })).filter(x => x.list.length);
+    const ranged = new Set(SUBCATS.flatMap(x => x.list)), rest = BUILD_ORDER.filter(t => shown(t) && !ranged.has(t));
+    if (rest.length) subs.push({ id: 'autres', name: 'Autres', list: rest });
+    return subs;
+  }
   private renderBuilds() {
-    const box = $('builds'), s = this.sim.s, m = this.scene.mode;
-    // on ne montre pas encore les bâtiments des âges à venir (le dock reste lisible)
-    const future = (t: BuildingId) => { const d = BUILDINGS[t]; if (d.tech && ageOfRank(TECH[d.tech].rank) > s.project) return true; if (d.kind === 'site') return PROJECTS.findIndex(p => p.stages.some(st => st.site?.building === t)) > s.project; return false; };
-    const list = this.cat ? BUILD_ORDER.filter(t => BUILDINGS[t].cat === this.cat && !future(t)) : [];
-    const sig = `${this.cat}|${list.map(t => `${t}${this.sim.unlocked(t) ? 1 : 0}${this.sim.lockReason(t)}`).join(',')}|${m.kind === 'build' ? m.type : ''}`;
+    const box = $('builds'), s = this.sim.s, m = this.scene.mode, panel = $('bpanel');
+    panel.classList.toggle('open', !!this.cat);
+    document.body.classList.toggle('bp', !!this.cat);
+    if (!this.cat) { this.buildsSig = ''; return; }
+    const subs = this.subsOf(this.cat);
+    let cur = subs.find(x => x.id === this.sub[this.cat!]) || subs[0];
+    const list = cur ? cur.list : [];
+    const sig = `${this.cat}|${cur?.id}|${subs.map(x => x.id + x.list.length).join()}|${list.map(t => `${t}${this.sim.unlocked(t) ? 1 : 0}${this.sim.lockReason(t)}`).join(',')}|${m.kind === 'build' ? m.type : ''}`;
     if (sig !== this.buildsSig) {
-      this.buildsSig = sig; box.innerHTML = '';
+      this.buildsSig = sig;
+      // sous-catégories
+      const sb = $('bsubs'); sb.innerHTML = '';
+      for (const x of subs) {
+        const b = document.createElement('button'); b.className = `bsub ${x.id === cur?.id ? 'on' : ''}`; b.dataset.s = x.id;
+        const fresh = x.list.some(t => this.sim.unlocked(t) && !s.hints['vu:' + t]);
+        b.innerHTML = `<span>${x.name}</span><em>${x.list.length}</em>${fresh ? '<i class="new show"></i>' : ''}`;
+        b.onclick = () => { this.sub[this.cat!] = x.id; sfx.click(); this.renderBuilds(); };
+        sb.appendChild(b);
+      }
+      // cartes des bâtiments
+      box.innerHTML = '';
       for (const t of list) {
         const d = BUILDINGS[t], unlocked = this.sim.unlocked(t);
-        if (!unlocked && d.kind === 'site' && this.sim.lockReason(t) === 'Achevé') continue;
         const b = document.createElement('button');
         b.className = `bld ${m.kind === 'build' && m.type === t ? 'on' : ''} ${unlocked ? '' : 'locked'}`;
         b.dataset.t = t;
-        b.innerHTML = `<div class="bic"></div><div class="bn">${d.name}</div><div class="bc">${unlocked ? costHtml(d.cost, s.stock, true) || '<span class="muted">gratuit</span>' : `<span class="muted">${this.sim.lockReason(t)}</span>`}</div>`;
-        b.querySelector('.bic')!.appendChild(this.spriteOf(t));
+        const fp = footprint(t, 0), size = fp.w > 1 || fp.h > 1 ? `<span class="bsz">${fp.w}×${fp.h}</span>` : '';
+        b.innerHTML = `<div class="bic"></div>${size}<div class="bn">${d.name}</div><div class="bc">${unlocked ? costHtml(d.cost, s.stock, true) || '<span class="muted">gratuit</span>' : `<span class="muted">🔒 ${this.sim.lockReason(t)}</span>`}</div>${unlocked && !s.hints['vu:' + t] ? '<i class="new show"></i>' : ''}`;
+        const small = window.innerHeight < 460, ic = this.spriteOf(t), k = Math.min((small ? 50 : 64) / ic.width, (small ? 36 : 52) / ic.height, 2);
+        ic.style.width = `${Math.round(ic.width * k)}px`; ic.style.height = `${Math.round(ic.height * k)}px`;
+        b.querySelector('.bic')!.appendChild(ic);
         b.title = d.desc;
+        b.onpointerenter = () => { this.hover = t; this.renderDesc(); };
+        b.onpointerleave = () => { this.hover = null; this.renderDesc(); };
         b.onclick = () => {
           if (!unlocked) { this.toast(`${d.name} : ${this.sim.lockReason(t).startsWith('Étape') ? `débloqué à l'${this.sim.lockReason(t).toLowerCase()} du grand projet` : `il faut la découverte « ${TECH[d.tech!].name} » (✦ Savoir)`}.`); sfx.deny(); return; }
           s.hints['vu:' + t] = true;
-          this.setMode(m.kind === 'build' && m.type === t ? { kind: 'harvest' } : { kind: 'build', type: t });
+          const on = m.kind === 'build' && m.type === t;
+          // sur un petit écran, le menu se replie pour laisser voir la carte ; sur PC il reste ouvert
+          if (!on && window.innerHeight < 560) this.cat = null;
+          this.setMode(on ? { kind: 'harvest' } : { kind: 'build', type: t });
         };
         box.appendChild(b);
       }
-      if (this.cat && !box.firstChild) box.innerHTML = '<span class="muted empty">Rien pour l\'instant</span>';
+      if (!box.firstChild) box.innerHTML = '<span class="muted empty">Rien pour l\'instant</span>';
       fillIcons(box);
+      this.renderDesc();
     }
     box.querySelectorAll<HTMLElement>('.bld').forEach(b => { const t = b.dataset.t as BuildingId; b.classList.toggle('cant', this.sim.unlocked(t) && !hasAll(s.stock, BUILDINGS[t].cost)); });
     markCosts(box, s.stock);
+  }
+  /** Bas du menu : la fiche du bâtiment survolé (ou de celui qu'on pose). */
+  private descKey = '';
+  private renderDesc() {
+    const m = this.scene.mode, t = this.hover || (m.kind === 'build' ? m.type : null), el = $('bdesc');
+    const key = `${t}|${t ? this.sim.unlocked(t) : ''}`;
+    if (key === this.descKey) { markCosts(el, this.sim.s.stock); return; }
+    this.descKey = key;
+    if (!t) { el.innerHTML = '<span class="muted">Touche un bâtiment pour le poser · survole-le pour le décrire</span>'; return; }
+    const d = BUILDINGS[t], unlocked = this.sim.unlocked(t);
+    el.innerHTML = `<b>${d.name}</b> ${unlocked ? costHtml(d.cost, this.sim.s.stock) : `<span class="warn">🔒 ${this.sim.lockReason(t)}</span>`}<span class="dd">${d.desc}</span>`;
+    fillIcons(el);
   }
   private sprites = new Map<BuildingId, HTMLCanvasElement>();
   /** Dessin d'un bâtiment pour le dock (fabriqué une fois, recopié ensuite). */
@@ -116,6 +169,7 @@ export class Ui {
     if (!c) {
       const d = BUILDINGS[t];
       if (d.kind === 'path') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(pathSprite(d.look, 's', 0), 8, 18); }
+      else if (t === 'canal' || t === 'arbre') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(t === 'canal' ? canalSprite(5, true, 0) : axleSprite(5, false, 0), 8, 18); }
       else if (t === 'grandaqueduc') c = aqueducSiteSprite(8);
       else if (t === 'cathedrale') c = cathedraleSprite(8);
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
@@ -127,6 +181,7 @@ export class Ui {
   }
   private setMode(m: GameScene['mode']) {
     this.scene.setMode(m); sfx.click();
+    document.body.classList.toggle('building', m.kind === 'build');
     this.renderTools(); this.renderCats(); this.renderBuilds(); this.renderCtx(); this.renderInfo(true);
   }
 
