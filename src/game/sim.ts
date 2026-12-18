@@ -69,6 +69,7 @@ export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
 export function applyWorldChanges(s: GameState, w: World) {
   for (const i of s.felled) w.node[i] = 0;
+  if (s.dev) { s.cols = [...BIOME_ORDER]; w.hidden = []; } // mode développeur : tout ouvert (aussi ce qui arrive après coup)
   // partie d'avant la 1.6 : les veines de fer de la vallée restent autour des mines déjà posées (on ne perd jamais rien)
   if (s.legacyIron) {
     const mines = s.buildings.filter(b => b.type === 'mine' || b.type === 'mine2'), fe = NODE_IDS.indexOf('vfer') + 1;
@@ -170,7 +171,7 @@ export class Sim {
     return v;
   }
   /** Savoir des bâtisseurs : vitesse de travail, portée depuis le camp, vitesse de marche. */
-  builderStats() { let build = 1, range = BUILDER_RANGE, walk = 1; for (const t of this.s.tech) { const d = TECH[t]; build += d.build || 0; range += d.range || 0; walk += d.walk || 0; } return { build, range, walk }; }
+  builderStats() { let build = 1, range = BUILDER_RANGE, walk = 1; for (const t of this.s.tech) { const d = TECH[t]; build += d.build || 0; range += d.range || 0; walk += d.walk || 0; } if (this.s.dev) { build *= 4; range = 9999; walk *= 3; } return { build, range, walk }; }
   /** Un chantier est-il à portée des bâtisseurs ? */
   inBuilderRange(x: number, y: number) {
     // on compte depuis là où vivent les villageois : le camp, ou une hutte/maison (un avant-poste au loin étend la portée)
@@ -187,6 +188,7 @@ export class Sim {
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'house' && !(b.job?.k === 'build' && !b.job.to)) n += BUILDINGS[b.type].housing || 0;
     for (const p of this.s.restored) n += PLACES[p].housing || 0;
     n += this.fountains() * 8;
+    if (this.s.dev) n += 200; // mode développeur : de la place pour un grand clan
     return n;
   }
   /** Fontaines arrosées (au moins à moitié) : elles attirent des familles. */
@@ -316,6 +318,7 @@ export class Sim {
   territory() { return CAMP_LEVELS[this.campLevel() - 1].radius; }
   /** Territoire : autour du camp (rayon selon son niveau) dans la vallée, et toute région dont le col est dégagé. */
   inTerritory(x: number, y: number) {
+    if (this.s.dev) return true; // mode développeur : tout le monde est territoire
     // le couloir d'un col : on peut y aller dès que l'âge de la région est venu (pour atteindre l'éboulis)
     const p = x >= 0 && y >= 0 && x < W && y < H ? this.w.pass[Math.floor(y) * W + Math.floor(x)] : 0;
     if (p && BIOMES[this.w.cols[p - 1].id].age <= this.s.project) return true;
@@ -456,9 +459,9 @@ export class Sim {
     for (const t of Object.values(TECH)) if (Object.keys(t.cost).length && !s.tech.includes(t.id)) s.tech.push(t.id);
     s.research = null; s.rpaid = {};
     this.camp.level = CAMP_LEVELS.length;
-    s.pop.n = Math.max(s.pop.n, 30); s.pop.hunger = 0;
+    s.pop.n = Math.max(s.pop.n, this.housing()); s.pop.hunger = 0;
     this.reveal(this.camp.x, this.camp.y, 200);
-    s.cols = BIOME_ORDER.filter(id => Object.keys(BIOMES[id].clear).length && BIOMES[id].age <= s.project);
+    s.cols = [...BIOME_ORDER]; // toutes les régions ouvertes, même celles des âges à venir
     this.w.hidden = [];
     this.invalidateCap(); this.devFill();
   }
@@ -962,11 +965,14 @@ export class Sim {
     for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; }
     // le cheval débloqué, le joueur choisit d'aller à cheval ou à pied (une seule monture à la fois)
     const hasHorse = horse; horse = horse && this.s.mount !== 'pied';
-    return { speed: HERO.speed * speed * (horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse };
+    // mode développeur : le chef vole, passe partout, très vite, et voit très loin
+    if (this.s.dev) return { speed: HERO.speed * speed * 7, sight: 36, deep: 1.25, horse: false, hasHorse: false, fly: true };
+    return { speed: HERO.speed * speed * (horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, fly: false };
   }
   heroBoat = false;
   private heroOk(x: number, y: number) {
     if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false;
+    if (this.s.dev) return true; // en vol : rien ne l'arrête
     if (!this.inTerritory(Math.floor(x), Math.floor(y)) || this.gateAt(Math.floor(x), Math.floor(y))) { this.heroBump = 'frontiere'; return false; }
     const g = groundAt(this.w, Math.floor(x), Math.floor(y));
     if (isMountain(g) || (heroBlocked(g) && !this.heroStats().deep)) { this.heroBump = isMountain(g) ? 'montagne' : 'eau'; return false; }
@@ -1025,8 +1031,15 @@ export class Sim {
     const h = this.s.hero, st = this.heroStats();
     if (!this.heroLast) this.heroLast = [h.x, h.y];
     const gh = groundAt(this.w, Math.floor(h.x), Math.floor(h.y));
-    this.heroWading = gh === 3; this.heroBoat = gh === 4;
+    this.heroWading = !st.fly && gh === 3; this.heroBoat = !st.fly && gh === 4;
     this.heroBump = '';
+    if (st.fly) { // en vol : tout droit vers la cible, au-dessus des montagnes, de l'eau et des éboulis
+      const dx = tx - h.x, dy = ty - h.y, d = Math.hypot(dx, dy), step = Math.min(d, st.speed * dt);
+      this.heroPath = [];
+      if (d > 0.05) { h.x = Math.max(1, Math.min(W - 2, h.x + dx / d * step)); h.y = Math.max(1, Math.min(H - 2, h.y + dy / d * step)); }
+      if (Math.hypot(h.x - (this.heroLast?.[0] ?? 0), h.y - (this.heroLast?.[1] ?? 0)) >= 4) { this.heroLast = [h.x, h.y]; this.reveal(h.x, h.y, st.sight); }
+      return d > 0.3;
+    }
     const gx = Math.max(1, Math.min(W - 2, Math.floor(tx))), gy = Math.max(1, Math.min(H - 2, Math.floor(ty)));
     const far = Math.hypot(tx - h.x, ty - h.y) > 2.2;
     this.heroRepath -= dt;

@@ -256,6 +256,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
   private lastRegion: BiomeId | null | undefined = undefined;
+  private flyShadow?: Phaser.GameObjects.Image;
   private nearGate() { const h = this.sim.s.hero; return this.world.cols.some(c => !this.sim.colOpen(c.id) && Math.hypot(c.x + 1.5 - h.x, c.y + 1.5 - h.y) < 12); }
   private baseZoom = 2;
   private fitZoom() {
@@ -546,6 +547,16 @@ export class GameScene extends Phaser.Scene {
     // dans le bateau : la coque passe devant ses jambes (il est assis dedans)
     this.raft.setVisible(this.sim.heroBoat).setPosition(h.x * TILE, h.y * TILE + 2).setDepth(this.hero.depth + 0.000001);
     this.hero.setCrop(0, 0, 22, this.sim.heroWading ? (kind === 'cavalier' ? 14 : 11) : 22).setY(h.y * TILE - (this.sim.heroBoat ? 2 : 0));
+    // en vol (mode développeur) : il plane au-dessus du sol, avec son ombre en dessous
+    const fly = this.sim.heroStats().fly;
+    if (fly) {
+      if (!this.textures.exists('flyshadow')) { const c = document.createElement('canvas'); c.width = 16; c.height = 6; const g = c.getContext('2d')!; g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(8, 3, 7.5, 2.6, 0, 0, 7); g.fill(); this.textures.addCanvas('flyshadow', c); }
+      if (!this.flyShadow) this.flyShadow = this.add.image(0, 0, 'flyshadow');
+      const bob = Math.sin(this.time.now / 260) * 2;
+      this.hero.setY(h.y * TILE - 16 + bob).setDepth(9000); // au-dessus de tout
+      this.flyShadow.setVisible(true).setPosition(h.x * TILE, h.y * TILE - 1).setScale(1 - bob * 0.05).setDepth(10 + h.y * TILE / 10000);
+      this.hero.setRotation(moving ? (this.hero.flipX ? -0.12 : 0.12) : 0);
+    } else if (this.flyShadow) { this.flyShadow.setVisible(false); this.hero.setRotation(0); }
     if ((this.sim.heroWading || this.sim.heroBoat) && moving && Math.random() < dt * 6) {
       if (!this.textures.exists('ripple')) { const c = document.createElement('canvas'); c.width = 12; c.height = 6; const g = c.getContext('2d')!; g.strokeStyle = 'rgba(216,238,244,0.85)'; g.lineWidth = 1; g.beginPath(); g.ellipse(6, 3, 5.5, 2.5, 0, 0, 7); g.stroke(); this.textures.addCanvas('ripple', c); }
       const r = this.add.image(h.x * TILE, h.y * TILE - 4, 'ripple').setScale(0.5).setDepth(this.hero.depth - 0.000001);
