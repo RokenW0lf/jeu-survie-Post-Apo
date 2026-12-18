@@ -124,6 +124,10 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [ ] engrenages d'angle / courroies longues, foires et marchés
 - [x] Mode développeur (1.5.1, Menu ≡) : tout débloquer (dernier âge, tout le savoir, camp au maximum, carte dévoilée, réserves pleines), ressources infinies, retour à la partie d'avant (mise de côté sous `ages-save-avant-dev`)
 - [x] Savoir en frise chronologique (1.5.3) : une bande par âge, pointillés entre les âges, les âges pas encore ouverts restent cachés (seul le nom du suivant apparaît, avec un cadenas)
+## À faire prochainement
+- [ ] Savoir : le zoom (molette et deux doigts) doit se faire autour du centre de l'écran (ou du point entre les doigts / sous la souris), pas autour du coin de l'arbre
+- [ ] Optimiser avant les âges avancés : simulation dans un worker, objets d'un même sentier regroupés, rattrapage hors ligne surveillé (il s'allonge à chaque mécanique)
+
 - [ ] Âges 6 à 18 (Renaissance → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
 
 ## 3. Monde et durée
