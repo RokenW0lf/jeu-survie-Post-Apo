@@ -2,9 +2,12 @@
  * Cache du sol peint, gardé sur l'appareil (IndexedDB, images PNG) : la carte n'est peinte qu'une fois par partie,
  * les lancements suivants la relisent presque instantanément.
  */
-const DB = 'ages-sol', STORE = 'morceaux', VERSION = 'sol15'; // changer VERSION si le dessin du sol change
+const DB = 'ages-sol', STORE = 'morceaux', VERSION = 'sol17'; // changer VERSION si le dessin du sol change
 const ready = new Map<string, ImageBitmap>();
-const key = (seed: number, cx: number, cy: number) => `${VERSION}:${seed}:${cx},${cy}`;
+/** Signature de ce qui change le dessin du sol en cours de partie (gisements cachés puis découverts). */
+let sig = '';
+export function setGroundSig(s: string) { sig = s; }
+const key = (seed: number, cx: number, cy: number) => `${VERSION}:${seed}:${sig}:${cx},${cy}`;
 let dbp: Promise<IDBDatabase | null> | null = null;
 function db() {
   if (!dbp) dbp = new Promise(res => {
@@ -16,11 +19,11 @@ function db() {
   });
   return dbp;
 }
-/** Relit les morceaux déjà peints pour cette carte (au plus `ms` millisecondes d'attente). */
-export async function preloadGround(seed: number, n: number, ms = 1500) {
+/** Relit les morceaux déjà peints autour d'un point (au plus `ms` millisecondes d'attente). */
+export async function preloadGround(seed: number, chunks: [number, number][], ms = 1500) {
   const job = (async () => {
     const d = await db(); if (!d) return;
-    const keys: string[] = []; for (let cy = 0; cy < n; cy++) for (let cx = 0; cx < n; cx++) keys.push(key(seed, cx, cy));
+    const keys = chunks.map(([cx, cy]) => key(seed, cx, cy));
     const blobs = await Promise.all(keys.map(k => new Promise<Blob | null>(res => {
       try { const q = d.transaction(STORE).objectStore(STORE).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch { res(null); }
     })));
@@ -28,7 +31,17 @@ export async function preloadGround(seed: number, n: number, ms = 1500) {
   })();
   await Promise.race([job, new Promise(r => setTimeout(r, ms))]);
 }
-export function getChunk(seed: number, cx: number, cy: number) { return ready.get(key(seed, cx, cy)) || null; }
+/** Morceau déjà relu (puis oublié : la scène garde sa propre texture). */
+export function getChunk(seed: number, cx: number, cy: number) { const k = key(seed, cx, cy), b = ready.get(k); if (b) ready.delete(k); return b || null; }
+/** Relit un morceau dans le cache de l'appareil (null s'il n'y est pas). */
+export async function fetchChunk(seed: number, cx: number, cy: number): Promise<ImageBitmap | null> {
+  const d = await db(); if (!d) return null;
+  const blob = await new Promise<Blob | null>(res => {
+    try { const q = d.transaction(STORE).objectStore(STORE).get(key(seed, cx, cy)); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch { res(null); }
+  });
+  if (!blob) return null;
+  try { return await createImageBitmap(blob); } catch { return null; }
+}
 // enregistrement en tâche de fond, un morceau à la fois, quand le jeu a du temps libre
 const queue: [string, ImageData][] = [];
 let busy = false;

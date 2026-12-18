@@ -11,6 +11,7 @@ import {
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
 import { Building, hasAll, Sim } from '../game/sim';
+import { BIOMES, BIOME_ORDER, BiomeId, H as MH, W as MW } from '../game/world';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => n >= 10000 ? `${(n / 1000).toFixed(1).replace('.', ',')} k` : String(Math.floor(n));
@@ -34,7 +35,7 @@ export class Ui {
   private cat: Category | null = null;
   constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset' | 'dev' | 'devinf' | 'undev') => void) {
     $('hud').innerHTML = `
-      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
+      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
       <div id="proj"></div>
       <div id="hint"></div>
       <div id="toasts"></div>
@@ -46,6 +47,8 @@ export class Ui {
     $('bMenu').onclick = () => this.openMenu();
     $('bTech').onclick = () => this.openTech();
     $('bProd').onclick = () => this.openProd();
+    $('bMap').onclick = () => this.openMap();
+    $('bMount').onclick = () => { const s = this.sim.s; s.mount = s.mount === 'pied' ? 'cheval' : 'pied'; sfx.click(); this.toast(s.mount === 'pied' ? 'Ton chef va à pied.' : 'Ton chef remonte à cheval.'); this.renderMount(); };
     $('bStock').onclick = () => { this.stockOpen = !this.stockOpen; try { localStorage.setItem('ages-stock', this.stockOpen ? '1' : '0'); } catch { /* rien */ } this.renderStock(); };
     this.renderTools(); this.renderCats(); this.renderBuilds(); this.refresh();
     setInterval(() => this.refresh(), 250);
@@ -229,6 +232,7 @@ export class Ui {
 
   // -------------------------------------------------------------------------------------- rafraîchissement
   refresh() {
+    this.renderMount();
     this.renderStock();
     this.renderBuilds(); this.renderCats(); this.renderTools();
     this.renderProject(); this.renderHint(); this.renderInfo(); this.renderCtx();
@@ -495,6 +499,72 @@ export class Ui {
   found(id: PlaceId) {
     const p = PLACES[id];
     this.modal(`<h2>Ruine découverte : ${p.name}</h2><p class="muted">Vestige d'${p.era}.</p><p>${p.desc}</p><p>Pour la restaurer, amène-lui par des sentiers : ${(Object.entries(p.need) as [ItemId, number][]).map(([k, v]) => `<span class="cost"><i data-ic="${k}"></i>${v}</span>`).join(' ')}</p><p class="unl">Une fois restaurée : ${p.done}</p>`, [['Compris', () => {}, true]]);
+  }
+  /** Bouton de monture : visible dès que le cheval est débloqué ; montre ce qu'on choisirait en le touchant. */
+  renderMount() {
+    const b = $('bMount'), st = this.sim.heroStats();
+    b.style.display = st.hasHorse ? '' : 'none';
+    const t = st.horse ? '🚶' : '🐎'; if (b.textContent !== t) { b.textContent = t; b.title = st.horse ? 'Descendre de cheval (aller à pied)' : 'Monter à cheval'; }
+  }
+  /** Un éboulis bouche le col d'une région : le dégager quand l'âge est venu. */
+  col(id: BiomeId) {
+    const b = BIOMES[id], c = this.sim.canClear(id), cost = Object.entries(b.clear) as [ItemId, number][];
+    const when = PROJECTS[b.age] ? PROJECTS[b.age].age : 'un âge à venir';
+    this.modal(`<h2>Col vers ${b.name}</h2><p>Un éboulement bouche le passage. ${b.desc}</p>
+      ${this.sim.s.project < b.age ? `<p class="warn">On ne pourra le dégager qu'à partir de ${when.toLowerCase()}.</p>` : ''}
+      ${cost.length ? `<p>Pour déblayer : ${cost.map(([k, v]) => `<span class="cost" data-k="${k}" data-v="${v}"><i data-ic="${k}"></i><b class="have"></b>/${fmt(v)}</span>`).join(' ')}</p>` : '<p class="muted">Cette région s\'ouvrira dans une prochaine version du jeu.</p>'}
+      <p class="muted">Une fois le col ouvert, toute la région devient le territoire du clan : ton chef peut y aller, et il faudra y bâtir une hutte pour que tes bâtisseurs y travaillent.</p>`,
+      c.ok ? [['Plus tard', () => {}], ['Dégager le col', () => this.clearCol(id), true]] : [['Compris', () => {}, true]]);
+  }
+  private clearCol(id: BiomeId) {
+    if (!this.sim.clearCol(id)) { this.toast(this.sim.canClear(id).why || 'Impossible'); sfx.deny(); return; }
+    sfx.stage(); this.scene.syncGates(); this.changed();
+    this.toast(`Le col est dégagé : en route vers ${BIOMES[id].name} !`, 4500);
+  }
+  /** Le chef entre dans une région : on la présente la première fois. */
+  region(id: BiomeId) {
+    const k = `reg_${id}`; if (this.sim.s.hints[k]) return; this.sim.s.hints[k] = true;
+    const b = BIOMES[id];
+    this.modal(`<h2>${b.name[0].toUpperCase() + b.name.slice(1)}</h2><p>${b.desc}</p><p class="muted">Pour exploiter la région, bâtis une hutte près des gisements : tes bâtisseurs partent des maisons. Puis ramène les ressources au camp par de longs sentiers (une réserve en chemin aide).</p>`, [['Explorer', () => {}, true]]);
+  }
+  /** Carte du monde : ce qui a été découvert, les régions, les cols ; toucher un endroit découvert y envoie la vue. */
+  openMap() {
+    const S = 2, n = MW / S, seen = this.sim.seen, w = this.sim.w;
+    const pal: Record<number, number[]> = { 0: [85, 105, 47], 1: [134, 118, 74], 2: [194, 176, 128], 3: [62, 116, 134], 4: [36, 80, 106], 5: [66, 90, 40], 6: [120, 110, 94], 7: [176, 172, 164], 8: [154, 90, 58], 9: [62, 74, 42], 10: [210, 184, 120], 11: [226, 232, 236], 12: [62, 58, 58], 13: [46, 68, 32], 14: [160, 154, 90] };
+    const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d')!, im = g.createImageData(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = y * S * MW + x * S, o = (y * n + x) * 4;
+      let col = [28, 31, 36];
+      if (seen[i]) { col = pal[w.ground[i]] || col; if (w.node[i] === 1) col = [34, 64, 30]; }
+      im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    // bâtiments du clan
+    g.fillStyle = '#f0d070'; for (const b of this.sim.s.buildings) g.fillRect(Math.floor(b.x / S), Math.floor(b.y / S), 1, 1);
+    const pct = (v: number) => `${(v / MW * 100).toFixed(2)}%`;
+    const h = this.sim.s.hero, camp = this.sim.camp;
+    const marks = [
+      `<span class="mk camp" style="left:${pct(camp.x + 1.5)};top:${pct(camp.y + 1.5)}" title="Camp">🔥</span>`,
+      `<span class="mk hero" style="left:${pct(h.x)};top:${pct(h.y)}" title="Ton chef">●</span>`,
+      ...w.cols.map(k => `<span class="mk col${this.sim.colOpen(k.id) ? ' open' : ''}" style="left:${pct(k.x + 1.5)};top:${pct(k.y + 1.5)}" title="Col vers ${BIOMES[k.id].name}">${this.sim.colOpen(k.id) ? '⛰' : '🔒'}</span>`),
+    ];
+    // nom de chaque région, au milieu de son secteur
+    const lab = BIOME_ORDER.map(id => {
+      let sx = 0, sy = 0, cnt = 0; const r = BIOME_ORDER.indexOf(id) + 1;
+      for (let y = 0; y < MH; y += 8) for (let x = 0; x < MW; x += 8) if (w.region[y * MW + x] === r) { sx += x; sy += y; cnt++; }
+      if (!cnt) return '';
+      const age = PROJECTS[BIOMES[id].age]?.age || 'bientôt';
+      const nm = BIOMES[id].name.replace(/^(les|la|le) /, ''); return `<span class="mlab" style="left:${pct(sx / cnt)};top:${pct(sy / cnt)}">${nm[0].toUpperCase() + nm.slice(1)}<small>${this.sim.colOpen(id) ? 'ouverte' : age}</small></span>`;
+    }).join('');
+    this.modal(`<h2>Carte du monde</h2><p class="muted">La vallée du clan au centre ; au-delà des montagnes, six régions qui s'ouvrent au fil des âges. Touche un endroit découvert pour y aller.</p>
+      <div class="wmap" id="wmap"><img src="${c.toDataURL()}" alt="">${marks.join('')}${lab}</div>`, [['Fermer', () => {}, true]]);
+    const box = document.getElementById('wmap')!;
+    box.onclick = e => {
+      const r = box.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * MW), y = Math.floor((e.clientY - r.top) / r.height * MH);
+      if (x < 0 || y < 0 || x >= MW || y >= MH) return;
+      if (!seen[y * MW + x]) { this.toast('Endroit encore inconnu : explore avec ton chef.'); return; }
+      this.closeModal(); this.scene.centerOn(x, y);
+    };
   }
   restored(id: PlaceId) {
     const p = PLACES[id];

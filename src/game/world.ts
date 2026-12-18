@@ -6,25 +6,64 @@
  * - les forêts sont des bosquets d'arbres : construire sur un arbre l'abat (et rend du bois) ;
  * - autour du camp, une grande clairière libre ; les ressources sont en taches, de plus en plus riches
  *   et de plus en plus loin (il faut aller les chercher avec de longs sentiers).
+ *
+ * Le monde (depuis la 1.6) : la vallée de départ (192 × 192, exactement celle des parties d'avant) est au centre d'une
+ * carte de 576 × 576. Une ceinture de montagnes la ferme ; au-delà, six régions, chacune avec son biome et ses
+ * ressources. On y passe par des cols, bouchés par des éboulis qu'on dégage quand l'âge de la région est venu.
  */
 import { NodeId, PLACE_IDS, PlaceId } from './data';
 import { fbm, hash2, vnoise } from './rng';
 
-export const W = 192, H = 192, TILE = 16;
-export type Ground = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7; // herbe, terre sèche, sable, eau peu profonde, eau profonde, prairie sombre, montagne, sommet
+export const TILE = 16;
+/** Tailles de monde au choix en début de partie (côté de la carte en cases). */
+export const WORLD_SIZES = { petit: 448, moyen: 576, grand: 768 } as const;
+export type WorldSize = keyof typeof WORLD_SIZES;
+/** La vallée de départ est une carte de 192 × 192 posée au centre : ses cases sont décalées de VALLEY_OFF. */
+export const VW = 192;
+export let W = 576, H = 576, VALLEY_OFF = 192, CX = 288, CY = 288;
+/** Taille de la carte de cette partie (à fixer avant de générer le monde ou de créer la simulation). */
+export function setWorldSize(n: number) { W = H = n; VALLEY_OFF = (n - VW) / 2; CX = CY = VALLEY_OFF + VW / 2; }
+/**
+ * Sols : 0 herbe, 1 terre sèche, 2 sable, 3 eau peu profonde, 4 eau profonde, 5 prairie sombre, 6 montagne, 7 sommet,
+ * puis ceux des régions : 8 terre rouge, 9 tourbière, 10 dunes, 11 neige, 12 cendre, 13 sous-bois, 14 steppe.
+ */
+export type Ground = number;
 /** Rayon de la vallée de la préhistoire : au-delà, des montagnes qu'on ne franchira qu'aux âges suivants. */
 export const VALLEY_R = 84;
-export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer'];
+export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille'];
 /** Gisements posés au sol (tout sauf l'arbre). */
 export const isDeposit = (n: NodeId | null) => !!n && n !== 'arbre';
 
+/** Les régions au-delà de la ceinture de montagnes : leur biome, l'âge où leur col s'ouvre, ce qu'on y trouve. */
+export type BiomeId = 'collines' | 'foret' | 'marais' | 'steppe' | 'toundra' | 'volcan';
+export const BIOMES: Record<BiomeId, { name: string; age: number; desc: string; clear: Partial<Record<string, number>> }> = {
+  collines: { name: 'les Collines rouges', age: 2, desc: 'Des collines de terre rouge : le fer affleure au pied des rochers.', clear: { pierre: 800, outilb: 100, bronze: 50 } },
+  foret: { name: 'la Forêt profonde', age: 3, desc: 'Une forêt immense et sombre : du bois à perte de vue, des baies et des herbes en abondance.', clear: { moellon: 800, outilf: 120, planche: 400 } },
+  marais: { name: 'les Marais', age: 4, desc: 'Des marais à perte de vue : la tourbe, une fois séchée, brûle comme du charbon, et la glaise y est riche.', clear: { brique: 1200, mortier: 400, acier: 40 } },
+  steppe: { name: 'la Steppe', age: 5, desc: 'Une plaine sèche et des dunes, que l\'on explorera à la Renaissance.', clear: {} },
+  toundra: { name: 'la Toundra', age: 6, desc: 'Des terres gelées, que l\'on explorera à l\'âge de la vapeur.', clear: {} },
+  volcan: { name: 'les Terres de feu', age: 7, desc: 'Des volcans endormis, que l\'on explorera à l\'âge du pétrole.', clear: {} },
+};
+export const BIOME_ORDER: BiomeId[] = ['collines', 'foret', 'marais', 'steppe', 'toundra', 'volcan'];
+
+export interface Col { id: BiomeId; x: number; y: number } // éboulis 3 × 3 (coin haut-gauche) qui bouche le col
 export interface World {
   seed: number; ground: Uint8Array;
   node: Uint8Array;   // 0 = rien, sinon index+1 dans NODE_IDS
   rich: Uint8Array;   // richesse d'un gisement : 1 à 3
+  /** Région de chaque case : 0 la vallée et ses montagnes, sinon 1 + index dans BIOME_ORDER. */
+  region: Uint8Array;
+  /** Couloir d'un col (1 + index du col) : il devient territoire quand l'âge de la région est venu. */
+  pass: Uint8Array;
   camp: { x: number; y: number };
   /** Ruines à découvrir (3 × 3 tuiles, coin haut-gauche). */
   places: { id: PlaceId; x: number; y: number }[];
+  /** Un col par région, bouché par un éboulis. */
+  cols: Col[];
+  /** Gisements encore cachés (on ne les voit ni ne les exploite avant la bonne découverte). */
+  hidden: NodeId[];
+  /** Veines de fer de l'ancienne vallée (avant la 1.6), par paires [case, richesse] : gardées seulement autour des mines déjà posées. */
+  legacyIron: number[];
 }
 export const isWater = (g: number) => g === 3 || g === 4;
 export const isMountain = (g: number) => g === 6 || g === 7;
@@ -33,10 +72,15 @@ export const isBlocked = (g: number) => isWater(g) || isMountain(g);
 /** Le chef ne passe ni la montagne ni l'eau profonde ; il traverse l'eau peu profonde à gué, lentement. */
 export const heroBlocked = (g: number) => g === 4 || isMountain(g);
 
-export function generate(seed: number): World {
-  const ground = new Uint8Array(W * H), node = new Uint8Array(W * H), rich = new Uint8Array(W * H);
+/**
+ * La vallée de départ : EXACTEMENT la carte des parties d'avant la 1.6 (192 × 192, mêmes bruits, mêmes coordonnées
+ * locales), pour qu'aucune ancienne partie ne voie le sol bouger sous ses bâtiments. Seule différence voulue : le fer
+ * n'y est plus (il est au-delà des montagnes) ; ses anciennes veines sont rendues à part (`legacyIron`).
+ */
+function generateValley(seed: number) {
+  const W = VW, H = VW;
+  const ground = new Uint8Array(W * H), node = new Uint8Array(W * H), rich = new Uint8Array(W * H), legacyIron: number[] = [];
   const cx = W / 2, cy = H / 2;
-  // sol : prairie, terre sèche, prairie sombre ; lacs et rivière loin du camp
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, dC = Math.hypot(x - cx, y - cy);
     let wet = fbm(x / 40, y / 40, seed + 1) - 0.63 - Math.max(0, 24 - dC) * 0.02;
@@ -45,8 +89,6 @@ export function generate(seed: number): World {
     const dry = fbm(x / 26, y / 26, seed + 3), dark = fbm(x / 20, y / 20, seed + 4);
     ground[i] = wet > 0.05 ? 4 : wet > 0 ? 3 : wet > -0.022 ? 2 : dry > 0.62 ? 1 : dark > 0.6 ? 5 : 0;
   }
-  // montagnes : les murs de la vallée (tout autour, au loin) et quelques chaînes à l'intérieur, jamais près du camp.
-  // Les rivières gardent leur lit (gorges).
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, dC = Math.hypot(x - cx, y - cy);
     if (isWater(ground[i]) || dC < 30) continue;
@@ -55,7 +97,7 @@ export function generate(seed: number): World {
     const inner = ridge - 0.9 + (fbm(x / 9, y / 9, seed + 42) - 0.5) * 0.08 - Math.max(0, 40 - dC) * 0.004;
     if (wall > 0 || inner > 0) ground[i] = wall > 6 || inner > 0.045 ? 7 : 6;
   }
-  // veines de cuivre et d'étain dans la roche, au bord des montagnes (on les creuse depuis le pied, à l'âge du bronze)
+  // veines de cuivre et d'étain au bord des montagnes ; la houille (cachée jusqu'à la prospection) sur la roche libre
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
     const i = y * W + x; if (ground[i] !== 6) continue;
     let foot = false; for (let j = -2; j <= 2 && !foot; j++) for (let k = -2; k <= 2; k++) { const g = ground[(y + j) * W + x + k]; if (g !== undefined && g < 6 && !isWater(g)) { foot = true; break; } }
@@ -63,11 +105,10 @@ export function generate(seed: number): World {
     const cu = fbm(x / 9, y / 9, seed + 120), sn = fbm(x / 7, y / 7, seed + 121);
     if (cu > 0.62) { node[i] = 7; rich[i] = Math.min(3, 1 + Math.floor((cu - 0.62) * 14)); }
     else if (sn > 0.68) { node[i] = 8; rich[i] = Math.min(3, 1 + Math.floor((sn - 0.68) * 16)); }
-    // le fer (ajouté avec l'âge du fer) : seulement sur la roche restée libre, la carte des anciennes parties ne bouge pas
-    else if (fbm(x / 8, y / 8, seed + 122) > 0.64) { const fe = fbm(x / 8, y / 8, seed + 122); node[i] = 9; rich[i] = Math.min(3, 1 + Math.floor((fe - 0.64) * 15)); }
+    else if (fbm(x / 8, y / 8, seed + 122) > 0.64) legacyIron.push(i, Math.min(3, 1 + Math.floor((fbm(x / 8, y / 8, seed + 122) - 0.64) * 14))); // l'ancien fer : plus dans la vallée
+    else if (fbm(x / 10, y / 10, seed + 123) > 0.62) { const hh = fbm(x / 10, y / 10, seed + 123); node[i] = 11; rich[i] = Math.min(3, 1 + Math.floor((hh - 0.62) * 16)); }
   }
   const free = (x: number, y: number) => x > 1 && y > 1 && x < W - 2 && y < H - 2 && !isBlocked(ground[y * W + x]) && !node[y * W + x] && Math.hypot(x - cx, y - cy) > 8;
-  /** Tache de gisement organique autour de (px, py), richesse plus forte au centre. */
   const patch = (n: NodeId, px: number, py: number, r: number, richMax: number) => {
     const id = NODE_IDS.indexOf(n) + 1;
     for (let y = Math.floor(py - r - 2); y <= py + r + 2; y++) for (let x = Math.floor(px - r - 2); x <= px + r + 2; x++) {
@@ -77,23 +118,20 @@ export function generate(seed: number): World {
       node[y * W + x] = id; rich[y * W + x] = Math.max(1, Math.min(richMax, 1 + Math.floor((1 - d) * richMax * 1.2)));
     }
   };
-  // forêts : bosquets denses, jamais dans la clairière du camp
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
     const dC = Math.hypot(x - cx, y - cy); if (dC < 11 || isBlocked(ground[y * W + x])) continue;
     const f = fbm(x / 16, y / 16, seed + 10), h = hash2(x, y, seed + 11);
     if (f > 0.6 && h < (f - 0.55) * 2.4) { node[y * W + x] = 1; rich[y * W + x] = 1; }
     else if (h < 0.006 && ground[y * W + x] !== 2) { node[y * W + x] = 1; rich[y * W + x] = 1; }
   }
-  // un bosquet garanti à la lisière de la clairière
   { const a = hash2(1, 2, seed) * 6.28, px = cx + Math.cos(a) * 14, py = cy + Math.sin(a) * 14;
     for (let y = Math.floor(py - 3); y <= py + 3; y++) for (let x = Math.floor(px - 3); x <= px + 3; x++)
       if (Math.hypot(x - px, y - py) < 2.8 && !isBlocked(ground[y * W + x]) && hash2(x, y, seed + 12) < 0.8) { node[y * W + x] = 1; rich[y * W + x] = 1; } }
-  // gisements : quelques taches proches et pauvres, puis plus loin et plus riches (anneaux autour du camp)
   const ring = (n: NodeId, count: number, dMin: number, dMax: number, rMin: number, rMax: number, richMax: number, salt: number) => {
     for (let k = 0; k < count; k++) {
       const a = hash2(k, salt, seed + 30) * Math.PI * 2, d = dMin + hash2(k, salt, seed + 31) * (dMax - dMin);
       let px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d;
-      if (n === 'argile') { // la glaise se trouve au bord de l'eau : on cherche une berge proche
+      if (n === 'argile') {
         let best: [number, number] | null = null, bd = 1e9;
         for (let y = Math.max(2, Math.floor(py - 25)); y < Math.min(H - 2, py + 25); y++) for (let x = Math.max(2, Math.floor(px - 25)); x < Math.min(W - 2, px + 25); x++)
           if (ground[y * W + x] === 2) { const dd = Math.hypot(x - px, y - py); if (dd < bd) { bd = dd; best = [x, y]; } }
@@ -115,9 +153,7 @@ export function generate(seed: number): World {
   ring('buisson', 5, 40, 85, 2.4, 3.4, 3, 11);
   ring('herbes', 5, 40, 85, 2.4, 3.4, 3, 12);
   ring('argile', 5, 45, 85, 2.2, 3.4, 3, 13);
-  // lieux à découvrir : loin du camp, chacun dans une direction différente (la carte elle-même ne change pas)
   const places: World['places'] = [];
-  // ce que le chef peut atteindre à pied depuis le camp : les lieux sont toujours atteignables
   const reach = new Uint8Array(W * H); { const st = [Math.round(cy) * W + Math.round(cx)]; reach[st[0]] = 1;
     while (st.length) { const i = st.pop()!, x = i % W, y = (i / W) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; if (!reach[j] && !heroBlocked(ground[j])) { reach[j] = 1; st.push(j); } } } }
@@ -135,14 +171,181 @@ export function generate(seed: number): World {
     }
     if (best) places.push({ id, x: best[0], y: best[1] });
   });
-  return { seed, ground, node, rich, camp: { x: Math.round(cx) - 1, y: Math.round(cy) - 1 }, places };
+  return { ground, node, rich, legacyIron, places, camp: { x: Math.round(cx) - 1, y: Math.round(cy) - 1 } };
+}
+
+export function generate(seed: number): World {
+  const ground = new Uint8Array(W * H), node = new Uint8Array(W * H), rich = new Uint8Array(W * H), region = new Uint8Array(W * H), pass = new Uint8Array(W * H);
+  const NID = (n: NodeId) => NODE_IDS.indexOf(n) + 1;
+  // Chaque monde est différent : ordre des régions, largeur de chacune, ceinture, bout du monde, reliefs et lacs.
+  const R = (k: number) => hash2(k, 911, seed + 400);
+  const order = [0, 1, 2, 3, 4, 5]; for (let k = 5; k > 0; k--) { const j = Math.floor(R(k) * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
+  const widths = order.map((_, k) => 0.55 + R(10 + k) * 1.1), tot = widths.reduce((p, q) => p + q, 0);
+  const a0 = R(20) * Math.PI * 2, starts: number[] = []; { let acc = a0; for (const wk of widths) { starts.push(acc); acc += wk / tot * Math.PI * 2; } }
+  const span = (k: number) => widths[k] / tot * Math.PI * 2;
+  const wob = 0.35 + R(21) * 0.5, wobS = 50 + R(22) * 60;               // bords des régions plus ou moins tortueux
+  const beltR = 104 + R(23) * 14, beltA = 10 + R(24) * 14, beltS = 16 + R(25) * 16; // ceinture de montagnes
+  const edgeR = W / 2 - 50 + R(26) * 30, edgeA = 14 + R(27) * 26;
+  const AREA = Math.max(0.4, (edgeR * edgeR - beltR * beltR) / (253 * 253 - 111 * 111)); // plus de gisements sur un grand monde              // bout du monde
+  const sc = (k: number) => 0.7 + R(30 + k) * 0.7;                       // échelle des reliefs, différente par monde
+  const S1 = sc(1), S2 = sc(2), S3 = sc(3), lakeT = 0.62 + R(33) * 0.1, hillT = 0.66 + R(34) * 0.08;
+  /** Secteur (0..5 dans `order`) d'une case, avec un bord tortueux. */
+  const slot = (x: number, y: number) => {
+    let a = Math.atan2(y - CY, x - CX) + (fbm(x / wobS, y / wobS, seed + 401) - 0.5) * wob * 2 - a0;
+    a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    let acc = 0; for (let k = 0; k < 6; k++) { acc += span(k); if (a < acc) return k; } return 5;
+  };
+  const sectorAngle = (k: number) => starts[order.indexOf(k)] + span(order.indexOf(k)) / 2; // milieu de la région k (index dans BIOME_ORDER)
+  const belt = (x: number, y: number) => beltR + (fbm(x / beltS, y / beltS, seed + 300) - 0.5) * beltA;
+  // 1) les régions (tout ce qui est hors de la ceinture)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, d = Math.hypot(x - CX, y - CY);
+    const b = belt(x, y), edge = edgeR + (fbm(x / 34, y / 34, seed + 302) - 0.5) * edgeA;
+    if (d < b || d > edge) { ground[i] = d < b - 5 || d > edge + 5 ? 7 : 6; continue; } // ceinture et bout du monde
+    const k = order[slot(x, y)], bio = BIOME_ORDER[k]; region[i] = k + 1;
+    const wet = fbm(x / (36 * S1), y / (36 * S1), seed + 310), hill = fbm(x / (22 * S2), y / (22 * S2), seed + 311), n1 = fbm(x / (18 * S3), y / (18 * S3), seed + 312);
+    const near = Math.max(0, 1 - (d - b) / 16); // pas de colline ni de lac juste à la sortie du col
+    const lake = wet - near * 0.4 > lakeT, deepL = wet - near * 0.4 > lakeT + 0.05;
+    const mount = hill - near * 0.3 > hillT, peak = hill - near * 0.3 > hillT + 0.07; // massifs en taches (jamais en murs continus)
+    let g = 0;
+    switch (bio) {
+      case 'collines': g = n1 > 0.55 ? 8 : n1 > 0.42 ? 1 : 0; if (hill - near * 0.3 > hillT - 0.06) g = peak ? 7 : 6; else if (lake) g = deepL ? 4 : 3; break;
+      case 'foret': g = n1 > 0.5 ? 13 : 5; if (lake) g = deepL ? 4 : 3; else if (peak) g = 6; break;
+      case 'marais': g = wet - near * 0.3 > lakeT - 0.04 ? (wet > lakeT + 0.1 ? 4 : hash2(x >> 1, y >> 1, seed + 313) < 0.35 ? 9 : 3) : wet > lakeT - 0.14 ? 9 : n1 > 0.6 ? 2 : 5; break;
+      case 'steppe': g = n1 > 0.58 ? 10 : 14; if (peak) g = 6; else if (lake && wet > lakeT + 0.06) g = 3; break;
+      case 'toundra': g = n1 > 0.45 ? 11 : 1; if (lake) g = 3; else if (mount) g = peak ? 7 : 6; break;
+      case 'volcan': g = n1 > 0.5 ? 12 : 1; if (mount || hill - near * 0.3 > hillT - 0.05) g = peak ? 7 : 6; break;
+    }
+    ground[i] = g;
+  }
+  // 2) la vallée de départ, recopiée telle quelle au centre
+  const v = generateValley(seed);
+  // (les coins de l'ancien carré, au-delà de la ceinture, n'étaient que montagne : ils appartiennent aux régions)
+  for (let y = 0; y < VW; y++) for (let x = 0; x < VW; x++) {
+    const X = x + VALLEY_OFF, Y = y + VALLEY_OFF, i = Y * W + X, j = y * VW + x;
+    if (Math.hypot(X - CX, Y - CY) >= belt(X, Y) && isMountain(v.ground[j])) continue;
+    ground[i] = v.ground[j]; node[i] = v.node[j]; rich[i] = v.rich[j]; region[i] = 0;
+  }
+  const legacyIron = v.legacyIron.map((j, k) => k % 2 ? j : (((j / VW) | 0) + VALLEY_OFF) * W + (j % VW) + VALLEY_OFF);
+  // 3) gisements et forêts des régions
+  const isLand = (i: number) => ground[i] !== undefined && !isBlocked(ground[i]);
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    const i = y * W + x, r = region[i]; if (!r || node[i]) continue;
+    const bio = BIOME_ORDER[r - 1], g = ground[i], h = hash2(x, y, seed + 320);
+    if (g === 6) { // veines au pied des collines
+      let foot = false; for (let j = -2; j <= 2 && !foot; j++) for (let k = -2; k <= 2; k++) if (isLand((y + j) * W + x + k)) { foot = true; break; }
+      if (!foot) continue;
+      if (bio === 'collines') { const fe = fbm(x / 6, y / 6, seed + 330); if (fe > 0.57) { node[i] = NID('vfer'); rich[i] = Math.min(3, 1 + Math.floor((fe - 0.57) * 14)); } else if (fe < 0.3) { node[i] = NID('vcuivre'); rich[i] = 2; } }
+      else if (bio === 'volcan' || bio === 'toundra') { const fe = fbm(x / 7, y / 7, seed + 331); if (fe > 0.7) { node[i] = NID('vfer'); rich[i] = 3; } }
+      continue;
+    }
+    if (!isLand(i)) continue;
+    const f = fbm(x / 14, y / 14, seed + 321);
+    if (bio === 'foret') { if (f > 0.4 && h < (f - 0.32) * 2.2) { node[i] = 1; rich[i] = 1; } }
+    else if (bio === 'collines' || bio === 'marais') { if (f > 0.64 && h < (f - 0.6) * 2) { node[i] = 1; rich[i] = 1; } }
+    else if (bio === 'toundra') { if (f > 0.66 && h < 0.3) { node[i] = 1; rich[i] = 1; } }
+    else if (h < 0.002) { node[i] = 1; rich[i] = 1; }
+  }
+  // taches de gisements par région (riches)
+  const regionPatch = (n: NodeId, bio: BiomeId, count0: number, rMin: number, rMax: number, salt: number, onGround?: number[]) => {
+    const id = NID(n), k = BIOME_ORDER.indexOf(bio), count = Math.round(count0 * AREA);
+    for (let q = 0; q < count; q++) {
+      const a = sectorAngle(k) + (hash2(q, salt, seed + 340) - 0.5) * span(order.indexOf(k)) * 0.8, d = beltR + 14 + hash2(q, salt, seed + 341) * (edgeR - beltR - 24);
+      const px = CX + Math.cos(a) * d, py = CY + Math.sin(a) * d, r = rMin + hash2(q, salt, seed + 342) * (rMax - rMin);
+      for (let y = Math.floor(py - r - 2); y <= py + r + 2; y++) for (let x = Math.floor(px - r - 2); x <= px + r + 2; x++) {
+        if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) continue;
+        const i = y * W + x, dd = Math.hypot(x - px, y - py) / r + (vnoise(x / 2.5, y / 2.5, seed + id * 17 + 5) - 0.5) * 0.7;
+        if (dd > 1 || region[i] !== k + 1 || node[i] || !isLand(i)) continue;
+        if (onGround && !onGround.includes(ground[i])) continue;
+        node[i] = id; rich[i] = Math.max(1, Math.min(3, 1 + Math.floor((1 - dd) * 3.6)));
+      }
+    }
+  };
+  regionPatch('rocher', 'collines', 8, 2.5, 4.5, 1); regionPatch('argile', 'collines', 3, 2, 3.5, 2); regionPatch('silex', 'collines', 4, 2, 3.5, 3);
+  regionPatch('buisson', 'foret', 10, 2.5, 4.5, 4); regionPatch('herbes', 'foret', 10, 2.5, 4.5, 5);
+  regionPatch('tourbe', 'marais', 16, 3, 5.5, 6, [9, 5, 2]); regionPatch('argile', 'marais', 6, 2.5, 4, 7, [2, 9]); regionPatch('herbes', 'marais', 6, 2.5, 4, 8);
+  regionPatch('rocher', 'steppe', 6, 2.5, 4, 9); regionPatch('rocher', 'toundra', 6, 2.5, 4, 10); regionPatch('rocher', 'volcan', 8, 2.5, 4, 11);
+  // un massif de fer garanti juste après le col des Collines rouges (on ne doit jamais être bloqué)
+  { const k = BIOME_ORDER.indexOf('collines'), a = sectorAngle(k) + 0.12, px = CX + Math.cos(a) * (beltR + 22), py = CY + Math.sin(a) * (beltR + 22);
+    for (let y = Math.floor(py - 6); y <= py + 6; y++) for (let x = Math.floor(px - 6); x <= px + 6; x++) {
+      const i = y * W + x, dd = Math.hypot(x - px, y - py) + (vnoise(x / 2, y / 2, seed + 350) - 0.5) * 1.5;
+      if (dd < 3) { ground[i] = dd < 1.5 ? 7 : 6; node[i] = 0; }
+      else if (dd < 4.2) { ground[i] = 6; node[i] = NID('vfer'); rich[i] = dd < 3.6 ? 3 : 2; }
+      else if (dd < 6 && isBlocked(ground[i])) { ground[i] = 8; node[i] = 0; }
+    } }
+  // 4) les cols : un couloir de 3 cases à travers les montagnes, bouché au milieu par un éboulis
+  const cols: Col[] = [], exits: [number, number, number][] = [];
+  for (let k = 0; k < 6; k++) {
+    // on choisit l'angle qui traverse le moins d'eau et de veines
+    let bestA = sectorAngle(k), bestCost = 1e9; const sp = span(order.indexOf(k)) * 0.3, base = sectorAngle(k) + (R(50 + k) - 0.5) * sp;
+    for (let o = -12; o <= 12; o++) {
+      const a = base + o * sp / 12; let cost = Math.abs(o) * 0.1;
+      for (let t = 60; t < beltR + 14; t += 1) { const x = Math.round(CX + Math.cos(a) * t), y = Math.round(CY + Math.sin(a) * t), i = y * W + x; if (isWater(ground[i])) cost += 6; if (node[i] && node[i] !== 1) cost += 4; }
+      if (cost < bestCost) { bestCost = cost; bestA = a; }
+    }
+    const ca = Math.cos(bestA), sa = Math.sin(bestA);
+    // jusqu'à la première terre de la région, de l'autre côté de la montagne
+    let endT = beltR + 30; for (let t = 96; t < 230; t++) { const x = Math.round(CX + ca * t), y = Math.round(CY + sa * t), i = y * W + x; if (region[i] && !isBlocked(ground[i])) { endT = t + 2; break; } }
+    // on part de la vallée (là où il n'y a plus de montagne en remontant vers le camp)
+    let t0 = 60; for (let t = 100; t > 40; t--) { const x = Math.round(CX + ca * t), y = Math.round(CY + sa * t); if (!isMountain(ground[y * W + x])) { t0 = t; break; } }
+    for (let t = t0; t <= endT; t += 0.5) for (let o = -1.5; o <= 1.5; o += 0.5) {
+      const x = Math.round(CX + ca * t - sa * o), y = Math.round(CY + sa * t + ca * o), i = y * W + x;
+      if (isMountain(ground[i]) || isWater(ground[i])) { ground[i] = 1; if (node[i] && node[i] !== 1) node[i] = 0; }
+      pass[i] = k + 1;
+      if (node[i] === 1) node[i] = 0;
+    }
+    // l'éboulis au milieu de la ceinture, et autour de lui la montagne (on ne le contourne pas)
+    const gt = Math.min(endT - 4, Math.max(t0 + 4, beltR - 5)), gx = Math.round(CX + ca * gt), gy = Math.round(CY + sa * gt);
+    for (let j = -5; j <= 5; j++) for (let i2 = -5; i2 <= 5; i2++) {
+      const x = gx + i2, y = gy + j, i = y * W + x;
+      if (Math.abs(i2) <= 1 && Math.abs(j) <= 1) { ground[i] = 1; node[i] = 0; continue; }
+      const perp = Math.abs(-sa * i2 + ca * j); // distance à l'axe du col
+      if (perp > 1.05) { ground[i] = Math.max(i2 * i2, j * j) > 9 ? 7 : 6; node[i] = 0; }
+    }
+    cols.push({ id: BIOME_ORDER[k], x: gx - 1, y: gy - 1 });
+    exits.push([ca, sa, endT]);
+  }
+  // 4 bis) jamais enfermé : depuis le camp, à pied (eau peu profonde comprise), chaque col doit être atteignable.
+  // Sinon on creuse le couloir plus loin vers le camp (la montagne s'ouvre, l'eau profonde devient un gué).
+  const reachFrom = (sx: number, sy: number) => {
+    const r = new Uint8Array(W * H), st = [sy * W + sx]; r[st[0]] = 1;
+    while (st.length) { const i = st.pop()!, x = i % W, y = (i / W) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 1 || ny < 1 || nx >= W - 1 || ny >= H - 1) continue; const j = ny * W + nx; if (!r[j] && !heroBlocked(ground[j])) { r[j] = 1; st.push(j); } } }
+    return r;
+  };
+  const campX = v.camp.x + VALLEY_OFF + 1, campY = v.camp.y + VALLEY_OFF + 1;
+  for (let pass2 = 0; pass2 < 3; pass2++) {
+    const r = reachFrom(campX, campY); let fixed = false;
+    exits.forEach(([ca, sa, endT], k) => {
+      const ex = Math.round(CX + ca * endT), ey = Math.round(CY + sa * endT);
+      if (r[ey * W + ex]) return;
+      fixed = true;
+      for (let t = endT; t > 6; t -= 0.5) {
+        let hit = false;
+        for (let o = -1; o <= 1; o += 0.5) {
+          const x = Math.round(CX + ca * t - sa * o), y = Math.round(CY + sa * t + ca * o), i = y * W + x;
+          if (r[i]) hit = true;
+          if (isMountain(ground[i])) { ground[i] = 1; if (node[i] !== 1) node[i] = 0; } else if (ground[i] === 4) ground[i] = 3;
+          pass[i] = k + 1;
+        }
+        if (hit && t < endT - 12) break;
+      }
+    });
+    if (!fixed) break;
+  }
+  // 5) les vestiges de la vallée, décalés au centre
+  const places = v.places.map(p => ({ id: p.id, x: p.x + VALLEY_OFF, y: p.y + VALLEY_OFF }));
+  return { seed, ground, node, rich, region, pass, camp: { x: v.camp.x + VALLEY_OFF, y: v.camp.y + VALLEY_OFF }, places, cols, hidden: ['vhouille'], legacyIron };
 }
 
 export const nodeAt = (w: World, x: number, y: number): NodeId | null => {
   if (x < 0 || y < 0 || x >= W || y >= H) return null;
-  const n = w.node[y * W + x]; return n ? NODE_IDS[n - 1] : null;
+  const n = w.node[y * W + x]; if (!n) return null;
+  const id = NODE_IDS[n - 1];
+  return w.hidden.length && w.hidden.includes(id) ? null : id; // gisement encore caché
 };
 export const richAt = (w: World, x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : w.rich[y * W + x];
-export const groundAt = (w: World, x: number, y: number): Ground => (x < 0 || y < 0 || x >= W || y >= H) ? 4 : w.ground[y * W + x] as Ground;
+export const groundAt = (w: World, x: number, y: number): Ground => (x < 0 || y < 0 || x >= W || y >= H) ? 7 : w.ground[y * W + x];
+export const regionAt = (w: World, x: number, y: number): BiomeId | null => { if (x < 0 || y < 0 || x >= W || y >= H) return null; const r = w.region[y * W + x]; return r ? BIOME_ORDER[r - 1] : null; };
 /** Lieu à la case (x, y), s'il y en a un. */
 export const placeAt = (w: World, x: number, y: number) => w.places.find(p => x >= p.x && x <= p.x + 2 && y >= p.y && y <= p.y + 2) || null;

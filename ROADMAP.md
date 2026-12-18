@@ -126,6 +126,17 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Savoir en frise chronologique (1.5.3) : une bande par âge, pointillés entre les âges, les âges pas encore ouverts restent cachés (seul le nom du suivant apparaît, avec un cadenas)
 - [x] Menu de construction refait (1.5.4) : nouvelle catégorie « Eau, force », sous-catégories (`SUBCATS`), grandes cartes lisibles (nom en entier, taille 2×2…, coût, nouveauté), fiche du bâtiment en bas du menu ; sur PC le menu reste ouvert en bas à droite, sur téléphone il se replie après le choix
 
+- [x] Le monde s'agrandit (1.6) :
+  - [x] taille au choix en début de partie : petit (448), moyen (576), grand (768) ; les anciennes parties passent au moyen (tout glisse de 192 cases, migration v7)
+  - [x] la vallée de départ est inchangée au centre ; au-delà d'une ceinture de montagnes, **six régions** tirées au hasard (ordre, largeur, bords, reliefs, lacs) : Collines rouges (fer, âge du fer), Forêt profonde (empires), Marais (tourbe, Moyen Âge), Steppe, Toundra, Terres de feu (âges à venir)
+  - [x] des **cols** bouchés par des éboulis, à dégager (payé au camp) quand l'âge de la région est venu ; le couloir du col devient territoire dès cet âge ; une région ouverte est tout entière territoire
+  - [x] jamais enfermé : à la génération, chaque col est relié au camp à pied (sinon le couloir est creusé), vérifié sur 60 mondes × 3 tailles ; massifs des régions en taches, jamais en murs
+  - [x] le fer n'est plus dans la vallée (un massif garanti juste après le col des Collines rouges) ; les veines déjà creusées par les mines d'une ancienne partie restent
+  - [x] **gisements cachés** : veines de houille dans les montagnes de la vallée, révélées par la découverte « Les prospecteurs » (le sol est repeint) ; tourbière dans les marais (tourbe → charbon)
+  - [x] carte du monde (🗺) : découvert, régions, cols, toucher pour y aller ; présentation d'une région à la première visite
+  - [x] sol en flux (seuls les morceaux près de la caméra et déjà vus existent), brouillard moins coûteux, A* et index des bâtiments sans grosses allocations
+  - [x] montures : choix à pied / à cheval (bouton), une seule à la fois (dans le bateau sur l'eau profonde)
+
 ## À faire prochainement
 - [ ] Savoir : le zoom (molette et deux doigts) doit se faire autour du centre de l'écran (ou du point entre les doigts / sous la souris), pas autour du coin de l'arbre
 - [ ] Optimiser avant les âges avancés : simulation dans un worker, objets d'un même sentier regroupés, rattrapage hors ligne surveillé (il s'allonge à chaque mécanique)
@@ -133,7 +144,11 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [ ] Âges 6 à 18 (Renaissance → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
 
 ## 3. Monde et durée
-- [ ] Carte qui s'agrandit avec les âges (régions à ouvrir, gisements lointains)
+- [x] Carte qui s'agrandit avec les âges (régions à ouvrir, gisements lointains) — 1.6
+- [ ] Monde **infini** (généré par morceaux au fil de l'exploration) : demande de stocker la carte par morceaux (sol, gisements, brouillard), plus un seul grand tableau
+- [ ] Autres mécaniques de découverte : creuser la montagne (âge de la vapeur) et y trouver des filons de temps en temps, sourciers, géologues, épaves après les tempêtes
+- [ ] Ouvrir Steppe, Toundra et Terres de feu avec leurs âges (ressources propres : salpêtre, fourrures/gaz, soufre/obsidienne)
+- [ ] Comptoirs : un dépôt dans une région qui envoie au camp (caravanes, plus tard trains)
 - [ ] Grands défis facultatifs (relier deux régions, produire 1 000 lingots/heure, explorer tous les biomes)
 - [ ] Monuments décoratifs et embellissement du camp
 - [ ] Synchronisation entre appareils

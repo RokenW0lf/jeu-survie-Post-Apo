@@ -1,7 +1,6 @@
 /** Sauvegarde locale versionnée, avec migrations : on ne casse jamais une ancienne partie, et on ne perd jamais rien. */
 import { BUILDINGS, BuildingId, Cost, ItemId, TECH, TechId } from './data';
 import { GameState, SAVE_VERSION } from './sim';
-import { generate } from './world';
 
 const KEY = 'ages-save';
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -44,8 +43,8 @@ export function migrate(s: Any): GameState {
     line(up.extract || 0, ['geste1', 'geste2', 'geste3', 'geste4', 'geste5']);
     line(up.craft || 0, ['savoir1', 'savoir2', 'savoir3', 'savoir4']);
     s.tech = tech; s.research = null; s.cut = []; s.units = []; s.scouts = []; s.found = []; s.made = { ...s.produced }; s.used = {};
-    const w = generate(s.seed), c = s.buildings.find((b: Any) => b.type === 'camp');
-    s.reveal = [(c?.x ?? w.camp.x) + 1.5, (c?.y ?? w.camp.y) + 1.5, 22];
+    const c = s.buildings.find((b: Any) => b.type === 'camp');
+    s.reveal = [(c?.x ?? 95) + 1.5, (c?.y ?? 95) + 1.5, 22]; // (le camp de l'ancienne carte 192 × 192 était toujours en 95, 95)
     for (const b of s.buildings) if (b.type !== 'camp') s.reveal.push(b.x + 0.5, b.y + 0.5, 6);
     if (s.stage === 2) s.delivered = {};
     delete s.up; delete s.sustained; delete s.flame;
@@ -99,6 +98,24 @@ export function migrate(s: Any): GameState {
     s.pop = { n, eat: 0, hunger: 0, birth: 0 };
     s.restored = [...(s.found || [])]; s.ruins = {};
     s.hints = { ...s.hints, migrated12: true };
+  }
+  if (s.version < 7) {
+    // 1.5 → 1.6 : le monde s'agrandit. L'ancienne vallée (192 × 192) est maintenant au centre d'une carte de 576 × 576 :
+    // tout ce qui a des coordonnées glisse de 192 cases. Le fer quitte la vallée (il est au-delà des montagnes),
+    // sauf autour des mines déjà posées (on ne perd jamais rien).
+    // (les anciennes parties passent au monde « moyen » : 576 × 576)
+    const O = 192, OW = 192, NW = 576, sh = (i: number) => (Math.floor(i / OW) + O) * NW + (i % OW) + O;
+    s.size = NW;
+    for (const b of s.buildings || []) { b.x += O; b.y += O; }
+    for (const u of s.units || []) { u.x += O; u.y += O; u.job = null; u.ph = 'home'; }
+    if (s.hero) { s.hero.x += O; s.hero.y += O; }
+    if (Array.isArray(s.reveal)) for (let k = 0; k + 1 < s.reveal.length; k += 3) { s.reveal[k] += O; s.reveal[k + 1] += O; }
+    for (const p of s.plan || []) { p.x += O; p.y += O; }
+    s.felled = (s.felled || []).map(sh);
+    s.cut = (s.cut || []).map((c: Any) => ({ ...c, i: sh(c.i) }));
+    s.legacyIron = true;
+    if ((s.project || 0) >= 2) s.cols = ['collines']; // déjà à l'âge du fer : le col du fer est ouvert
+    s.hints = { ...s.hints, migrated16: true };
   }
   s.version = SAVE_VERSION;
   s.hints = s.hints || {};

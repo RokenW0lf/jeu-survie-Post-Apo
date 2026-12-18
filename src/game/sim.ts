@@ -7,7 +7,7 @@ import {
   BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
   RESERVE_CAP, rankWhen, TECH, TechId, VEIN_AGE,
 } from './data';
-import { groundAt, H, heroBlocked, isMountain, isWater, nodeAt, placeAt, richAt, W, World } from './world';
+import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World } from './world';
 
 export type Dir = 0 | 1 | 2 | 3; // est, sud, ouest, nord
 export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
@@ -58,13 +58,27 @@ export interface GameState {
   ruins: Partial<Record<PlaceId, Cost>>;     // ce qui a été apporté à chaque ruine
   pop: { n: number; eat: number; hunger: number; birth: number; bread?: number }; // villageois, repas, famine, naissance, repas restants du pain entamé
   plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
+  mount?: 'pied' | 'cheval';                 // monture choisie par le joueur
+  size?: number;                             // côté de la carte (448, 576 ou 768)
+  cols?: BiomeId[];                          // cols dégagés (régions ouvertes)
+  legacyIron?: boolean;                      // partie d'avant la 1.6 : le fer de la vallée reste sous ses mines
 }
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 export const BUILDER_SPEED = 2.6; // cases par seconde
 export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
 export function applyWorldChanges(s: GameState, w: World) {
   for (const i of s.felled) w.node[i] = 0;
+  // partie d'avant la 1.6 : les veines de fer de la vallée restent autour des mines déjà posées (on ne perd jamais rien)
+  if (s.legacyIron) {
+    const mines = s.buildings.filter(b => b.type === 'mine' || b.type === 'mine2'), fe = NODE_IDS.indexOf('vfer') + 1;
+    for (let k = 0; k < w.legacyIron.length; k += 2) {
+      const i = w.legacyIron[k], x = i % W, y = (i / W) | 0;
+      if (mines.some(b => Math.abs(b.x - x) <= 3 && Math.abs(b.y - y) <= 3)) { w.node[i] = fe; w.rich[i] = w.legacyIron[k + 1]; }
+    }
+  }
+  // gisements cachés que la partie a déjà découverts
+  w.hidden = w.hidden.filter(n => !(n === 'vhouille' && s.tech.includes('prospection')));
   // une ancienne partie ne perd rien : sous un bâtiment, la montagne (apparue en 0.9) redevient de la terre
   for (const b of s.buildings) { if (!BUILDINGS[b.type]) continue; for (const [i, j] of footprint(b.type, b.dir).cells) { const k = (b.y + j) * W + b.x + i; if (isMountain(w.ground[k])) w.ground[k] = 1; } }
 }
@@ -107,13 +121,16 @@ export class Sim {
     // un chef resté sur une case devenue montagne (0.9) revient au camp
     if (s.hero && isMountain(groundAt(w, Math.floor(s.hero.x), Math.floor(s.hero.y)))) { const c = this.camp; s.hero = { x: c.x + 1.5, y: c.y + 3.5 }; }
   }
+  private gridUsed: number[] = [];
   reindex() {
-    this.grid = new Array(W * H); this.byId.clear(); this.linkCache = null; this.capCache = -1;
+    // la carte est grande : on n'efface que les cases occupées la dernière fois
+    for (const i of this.gridUsed) this.grid[i] = undefined;
+    this.gridUsed = []; this.byId.clear(); this.linkCache = null; this.capCache = -1;
     for (const b of this.s.buildings) this.byId.set(b.id, b);
     for (const b of this.s.buildings) {
       // un remplacement par une machine plus grande réserve déjà ses cases
       const t = b.job?.to && (BUILDINGS[b.job.to].size || 1) > (BUILDINGS[b.type].size || 1) ? b.job.to : b.type;
-      for (const [x, y] of this.tiles(t, b.x, b.y, b.dir)) this.grid[y * W + x] = b;
+      for (const [x, y] of this.tiles(t, b.x, b.y, b.dir)) { const i = y * W + x; this.grid[i] = b; this.gridUsed.push(i); }
     }
     this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true;
   }
@@ -297,7 +314,41 @@ export class Sim {
   campCenter(): [number, number] { const c = this.camp; return [c.x + 1.5, c.y + 1.5]; }
   /** Rayon du territoire : on construit et on explore jusque-là. */
   territory() { return CAMP_LEVELS[this.campLevel() - 1].radius; }
-  inTerritory(x: number, y: number) { const [cx, cy] = this.campCenter(); return Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= this.territory(); }
+  /** Territoire : autour du camp (rayon selon son niveau) dans la vallée, et toute région dont le col est dégagé. */
+  inTerritory(x: number, y: number) {
+    // le couloir d'un col : on peut y aller dès que l'âge de la région est venu (pour atteindre l'éboulis)
+    const p = x >= 0 && y >= 0 && x < W && y < H ? this.w.pass[Math.floor(y) * W + Math.floor(x)] : 0;
+    if (p && BIOMES[this.w.cols[p - 1].id].age <= this.s.project) return true;
+    const r = this.regionOf(x, y);
+    if (r) return this.colOpen(r);
+    const [cx, cy] = this.campCenter(); return Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= this.territory();
+  }
+
+  // ------------------------------------------------------------------------------------------ régions et cols
+  regionOf(x: number, y: number): BiomeId | null { if (x < 0 || y < 0 || x >= W || y >= H) return null; const r = this.w.region[Math.floor(y) * W + Math.floor(x)]; return r ? BIOME_ORDER[r - 1] : null; }
+  colOpen(id: BiomeId) { return !!this.s.cols?.includes(id); }
+  /** L'éboulis (fermé) qui occupe la case, s'il y en a un. */
+  gateAt(x: number, y: number): Col | null {
+    for (const c of this.w.cols) if (x >= c.x && x <= c.x + 2 && y >= c.y && y <= c.y + 2 && !this.colOpen(c.id)) return c;
+    return null;
+  }
+  colAt(x: number, y: number): Col | null { return this.w.cols.find(c => x >= c.x && x <= c.x + 2 && y >= c.y && y <= c.y + 2) || null; }
+  /** Peut-on dégager le col ? Il faut l'âge de la région, et payer le déblaiement. */
+  canClear(id: BiomeId): { ok: boolean; why?: string } {
+    const b = BIOMES[id];
+    if (this.colOpen(id)) return { ok: false, why: 'Le col est déjà dégagé' };
+    if (this.s.project < b.age) return { ok: false, why: `Il faudra attendre ${PROJECTS[b.age] ? PROJECTS[b.age].age.toLowerCase() : 'un âge à venir'}` };
+    if (!Object.keys(b.clear).length) return { ok: false, why: 'Cette région s\'ouvrira dans une prochaine version du jeu' };
+    if (!this.s.dev && !hasAll(this.s.stock, b.clear as Cost)) return { ok: false, why: 'Pas assez de ressources au camp' };
+    return { ok: true };
+  }
+  clearCol(id: BiomeId) {
+    if (!this.canClear(id).ok) return false;
+    if (!this.s.dev) pay(this.s.stock, BIOMES[id].clear as Cost);
+    (this.s.cols ||= []).push(id);
+    const c = this.w.cols.find(k => k.id === id); if (c) this.reveal(c.x + 1.5, c.y + 1.5, 14);
+    this.jobsDirty = true; return true;
+  }
   /** Ce qui manque pour agrandir le camp (liste vide = possible). */
   campNeeds(): { ok: boolean; next?: typeof CAMP_LEVELS[number]; lines: { text: string; ok: boolean }[] } {
     const l = this.campLevel(), next = CAMP_LEVELS[l];
@@ -407,6 +458,8 @@ export class Sim {
     this.camp.level = CAMP_LEVELS.length;
     s.pop.n = Math.max(s.pop.n, 30); s.pop.hunger = 0;
     this.reveal(this.camp.x, this.camp.y, 200);
+    s.cols = BIOME_ORDER.filter(id => Object.keys(BIOMES[id].clear).length && BIOMES[id].age <= s.project);
+    this.w.hidden = [];
     this.invalidateCap(); this.devFill();
   }
   /** Remplir toutes les réserves (ressources de tous les âges). */
@@ -462,6 +515,7 @@ export class Sim {
       if (!this.inTerritory(tx, ty) && !this.inHeroSight(tx, ty)) return 'Hors du territoire : agrandis le camp, ou emmène ton chef (on construit là où il voit)';
       if (isWater(groundAt(this.w, tx, ty))) return 'Dans l\'eau';
       if (isMountain(groundAt(this.w, tx, ty))) return 'Montagne : infranchissable à cet âge';
+      if (this.gateAt(tx, ty)) return 'Un éboulis bouche le col : touche-le pour le dégager';
       { const o = this.at(tx, ty); if (o && o !== ignore) return 'Case occupée'; }
       if (nodeAt(this.w, tx, ty) === 'arbre') return 'Un arbre gêne : abats-le avec Démolir';
       if (placeAt(this.w, tx, ty)) return 'Un lieu des anciens : on n\'y construit pas';
@@ -888,8 +942,11 @@ export class Sim {
   }
   /** Choisir la découverte qui reçoit le surplus (sans rien apporter). */
   focus(id: TechId | null) { if (!id || this.canResearch(id).ok) this.s.research = id; }
+  /** Des gisements cachés apparaissent (la scène repeint le sol). */
+  onReveal2: (() => void) | null = null;
   private finishTech(id: TechId) {
     this.s.tech.push(id); delete this.s.rpaid[id];
+    if (id === 'prospection' && this.w.hidden.includes('vhouille')) { this.w.hidden = this.w.hidden.filter(n => n !== 'vhouille'); for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'extractor') this.recount(b); this.onReveal2?.(); }
     if (this.s.research === id) this.s.research = null;
     this.jobsDirty = true; this.onTech?.(id);
   }
@@ -903,13 +960,14 @@ export class Sim {
   heroStats() {
     let speed = 1, sight = HERO.sight, deep = 0, horse = false;
     for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; }
-    return { speed: HERO.speed * speed * (horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse };
+    // le cheval débloqué, le joueur choisit d'aller à cheval ou à pied (une seule monture à la fois)
+    const hasHorse = horse; horse = horse && this.s.mount !== 'pied';
+    return { speed: HERO.speed * speed * (horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse };
   }
   heroBoat = false;
   private heroOk(x: number, y: number) {
     if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false;
-    const [cx, cy] = this.campCenter();
-    if (Math.hypot(x - cx, y - cy) > this.territory() + 0.5) { this.heroBump = 'frontiere'; return false; }
+    if (!this.inTerritory(Math.floor(x), Math.floor(y)) || this.gateAt(Math.floor(x), Math.floor(y))) { this.heroBump = 'frontiere'; return false; }
     const g = groundAt(this.w, Math.floor(x), Math.floor(y));
     if (isMountain(g) || (heroBlocked(g) && !this.heroStats().deep)) { this.heroBump = isMountain(g) ? 'montagne' : 'eau'; return false; }
     return true;
@@ -919,13 +977,13 @@ export class Sim {
   /** Case praticable pour le chef (et son coût : l'eau ralentit). 0 = infranchissable. */
   private heroCost(x: number, y: number, deep: number) {
     if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
-    const [cx, cy] = this.campCenter();
-    if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > this.territory() + 0.5) return 0;
+    if (!this.inTerritory(x, y) || this.gateAt(x, y)) return 0;
     const g = this.w.ground[y * W + x];
     if (isMountain(g)) return 0;
     if (g === 4) return deep ? 1 / deep : 0;
     return g === 3 ? 2 : 1;
   }
+  private astar?: { gS: Float32Array; from: Int32Array; mark: Uint32Array; closedM: Uint32Array; gen: number };
   private heroPath: [number, number][] = [];
   private heroGoal = -1;
   private heroRepath = 0;
@@ -934,16 +992,19 @@ export class Sim {
    * profonde lente). Si le but est inaccessible, il va au plus près.
    */
   private findPath(sx: number, sy: number, gx: number, gy: number, deep: number): [number, number][] {
-    const N = W * H, start = sy * W + sx, goal = gy * W + gx;
-    const gS = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+    const start = sy * W + sx, goal = gy * W + gx;
+    // tableaux gardés d'un appel à l'autre (la carte est grande) : une case n'est valide que si elle porte la marque de cet appel
+    const A = this.astar || (this.astar = { gS: new Float32Array(W * H), from: new Int32Array(W * H), mark: new Uint32Array(W * H), closedM: new Uint32Array(W * H), gen: 0 });
+    const gen = ++A.gen, gS = A.gS, from = A.from, mark = A.mark, closedM = A.closedM;
+    const G = (i: number) => mark[i] === gen ? gS[i] : Infinity;
     const heap: [number, number][] = []; // [f, i]
     const push = (f: number, i: number) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
     const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
     const hfn = (i: number) => Math.hypot(i % W - gx, ((i / W) | 0) - gy);
-    gS[start] = 0; push(hfn(start), start);
+    gS[start] = 0; mark[start] = gen; from[start] = -1; push(hfn(start), start);
     let best = start, bestH = hfn(start), n = 0;
     while (heap.length && n++ < 6000) {
-      const [, i] = pop(); if (closed[i]) continue; closed[i] = 1;
+      const [, i] = pop(); if (closedM[i] === gen) continue; closedM[i] = gen;
       if (i === goal) { best = i; break; }
       const hi = hfn(i); if (hi < bestH) { bestH = hi; best = i; }
       const x = i % W, y = (i / W) | 0;
@@ -952,7 +1013,7 @@ export class Sim {
         const nx = x + dx, ny = y + dy, c = this.heroCost(nx, ny, deep); if (!c) continue;
         if (dx && dy && (!this.heroCost(x + dx, y, deep) || !this.heroCost(x, y + dy, deep))) continue; // pas de coin coupé
         const j = ny * W + nx, g2 = gS[i] + c * (dx && dy ? 1.414 : 1);
-        if (g2 < gS[j]) { gS[j] = g2; from[j] = i; push(g2 + hfn(j), j); }
+        if (g2 < G(j)) { gS[j] = g2; mark[j] = gen; from[j] = i; push(g2 + hfn(j), j); }
       }
     }
     const out: [number, number][] = [];
@@ -975,8 +1036,8 @@ export class Sim {
         this.heroPath = this.findPath(Math.floor(h.x), Math.floor(h.y), gx, gy, st.deep);
         const end = this.heroPath[this.heroPath.length - 1];
         if (!end || Math.hypot(end[0] - tx, end[1] - ty) > 3) { // but inaccessible : on dit pourquoi
-          const [cx, cy] = this.campCenter(), g = groundAt(this.w, gx, gy);
-          this.heroBump = Math.hypot(gx - cx, gy - cy) > this.territory() ? 'frontiere' : isMountain(g) ? 'montagne' : 'eau';
+          const g = groundAt(this.w, gx, gy);
+          this.heroBump = !this.inTerritory(gx, gy) || this.gateAt(gx, gy) ? 'frontiere' : isMountain(g) ? 'montagne' : 'eau';
         }
       }
     }

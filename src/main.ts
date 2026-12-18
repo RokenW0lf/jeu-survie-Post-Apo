@@ -2,17 +2,40 @@ import Phaser from 'phaser';
 import './ui/style.css';
 import { PlaceId, PROJECTS, TechId } from './game/data';
 import { GameScene } from './game/GameScene';
-import { clearGroundCache, preloadGround } from './game/groundCache';
+import { clearGroundCache, preloadGround, setGroundSig } from './game/groundCache';
 import { exportSave, importSave, load, save, wipe } from './game/save';
 import { sfx } from './game/sfx';
 import { applyWorldChanges, Building, catchUp, GameState, newState, Sim } from './game/sim';
-import { generate, H } from './game/world';
+import { BiomeId, generate, setWorldSize, WORLD_SIZES, WorldSize } from './game/world';
 import { Ui } from './ui/ui';
 
-const T0 = performance.now();
+/** Nouvelle partie : choix de la taille du monde (chaque monde est tiré au hasard). */
+function pickSize(): Promise<number> {
+  return new Promise(res => {
+    const ld = document.getElementById('loading'); if (ld) ld.style.display = 'none';
+    const el = document.createElement('div'); el.id = 'newgame';
+    const opts: [WorldSize, string, string][] = [
+      ['petit', 'Petit', 'Les régions sont proches : parties plus courtes.'],
+      ['moyen', 'Moyen', 'L\'équilibre : de longs sentiers vers les régions.'],
+      ['grand', 'Grand', 'Des régions immenses, loin du camp : pour bâtir en grand.'],
+    ];
+    el.innerHTML = `<div class="ngbox"><h1>FORGE DES ÂGES</h1><p>Nouvelle partie : chaque monde est tiré au hasard. Quelle taille ?</p>
+      <div class="ngopts">${opts.map(([k, n, d]) => `<button data-s="${k}"><b>${n}</b><small>${WORLD_SIZES[k]} × ${WORLD_SIZES[k]} cases</small><span>${d}</span></button>`).join('')}
+      <button disabled><b>Infini</b><small>bientôt</small><span>Un monde qui s'étend sans fin au fil de l'exploration.</span></button></div></div>`;
+    document.body.appendChild(el);
+    el.querySelectorAll<HTMLButtonElement>('button[data-s]').forEach(b => b.onclick = () => {
+      el.remove(); if (ld) { ld.style.display = ''; const e = document.getElementById('lerr'); if (e) e.textContent = ''; const r = document.getElementById('lreset'); if (r) r.style.display = 'none'; }
+      res(WORLD_SIZES[b.dataset.s as WorldSize]);
+    });
+  });
+}
 let state: GameState | null = load();
 const fresh = !state;
-if (!state) { const seed = Math.floor(Math.random() * 1e9); state = newState(seed, generate(seed)); }
+if (!state) {
+  const size = await pickSize(); setWorldSize(size);
+  const seed = Math.floor(Math.random() * 1e9); state = newState(seed, generate(seed)); state.size = size;
+} else setWorldSize(state.size || 576);
+const T0 = performance.now();
 const world = generate(state.seed);
 if (state.hints.migrated02 && !state.hints.migrated02done) { // ancienne carte : le camp prend sa place sur la nouvelle
   const c = state.buildings.find(b => b.type === 'camp'); if (c) { c.x = world.camp.x; c.y = world.camp.y; }
@@ -52,7 +75,10 @@ function onReady() {
   document.getElementById('loading')?.remove();
   console.log(`démarrage : monde ${(T1 - T0) | 0} ms, rattrapage ${(T2 - T1) | 0} ms, scène ${(performance.now() - T2) | 0} ms`);
   const refund = (sim.s.hints as unknown as Record<string, string>).refund07;
-  if (sim.s.hints.migrated12 && !sim.s.hints.migrated12seen) {
+  if (sim.s.hints.migrated16 && !sim.s.hints.migrated16seen) {
+    sim.s.hints.migrated16seen = true;
+    ui.modal(`<h2>Forge des Âges 1.6 : le monde s'agrandit</h2><p>Ta vallée est maintenant au centre d'un monde <b>neuf fois plus grand</b>. Au-delà de la ceinture de montagnes, <b>six régions</b> (collines rouges, forêt profonde, marais, steppe, toundra, terres de feu) ont chacune leurs ressources. On y passe par des <b>cols</b> bouchés par des éboulis, qu'on dégage quand l'âge de la région est venu.</p><p>Le <b>fer</b> n'est plus dans la vallée : il affleure dans les Collines rouges.${sim.s.project >= 2 ? ' Ton clan, déjà à l\'âge du fer, trouve le col ouvert.' : ''} Les veines déjà exploitées par tes mines restent là : rien n'est perdu.</p><p>Nouveau aussi : la <b>carte du monde</b> (🗺, en haut à gauche), et des gisements cachés que le savoir fait apparaître.</p>`, [['Explorer', () => {}, true]]);
+  } else if (sim.s.hints.migrated12 && !sim.s.hints.migrated12seen) {
     sim.s.hints.migrated12seen = true;
     ui.modal(`<h2>Forge des Âges 1.2 : le village</h2><p>Tes bâtisseurs sont maintenant des <b>villageois</b> : ils ont besoin de <b>logements</b> (huttes, maisons) et mangent des <b>baies</b>. Avec de la place et des vivres, le clan grandit ; sans nourriture, une longue famine fait perdre des villageois (jamais le chef).</p><p>Les lieux découverts sont des <b>ruines de civilisations perdues</b> à restaurer. Ceux que tu avais déjà trouvés restent acquis.</p><p>Ton chef contourne maintenant les obstacles, et peut construire et aider partout où il voit.</p>`, [['Découvrir', () => {}, true]]);
   } else   if (sim.s.hints.migrated07 && !sim.s.hints.migrated07seen) {
@@ -62,8 +88,11 @@ function onReady() {
   } else if (report) ui.offlineReport(report.seconds, report.gained);
   else if (fresh) ui.modal(`<h2>Forge des Âges</h2><p>Ton clan vient de s'installer. Ramasse à la main, puis fais construire des huttes qui travaillent pour toi, relie-les au camp par des sentiers, découvre le savoir et explore la carte.</p><p><b>Premier grand projet : le Feu sacré.</b></p><p class="muted">Ton usine continue de produire quand tu ne joues pas.</p>`, [['Commencer', () => {}, true]]);
 }
-// le sol déjà peint lors d'une partie précédente est relu avant d'ouvrir la scène (instantané)
-preloadGround(state.seed, Math.ceil(H / 32)).finally(() => {
+// le sol déjà peint autour du camp est relu avant d'ouvrir la scène (instantané) ; le reste se lit en jouant
+setGroundSig(world.hidden.join(','));
+const camp0 = state.buildings.find(b => b.type === 'camp') || world.camp, around: [number, number][] = [];
+for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) around.push([Math.floor(camp0.x / 32) + i, Math.floor(camp0.y / 32) + j]);
+preloadGround(state.seed, around).finally(() => {
   const game = new Phaser.Game({
     type: Phaser.AUTO, parent: 'game', backgroundColor: '#2e3a22', pixelArt: true, roundPixels: true, banner: false,
     render: { antialias: false, powerPreference: 'high-performance', batchSize: 4096 },
@@ -76,7 +105,7 @@ preloadGround(state.seed, Math.ceil(H / 32)).finally(() => {
     host: {
       select: (b: Building | null) => ui?.select(b), toast: (m: string) => ui?.toast(m), changed: () => ui?.changed(),
       removeSel: (n: number) => ui?.removeSel(n), plan: (n: number) => ui?.plan(n),
-      found: (id: PlaceId) => ui?.found(id), restored: (id: PlaceId) => ui?.restored(id), tech: (id: TechId) => ui?.tech(id),
+      found: (id: PlaceId) => ui?.found(id), col: (id: BiomeId) => ui?.col(id), region: (id: BiomeId) => ui?.region(id), restored: (id: PlaceId) => ui?.restored(id), tech: (id: TechId) => ui?.tech(id),
     },
   });
 });

@@ -49,7 +49,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
 export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche'];
 
 /** Ressources posées sur la carte (inépuisables) : récolte à la main ou par un bâtiment. */
-export type NodeId = 'arbre' | 'rocher' | 'silex' | 'buisson' | 'herbes' | 'argile' | 'vcuivre' | 'vetain' | 'vfer';
+export type NodeId = 'arbre' | 'rocher' | 'silex' | 'buisson' | 'herbes' | 'argile' | 'vcuivre' | 'vetain' | 'vfer' | 'tourbe' | 'vhouille';
 export const NODES: Record<NodeId, { name: string; gives: ItemId }> = {
   arbre: { name: 'Arbre', gives: 'bois' },
   rocher: { name: 'Rocher', gives: 'pierre' },
@@ -60,10 +60,12 @@ export const NODES: Record<NodeId, { name: string; gives: ItemId }> = {
   vcuivre: { name: 'Veine de cuivre', gives: 'cuivre' },
   vetain: { name: 'Veine d\'étain', gives: 'etain' },
   vfer: { name: 'Veine de fer', gives: 'fer' },
+  tourbe: { name: 'Tourbière', gives: 'charbon' },
+  vhouille: { name: 'Veine de houille', gives: 'charbon' },
 };
 /** Les veines de la montagne et l'âge (index de grand projet) à partir duquel on sait les creuser. */
-export const VEINS: NodeId[] = ['vcuivre', 'vetain', 'vfer'];
-export const VEIN_AGE: Partial<Record<NodeId, number>> = { vcuivre: 1, vetain: 1, vfer: 2 };
+export const VEINS: NodeId[] = ['vcuivre', 'vetain', 'vfer', 'vhouille'];
+export const VEIN_AGE: Partial<Record<NodeId, number>> = { vcuivre: 1, vetain: 1, vfer: 2, vhouille: 4 };
 
 export type Cost = Partial<Record<ItemId, number>>;
 export interface Recipe { inputs: Cost; output: ItemId; n: number; seconds: number }
@@ -76,7 +78,8 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'basfourneau' | 'hautfourneau' | 'affinerie' | 'taillanderie' | 'clouterie' | 'scierie' | 'taillerie' | 'chaussee' | 'pontpierre' | 'entrepot' | 'maisonpierre' | 'remparts'
   | 'corderie' | 'charronnerie'
   | 'noria' | 'puits' | 'canal' | 'aqueduc' | 'champ' | 'meule' | 'boulangerie' | 'chaufour' | 'briqueterie' | 'gacheuse' | 'fontaine' | 'voie' | 'insula' | 'grandaqueduc'
-  | 'arbre' | 'moulinvent' | 'moulineau' | 'minoterie' | 'scierie2' | 'martinet' | 'verrerie' | 'loge' | 'vitraux' | 'campanier' | 'colombage' | 'cathedrale';
+  | 'arbre' | 'moulinvent' | 'moulineau' | 'minoterie' | 'scierie2' | 'martinet' | 'verrerie' | 'loge' | 'vitraux' | 'campanier' | 'colombage' | 'cathedrale'
+  | 'tourbiere' | 'eboulis';
 export type Category = 'recolte' | 'transport' | 'energie' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -92,7 +95,7 @@ export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
 export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingId[] }[] = [
   { id: 'bois', cat: 'recolte', name: 'Bois et pierre', list: ['bucheron', 'bucheron2', 'carriere', 'carriere2'] },
   { id: 'vivres', cat: 'recolte', name: 'Cueillette et champs', list: ['cueilleur', 'cueilleur2', 'champ'] },
-  { id: 'mines', cat: 'recolte', name: 'Mines et argile', list: ['glaisiere', 'mine', 'mine2'] },
+  { id: 'mines', cat: 'recolte', name: 'Mines et argile', list: ['glaisiere', 'mine', 'mine2', 'tourbiere'] },
   { id: 'sentiers', cat: 'transport', name: 'Sentiers et routes', list: ['sentier', 'sentier2', 'sentier3', 'route', 'chaussee', 'voie'] },
   { id: 'aiguillages', cat: 'transport', name: 'Aiguillages', list: ['carrefour', 'croisement', 'trieur'] },
   { id: 'ponts', cat: 'transport', name: 'Ponts', list: ['pont', 'pontpierre'] },
@@ -113,7 +116,7 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
   kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site' | 'house' | 'ruin'
-    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill';
+    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate';
   /** Logement : nombre de villageois qu'il abrite. */
   housing?: number;
   /** Se règle sur une ressource (sortie du camp, trieur). */
@@ -187,8 +190,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   tresseur: B({ id: 'tresseur', name: 'Tresseur', desc: 'Tresse les fibres : 3 fibres → 1 corde.', cost: { bois: 16, outil: 4 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { fibres: 3 }, output: 'corde', n: 1, seconds: 4 }, build: 8, tech: 'fibres' }),
   four: B({ id: 'four', name: 'Four à poterie', desc: 'Cuit l\'argile au feu de bois : 2 argile + 1 bois → 1 poterie.', cost: { pierre: 24, argile: 10 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { argile: 2, bois: 1 }, output: 'poterie', n: 1, seconds: 7 }, build: 10, tech: 'four' }),
   // ---- âge du bronze
-  mine: B({ id: 'mine', name: 'Mine', desc: 'Au pied d\'une montagne : creuse les veines de cuivre, d\'étain (ou de fer, à l\'âge du fer) dans un rayon d\'une case (jusqu\'à 4). Elle extrait le minerai le plus présent.', cost: { bois: 40, pierre: 30, outil: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer'], period: 9, radius: 1, maxN: 4, build: 12, tech: 'mines' }),
-  mine2: B({ id: 'mine2', name: 'Mine étayée', desc: 'Galeries étayées et outils de bronze : rayon de 2 cases (jusqu\'à 8 veines), plus rapide. Se pose par-dessus une mine.', cost: { bois: 80, pierre: 60, outilb: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer'], period: 6, radius: 2, maxN: 8, family: 'mine', tier: 2, look: 2, build: 18, tech: 'etais' }),
+  mine: B({ id: 'mine', name: 'Mine', desc: 'Au pied d\'une montagne : creuse les veines de cuivre, d\'étain (ou de fer, à l\'âge du fer) dans un rayon d\'une case (jusqu\'à 4). Elle extrait le minerai le plus présent.', cost: { bois: 40, pierre: 30, outil: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille'], period: 9, radius: 1, maxN: 4, build: 12, tech: 'mines' }),
+  mine2: B({ id: 'mine2', name: 'Mine étayée', desc: 'Galeries étayées et outils de bronze : rayon de 2 cases (jusqu\'à 8 veines), plus rapide. Se pose par-dessus une mine.', cost: { bois: 80, pierre: 60, outilb: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille'], period: 6, radius: 2, maxN: 8, family: 'mine', tier: 2, look: 2, build: 18, tech: 'etais' }),
   charbonniere: B({ id: 'charbonniere', name: 'Charbonnière', desc: 'Une meule de bois qui couve sous la terre : 3 bois → 1 charbon de bois.', cost: { bois: 30, pierre: 20, argile: 10 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { bois: 3 }, output: 'charbon', n: 1, seconds: 6 }, build: 10, tech: 'charbon' }),
   fonderie: B({ id: 'fonderie', name: 'Fonderie', desc: 'Fond le cuivre et l\'étain au charbon : 2 cuivre + 1 étain + 1 charbon → 1 lingot de bronze.', cost: { pierre: 60, argile: 30, outil: 20 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { cuivre: 2, etain: 1, charbon: 1 }, output: 'bronze', n: 1, seconds: 8 }, build: 16, tech: 'fonte' }),
   fonderie2: B({ id: 'fonderie2', name: 'Grande fonderie', desc: 'Soufflets en peau et creusets doubles : deux fois plus rapide. Se pose par-dessus une fonderie.', cost: { pierre: 150, bronze: 30, corde: 20 }, cat: 'ateliers', kind: 'machine', recipe: { inputs: { cuivre: 2, etain: 1, charbon: 1 }, output: 'bronze', n: 1, seconds: 4 }, family: 'fonderie', tier: 2, look: 2, build: 24, tech: 'soufflets' }),
@@ -242,13 +245,16 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   campanier: B({ id: 'campanier', name: 'Fonderie de cloches', desc: 'Une fosse de coulée et son four (chauffe 60 s) : 6 bronze + 2 argile + 2 charbon → 1 cloche. Le vieux bronze sert encore ! (2 × 2 cases)', cost: { brique: 120, moellon: 60, acier: 10 }, cat: 'ateliers', kind: 'machine', size: 2, heat: 60, recipe: { inputs: { bronze: 6, argile: 2, charbon: 2 }, output: 'cloche', n: 1, seconds: 12 }, build: 30, tech: 'cloches' }),
   colombage: B({ id: 'colombage', name: 'Maison à colombages', desc: 'Trois étages de pans de bois sur un rez-de-chaussée de pierre : abrite 60 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { planche: 400, moellon: 200, clous: 200, brique: 100 }, cat: 'clan', kind: 'house', size: 3, housing: 60, family: 'maison', tier: 5, look: 5, build: 60, tech: 'colombages' }),
   cathedrale: B({ id: 'cathedrale', name: 'Cathédrale', desc: 'Le chantier du grand projet du Moyen Âge, sur 4 × 4 cases. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', size: 4, build: 0 }),
+  // ---- régions : tourbe des marais ; éboulis qui bouchent les cols
+  tourbiere: B({ id: 'tourbiere', name: 'Tourbière', desc: 'Dans les Marais : on découpe la tourbe en briques et on la fait sécher. Elle brûle comme du charbon. Sur des taches de tourbe.', cost: { planche: 40, outilf: 4, corde: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['tourbe'], build: 14, tech: 'tourbe' }),
+  eboulis: B({ id: 'eboulis', name: 'Éboulis', desc: 'Un éboulement bouche ce col. Quand l\'âge de la région est venu, le clan peut le dégager.', cost: {}, cat: null, kind: 'gate', size: 3, build: 0 }),
   remparts: B({ id: 'remparts', name: 'Remparts', desc: 'Le chantier du grand projet de l\'âge du fer : les murailles de la cité. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
   cercle: B({ id: 'cercle', name: 'Cercle de pierres', desc: 'Le chantier du grand projet. Il se remplit seulement par des sentiers : amène-lui ce qu\'il demande.', cost: {}, cat: 'clan', kind: 'site', size: 3, build: 0 }),
 };
 export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', 'carriere2', 'cueilleur', 'cueilleur2', 'glaisiere', 'sentier', 'sentier2', 'sentier3', 'porte', 'carrefour', 'croisement', 'trieur', 'pont', 'reserve', 'taille', 'taille2', 'tresseur', 'four', 'hutte', 'maison', 'grandemaison', 'grenier', 'grenier2', 'cercle', 'mine', 'mine2', 'charbonniere', 'fonderie', 'fonderie2', 'forge', 'route', 'grandeforge',
   'basfourneau', 'hautfourneau', 'affinerie', 'scierie', 'taillerie', 'taillanderie', 'clouterie', 'corderie', 'charronnerie', 'chaussee', 'pontpierre', 'entrepot', 'maisonpierre', 'remparts',
   'noria', 'puits', 'canal', 'aqueduc', 'champ', 'meule', 'boulangerie', 'chaufour', 'briqueterie', 'gacheuse', 'fontaine', 'voie', 'insula', 'grandaqueduc',
-  'arbre', 'moulinvent', 'moulineau', 'minoterie', 'scierie2', 'martinet', 'verrerie', 'loge', 'vitraux', 'campanier', 'colombage', 'cathedrale'];
+  'arbre', 'moulinvent', 'moulineau', 'minoterie', 'scierie2', 'martinet', 'verrerie', 'loge', 'vitraux', 'campanier', 'colombage', 'cathedrale', 'tourbiere'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
 export interface Foot { cells: [number, number][]; w: number; h: number; out: [number, number] }
@@ -335,7 +341,7 @@ export const PROJECTS: Project[] = [{
 }, {
   id: 'cite', age: 'Âge du fer', name: 'La Cité fortifiée',
   stages: [
-    { title: 'Le fer rouge des montagnes', story: 'Dans la roche, des veines couleur de rouille. Le fer ne fond pas comme le bronze : il faut des fourneaux brûlants, qu\'on ne laisse jamais refroidir.',
+    { title: 'Le fer rouge des montagnes', story: 'Le fer n\'est pas dans la vallée. Au-delà de la ceinture de montagnes, un col bouché par un éboulis mène aux Collines rouges, où il affleure au pied des rochers. Dégage le col (touche l\'éboulis), bâtis une hutte là-bas comme avant-poste, puis ramène le fer : il ne fond pas comme le bronze, il faut des fourneaux brûlants.',
       deliver: { fer: 300, charbon: 400, outilb: 80 }, unlocks: 'Rang 11 du savoir (affinage, chaussées, charpente)' },
     { title: 'Barres, planches et moellons', story: 'Une cité se bâtit avec du fer forgé, des planches sciées et des pierres taillées. Le clan apprend les métiers des bâtisseurs.',
       deliver: { barre: 150, planche: 300, moellon: 300 }, unlocks: 'Rang 12 du savoir, chantier des Remparts' },
@@ -390,6 +396,7 @@ export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | '
   | 'irrigation' | 'puits' | 'chaux' | 'char' | 'meunerie' | 'briques' | 'aqueducs' | 'chantier4' | 'boulangerie' | 'mortier' | 'voies' | 'fontaines'
   | 'insulae' | 'annone' | 'chariots3'
   | 'moulins' | 'engrenages' | 'minoterie' | 'scieries' | 'acier' | 'verre' | 'sculpture' | 'vitraux' | 'cloches' | 'colombages' | 'chantier5' | 'assolement'
+  | 'prospection' | 'tourbe'
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
 /** Ce qu'une découverte apporte au chef : vitesse (+%), vue (+cases), eau profonde, cheval. */
@@ -488,6 +495,8 @@ export const TECHS: TechDef[] = [
   { id: 'cloches', name: 'Les fondeurs de cloches', desc: 'Débloque la Fonderie de cloches.', branch: 'ateliers', rank: 28, cost: { bronze: 3000, acier: 300, brique: 2000 }, req: ['acier'] },
   { id: 'colombages', name: 'Les colombages', desc: 'Débloque la Maison à colombages (60 villageois).', branch: 'clan', rank: 28, cost: { planche: 6000, clous: 3000, pain: 3000 }, req: ['insulae'] },
   { id: 'chantier5', name: 'Les compagnons', desc: 'Les bâtisseurs travaillent encore 50 % plus vite.', branch: 'clan', rank: 28, cost: { acier: 400, planche: 4000, pain: 2000 }, req: ['chantier4'], build: 0.5 },
+  { id: 'prospection', name: 'Les prospecteurs', desc: 'Des prospecteurs fouillent les montagnes de la vallée : ils y trouvent des veines de HOUILLE (du charbon de terre), cachées jusque-là. Les mines les creusent.', branch: 'recolte', rank: 26, cost: { outilf: 600, planche: 2000, pain: 1500 }, req: ['mines'] },
+  { id: 'tourbe', name: 'Les tourbières', desc: 'Débloque la Tourbière : dans les Marais, la tourbe séchée brûle comme du charbon.', branch: 'recolte', rank: 27, cost: { planche: 2500, outilf: 400 }, req: ['prospection'] },
   { id: 'assolement', name: 'L\'assolement', desc: 'On fait tourner les cultures : chaque villageois mange encore 20 % de moins.', branch: 'clan', rank: 29, cost: { ble: 8000, farine: 4000, acier: 200 }, req: ['annone', 'minoterie'], eat: 0.2 },
   // --- âges à venir (visibles en « ? » : de quoi rêver)
   { id: 'ballon', name: 'Le ballon', desc: 'Ton chef survole les montagnes en ballon.', branch: 'chef', rank: 42, cost: {}, req: ['voile'] },
@@ -499,7 +508,7 @@ export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [
 export const TECH_PARENT: Partial<Record<TechId, string>> = {
   pas1: 'root', cheval: 'pas2', regard2: 'regard1', pirogue: 'radeau',
   mines: 'pic', routes: 'rondins', etais: 'mines', charbon: 'four', fonte: 'charbon',
-  moulins: 'irrigation', engrenages: 'charron', minoterie: 'meunerie', verre: 'chaux', scieries: 'scie', acier: 'affinage', sculpture: 'moellons', voile: 'pirogue',
+  prospection: 'mines', tourbe: 'prospection', moulins: 'irrigation', engrenages: 'charron', minoterie: 'meunerie', verre: 'chaux', scieries: 'scie', acier: 'affinage', sculpture: 'moellons', voile: 'pirogue',
   vitraux: 'verre', cloches: 'acier', colombages: 'insulae', chantier5: 'chantier4', assolement: 'annone',
   corderie: 'fibres', charron: 'affinage', irrigation: 'charron', puits: 'moellons', chaux: 'fourneau', char: 'etriers', meunerie: 'irrigation', briques: 'chaux',
   aqueducs: 'irrigation', chantier4: 'chantier3', boulangerie: 'meunerie', mortier: 'briques', voies: 'chaussees', fontaines: 'aqueducs', insulae: 'maisonspierre', annone: 'conserves', chariots3: 'chariots2', fourneau: 'forge', scie: 'b:bucheron', moellons: 'etais', etriers: 'cheval', chaussees: 'routes', charpente: 'grenier2', chantier3: 'chariots',

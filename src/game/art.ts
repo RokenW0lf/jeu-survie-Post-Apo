@@ -199,6 +199,13 @@ export function depositStamp(n: NodeId, rich: number, v: number): Uint8ClampedAr
     const [a, b2, c] = n === 'vcuivre' ? ['#2f5e4e', '#3f8a6e', '#b87a48'] : ['#6e737a', '#a4aab2', '#e4e8ec'];
     for (let k = 0; k < 3 + rich * 2; k++) { const x = 2 + r(k) * 12, y = 3 + r(k + 9) * 11; g.ell(x, y, 1.3, 1, a); g.dot(x - 0.4, y - 0.4, b2); }
     for (let k = 0; k < rich; k++) g.dot(3 + r(k + 20) * 10, 3 + r(k + 30) * 10, c);
+  } else if (n === 'vhouille') {
+    // veine de houille : éclats noirs luisants dans la roche
+    for (let k = 0; k < 3 + rich * 2; k++) { const x = 2 + r(k) * 12, y = 3 + r(k + 9) * 11; g.poly([x - 1.6, y + 1, x - 0.3, y - 1.4, x + 1.5, y + 0.6], '#1c1a1a'); g.dot(x - 0.2, y - 0.6, '#5a5a62'); }
+  } else if (n === 'tourbe') {
+    // tourbière : mottes brun-noir et mousse
+    for (let k = 0; k < 2 + rich; k++) { const x = 3 + r(k) * 10, y = 4 + r(k + 9) * 9; g.box(x - 2, y - 1, 4, 2.5, k % 2 ? '#3a2a1c' : '#4a3422'); g.line(x - 2, y - 1, x + 2, y - 1, 0.6, '#6a5a2a'); }
+    for (let k = 0; k < 4; k++) g.dot(2 + r(k + 40) * 12, 2 + r(k + 50) * 12, '#6a8a3a', 1.2);
   } else if (n === 'argile') {
     g.ell(8, 9, 6 + rich * 0.6, 4 + rich * 0.4, '#9a5434', false, 0.5); g.ell(6, 8, 2.6, 1.4, '#b8704a'); if (rich > 1) g.ell(11, 11, 2, 1.2, '#7a3e24'); if (rich > 2) g.ell(4, 12, 2, 1, '#a86040');
   }
@@ -595,10 +602,13 @@ export function arrowSprite(): HTMLCanvasElement {
 }
 
 // ---------------------------------------------------------------------------------------------- sol
-const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1: ['#86764a', '#988656'], 2: ['#c2b080', '#d2c094'], 3: ['#3e7486', '#4a8494'], 4: ['#24506a', '#2e5e78'], 5: ['#425a28', '#4e6a30'], 6: ['#6a6152', '#857a68'], 7: ['#8a867e', '#a6a198'] };
+const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1: ['#86764a', '#988656'], 2: ['#c2b080', '#d2c094'], 3: ['#3e7486', '#4a8494'], 4: ['#24506a', '#2e5e78'], 5: ['#425a28', '#4e6a30'], 6: ['#6a6152', '#857a68'], 7: ['#8a867e', '#a6a198'],
+  8: ['#8a5a3c', '#a46e4a'], 9: ['#3e4a2a', '#52582e'], 10: ['#c8ae74', '#dcc28a'], 11: ['#d6dee4', '#eef2f5'], 12: ['#3a3634', '#55504c'], 13: ['#2a4020', '#3a5228'], 14: ['#9a9456', '#b0a866'] };
+/** Couleur des touffes d'herbe selon le sol. */
+const TUFT: Record<number, string> = { 0: '#66803a', 5: '#4e6a30', 8: '#7e7a3c', 9: '#5e7030', 13: '#40602c', 14: '#b8ae64' };
 /** Roche par palier (du pied au sommet) et neige. */
 const ROCK = ['#8d8473', '#9a907e', '#a69c89', '#b2a894', '#bdb39f'], SNOW = ['#dde3e8', '#e8edf1', '#f1f4f6'];
-const DEPOSIT_TINT: Record<Exclude<NodeId, 'arbre'>, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94', vfer: '#7a4a36' };
+const DEPOSIT_TINT: Record<Exclude<NodeId, 'arbre'>, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94', vfer: '#7a4a36', tourbe: '#3a2c1e', vhouille: '#2a2626' };
 /**
  * Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux).
  * node(x, y) / rich(x, y) : gisements à peindre au sol.
@@ -606,7 +616,7 @@ const DEPOSIT_TINT: Record<Exclude<NodeId, 'arbre'>, string> = { rocher: '#7a746
 export function paintGround(ground0: (x: number, y: number) => number, x0: number, y0: number, n: number, seed: number,
   node0: (x: number, y: number) => NodeId | null = () => null, rich: (x: number, y: number) => number = () => 1): ImageData {
   const P = n * 16 + 1, d = new Uint8ClampedArray(P * P * 4);
-  const water = (g: number) => g === 3 || g === 4;
+  const water = (g: number) => g === 3 || g === 4, mount = (g: number) => g === 6 || g === 7;
   // tuiles du morceau (avec une marge de 3) lues une seule fois : la boucle par pixel ne fait plus que des lectures de tableau
   const M = 3, S = n + 2 * M, gT = new Int8Array(S * S), nT: (NodeId | null)[] = new Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { gT[y * S + x] = ground0(x0 - M + x, y0 - M + y); nT[y * S + x] = node0(x0 - M + x, y0 - M + y); }
@@ -617,7 +627,7 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
   // altitude dans la montagne = distance au bord (en cases), par paliers : la montagne se dessine en terrasses vues
   // du dessus, chaque palier plus clair avec une petite falaise au sud (comme les falaises des jeux en pixel art)
   const EM = 12, ES = n + 2 * EM, el = new Float32Array(ES * ES);
-  for (let y = 0; y < ES; y++) for (let x = 0; x < ES; x++) el[y * ES + x] = ground0(x0 - EM + x, y0 - EM + y) >= 6 ? 99 : 0;
+  for (let y = 0; y < ES; y++) for (let x = 0; x < ES; x++) el[y * ES + x] = mount(ground0(x0 - EM + x, y0 - EM + y)) ? 99 : 0;
   for (let pass = 0; pass < 2; pass++) { // distance de chanfrein (1 / 1,4), aller puis retour
     for (let y = 1; y < ES - 1; y++) for (let x = 1; x < ES - 1; x++) { const i = y * ES + x; if (!el[i]) continue; el[i] = Math.min(el[i], el[i - 1] + 1, el[i - ES] + 1, el[i - ES - 1] + 1.4, el[i - ES + 1] + 1.4); }
     for (let y = ES - 2; y > 0; y--) for (let x = ES - 2; x > 0; x--) { const i = y * ES + x; if (!el[i]) continue; el[i] = Math.min(el[i], el[i + 1] + 1, el[i + ES] + 1, el[i + ES + 1] + 1.4, el[i + ES - 1] + 1.4); }
@@ -629,7 +639,7 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
     return (at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay;
   };
   const levelAt = (px: number, py: number) => { const e = elevAt(px, py), d = e + ((vnoise(px / 13, py / 13, seed + 89) - 0.5) * 1.8 + (vnoise(px / 41, py / 41, seed + 90) - 0.5) * 2.6) * Math.min(1, Math.max(0, (e - 1) / 3)); return d < 0.5 ? 0 : Math.min(5, 1 + Math.floor((d - 0.5) / 2.2)); };
-  const level = (x: number, y: number) => { const lx = x - x0 + EM, ly = y - y0 + EM; if (lx < 0 || ly < 0 || lx >= ES || ly >= ES) return ground0(x, y) >= 6 ? 5 : 0; const d = el[ly * ES + lx]; return d ? Math.min(5, 1 + Math.floor((d - 1) / 2.2)) : 0; };
+  const level = (x: number, y: number) => { const lx = x - x0 + EM, ly = y - y0 + EM; if (lx < 0 || ly < 0 || lx >= ES || ly >= ES) return mount(ground0(x, y)) ? 5 : 0; const d = el[ly * ES + lx]; return d ? Math.min(5, 1 + Math.floor((d - 1) / 2.2)) : 0; };
   for (let py = 0; py < P; py++) for (let px = 0; px < P; px++) {
     const gx = x0 * 16 + Math.min(px, n * 16 - 1), gy = y0 * 16 + Math.min(py, n * 16 - 1);
     // position légèrement « tordue » pour lire le type de sol : bords organiques au lieu d'escaliers de tuiles
@@ -657,7 +667,7 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
       // montagne en terrasses : ton de roche selon le palier, petite falaise striée au sud de chaque palier,
       // liseré clair au nord, neige sur les paliers les plus hauts des sommets
       const L = Math.max(1, levelAt(wxp, wyp));
-      const lv = (px: number, py: number) => Math.max(ground(Math.floor(px / 16), Math.floor(py / 16)) >= 6 ? 1 : 0, levelAt(px, py));
+      const lv = (px: number, py: number) => Math.max(mount(ground(Math.floor(px / 16), Math.floor(py / 16))) ? 1 : 0, levelAt(px, py));
       // la falaise d'un palier occupe les 12 px au-dessus de sa limite basse : on cherche si le palier se termine juste en dessous
       let drop = 0; for (let k = 1; k <= 12; k++) if (lv(wxp, wyp + k) < L) { drop = k; break; }
       const snow = L >= 4;
@@ -683,16 +693,24 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
       }
     } else if (!water(g)) {
       // grandes nappes de teintes (herbe jaunie, herbe drue) et brins d'herbe au pixel
-      if (g === 0 || g === 5) {
+      if (g === 0 || g === 5 || g === 14) {
         const m = vnoise(gx / 70, gy / 70, seed + 72);
         c = mixC(c, m > 0.5 ? hex('#7a8a3a') : hex('#3e5a26'), Math.abs(m - 0.5) * 0.7);
         const blade = hash(gx, Math.floor(gy / 3), seed + 73);
         if (blade > 0.86) c = mul(c, 0.82); else if (blade < 0.08) c = mul(c, 1.14);
       } else if (g === 1) { if (hash(gx >> 1, gy >> 1, seed + 74) > 0.9) c = mul(c, 0.88); }
+      else if (g === 8) { // terre rouge : plaques d'herbe sèche, terre plus sombre, gravier
+        const m = vnoise(gx / 40, gy / 40, seed + 84); c = mixC(c, m > 0.5 ? hex('#7a6e3a') : hex('#6a3a26'), Math.abs(m - 0.5) * 0.9);
+        const p = hash(gx >> 1, gy >> 1, seed + 74); if (p > 0.93) c = mul(c, 0.8); else if (p < 0.04) c = mul(c, 1.15); }
+      else if (g === 9) { const m = vnoise(gx / 9, gy / 9, seed + 75); if (m > 0.62) c = mixC(c, hex('#2a3a3a'), 0.35); } // flaques sombres de la tourbière
+      else if (g === 10) { const r = Math.sin(gx * 0.22 + gy * 0.1 + vnoise(gx / 30, gy / 30, seed + 76) * 8); if (r > 0.85) c = mul(c, 0.88); else if (r < -0.9) c = mul(c, 1.06); c = mul(c, 0.94 + vnoise(gx / 50, gy / 50, seed + 85) * 0.12); } // rides des dunes
+      else if (g === 11) { const m = vnoise(gx / 26, gy / 26, seed + 86), m2 = vnoise(gx / 7, gy / 7, seed + 88); c = mixC(c, hex('#a8bccf'), Math.max(0, 0.55 - m) * 0.9); c = mul(c, 0.95 + m2 * 0.07); if (Math.sin(gx * 0.15 - gy * 0.32 + m * 9) > 0.93) c = mul(c, 0.93); if (hash(gx, gy, seed + 77) > 0.985) c = hex('#ffffff'); } // congères bleutées
+      else if (g === 12) { const m = vnoise(gx / 18, gy / 18, seed + 87); c = mul(c, 0.85 + m * 0.3); if (hash(gx >> 1, gy >> 1, seed + 78) > 0.975 && m > 0.55) c = hex('#c0502a'); } // basalte et braises
+      else if (g === 13) { const m = vnoise(gx / 12, gy / 12, seed + 79); c = mul(c, 0.85 + m * 0.25); }
       if (h > 0.97) c = mul(c, 1.12); else if (h < 0.03) c = mul(c, 0.86);
       // ombre au bord de l'eau, et au pied des falaises
       if (fy < 0.15 && water(ground(tx, ty - 1))) c = mul(c, 0.8);
-      if (fy < 0.3 && ground(tx, ty - 1) >= 6) c = mul(c, 0.62 + fy);
+      if (fy < 0.3 && mount(ground(tx, ty - 1))) c = mul(c, 0.62 + fy);
       if (fx < 0.15 && water(ground(tx - 1, ty))) c = mul(c, 0.8);
     } else {
       const wave = Math.sin(gx * 0.3 + gy * 0.18 + vnoise(gx / 9, gy / 9, seed + 54) * 6);
@@ -713,11 +731,12 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
   for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
     const X = x0 + tx, Y = y0 + ty, g = ground(X, Y), dn = node(X, Y), h = hash(X, Y, seed + 60);
     if (dn && dn !== 'arbre') { stamp(depositStamp(dn, rich(X, Y), Math.floor(h * 6)), tx * 16, ty * 16); continue; }
-    if (water(g) || g === 2 || g >= 6) continue;
+    if (water(g) || g === 2 || mount(g) || g === 11) continue;
+    if (g === 10 || g === 12) { if (h < 0.12) { const px = tx * 16 + Math.floor(hash(X, Y, seed + 66) * 13), py = ty * 16 + Math.floor(hash(X, Y, seed + 67) * 13), o = (py * P + px) * 4, cc = hex(g === 10 ? '#a08a5a' : '#6a6460'); for (const [ax, ay] of [[0, 0], [1, 0], [0, 1]]) { const oo = o + (ay * P + ax) * 4; d[oo] = cc[0]; d[oo + 1] = cc[1]; d[oo + 2] = cc[2]; } } continue; } // cailloux
     const dots = (k: number, col: string) => { for (let j = 0; j < k; j++) { const px = tx * 16 + Math.floor(hash(X, Y * 7 + j, seed + 61) * 15), py = ty * 16 + Math.floor(hash(X * 3 + j, Y, seed + 62) * 15), o = (py * P + px) * 4; const cc = hex(col); d[o] = cc[0]; d[o + 1] = cc[1]; d[o + 2] = cc[2]; } };
     if (h < 0.34 && g !== 1) { // touffe d'herbe
       const bx = tx * 16 + 3 + Math.floor(hash(X, Y, seed + 63) * 9), by = ty * 16 + 12;
-      for (let k = 0; k < 5; k++) for (let j = 0; j < 3 + ((k * 7 + X) % 3); j++) { if (k % 2 && j === 0) continue; const o = ((by - j) * P + bx + k - (j > 2 ? 1 : 0)) * 4; const cc = mul(hex(GROUND[g][1]), 0.7 + j * 0.13); d[o] = cc[0]; d[o + 1] = cc[1]; d[o + 2] = cc[2]; }
+      for (let k = 0; k < 5; k++) for (let j = 0; j < 3 + ((k * 7 + X) % 3); j++) { if (k % 2 && j === 0) continue; const o = ((by - j) * P + bx + k - (j > 2 ? 1 : 0)) * 4; const cc = mul(hex(TUFT[g] || GROUND[g][1]), 0.7 + j * 0.13); d[o] = cc[0]; d[o + 1] = cc[1]; d[o + 2] = cc[2]; }
     } else if (h < 0.42 && g !== 1 && vnoise(X / 6, Y / 6, seed + 65) > 0.6) dots(3, ['#e8e0c0', '#e8c850', '#b890d8', '#e07a5a'][Math.floor(vnoise(X / 9, Y / 9, seed + 64) * 4)]); // fleurs en massifs
     else if (h < 0.3 && g === 1) dots(2, '#6a604a');
   }
@@ -1222,6 +1241,21 @@ function monument(id: string): Spr {
   return g;
 }
 /** Ruine : le monument à moitié effondré, terne, envahi de mousse ; il se relève à mesure qu'on le restaure (p de 0 à 4). */
+/** Éboulis qui bouche un col (3 × 3 tuiles, 56 × 60, pied en bas) : un amas de blocs de roche et de terre. */
+export function eboulisSprite(): HTMLCanvasElement {
+  const g = new Spr(56, 60), r = (k: number) => hash(k, 3, 41);
+  g.shadow(28, 52, 26, 7, 0.4);
+  g.ell(28, 46, 26, 10, '#6a5e4c'); g.ell(28, 44, 23, 8, '#7e705a');
+  // gros blocs, du fond vers l'avant
+  const rocks: [number, number, number][] = [];
+  for (let k = 0; k < 16; k++) rocks.push([6 + r(k) * 44, 16 + r(k + 20) * 30, 4 + r(k + 40) * 6]);
+  rocks.sort((a, b) => a[1] - b[1]);
+  rocks.forEach(([x, y, s], k) => { g.poly([x - s, y + s * 0.6, x - s * 0.8, y - s * 0.5, x - s * 0.1, y - s, x + s * 0.9, y - s * 0.4, x + s, y + s * 0.6], k % 3 ? '#8e8574' : '#a49a86'); g.line(x - s * 0.6, y - s * 0.4, x + s * 0.2, y - s * 0.8, 0.6, '#c4baa4'); });
+  for (let k = 0; k < 30; k++) g.dot(4 + r(k + 60) * 48, 40 + r(k + 90) * 12, k % 2 ? '#5a5042' : '#9a907c');
+  // une poutre brisée : quelqu'un a déjà essayé
+  g.line(12, 44, 30, 34, 1.6, '#6a4a2a'); g.line(12, 43, 30, 33, 0.6, '#8a6a42');
+  return g.canvas();
+}
 export function ruinSprite(id: string, p: number): HTMLCanvasElement {
   const g = monument(id), px = g.pixels(), W2 = 64, H2 = 64, keep = 0.42 + p * 0.145, decay = (4 - p) / 4;
   for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
