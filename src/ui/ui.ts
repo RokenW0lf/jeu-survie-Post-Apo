@@ -615,7 +615,7 @@ export class Ui {
       return `${a ? `<div class="tsep" style="left:${x0}px;height:${H}px"></div>` : ''}${reps}`;
     }).join('') + (AGE_NAMES[cur + 1] ? `<div class="tsep" style="left:${bx - GAP / 2 - DX / 2 + 26}px;height:${H}px"></div><div class="tage lock" style="left:${bx - GAP / 2 - DX / 2 + 40}px">🔒 ${ageName(cur + 1)}<br><span>se dévoilera quand le clan y entrera</span></div>` : '');
     const iconOf = (n: Node): HTMLCanvasElement => {
-      if (n.id === 'root') return buildingSprite('camp', [1, 3, 5, 5, 5][this.sim.campLevel() - 1] || 5, 0, 0);
+      if (n.id === 'root') return buildingSprite('camp', this.sim.campLevel(), 0, 0);
       const b = n.build || BUILD_ORDER.find(t => BUILDINGS[t].tech === n.tech);
       if (b) return this.spriteOf(b);
       return personSprite('villageois', 0, 1);

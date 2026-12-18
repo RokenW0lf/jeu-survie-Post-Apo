@@ -136,6 +136,11 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] carte du monde (🗺) : découvert, régions, cols, toucher pour y aller ; présentation d'une région à la première visite
   - [x] sol en flux (seuls les morceaux près de la caméra et déjà vus existent), brouillard moins coûteux, A* et index des bâtiments sans grosses allocations
   - [x] montures : choix à pied / à cheval (bouton), une seule à la fois (dans le bateau sur l'eau profonde)
+- [x] 1.6.1 :
+  - [x] régions séparées par de vraies chaînes de montagnes (plus de « mur invisible ») ; frontières sinueuses qui ne dépendent que de la distance au centre (une région est toujours d'un seul tenant) ; la ceinture reste pleine (une rivière de la vallée ne la traverse plus)
+  - [x] chaque col débouche là où sa région touche le plus la ceinture ; poches d'une région reliées par un passage creusé ; vérifié : aucune fuite entre vallée et régions ni entre régions, ≥ 97 % de chaque région atteignable (3 tailles × 15 à 60 mondes)
+  - [x] style des bâtiments : finition commune (grain, liseré de lumière au nord-ouest, bords et pied à l'ombre), maisons et grands ateliers en vue de trois quarts (mur de côté, pan de toit, rangs de tuiles) ; le camp change d'aspect à chaque âge (tentes → huttes → maisons de bois → briques → colombages et clocher) ; sprite de la tourbière
+  - [x] sols des régions moins plats (terre rouge, dunes, neige, basalte, touffes d'herbe selon le sol) ; `?taille=moyen` dans l'adresse saute la question (tests)
 
 ## À faire prochainement
 - [ ] Savoir : le zoom (molette et deux doigts) doit se faire autour du centre de l'écran (ou du point entre les doigts / sous la souris), pas autour du coin de l'arbre

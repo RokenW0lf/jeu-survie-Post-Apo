@@ -190,10 +190,22 @@ export function generate(seed: number): World {
   const sc = (k: number) => 0.7 + R(30 + k) * 0.7;                       // échelle des reliefs, différente par monde
   const S1 = sc(1), S2 = sc(2), S3 = sc(3), lakeT = 0.62 + R(33) * 0.1, hillT = 0.66 + R(34) * 0.08;
   /** Secteur (0..5 dans `order`) d'une case, avec un bord tortueux. */
+  let edgeDist = 0; // distance (en cases) de la dernière case testée au bord de sa région
+  // chaque frontière est une ligne sinueuse qui part de la ceinture vers le bout du monde (elle ne dépend que de la
+  // distance au centre) : une région est toujours d'un seul tenant, sans enclave coupée par les montagnes
+  const minSpan = Math.min(...widths) / tot * Math.PI * 2, amp = Math.min(0.42 * minSpan, 0.35) * (0.5 + wob);
+  const bOff = (k: number, r: number) => (fbm(r / wobS, k * 13.7, seed + 401) - 0.5) * 2.2 * amp;
   const slot = (x: number, y: number) => {
-    let a = Math.atan2(y - CY, x - CX) + (fbm(x / wobS, y / wobS, seed + 401) - 0.5) * wob * 2 - a0;
-    a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-    let acc = 0; for (let k = 0; k < 6; k++) { acc += span(k); if (a < acc) return k; } return 5;
+    const r = Math.hypot(x - CX, y - CY);
+    let a = Math.atan2(y - CY, x - CX) - a0; a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    let acc = 0; const bnd: number[] = [];
+    for (let k = 0; k < 6; k++) { bnd.push(acc + bOff(k, r)); acc += span(k); }
+    bnd.push(Math.PI * 2 + bnd[0]);
+    for (let k = 0; k < 6; k++) {
+      const lo = bnd[k], hi = bnd[k + 1];
+      for (const aa of [a, a + Math.PI * 2, a - Math.PI * 2]) if (aa >= lo && aa < hi) { edgeDist = Math.min(aa - lo, hi - aa) * r; return k; }
+    }
+    edgeDist = 99; return 0;
   };
   const sectorAngle = (k: number) => starts[order.indexOf(k)] + span(order.indexOf(k)) / 2; // milieu de la région k (index dans BIOME_ORDER)
   const belt = (x: number, y: number) => beltR + (fbm(x / beltS, y / beltS, seed + 300) - 0.5) * beltA;
@@ -203,6 +215,9 @@ export function generate(seed: number): World {
     const b = belt(x, y), edge = edgeR + (fbm(x / 34, y / 34, seed + 302) - 0.5) * edgeA;
     if (d < b || d > edge) { ground[i] = d < b - 5 || d > edge + 5 ? 7 : 6; continue; } // ceinture et bout du monde
     const k = order[slot(x, y)], bio = BIOME_ORDER[k]; region[i] = k + 1;
+    // les régions sont séparées par de vraies chaînes de montagnes (on ne passe de l'une à l'autre que par la vallée)
+    const ridge = 2.6 + fbm(x / 9, y / 9, seed + 403) * 3;
+    if (edgeDist < ridge) { ground[i] = edgeDist < ridge - 2.2 ? 7 : 6; continue; }
     const wet = fbm(x / (36 * S1), y / (36 * S1), seed + 310), hill = fbm(x / (22 * S2), y / (22 * S2), seed + 311), n1 = fbm(x / (18 * S3), y / (18 * S3), seed + 312);
     const near = Math.max(0, 1 - (d - b) / 16); // pas de colline ni de lac juste à la sortie du col
     const lake = wet - near * 0.4 > lakeT, deepL = wet - near * 0.4 > lakeT + 0.05;
@@ -223,7 +238,8 @@ export function generate(seed: number): World {
   // (les coins de l'ancien carré, au-delà de la ceinture, n'étaient que montagne : ils appartiennent aux régions)
   for (let y = 0; y < VW; y++) for (let x = 0; x < VW; x++) {
     const X = x + VALLEY_OFF, Y = y + VALLEY_OFF, i = Y * W + X, j = y * VW + x;
-    if (Math.hypot(X - CX, Y - CY) >= belt(X, Y) && isMountain(v.ground[j])) continue;
+    // la ceinture reste pleine : une rivière de l'ancienne vallée ne la traverse pas (sinon on passerait sans col)
+    if (Math.hypot(X - CX, Y - CY) >= belt(X, Y) - 6 && (isMountain(v.ground[j]) || isWater(v.ground[j]))) continue;
     ground[i] = v.ground[j]; node[i] = v.node[j]; rich[i] = v.rich[j]; region[i] = 0;
   }
   const legacyIron = v.legacyIron.map((j, k) => k % 2 ? j : (((j / VW) | 0) + VALLEY_OFF) * W + (j % VW) + VALLEY_OFF);
@@ -277,19 +293,26 @@ export function generate(seed: number): World {
   const cols: Col[] = [], exits: [number, number, number][] = [];
   for (let k = 0; k < 6; k++) {
     // on choisit l'angle qui traverse le moins d'eau et de veines
-    let bestA = sectorAngle(k), bestCost = 1e9; const sp = span(order.indexOf(k)) * 0.3, base = sectorAngle(k) + (R(50 + k) - 0.5) * sp;
+    // là où la région touche la ceinture sur la plus grande longueur (juste derrière la montagne) : le col y débouche
+    let base = sectorAngle(k), sp = 0.1;
+    { const M = 1440, rr = beltR + 16, own: boolean[] = [];
+      for (let q = 0; q < M; q++) { const a = q / M * Math.PI * 2, x = Math.round(CX + Math.cos(a) * rr), y = Math.round(CY + Math.sin(a) * rr); own.push(region[y * W + x] === k + 1); }
+      let best = 0, bs = -1; for (let q = 0; q < M; q++) { if (!own[q] || own[(q + M - 1) % M]) continue; let n = 0; while (n < M && own[(q + n) % M]) n++; if (n > best) { best = n; bs = q; } }
+      if (bs >= 0) { base = (bs + best / 2) / M * Math.PI * 2; sp = best / M * Math.PI * 2 * 0.25; } }
+    let bestA = base, bestCost = 1e9;
     for (let o = -12; o <= 12; o++) {
       const a = base + o * sp / 12; let cost = Math.abs(o) * 0.1;
-      for (let t = 60; t < beltR + 14; t += 1) { const x = Math.round(CX + Math.cos(a) * t), y = Math.round(CY + Math.sin(a) * t), i = y * W + x; if (isWater(ground[i])) cost += 6; if (node[i] && node[i] !== 1) cost += 4; }
+      for (let t = 60; t < beltR + 26; t += 1) { const x = Math.round(CX + Math.cos(a) * t), y = Math.round(CY + Math.sin(a) * t), i = y * W + x; if (isWater(ground[i])) cost += 6; if (node[i] && node[i] !== 1) cost += 4; if (t > beltR + 4 && region[i] !== k + 1) cost += 40; }
       if (cost < bestCost) { bestCost = cost; bestA = a; }
     }
     const ca = Math.cos(bestA), sa = Math.sin(bestA);
     // jusqu'à la première terre de la région, de l'autre côté de la montagne
-    let endT = beltR + 30; for (let t = 96; t < 230; t++) { const x = Math.round(CX + ca * t), y = Math.round(CY + sa * t), i = y * W + x; if (region[i] && !isBlocked(ground[i])) { endT = t + 2; break; } }
+    let endT = beltR + 30; for (let t = 96; t < 230; t++) { const x = Math.round(CX + ca * t), y = Math.round(CY + sa * t), i = y * W + x; if (region[i] === k + 1 && !isBlocked(ground[i])) { endT = t + 2; break; } }
     // on part de la vallée (là où il n'y a plus de montagne en remontant vers le camp)
     let t0 = 60; for (let t = 100; t > 40; t--) { const x = Math.round(CX + ca * t), y = Math.round(CY + sa * t); if (!isMountain(ground[y * W + x])) { t0 = t; break; } }
     for (let t = t0; t <= endT; t += 0.5) for (let o = -1.5; o <= 1.5; o += 0.5) {
       const x = Math.round(CX + ca * t - sa * o), y = Math.round(CY + sa * t + ca * o), i = y * W + x;
+      if (region[i] && region[i] !== k + 1) continue; // le couloir ne mord jamais sur une autre région
       if (isMountain(ground[i]) || isWater(ground[i])) { ground[i] = 1; if (node[i] && node[i] !== 1) node[i] = 0; }
       pass[i] = k + 1;
       if (node[i] === 1) node[i] = 0;
@@ -302,6 +325,15 @@ export function generate(seed: number): World {
       const perp = Math.abs(-sa * i2 + ca * j); // distance à l'axe du col
       if (perp > 1.05) { ground[i] = Math.max(i2 * i2, j * j) > 9 ? 7 : 6; node[i] = 0; }
     }
+    // l'axe du col reste ouvert de part et d'autre de l'éboulis : un escalier de cases qui se touchent par un côté
+    { let px = -1, py = -1;
+      for (let t = gt - 8; t <= gt + 8; t += 0.2) {
+        const x = Math.round(CX + ca * t), y = Math.round(CY + sa * t);
+        if (x === px && y === py) continue;
+        const open = (xx: number, yy: number) => { const i = yy * W + xx; if (region[i] && region[i] !== k + 1) return; if (isBlocked(ground[i])) ground[i] = 1; node[i] = 0; pass[i] = k + 1; };
+        if (px >= 0 && x !== px && y !== py) open(x, py);
+        open(x, y); px = x; py = y;
+      } }
     cols.push({ id: BIOME_ORDER[k], x: gx - 1, y: gy - 1 });
     exits.push([ca, sa, endT]);
   }
@@ -324,14 +356,40 @@ export function generate(seed: number): World {
         let hit = false;
         for (let o = -1; o <= 1; o += 0.5) {
           const x = Math.round(CX + ca * t - sa * o), y = Math.round(CY + sa * t + ca * o), i = y * W + x;
+          if (region[i] && region[i] !== k + 1) continue;
           if (r[i]) hit = true;
-          if (isMountain(ground[i])) { ground[i] = 1; if (node[i] !== 1) node[i] = 0; } else if (ground[i] === 4) ground[i] = 3;
+          if (ground[i] === 4) ground[i] = 3; // l'eau profonde devient un gué
+          else if (isMountain(ground[i]) && !cols.some(c => Math.max(Math.abs(x - c.x - 1), Math.abs(y - c.y - 1)) <= 5)) { ground[i] = 1; if (node[i] !== 1) node[i] = 0; } // jamais le verrou d'un éboulis
           pass[i] = k + 1;
         }
         if (hit && t < endT - 12) break;
       }
     });
     if (!fixed) break;
+  }
+  // 4 ter) chaque région d'un seul tenant depuis son col : les poches coupées par un relief ou une frontière
+  // sinueuse sont reliées par un passage creusé au plus court (sans jamais traverser une autre région ni la vallée)
+  for (let k = 0; k < 6; k++) {
+    const col = cols[k], gx = col.x + 1, gy = col.y + 1;
+    const nearGate = (i: number) => Math.max(Math.abs(i % W - gx), Math.abs(((i / W) | 0) - gy)) <= 5;
+    const inK = (i: number) => (region[i] === k + 1 && !nearGate(i)) || (pass[i] === k + 1 && !nearGate(i) && Math.hypot(i % W - CX, ((i / W) | 0) - CY) > Math.hypot(gx - CX, gy - CY));
+    const land = (i: number) => region[i] === k + 1 && !heroBlocked(ground[i]);
+    let total = 0; for (let i = 0; i < W * H; i++) if (land(i)) total++;
+    for (let iter = 0; iter < 40; iter++) {
+      // ce qui est atteignable à pied depuis l'éboulis (côté région)
+      const seen = new Uint8Array(W * H), st: number[] = []; let got = 0;
+      for (let t = 6; t < 40 && !st.length; t++) { const ex = Math.round(gx + (gx - CX) / Math.hypot(gx - CX, gy - CY) * t), ey = Math.round(gy + (gy - CY) / Math.hypot(gx - CX, gy - CY) * t), e = ey * W + ex; if (inK(e) && !heroBlocked(ground[e])) { st.push(e); seen[e] = 1; } }
+      while (st.length) { const i = st.pop()!; if (land(i)) got++; for (const o of [1, -1, W, -W]) { const j = i + o; if (!seen[j] && inK(j) && !heroBlocked(ground[j]) && !(pass[j] && Math.hypot(j % W - CX, ((j / W) | 0) - CY) < Math.hypot(gx - CX, gy - CY) - 1)) { seen[j] = 1; st.push(j); } } }
+      if (got >= total * 0.97) break;
+      // largeur d'abord depuis tout l'atteint, à travers n'importe quelle case de la région : la première terre non
+      // atteinte trouvée donne le passage à creuser
+      const from = new Int32Array(W * H).fill(-2), q: number[] = [];
+      for (let i = 0; i < W * H; i++) if (seen[i] && !heroBlocked(ground[i])) { from[i] = -1; q.push(i); }
+      let hit = -1;
+      for (let h = 0; h < q.length && hit < 0; h++) { const i = q[h]; for (const o of [1, -1, W, -W]) { const j = i + o; if (j < 0 || j >= W * H || from[j] !== -2 || !inK(j)) continue; from[j] = i; if (land(j) && !seen[j]) { hit = j; break; } q.push(j); } }
+      if (hit < 0) break;
+      for (let i = from[hit]; i >= 0 && from[i] !== -1; i = from[i]) for (const o of [0, 1, W]) { const j = i + o; if (!inK(j) || pass[j]) continue; if (isMountain(ground[j])) { ground[j] = region[j] ? 1 : 1; if (node[j] !== 1) node[j] = 0; } else if (ground[j] === 4) ground[j] = 3; }
+    }
   }
   // 5) les vestiges de la vallée, décalés au centre
   const places = v.places.map(p => ({ id: p.id, x: p.x + VALLEY_OFF, y: p.y + VALLEY_OFF }));

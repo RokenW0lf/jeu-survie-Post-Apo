@@ -325,7 +325,7 @@ export class GameScene extends Phaser.Scene {
   /** Texture d'un bâtiment pour l'image d'animation f (0 repos, 1 travail). */
   private keyOf(b: Building, f: number) {
     switch (b.type) {
-      case 'camp': { const st = this.stageVisual(), l = [1, 3, 5, 5][this.sim.campLevel() - 1] || 5; return this.tex(`camp:${st}:${f}:${l}`, () => buildingSprite('camp', l, f, st)); }
+      case 'camp': { const st = this.stageVisual(), l = this.sim.campLevel(); return this.tex(`camp:${st}:${f}:${l}`, () => buildingSprite('camp', l, f, st)); }
       case 'cercle': { const p = Math.floor(this.sim.siteProgress('cercle') * 8); return this.tex(`cercle:${p}`, () => cercleSprite(p)); }
       case 'grandeforge': { const p = Math.floor(this.sim.siteProgress('grandeforge') * 8); return this.tex(`gforge:${p}`, () => grandeForgeSprite(p)); }
       case 'grandaqueduc': { const p = Math.floor(this.sim.siteProgress('grandaqueduc') * 8); return this.tex(`gaq:${p}`, () => aqueducSiteSprite(p)); }

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
+import * as art from './game/art';
 import './ui/style.css';
-import { PlaceId, PROJECTS, TechId } from './game/data';
+import { BUILDINGS, PlaceId, PROJECTS, TechId } from './game/data';
 import { GameScene } from './game/GameScene';
 import { clearGroundCache, preloadGround, setGroundSig } from './game/groundCache';
 import { exportSave, importSave, load, save, wipe } from './game/save';
@@ -32,7 +33,8 @@ function pickSize(): Promise<number> {
 let state: GameState | null = load();
 const fresh = !state;
 if (!state) {
-  const size = await pickSize(); setWorldSize(size);
+  const q = new URLSearchParams(location.search).get('taille') as WorldSize | null; // ?taille=petit|moyen|grand : pas de question
+  const size = q && WORLD_SIZES[q] ? WORLD_SIZES[q] : await pickSize(); setWorldSize(size);
   const seed = Math.floor(Math.random() * 1e9); state = newState(seed, generate(seed)); state.size = size;
 } else setWorldSize(state.size || 576);
 const T0 = performance.now();
@@ -119,7 +121,7 @@ addEventListener('visibilitychange', () => {
   if (gone > 30) { const r = catchUp(sim, gone); sim.s.lastSeen = Date.now(); scene.syncBuildings(); ui?.offlineReport(r.seconds, r.gained); }
 });
 console.log(`Forge des Âges ${__APP_VERSION__}`);
-(window as unknown as Record<string, unknown>).__g = { sim, scene }; // pour les tests automatiques
+(window as unknown as Record<string, unknown>).__g = { sim, scene, BUILDINGS, art }; // pour les tests automatiques
 
 // hors ligne et mises à jour : une nouvelle version ne recharge jamais la page en pleine partie,
 // elle s'applique au prochain lancement du jeu.
