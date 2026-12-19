@@ -341,7 +341,7 @@ export const PROJECTS: Project[] = [{
 }, {
   id: 'cite', age: 'Âge du fer', name: 'La Cité fortifiée',
   stages: [
-    { title: 'Le fer rouge des montagnes', story: 'Le fer n\'est pas dans la vallée. Au-delà de la ceinture de montagnes, un col bouché par un éboulis mène aux Collines rouges, où il affleure au pied des rochers. Dégage le col (touche l\'éboulis), bâtis une hutte là-bas comme avant-poste, puis ramène le fer : il ne fond pas comme le bronze, il faut des fourneaux brûlants.',
+    { title: 'Le fer rouge des montagnes', story: 'Le fer n\'affleure pas près du camp : il faut aller le chercher dans les Collines rouges, au pied de leurs rochers (🗺 la carte du monde aide à les trouver ; dans une vallée fermée, on y passe par un col bouché d\'un éboulis qu\'il faut dégager). Bâtis une hutte là-bas comme avant-poste, puis ramène le fer : il ne fond pas comme le bronze, il faut des fourneaux brûlants.',
       deliver: { fer: 300, charbon: 400, outilb: 80 }, unlocks: 'Rang 11 du savoir (affinage, chaussées, charpente)' },
     { title: 'Barres, planches et moellons', story: 'Une cité se bâtit avec du fer forgé, des planches sciées et des pierres taillées. Le clan apprend les métiers des bâtisseurs.',
       deliver: { barre: 150, planche: 300, moellon: 300 }, unlocks: 'Rang 12 du savoir, chantier des Remparts' },

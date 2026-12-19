@@ -583,40 +583,50 @@ export class Ui {
   }
   /** Carte du monde : ce qui a été découvert, les régions, les cols ; toucher un endroit découvert y envoie la vue. */
   openMap() {
-    const S = 2, n = MW / S, seen = this.sim.seen, w = this.sim.w;
+    // la carte montre tout le monde s'il est fini ; pour le monde infini, 768 × 768 cases autour du chef
+    const w = this.sim.w, h = this.sim.s.hero, camp = this.sim.camp;
+    const Wm = this.sim.w.infinite ? 448 : Math.min(MW, 768), S = Wm <= 576 ? 2 : 3, n = Math.floor(Wm / S);
+    const ox = Math.max(0, Math.min(MW - Wm, Math.round(h.x - Wm / 2))), oy = Math.max(0, Math.min(MH - Wm, Math.round(h.y - Wm / 2)));
     const pal: Record<number, number[]> = { 0: [85, 105, 47], 1: [134, 118, 74], 2: [194, 176, 128], 3: [62, 116, 134], 4: [36, 80, 106], 5: [66, 90, 40], 6: [120, 110, 94], 7: [176, 172, 164], 8: [154, 90, 58], 9: [62, 74, 42], 10: [210, 184, 120], 11: [226, 232, 236], 12: [62, 58, 58], 13: [46, 68, 32], 14: [160, 154, 90] };
     const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d')!, im = g.createImageData(n, n);
+    const lab = new Map<number, [number, number, number]>(); // région → somme x, somme y, nombre (cases découvertes)
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const i = y * S * MW + x * S, o = (y * n + x) * 4;
+      const X = ox + x * S, Y = oy + y * S, i = Y * MW + X, o = (y * n + x) * 4;
       let col = [28, 31, 36];
-      if (seen[i]) { col = pal[w.ground[i]] || col; if (w.node[i] === 1) col = [34, 64, 30]; }
+      if (this.sim.isSeen(X, Y)) {
+        col = pal[w.ground.get(i)] || col; if (w.node.get(i) === 1) col = [34, 64, 30];
+        const r = w.region.get(i); if (r && (x % 4 === 0) && (y % 4 === 0)) { const l = lab.get(r) || [0, 0, 0]; l[0] += X; l[1] += Y; l[2]++; lab.set(r, l); }
+      }
       im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
     }
     g.putImageData(im, 0, 0);
-    // bâtiments du clan
-    g.fillStyle = '#f0d070'; for (const b of this.sim.s.buildings) g.fillRect(Math.floor(b.x / S), Math.floor(b.y / S), 1, 1);
-    const pct = (v: number) => `${(v / MW * 100).toFixed(2)}%`;
-    const h = this.sim.s.hero, camp = this.sim.camp;
+    g.fillStyle = '#f0d070'; for (const b of this.sim.s.buildings) if (b.x >= ox && b.y >= oy && b.x < ox + Wm && b.y < oy + Wm) g.fillRect(Math.floor((b.x - ox) / S), Math.floor((b.y - oy) / S), 1, 1);
+    const pct = (v: number, o: number) => `${((v - o) / Wm * 100).toFixed(2)}%`;
+    const inWin = (x: number, y: number) => x >= ox && y >= oy && x < ox + Wm && y < oy + Wm;
     const marks = [
-      `<span class="mk camp" style="left:${pct(camp.x + 1.5)};top:${pct(camp.y + 1.5)}" title="Camp">🔥</span>`,
-      `<span class="mk hero" style="left:${pct(h.x)};top:${pct(h.y)}" title="Ton chef">●</span>`,
-      ...w.cols.map(k => `<span class="mk col${this.sim.colOpen(k.id) ? ' open' : ''}" style="left:${pct(k.x + 1.5)};top:${pct(k.y + 1.5)}" title="Col vers ${BIOMES[k.id].name}">${this.sim.colOpen(k.id) ? '⛰' : '🔒'}</span>`),
+      inWin(camp.x, camp.y) ? `<span class="mk camp" style="left:${pct(camp.x + 1.5, ox)};top:${pct(camp.y + 1.5, oy)}" title="Camp">🔥</span>` : '',
+      `<span class="mk hero" style="left:${pct(h.x, ox)};top:${pct(h.y, oy)}" title="Ton chef">●</span>`,
+      ...w.cols.map(k => `<span class="mk col${this.sim.colOpen(k.id) ? ' open' : ''}" style="left:${pct(k.x + 1.5, ox)};top:${pct(k.y + 1.5, oy)}" title="Col vers ${BIOMES[k.id].name}">${this.sim.colOpen(k.id) ? '⛰' : '🔒'}</span>`),
     ];
-    // nom de chaque région, au milieu de son secteur
-    const lab = BIOME_ORDER.map(id => {
-      let sx = 0, sy = 0, cnt = 0; const r = BIOME_ORDER.indexOf(id) + 1;
-      for (let y = 0; y < MH; y += 8) for (let x = 0; x < MW; x += 8) if (w.region[y * MW + x] === r) { sx += x; sy += y; cnt++; }
-      if (!cnt) return '';
-      const age = PROJECTS[BIOMES[id].age]?.age || 'bientôt';
-      const nm = BIOMES[id].name.replace(/^(les|la|le) /, ''); return `<span class="mlab" style="left:${pct(sx / cnt)};top:${pct(sy / cnt)}">${nm[0].toUpperCase() + nm.slice(1)}<small>${this.sim.colOpen(id) ? 'ouverte' : age}</small></span>`;
-    }).join('');
-    this.modal(`<h2>Carte du monde</h2><p class="muted">La vallée du clan au centre ; au-delà des montagnes, six régions qui s'ouvrent au fil des âges. Touche un endroit découvert pour y aller.</p>
-      <div class="wmap" id="wmap"><img src="${c.toDataURL()}" alt="">${marks.join('')}${lab}</div>`, [['Fermer', () => {}, true]]);
+    // nom de chaque région, au milieu de ce qu'on en a vu (monde circulaire : au milieu de son secteur, même non vue)
+    let labels = '';
+    for (const [k, id] of BIOME_ORDER.entries()) {
+      const r = k + 1; let sx = 0, sy = 0, cnt = 0;
+      if (w.kind === 'cercle') { for (let y = 0; y < MH; y += 8) for (let x = 0; x < MW; x += 8) if (w.region.get(y * MW + x) === r) { sx += x; sy += y; cnt++; } }
+      else { const l = lab.get(r); if (l && l[2] > 6) { sx = l[0]; sy = l[1]; cnt = l[2]; } }
+      if (!cnt || !inWin(sx / cnt, sy / cnt)) continue;
+      const age = PROJECTS[BIOMES[id].age]?.age || 'bientôt', nm = BIOMES[id].name.replace(/^(les|la|le) /, '');
+      const sub = w.kind === 'cercle' ? (this.sim.colOpen(id) ? 'ouverte' : age) : '';
+      labels += `<span class="mlab" style="left:${pct(sx / cnt, ox)};top:${pct(sy / cnt, oy)}">${nm[0].toUpperCase() + nm.slice(1)}${sub ? `<small>${sub}</small>` : ''}</span>`;
+    }
+    const intro = w.kind === 'cercle' ? 'La vallée du clan au centre ; au-delà des montagnes, six régions qui s\'ouvrent au fil des âges.' : w.infinite ? 'Le monde s\'étend sans fin : la carte montre les environs de ton chef.' : 'Ce que ton clan a découvert du monde.';
+    this.modal(`<h2>Carte du monde</h2><p class="muted">${intro} Touche un endroit découvert pour y aller.</p>
+      <div class="wmap" id="wmap"><img src="${c.toDataURL()}" alt="">${marks.join('')}${labels}</div>`, [['Fermer', () => {}, true]]);
     const box = document.getElementById('wmap')!;
     box.onclick = e => {
-      const r = box.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * MW), y = Math.floor((e.clientY - r.top) / r.height * MH);
+      const r = box.getBoundingClientRect(), x = ox + Math.floor((e.clientX - r.left) / r.width * Wm), y = oy + Math.floor((e.clientY - r.top) / r.height * Wm);
       if (x < 0 || y < 0 || x >= MW || y >= MH) return;
-      if (!seen[y * MW + x]) { this.toast('Endroit encore inconnu : explore avec ton chef.'); return; }
+      if (!this.sim.isSeen(x, y)) { this.toast('Endroit encore inconnu : explore avec ton chef.'); return; }
       this.closeModal(); this.scene.centerOn(x, y);
     };
   }

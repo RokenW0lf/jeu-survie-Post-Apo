@@ -153,6 +153,11 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 
 - [x] 1.7.1 : en construction et en démolition, glisser au doigt déplace la vue (rester appuyé un instant puis glisser trace une ligne ; toucher pose un bâtiment) ; flèches / ZQSD / WASD au clavier dans tous les modes (Maj pour aller vite) ; fiche complète de chaque bâtiment (fabrique, consomme, rythme par minute, chaleur, eau, force, logement, réserves, vitesse, taille, chantier, ce qu'il remplace) : colonne à droite du menu sur PC, carte et bouton ⓘ sur téléphone
 
+- [x] Mondes procéduraux et monde infini (1.8) :
+  - [x] deux sortes de monde au choix en nouvelle partie : « Procédural » (nouveau) et « Vallée fermée » (l'ancien, inchangé) ; tailles petit / moyen / grand, et infini (procédural seulement)
+  - [x] monde procédural (`procgen.ts`) : calculé case par case d'après la graine ; pays de départ autour du camp, puis biomes choisis par le climat (chaleur, humidité, relief) et de plus en plus rudes au loin ; chaînes de montagnes percées de passages, lacs, rivières à gué ; aucune ceinture, aucun éboulis, pas de frontière de territoire (les bâtisseurs partent des maisons) ; foyers garantis (Collines rouges vers 135 cases : le fer jamais à moins d'une centaine de cases ; Forêt profonde ; Marais) ; 97 à 99 % des terres atteignables à pied
+  - [x] monde infini : 65 536 × 65 536 cases, morceaux de 64 × 64 générés à la demande (`ChunkSrc`, les changements faits en jeu sont gardés par morceau et réappliqués), couches de la carte derrière `Grid` (`get`/`set`), cases découvertes par morceaux (`SeenMap`), bâtiments dans une table, chemin du chef dans une fenêtre de 256 cases, brouillard dans une fenêtre de 384 cases qui suit la vue (nuages accrochés au monde), quadrillage qui suit la vue, carte du monde centrée sur le chef ; le fil du sol recalcule lui-même les morceaux
+
 ## À faire prochainement
 - [ ] Savoir : le zoom (molette et deux doigts) doit se faire autour du centre de l'écran (ou du point entre les doigts / sous la souris), pas autour du coin de l'arbre
 - [ ] Optimiser avant les âges avancés : simulation dans un worker, objets d'un même sentier regroupés, rattrapage hors ligne surveillé (il s'allonge à chaque mécanique)
@@ -161,7 +166,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 
 ## 3. Monde et durée
 - [x] Carte qui s'agrandit avec les âges (régions à ouvrir, gisements lointains) — 1.6
-- [ ] Monde **infini** (généré par morceaux au fil de l'exploration) : demande de stocker la carte par morceaux (sol, gisements, brouillard), plus un seul grand tableau
+- [x] Monde **infini** (généré par morceaux au fil de l'exploration) — 1.8
 - [ ] Autres mécaniques de découverte : creuser la montagne (âge de la vapeur) et y trouver des filons de temps en temps, sourciers, géologues, épaves après les tempêtes
 - [ ] Ouvrir Steppe, Toundra et Terres de feu avec leurs âges (ressources propres : salpêtre, fourrures/gaz, soufre/obsidienne)
 - [ ] Comptoirs : un dépôt dans une région qui envoie au camp (caravanes, plus tard trains)

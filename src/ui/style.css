@@ -358,3 +358,9 @@ body.ctx #hint { bottom: 140px; }
   .bdesc .spec { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .bdesc .spec .row { margin-top: 0; }
 }
+
+#newgame .ngkinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+#newgame .ngkinds button.on { border-color: var(--acc); background: #3a3224; box-shadow: 0 0 0 1px var(--acc) inset; }
+#newgame .ngkinds span { font-size: 12px; text-align: left; }
+#newgame .ngq { margin: 6px 0 8px; }
+@media (max-height: 460px) { #newgame .ngkinds span { display: block; font-size: 10px; line-height: 1.25; } #newgame .ngbox { max-height: 100vh; overflow: auto; } #newgame p { margin-bottom: 6px; } }

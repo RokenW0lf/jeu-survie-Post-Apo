@@ -14,10 +14,23 @@
 import { NodeId, PLACE_IDS, PlaceId } from './data';
 import { fbm, hash2, vnoise } from './rng';
 
+import { generateProc } from './procgen';
+
 export const TILE = 16;
-/** Tailles de monde au choix en début de partie (côté de la carte en cases). */
-export const WORLD_SIZES = { petit: 448, moyen: 576, grand: 768 } as const;
+/** Tailles de monde au choix en début de partie (côté de la carte en cases). « Infini » : 65 536 cases de côté,
+ *  générées morceau par morceau au fil de l'exploration (des heures de marche avant le bord). */
+export const WORLD_SIZES = { petit: 448, moyen: 576, grand: 768, infini: 65536 } as const;
 export type WorldSize = keyof typeof WORLD_SIZES;
+export const INFINITE = 65536;
+/** Deux sortes de mondes : « cercle » (vallée fermée, régions derrière des cols) et « proc » (vrai monde procédural). */
+export type WorldKind = 'cercle' | 'proc';
+/**
+ * Une couche de la carte (sol, gisements…). Lue par `get(i)` avec i = y * W + x : un tableau plein pour un monde
+ * fini, des morceaux générés à la demande pour le monde infini.
+ */
+export interface Grid { get(i: number): number; set(i: number, v: number): void }
+export class FlatGrid implements Grid { constructor(public a: Uint8Array) {} get(i: number) { return this.a[i]; } set(i: number, v: number) { this.a[i] = v; } }
+export const ZERO_GRID: Grid = { get: () => 0, set: () => {} };
 /** La vallée de départ est une carte de 192 × 192 posée au centre : ses cases sont décalées de VALLEY_OFF. */
 export const VW = 192;
 export let W = 576, H = 576, VALLEY_OFF = 192, CX = 288, CY = 288;
@@ -48,13 +61,14 @@ export const BIOME_ORDER: BiomeId[] = ['collines', 'foret', 'marais', 'steppe', 
 
 export interface Col { id: BiomeId; x: number; y: number } // éboulis 3 × 3 (coin haut-gauche) qui bouche le col
 export interface World {
-  seed: number; ground: Uint8Array;
-  node: Uint8Array;   // 0 = rien, sinon index+1 dans NODE_IDS
-  rich: Uint8Array;   // richesse d'un gisement : 1 à 3
-  /** Région de chaque case : 0 la vallée et ses montagnes, sinon 1 + index dans BIOME_ORDER. */
-  region: Uint8Array;
+  seed: number; kind: WorldKind; infinite: boolean;
+  ground: Grid;
+  node: Grid;   // 0 = rien, sinon index+1 dans NODE_IDS
+  rich: Grid;   // richesse d'un gisement : 1 à 3
+  /** Région de chaque case : 0 la vallée (ou le pays de départ), sinon 1 + index dans BIOME_ORDER. */
+  region: Grid;
   /** Couloir d'un col (1 + index du col) : il devient territoire quand l'âge de la région est venu. */
-  pass: Uint8Array;
+  pass: Grid;
   camp: { x: number; y: number };
   /** Ruines à découvrir (3 × 3 tuiles, coin haut-gauche). */
   places: { id: PlaceId; x: number; y: number }[];
@@ -174,7 +188,11 @@ function generateValley(seed: number) {
   return { ground, node, rich, legacyIron, places, camp: { x: Math.round(cx) - 1, y: Math.round(cy) - 1 } };
 }
 
-export function generate(seed: number): World {
+export function generate(seed: number, kind: WorldKind = 'cercle'): World {
+  if (kind === 'proc') return generateProc(seed);
+  return generateCircle(seed);
+}
+function generateCircle(seed: number): World {
   const ground = new Uint8Array(W * H), node = new Uint8Array(W * H), rich = new Uint8Array(W * H), region = new Uint8Array(W * H), pass = new Uint8Array(W * H);
   const NID = (n: NodeId) => NODE_IDS.indexOf(n) + 1;
   // Chaque monde est différent : ordre des régions, largeur de chacune, ceinture, bout du monde, reliefs et lacs.
@@ -393,17 +411,18 @@ export function generate(seed: number): World {
   }
   // 5) les vestiges de la vallée, décalés au centre
   const places = v.places.map(p => ({ id: p.id, x: p.x + VALLEY_OFF, y: p.y + VALLEY_OFF }));
-  return { seed, ground, node, rich, region, pass, camp: { x: v.camp.x + VALLEY_OFF, y: v.camp.y + VALLEY_OFF }, places, cols, hidden: ['vhouille'], legacyIron };
+  return { seed, kind: 'cercle', infinite: false, ground: new FlatGrid(ground), node: new FlatGrid(node), rich: new FlatGrid(rich), region: new FlatGrid(region), pass: new FlatGrid(pass),
+    camp: { x: v.camp.x + VALLEY_OFF, y: v.camp.y + VALLEY_OFF }, places, cols, hidden: ['vhouille'], legacyIron };
 }
 
 export const nodeAt = (w: World, x: number, y: number): NodeId | null => {
   if (x < 0 || y < 0 || x >= W || y >= H) return null;
-  const n = w.node[y * W + x]; if (!n) return null;
+  const n = w.node.get(y * W + x); if (!n) return null;
   const id = NODE_IDS[n - 1];
   return w.hidden.length && w.hidden.includes(id) ? null : id; // gisement encore caché
 };
-export const richAt = (w: World, x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : w.rich[y * W + x];
-export const groundAt = (w: World, x: number, y: number): Ground => (x < 0 || y < 0 || x >= W || y >= H) ? 7 : w.ground[y * W + x];
-export const regionAt = (w: World, x: number, y: number): BiomeId | null => { if (x < 0 || y < 0 || x >= W || y >= H) return null; const r = w.region[y * W + x]; return r ? BIOME_ORDER[r - 1] : null; };
+export const richAt = (w: World, x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : w.rich.get(y * W + x);
+export const groundAt = (w: World, x: number, y: number): Ground => (x < 0 || y < 0 || x >= W || y >= H) ? 7 : w.ground.get(y * W + x);
+export const regionAt = (w: World, x: number, y: number): BiomeId | null => { if (x < 0 || y < 0 || x >= W || y >= H) return null; const r = w.region.get(y * W + x); return r ? BIOME_ORDER[r - 1] : null; };
 /** Lieu à la case (x, y), s'il y en a un. */
 export const placeAt = (w: World, x: number, y: number) => w.places.find(p => x >= p.x && x <= p.x + 2 && y >= p.y && y <= p.y + 2) || null;

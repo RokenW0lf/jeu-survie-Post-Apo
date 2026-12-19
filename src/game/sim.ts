@@ -7,7 +7,8 @@ import {
   BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
   RESERVE_CAP, rankWhen, TECH, TechId, VEIN_AGE,
 } from './data';
-import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World } from './world';
+import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, INFINITE, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World, WorldKind } from './world';
+const AW = 256; // fenêtre de recherche du chemin du chef
 
 export type Dir = 0 | 1 | 2 | 3; // est, sud, ouest, nord
 export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
@@ -59,7 +60,8 @@ export interface GameState {
   pop: { n: number; eat: number; hunger: number; birth: number; bread?: number }; // villageois, repas, famine, naissance, repas restants du pain entamé
   plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
   mount?: 'pied' | 'cheval';                 // monture choisie par le joueur
-  size?: number;                             // côté de la carte (448, 576 ou 768)
+  size?: number;
+  worldKind?: WorldKind;                     // sorte de monde (absent : vallée fermée, comme avant la 1.8)                             // côté de la carte (448, 576 ou 768)
   cols?: BiomeId[];                          // cols dégagés (régions ouvertes)
   legacyIron?: boolean;                      // partie d'avant la 1.6 : le fer de la vallée reste sous ses mines
 }
@@ -68,20 +70,20 @@ export const BUILDER_SPEED = 2.6; // cases par seconde
 export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
 export function applyWorldChanges(s: GameState, w: World) {
-  for (const i of s.felled) w.node[i] = 0;
+  for (const i of s.felled) w.node.set(i, 0);
   if (s.dev) { s.cols = [...BIOME_ORDER]; w.hidden = []; } // mode développeur : tout ouvert (aussi ce qui arrive après coup)
   // partie d'avant la 1.6 : les veines de fer de la vallée restent autour des mines déjà posées (on ne perd jamais rien)
   if (s.legacyIron) {
     const mines = s.buildings.filter(b => b.type === 'mine' || b.type === 'mine2'), fe = NODE_IDS.indexOf('vfer') + 1;
     for (let k = 0; k < w.legacyIron.length; k += 2) {
-      const i = w.legacyIron[k], x = i % W, y = (i / W) | 0;
-      if (mines.some(b => Math.abs(b.x - x) <= 3 && Math.abs(b.y - y) <= 3)) { w.node[i] = fe; w.rich[i] = w.legacyIron[k + 1]; }
+      const i = w.legacyIron[k], x = i % W, y = Math.floor(i / W);
+      if (mines.some(b => Math.abs(b.x - x) <= 3 && Math.abs(b.y - y) <= 3)) { w.node.set(i, fe); w.rich.set(i, w.legacyIron[k + 1]); }
     }
   }
   // gisements cachés que la partie a déjà découverts
   w.hidden = w.hidden.filter(n => !(n === 'vhouille' && s.tech.includes('prospection')));
   // une ancienne partie ne perd rien : sous un bâtiment, la montagne (apparue en 0.9) redevient de la terre
-  for (const b of s.buildings) { if (!BUILDINGS[b.type]) continue; for (const [i, j] of footprint(b.type, b.dir).cells) { const k = (b.y + j) * W + b.x + i; if (isMountain(w.ground[k])) w.ground[k] = 1; } }
+  for (const b of s.buildings) { if (!BUILDINGS[b.type]) continue; for (const [i, j] of footprint(b.type, b.dir).cells) { const k = (b.y + j) * W + b.x + i; if (isMountain(w.ground.get(k))) w.ground.set(k, 1); } }
 }
 
 export function newState(seed: number, w: World): GameState {
@@ -99,10 +101,38 @@ export const hasAll = (stock: Cost, cost: Cost) => (Object.entries(cost) as [Ite
 export const pay = (stock: Cost, cost: Cost) => { for (const [k, v] of Object.entries(cost) as [ItemId, number][]) stock[k] = (stock[k] || 0) - v; };
 const entries = (c: Cost) => Object.entries(c) as [ItemId, number][];
 
+/**
+ * Cases découvertes : un tableau plein pour un monde fini ; pour le monde infini, des morceaux de 64 × 64 créés
+ * quand on découvre (une carte de 65 536 × 65 536 ne tiendrait pas en mémoire).
+ */
+export class SeenMap {
+  private flat: Uint8Array | null = W === INFINITE ? null : new Uint8Array(W * H);
+  private parts = new Map<number, Uint8Array>();
+  get(x: number, y: number) {
+    if (this.flat) return this.flat[y * W + x];
+    const c = this.parts.get((y >> 6) * 4096 + (x >> 6)); return c ? c[((y & 63) << 6) | (x & 63)] : 0;
+  }
+  set(x: number, y: number) {
+    if (this.flat) { this.flat[y * W + x] = 1; return; }
+    const k = (y >> 6) * 4096 + (x >> 6); let c = this.parts.get(k); if (!c) this.parts.set(k, c = new Uint8Array(4096));
+    c[((y & 63) << 6) | (x & 63)] = 1;
+  }
+  clear() { this.flat?.fill(0); this.parts.clear(); }
+  /** Un rectangle de la carte (brouillard, carte du monde). */
+  window(x0: number, y0: number, w: number, h: number) {
+    const out = new Uint8Array(w * h);
+    for (let j = 0; j < h; j++) { const y = y0 + j; if (y < 0 || y >= H) continue; for (let i = 0; i < w; i++) { const x = x0 + i; if (x >= 0 && x < W && this.get(x, y)) out[j * w + i] = 1; } }
+    return out;
+  }
+}
+
 export class Sim {
-  grid: (Building | undefined)[] = new Array(W * H);
+  /** Bâtiment de chaque case : un tableau pour un monde fini, une table pour le monde infini. */
+  private grid: (Building | undefined)[] | Map<number, Building> = W === INFINITE ? new Map() : new Array(W * H);
+  private gget(i: number) { return this.grid instanceof Map ? this.grid.get(i) : this.grid[i]; }
+  private gset(i: number, b: Building | undefined) { if (this.grid instanceof Map) { if (b) this.grid.set(i, b); else this.grid.delete(i); } else this.grid[i] = b; }
   byId = new Map<number, Building>();
-  seen = new Uint8Array(W * H);
+  seen = new SeenMap();
   private claimed = new Set<number>();
   private jobsDirty = true;
   private jobKeys: number[] = [];
@@ -117,7 +147,7 @@ export class Sim {
     this.init();
   }
   /** Recharge un état (après un rattrapage calculé dans un autre fil) : mêmes réglages qu'à la création. */
-  load(s: GameState) { this.s = s; this.seen.fill(0); this.claimed.clear(); this.heroPath = []; this.init(); }
+  load(s: GameState) { this.s = s; this.seen.clear(); this.claimed.clear(); this.heroPath = []; this.init(); }
   private init() {
     const s = this.s, w = this.w;
     this.reindex();
@@ -131,13 +161,13 @@ export class Sim {
   private gridUsed: number[] = [];
   reindex() {
     // la carte est grande : on n'efface que les cases occupées la dernière fois
-    for (const i of this.gridUsed) this.grid[i] = undefined;
+    for (const i of this.gridUsed) this.gset(i, undefined);
     this.gridUsed = []; this.byId.clear(); this.linkCache = null; this.capCache = -1;
     for (const b of this.s.buildings) this.byId.set(b.id, b);
     for (const b of this.s.buildings) {
       // un remplacement par une machine plus grande réserve déjà ses cases
       const t = b.job?.to && (BUILDINGS[b.job.to].size || 1) > (BUILDINGS[b.type].size || 1) ? b.job.to : b.type;
-      for (const [x, y] of this.tiles(t, b.x, b.y, b.dir)) { const i = y * W + x; this.grid[i] = b; this.gridUsed.push(i); }
+      for (const [x, y] of this.tiles(t, b.x, b.y, b.dir)) { const i = y * W + x; this.gset(i, b); this.gridUsed.push(i); }
     }
     this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true;
   }
@@ -145,7 +175,7 @@ export class Sim {
   tiles(type: BuildingId, x: number, y: number, dir = 0): [number, number][] {
     return footprint(type, dir).cells.map(([i, j]) => [x + i, y + j] as [number, number]);
   }
-  at(x: number, y: number) { return x < 0 || y < 0 || x >= W || y >= H ? undefined : this.grid[y * W + x]; }
+  at(x: number, y: number) { return x < 0 || y < 0 || x >= W || y >= H ? undefined : this.gget(y * W + x); }
   get camp() { return this.s.buildings.find(b => b.type === 'camp')!; }
   get stageDef() { return PROJECTS[this.s.project]?.stages[this.s.stage]; }
   get projectDone() { const p = PROJECTS[this.s.project]; return !p || this.s.stage >= p.stages.length; }
@@ -325,8 +355,9 @@ export class Sim {
   /** Territoire : autour du camp (rayon selon son niveau) dans la vallée, et toute région dont le col est dégagé. */
   inTerritory(x: number, y: number) {
     if (this.s.dev) return true; // mode développeur : tout le monde est territoire
+    if (this.w.kind === 'proc') return true; // monde procédural : on va où l'on veut (les bâtisseurs partent des maisons)
     // le couloir d'un col : on peut y aller dès que l'âge de la région est venu (pour atteindre l'éboulis)
-    const p = x >= 0 && y >= 0 && x < W && y < H ? this.w.pass[Math.floor(y) * W + Math.floor(x)] : 0;
+    const p = x >= 0 && y >= 0 && x < W && y < H ? this.w.pass.get(Math.floor(y) * W + Math.floor(x)) : 0;
     if (p && BIOMES[this.w.cols[p - 1].id].age <= this.s.project) return true;
     const r = this.regionOf(x, y);
     if (r) return this.colOpen(r);
@@ -334,7 +365,7 @@ export class Sim {
   }
 
   // ------------------------------------------------------------------------------------------ régions et cols
-  regionOf(x: number, y: number): BiomeId | null { if (x < 0 || y < 0 || x >= W || y >= H) return null; const r = this.w.region[Math.floor(y) * W + Math.floor(x)]; return r ? BIOME_ORDER[r - 1] : null; }
+  regionOf(x: number, y: number): BiomeId | null { if (x < 0 || y < 0 || x >= W || y >= H) return null; const r = this.w.region.get(Math.floor(y) * W + Math.floor(x)); return r ? BIOME_ORDER[r - 1] : null; }
   colOpen(id: BiomeId) { return !!this.s.cols?.includes(id); }
   /** L'éboulis (fermé) qui occupe la case, s'il y en a un. */
   gateAt(x: number, y: number): Col | null {
@@ -404,9 +435,9 @@ export class Sim {
   // ------------------------------------------------------------------------------------------ brouillard
   private paintSeen(cx: number, cy: number, r: number) {
     for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, cx + r); x++)
-      if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) this.seen[y * W + x] = 1;
+      if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) this.seen.set(x, y);
   }
-  isSeen(x: number, y: number) { return x >= 0 && y >= 0 && x < W && y < H && this.seen[y * W + x] === 1; }
+  isSeen(x: number, y: number) { return x >= 0 && y >= 0 && x < W && y < H && this.seen.get(x, y) === 1; }
   reveal(cx: number, cy: number, r: number) {
     this.s.reveal.push(Math.round(cx * 10) / 10, Math.round(cy * 10) / 10, r);
     this.paintSeen(cx, cy, r);
@@ -424,7 +455,7 @@ export class Sim {
     for (const [tx, ty] of this.tiles('ruine', p.x, p.y)) if (this.at(tx, ty)) return;
     const b: Building = { id: this.s.nextId++, type: 'ruine', x: p.x, y: p.y, dir: 1, level: 1, prog: 0, out: null, buf: {}, ruin: id };
     this.s.buildings.push(b); this.byId.set(b.id, b);
-    for (const [tx, ty] of this.tiles('ruine', p.x, p.y)) this.grid[ty * W + tx] = b;
+    for (const [tx, ty] of this.tiles('ruine', p.x, p.y)) this.gset(ty * W + tx, b);
   }
   /** Avancement (0 à 1) de la restauration d'une ruine. */
   ruinProgress(id: PlaceId) {
@@ -564,7 +595,7 @@ export class Sim {
     if (d.kind === 'extractor') this.recount(b);
     if (d.build > 0) b.job = { k: 'build', w: d.build, total: d.build };
     this.s.buildings.push(b); this.byId.set(b.id, b); this.invalidateCap();
-    for (const [tx, ty] of this.tiles(type, x, y, dir)) { const i = ty * W + tx; this.grid[i] = b; this.gridUsed.push(i); }
+    for (const [tx, ty] of this.tiles(type, x, y, dir)) { const i = ty * W + tx; this.gset(i, b); this.gridUsed.push(i); }
     this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true;
     return b;
   }
@@ -583,7 +614,7 @@ export class Sim {
   private removeNow(b: Building) {
     for (const [k, v] of entries(this.refundOf(b))) add(this.s.stock, k, v); // rendu même au-delà de la place : on ne perd jamais rien
     this.s.buildings = this.s.buildings.filter(x => x !== b); this.byId.delete(b.id);
-    for (const [tx, ty] of this.tiles(b.type, b.x, b.y, b.dir)) this.grid[ty * W + tx] = undefined;
+    for (const [tx, ty] of this.tiles(b.type, b.x, b.y, b.dir)) this.gset(ty * W + tx, undefined);
     this.claimed.delete(b.id); this.jobsDirty = true; this.invalidateCap();
   }
   canRemove(b: Building) { const k = BUILDINGS[b.type].kind; return b.type !== 'camp' && k !== 'site' && k !== 'ruin'; }
@@ -676,7 +707,7 @@ export class Sim {
   }
   private fell(i: number) {
     const x = i % W, y = Math.floor(i / W);
-    this.w.node[i] = 0; this.s.felled.push(i); this.s.cut = this.s.cut.filter(c => c.i !== i);
+    this.w.node.set(i, 0); this.s.felled.push(i); this.s.cut = this.s.cut.filter(c => c.i !== i);
     add(this.s.made, 'bois', CUT_WOOD); this.store('bois', CUT_WOOD);
     for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) { const b = this.at(x + k, y + j); if (b && BUILDINGS[b.type].radius) this.recount(b); }
     this.jobsDirty = true;
@@ -994,12 +1025,12 @@ export class Sim {
   private heroCost(x: number, y: number, deep: number) {
     if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
     if (!this.inTerritory(x, y) || this.gateAt(x, y)) return 0;
-    const g = this.w.ground[y * W + x];
+    const g = this.w.ground.get(y * W + x);
     if (isMountain(g)) return 0;
     if (g === 4) return deep ? 1 / deep : 0;
     return g === 3 ? 2 : 1;
   }
-  private astar?: { gS: Float32Array; from: Int32Array; mark: Uint32Array; closedM: Uint32Array; gen: number };
+  private astar?: { gS: Float32Array; from: Float64Array; mark: Uint32Array; closedM: Uint32Array; gen: number };
   private heroPath: [number, number][] = [];
   private heroGoal = -1;
   private heroRepath = 0;
@@ -1010,30 +1041,34 @@ export class Sim {
   private findPath(sx: number, sy: number, gx: number, gy: number, deep: number): [number, number][] {
     const start = sy * W + sx, goal = gy * W + gx;
     // tableaux gardés d'un appel à l'autre (la carte est grande) : une case n'est valide que si elle porte la marque de cet appel
-    const A = this.astar || (this.astar = { gS: new Float32Array(W * H), from: new Int32Array(W * H), mark: new Uint32Array(W * H), closedM: new Uint32Array(W * H), gen: 0 });
+    // la recherche se fait dans une fenêtre de 256 × 256 cases autour du chef (la carte peut être immense)
+    const A = this.astar || (this.astar = { gS: new Float32Array(AW * AW), from: new Float64Array(AW * AW), mark: new Uint32Array(AW * AW), closedM: new Uint32Array(AW * AW), gen: 0 });
     const gen = ++A.gen, gS = A.gS, from = A.from, mark = A.mark, closedM = A.closedM;
-    const G = (i: number) => mark[i] === gen ? gS[i] : Infinity;
+    const ox = sx - AW / 2, oy = sy - AW / 2;
+    const L = (i: number) => { const x = i % W - ox, y = Math.floor(i / W) - oy; return x < 0 || y < 0 || x >= AW || y >= AW ? -1 : y * AW + x; };
+    const G = (l: number) => mark[l] === gen ? gS[l] : Infinity;
     const heap: [number, number][] = []; // [f, i]
     const push = (f: number, i: number) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
     const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
-    const hfn = (i: number) => Math.hypot(i % W - gx, ((i / W) | 0) - gy);
-    gS[start] = 0; mark[start] = gen; from[start] = -1; push(hfn(start), start);
+    const hfn = (i: number) => Math.hypot(i % W - gx, Math.floor(i / W) - gy);
+    { const l = L(start); gS[l] = 0; mark[l] = gen; from[l] = -1; } push(hfn(start), start);
     let best = start, bestH = hfn(start), n = 0;
     while (heap.length && n++ < 6000) {
-      const [, i] = pop(); if (closedM[i] === gen) continue; closedM[i] = gen;
+      const [, i] = pop(), li = L(i); if (closedM[li] === gen) continue; closedM[li] = gen;
       if (i === goal) { best = i; break; }
       const hi = hfn(i); if (hi < bestH) { bestH = hi; best = i; }
-      const x = i % W, y = (i / W) | 0;
+      const x = i % W, y = Math.floor(i / W);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
         const nx = x + dx, ny = y + dy, c = this.heroCost(nx, ny, deep); if (!c) continue;
         if (dx && dy && (!this.heroCost(x + dx, y, deep) || !this.heroCost(x, y + dy, deep))) continue; // pas de coin coupé
-        const j = ny * W + nx, g2 = gS[i] + c * (dx && dy ? 1.414 : 1);
-        if (g2 < G(j)) { gS[j] = g2; mark[j] = gen; from[j] = i; push(g2 + hfn(j), j); }
+        const j = ny * W + nx, lj = L(j); if (lj < 0) continue;
+        const g2 = gS[li] + c * (dx && dy ? 1.414 : 1);
+        if (g2 < G(lj)) { gS[lj] = g2; mark[lj] = gen; from[lj] = i; push(g2 + hfn(j), j); }
       }
     }
     const out: [number, number][] = [];
-    for (let i = best; i !== -1 && i !== start; i = from[i]) out.push([i % W + 0.5, ((i / W) | 0) + 0.5]);
+    for (let i = best; i !== -1 && i !== start; i = from[L(i)]) out.push([i % W + 0.5, Math.floor(i / W) + 0.5]);
     return out.reverse();
   }
   /** Le chef suit la vue en contournant les obstacles, et découvre la carte autour de lui. */

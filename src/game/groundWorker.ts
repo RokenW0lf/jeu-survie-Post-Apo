@@ -1,13 +1,24 @@
 // Peintre du sol en tâche de fond : le jeu reste fluide pendant que la carte se dessine.
 import { paintGround } from './art';
-import { H, nodeAt, richAt, setWorldSize, W, World } from './world';
+import { ChunkSrc, generateProc } from './procgen';
+import { FlatGrid, H, nodeAt, richAt, setWorldSize, W, World } from './world';
 
-let w: World | null = null;
+let w: (World & { src?: ChunkSrc }) | null = null;
 self.onmessage = (e: MessageEvent) => {
-  if (e.data.world) { w = e.data.world; setWorldSize(e.data.size); return; }
-  if (e.data.hidden && w) { w.hidden = e.data.hidden; return; }
+  const m = e.data;
+  if (m.world) {
+    setWorldSize(m.size);
+    const o = m.world;
+    // monde infini : ce fil recalcule lui-même les morceaux (même graine, même résultat)
+    if (o.infinite) w = generateProc(o.seed);
+    else w = { ...o, ground: new FlatGrid(o.ground), node: new FlatGrid(o.node), rich: new FlatGrid(o.rich) };
+    w!.hidden = o.hidden;
+    return;
+  }
+  if (m.hidden && w) { w.hidden = m.hidden; return; }
   if (!w) return;
-  const wo = w, [cx, cy, n] = e.data.chunk as number[];
-  const im = paintGround((x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 7 : wo.ground[y * W + x], cx * n, cy * n, n, wo.seed, (x, y) => nodeAt(wo, x, y), (x, y) => richAt(wo, x, y));
-  (self as unknown as Worker).postMessage({ cx, cy, size: im.width, buf: im.data.buffer, gen: e.data.gen }, [im.data.buffer]);
+  const wo = w, [cx, cy, n] = m.chunk as number[];
+  if (m.mods && wo.src) wo.src.applyMods(m.mods); // arbres abattus, etc.
+  const im = paintGround((x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 7 : wo.ground.get(y * W + x), cx * n, cy * n, n, wo.seed, (x, y) => nodeAt(wo, x, y), (x, y) => richAt(wo, x, y));
+  (self as unknown as Worker).postMessage({ cx, cy, size: im.width, buf: im.data.buffer, gen: m.gen }, [im.data.buffer]);
 };

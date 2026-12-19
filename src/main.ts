@@ -8,38 +8,51 @@ import { exportSave, importSave, load, save, wipe } from './game/save';
 import { sfx } from './game/sfx';
 import { applyWorldChanges, Building, GameState, newState, Sim } from './game/sim';
 import { catchUpAsync, Report } from './game/offline';
-import { BiomeId, generate, setWorldSize, WORLD_SIZES, WorldSize } from './game/world';
+import { BiomeId, generate, setWorldSize, WORLD_SIZES, WorldKind, WorldSize } from './game/world';
 import { Ui } from './ui/ui';
 
-/** Nouvelle partie : choix de la taille du monde (chaque monde est tiré au hasard). */
-function pickSize(): Promise<number> {
+/** Nouvelle partie : sorte de monde et taille (chaque monde est tiré au hasard). */
+function pickWorld(): Promise<{ kind: WorldKind; size: number }> {
   return new Promise(res => {
     const ld = document.getElementById('loading'); if (ld) ld.style.display = 'none';
     const el = document.createElement('div'); el.id = 'newgame';
-    const opts: [WorldSize, string, string][] = [
-      ['petit', 'Petit', 'Les régions sont proches : parties plus courtes.'],
-      ['moyen', 'Moyen', 'L\'équilibre : de longs sentiers vers les régions.'],
-      ['grand', 'Grand', 'Des régions immenses, loin du camp : pour bâtir en grand.'],
+    let kind: WorldKind = 'proc';
+    const kinds: [WorldKind, string, string][] = [
+      ['proc', 'Procédural', 'Un vrai monde ouvert : tu nais dans le pays de départ, les biomes se mêlent tout autour, de plus en plus rudes au loin. Aucune barrière : montagnes percées de passages, lacs, rivières à gué.'],
+      ['cercle', 'Vallée fermée', 'Ta vallée est entourée de montagnes ; six régions attendent derrière des cols bouchés par des éboulis, qui s\'ouvrent au fil des âges.'],
     ];
-    el.innerHTML = `<div class="ngbox"><h1>FORGE DES ÂGES</h1><p>Nouvelle partie : chaque monde est tiré au hasard. Quelle taille ?</p>
-      <div class="ngopts">${opts.map(([k, n, d]) => `<button data-s="${k}"><b>${n}</b><small>${WORLD_SIZES[k]} × ${WORLD_SIZES[k]} cases</small><span>${d}</span></button>`).join('')}
-      <button disabled><b>Infini</b><small>bientôt</small><span>Un monde qui s'étend sans fin au fil de l'exploration.</span></button></div></div>`;
-    document.body.appendChild(el);
-    el.querySelectorAll<HTMLButtonElement>('button[data-s]').forEach(b => b.onclick = () => {
-      el.remove(); if (ld) { ld.style.display = ''; const e = document.getElementById('lerr'); if (e) e.textContent = ''; const r = document.getElementById('lreset'); if (r) r.style.display = 'none'; }
-      res(WORLD_SIZES[b.dataset.s as WorldSize]);
-    });
+    const sizes: [WorldSize, string, string][] = [
+      ['petit', 'Petit', 'Tout est proche : parties plus courtes.'],
+      ['moyen', 'Moyen', 'L\'équilibre : de longs sentiers.'],
+      ['grand', 'Grand', 'Des distances immenses : pour bâtir en grand.'],
+      ['infini', 'Infini', 'Le monde s\'étend sans fin, généré au fil de l\'exploration.'],
+    ];
+    const render = () => {
+      el.innerHTML = `<div class="ngbox"><h1>FORGE DES ÂGES</h1><p>Nouvelle partie : chaque monde est tiré au hasard.</p>
+        <div class="ngkinds">${kinds.map(([k, n, d]) => `<button data-k="${k}" class="${k === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>
+        <p class="ngq">Quelle taille ?</p>
+        <div class="ngopts">${sizes.map(([k, n, d]) => { const off = k === 'infini' && kind === 'cercle'; return `<button data-s="${k}" ${off ? 'disabled' : ''}><b>${n}</b><small>${k === 'infini' ? (off ? 'monde procédural seulement' : 'sans bord') : `${WORLD_SIZES[k]} × ${WORLD_SIZES[k]} cases`}</small><span>${d}</span></button>`; }).join('')}</div></div>`;
+      el.querySelectorAll<HTMLButtonElement>('button[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k as WorldKind; render(); });
+      el.querySelectorAll<HTMLButtonElement>('button[data-s]').forEach(b => b.onclick = () => {
+        el.remove(); if (ld) { ld.style.display = ''; const e = document.getElementById('lerr'); if (e) e.textContent = ''; const r = document.getElementById('lreset'); if (r) r.style.display = 'none'; }
+        res({ kind, size: WORLD_SIZES[b.dataset.s as WorldSize] });
+      });
+    };
+    render(); document.body.appendChild(el);
   });
 }
 let state: GameState | null = load();
 const fresh = !state;
 if (!state) {
-  const q = new URLSearchParams(location.search).get('taille') as WorldSize | null; // ?taille=petit|moyen|grand : pas de question
-  const size = q && WORLD_SIZES[q] ? WORLD_SIZES[q] : await pickSize(); setWorldSize(size);
-  const seed = Math.floor(Math.random() * 1e9); state = newState(seed, generate(seed)); state.size = size;
+  // ?taille=petit|moyen|grand|infini&monde=proc|cercle : pas de question (tests, liens)
+  const q = new URLSearchParams(location.search), qs = q.get('taille') as WorldSize | null, qk = q.get('monde') as WorldKind | null;
+  const pick = qs && WORLD_SIZES[qs] ? { size: WORLD_SIZES[qs], kind: qk === 'proc' ? 'proc' as WorldKind : 'cercle' as WorldKind } : await pickWorld();
+  setWorldSize(pick.size);
+  const seed = Math.floor(Math.random() * 1e9), w0 = generate(seed, pick.kind);
+  state = newState(seed, w0); state.size = pick.size; state.worldKind = pick.kind;
 } else setWorldSize(state.size || 576);
 const T0 = performance.now();
-const world = generate(state.seed);
+const world = generate(state.seed, state.worldKind || 'cercle');
 if (state.hints.migrated02 && !state.hints.migrated02done) { // ancienne carte : le camp prend sa place sur la nouvelle
   const c = state.buildings.find(b => b.type === 'camp'); if (c) { c.x = world.camp.x; c.y = world.camp.y; }
   state.hints.migrated02done = true;
@@ -103,7 +116,7 @@ function onReady() {
   else if (fresh) ui.modal(`<h2>Forge des Âges</h2><p>Ton clan vient de s'installer. Ramasse à la main, puis fais construire des huttes qui travaillent pour toi, relie-les au camp par des sentiers, découvre le savoir et explore la carte.</p><p><b>Premier grand projet : le Feu sacré.</b></p><p class="muted">Ton usine continue de produire quand tu ne joues pas.</p>`, [['Commencer', () => {}, true]]);
 }
 // le sol déjà peint autour du camp est relu avant d'ouvrir la scène (instantané) ; le reste se lit en jouant
-setGroundSig(world.hidden.join(','));
+setGroundSig(`${world.kind}${state.size || 576}:${world.hidden.join(',')}`);
 const camp0 = state.buildings.find(b => b.type === 'camp') || world.camp, around: [number, number][] = [];
 for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) around.push([Math.floor(camp0.x / 32) + i, Math.floor(camp0.y / 32) + j]);
 preloadGround(state.seed, around).finally(() => {

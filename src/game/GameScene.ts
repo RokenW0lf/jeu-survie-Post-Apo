@@ -7,7 +7,9 @@ import { BUILDINGS, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, P
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
 import { setFire, sfx, startAmbience } from './sfx';
 import { Building, Dir, DX, DY, Job, PlanItem, Sim } from './sim';
-import { BiomeId, H, nodeAt, richAt, TILE, W, World } from './world';
+import { BiomeId, FlatGrid, H, nodeAt, richAt, TILE, W, World } from './world';
+import type { ChunkSrc } from './procgen';
+import { drawFog as drawFogTo, FogCache } from './fogDraw';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const FOG_SCALE = 2;
@@ -103,7 +105,8 @@ export class GameScene extends Phaser.Scene {
     sim.onTech = id => { sfx.upgrade(); this.host.tech(id); this.host.changed(); };
     // grille de construction (visible seulement en construction)
     { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d')!; g.fillStyle = 'rgba(255,240,200,0.10)'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16); this.textures.addCanvas('grid', c); }
-    this.grid = this.add.tileSprite(0, 0, W * TILE, H * TILE, 'grid').setOrigin(0).setDepth(1).setVisible(false);
+    // quadrillage de construction : un carré de 160 × 160 cases qui suit la vue (la carte peut être immense)
+    this.grid = this.add.tileSprite(0, 0, 160 * TILE, 160 * TILE, 'grid').setOrigin(0).setDepth(1).setVisible(false);
     this.textures.addCanvas('dot', (() => { const c = document.createElement('canvas'); c.width = c.height = 2; const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, 2, 2); return c; })());
     this.dust = this.add.particles(0, 0, 'dot', { speed: { min: 8, max: 26 }, angle: { min: 200, max: 340 }, lifespan: 500, gravityY: 40, scale: { start: 1, end: 0.3 }, alpha: { start: 0.9, end: 0 }, emitting: false }).setDepth(30);
     this.selG = this.add.graphics().setDepth(1400);
@@ -121,7 +124,9 @@ export class GameScene extends Phaser.Scene {
     // villageois qui vivent autour du camp
     for (let k = 0; k < 4; k++) this.walkers.push(this.newWalker(k % 2 ? 'villageoise' : 'villageois', k));
     // brouillard : une petite image (1 pixel par tuile) étirée et lissée
-    this.fogCanvas = document.createElement('canvas'); this.fogCanvas.width = W * FOG_SCALE; this.fogCanvas.height = H * FOG_SCALE;
+    // (monde infini : le brouillard ne couvre qu'une fenêtre de 384 × 384 cases autour de la vue, qui suit la caméra)
+    this.FW = Math.min(W, 384);
+    this.fogCanvas = document.createElement('canvas'); this.fogCanvas.width = this.FW * FOG_SCALE; this.fogCanvas.height = this.FW * FOG_SCALE;
     this.textures.addCanvas('fog', this.fogCanvas); this.textures.get('fog').setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.fog = this.add.image(0, 0, 'fog').setOrigin(0).setScale(TILE / FOG_SCALE).setDepth(1500);
     // caméra
@@ -140,7 +145,7 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------------------------------ sol
   /** Fils de peinture du sol : autant que l'appareil a de cœurs libres (1 à 3) ; aucun = peinture sur place. */
   private workers: { w: Worker; busy: boolean }[] = [];
-  /** Morceaux de sol affichés (clé cy·1000+cx), avec la « génération » du dessin (elle change quand des gisements apparaissent). */
+  /** Morceaux de sol affichés (clé cy·4096+cx), avec la « génération » du dessin (elle change quand des gisements apparaissent). */
   private chunks = new Map<number, { img: Phaser.GameObjects.Image; key: string; gen: number }>();
   private chunkWait = new Set<number>();   // en cours de lecture dans le cache ou de peinture
   private paintQ: number[] = [];
@@ -155,13 +160,14 @@ export class GameScene extends Phaser.Scene {
    */
   private setupGround() {
     const cores = navigator.hardwareConcurrency || 2, n = Math.max(1, Math.min(3, cores - 2));
-    const w = this.world, world = { seed: w.seed, ground: w.ground, node: w.node, rich: w.rich, camp: w.camp, places: w.places, hidden: w.hidden };
+    const w = this.world, raw = (g: unknown) => (g as FlatGrid).a;
+    const world = w.infinite ? { infinite: true, seed: w.seed, hidden: w.hidden } : { seed: w.seed, kind: w.kind, ground: raw(w.ground), node: raw(w.node), rich: raw(w.rich), camp: w.camp, places: w.places, hidden: w.hidden };
     for (let k = 0; k < n; k++) try {
       const wk = new Worker(new URL('./groundWorker.ts', import.meta.url), { type: 'module' }), slot = { w: wk, busy: false };
       wk.postMessage({ size: W, world });
       wk.onmessage = (e: MessageEvent) => {
         const { cx, cy, size, buf, gen } = e.data, im = new ImageData(new Uint8ClampedArray(buf), size, size);
-        slot.busy = false; this.chunkWait.delete(cy * 1000 + cx);
+        slot.busy = false; this.chunkWait.delete(cy * 4096 + cx);
         if (gen === this.groundGen) { this.addChunk(cx, cy, im, true); putChunk(this.world.seed, cx, cy, im); }
         this.nextChunk();
       };
@@ -171,8 +177,7 @@ export class GameScene extends Phaser.Scene {
   }
   /** Morceaux voulus autour de la caméra (vue + marge), seulement s'ils ont une case découverte. */
   private chunkSeen(cx: number, cy: number) {
-    const seen = this.sim.seen;
-    for (let y = cy * CH; y < (cy + 1) * CH; y += 2) for (let x = cx * CH; x < (cx + 1) * CH; x += 2) if (seen[y * W + x]) return true;
+    for (let y = cy * CH; y < (cy + 1) * CH; y += 2) for (let x = cx * CH; x < (cx + 1) * CH; x += 2) if (this.sim.isSeen(x, y)) return true;
     return false;
   }
   streamGround(first = false) {
@@ -186,7 +191,7 @@ export class GameScene extends Phaser.Scene {
     const y0 = Math.max(0, Math.floor((my - vh / 2) / P - 0.5)), y1 = Math.min(NC - 1, Math.floor((my + vh / 2) / P + 0.5));
     const want: number[] = [];
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
-      const k = cy * 1000 + cx, c = this.chunks.get(k);
+      const k = cy * 4096 + cx, c = this.chunks.get(k);
       if ((c && c.gen === this.groundGen) || this.chunkWait.has(k) || !this.chunkSeen(cx, cy)) continue;
       const cached = getChunk(this.world.seed, cx, cy);
       if (cached) { this.addChunk(cx, cy, cached, false); continue; }
@@ -196,7 +201,7 @@ export class GameScene extends Phaser.Scene {
     }
     // lecture du cache, puis peinture si absent
     for (const k of want) {
-      this.chunkWait.add(k); const cx = k % 1000, cy = Math.floor(k / 1000), gen = this.groundGen;
+      this.chunkWait.add(k); const cx = k % 4096, cy = Math.floor(k / 4096), gen = this.groundGen;
       fetchChunk(this.world.seed, cx, cy).then(bmp => {
         if (gen !== this.groundGen) { this.chunkWait.delete(k); return; }
         if (bmp) { this.chunkWait.delete(k); this.addChunk(cx, cy, bmp, true); return; }
@@ -205,34 +210,36 @@ export class GameScene extends Phaser.Scene {
     }
     // on oublie ce qui est loin (3 morceaux au-delà de la vue)
     for (const [k, c] of this.chunks) {
-      const cx = k % 1000, cy = Math.floor(k / 1000);
+      const cx = k % 4096, cy = Math.floor(k / 4096);
       if (cx < x0 - 3 || cx > x1 + 3 || cy < y0 - 3 || cy > y1 + 3) { c.img.destroy(); this.textures.remove(c.key); this.chunks.delete(k); }
     }
     // la file de peinture : les plus proches de la caméra d'abord, et seulement ce qui est encore utile
-    this.paintQ = this.paintQ.filter(k => { const cx = k % 1000, cy = Math.floor(k / 1000), keep = cx >= x0 - 1 && cx <= x1 + 1 && cy >= y0 - 1 && cy <= y1 + 1; if (!keep) this.chunkWait.delete(k); return keep; });
-    const d = (k: number) => Math.hypot(k % 1000 + 0.5 - ccx, Math.floor(k / 1000) + 0.5 - ccy);
+    this.paintQ = this.paintQ.filter(k => { const cx = k % 4096, cy = Math.floor(k / 4096), keep = cx >= x0 - 1 && cx <= x1 + 1 && cy >= y0 - 1 && cy <= y1 + 1; if (!keep) this.chunkWait.delete(k); return keep; });
+    const d = (k: number) => Math.hypot(k % 4096 + 0.5 - ccx, Math.floor(k / 4096) + 0.5 - ccy);
     this.paintQ.sort((p, q) => d(q) - d(p)); // le plus proche en dernier (pop)
   }
   /** Des gisements cachés viennent d'apparaître : le sol est repeint (l'ancien reste affiché en attendant). */
   refreshGround() {
-    this.groundGen++; setGroundSig(this.world.hidden.join(','));
+    this.groundGen++; setGroundSig(`${this.world.kind}${W}:${this.world.hidden.join(',')}`);
     for (const o of this.workers) o.w.postMessage({ hidden: this.world.hidden });
     for (const k of [...this.chunkWait]) this.chunkWait.delete(k);
     this.paintQ = []; this.streamGround(false); this.lastGround = 0;
   }
   private paintLocal(cx: number, cy: number) {
     const w = this.world;
-    return paintGround((x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 7 : w.ground[y * W + x], cx * CH, cy * CH, CH, w.seed, (x, y) => nodeAt(w, x, y), (x, y) => richAt(w, x, y));
+    return paintGround((x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 7 : w.ground.get(y * W + x), cx * CH, cy * CH, CH, w.seed, (x, y) => nodeAt(w, x, y), (x, y) => richAt(w, x, y));
   }
   private nextChunk() {
     for (const o of this.workers) {
       if (o.busy) continue;
       const k = this.paintQ.pop(); if (k === undefined) return;
-      o.busy = true; o.w.postMessage({ chunk: [k % 1000, Math.floor(k / 1000), CH], gen: this.groundGen });
+      o.busy = true;
+      const cx = k % 4096, cy = Math.floor(k / 4096), src = (this.world as { src?: ChunkSrc }).src;
+      o.w.postMessage({ chunk: [cx, cy, CH], gen: this.groundGen, mods: src ? src.modsAround(cx >> 1, cy >> 1, 1) : undefined });
     }
   }
   private addChunk(cx: number, cy: number, im: ImageData | CanvasImageSource, fade: boolean) {
-    const k = cy * 1000 + cx, old = this.chunks.get(k);
+    const k = cy * 4096 + cx, old = this.chunks.get(k);
     const c = document.createElement('canvas'); c.width = c.height = CH * TILE + 1;
     const g = c.getContext('2d')!;
     if (im instanceof ImageData) g.putImageData(im, 0, 0); else { g.drawImage(im, 0, 0); if ('close' in im) (im as ImageBitmap).close(); }
@@ -278,18 +285,18 @@ export class GameScene extends Phaser.Scene {
     const x0 = Math.max(0, Math.floor((v.x - 32) / TILE / TCH)), x1 = Math.min(W / TCH - 1, Math.floor((v.right + 32) / TILE / TCH));
     const y0 = Math.max(0, Math.floor((v.y - 32) / TILE / TCH)), y1 = Math.min(H / TCH - 1, Math.floor((v.bottom + 64) / TILE / TCH));
     const want = new Set<number>();
-    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) want.add(cy * 1000 + cx);
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) want.add(cy * 4096 + cx);
     for (const k of this.treeChunks) if (!want.has(k)) { // morceau sorti de la vue : ses arbres retournent dans la réserve
-      const cx = k % 1000, cy = Math.floor(k / 1000);
+      const cx = k % 4096, cy = Math.floor(k / 4096);
       for (let y = cy * TCH; y < (cy + 1) * TCH; y++) for (let x = cx * TCH; x < (cx + 1) * TCH; x++) {
         const img = this.trees.get(y * W + x); if (img) { img.setVisible(false).clearTint(); this.treePool.push(img); this.trees.delete(y * W + x); }
       }
       this.treeChunks.delete(k);
     }
     for (const k of want) if (!this.treeChunks.has(k)) {
-      const cx = k % 1000, cy = Math.floor(k / 1000);
+      const cx = k % 4096, cy = Math.floor(k / 4096);
       for (let y = cy * TCH; y < (cy + 1) * TCH; y++) for (let x = cx * TCH; x < (cx + 1) * TCH; x++) {
-        if (w.node[y * W + x] !== 1) continue;
+        if (w.node.get(y * W + x) !== 1) continue;
         const v2 = Math.floor((x * 7 + y * 13 + (x >> 2) * 5) % 6), key = this.tex(`n:arbre:${v2}`, () => nodeSprite('arbre', v2));
         const img = (this.treePool.pop() || this.add.image(0, 0, key)).setTexture(key).setVisible(true)
           .setPosition(x * TILE + 8 + (((x * 31 + y * 17) % 5) - 2), y * TILE + 16).setOrigin(0.5, 37 / 40).setDepth(10 + (y + 1) * TILE / 10000);
@@ -308,45 +315,46 @@ export class GameScene extends Phaser.Scene {
   private fogWorker?: Worker | null;
   private fogBusy = false; private fogAgain = false;
   /** Le brouillard est dessiné dans un autre fil quand le navigateur le permet (sinon ici, comme avant). */
+  private FW = 384; private fogX = 0; private fogY = 0; private fogCache: FogCache = {};
+  /** La fenêtre du brouillard se recentre quand la vue s'approche de son bord. */
+  private fogFollow() {
+    if (this.FW >= W) return;
+    const cam = this.cameras.main, cx = cam.midPoint.x / TILE, cy = cam.midPoint.y / TILE, F = this.FW;
+    if (Math.abs(cx - (this.fogX + F / 2)) > F / 4 || Math.abs(cy - (this.fogY + F / 2)) > F / 4 || !this.fogInit) {
+      this.fogInit = true; this.fogX = Math.round(cx - F / 2); this.fogY = Math.round(cy - F / 2); this.fogDirty = true; this.fogAt = 0;
+    }
+  }
+  private fogInit = false;
+  private showFog(src: CanvasImageSource, ox: number, oy: number) {
+    const g = this.fogCanvas.getContext('2d')!; g.clearRect(0, 0, this.fogCanvas.width, this.fogCanvas.height); g.drawImage(src, 0, 0);
+    (this.textures.get('fog') as Phaser.Textures.CanvasTexture).refresh();
+    this.fog.setPosition(ox * TILE, oy * TILE);
+  }
+  /** Le brouillard est dessiné dans un autre fil quand le navigateur le permet (sinon ici). */
   private drawFog() {
     this.fogDirty = false;
     if (this.fogWorker === undefined) {
       this.fogWorker = null;
       if (typeof OffscreenCanvas !== 'undefined') try {
         const w = new Worker(new URL('./fogWorker.ts', import.meta.url), { type: 'module' });
-        w.onmessage = (e: MessageEvent<ImageBitmap>) => {
+        w.onmessage = (e: MessageEvent<{ bmp: ImageBitmap; ox: number; oy: number }>) => {
           this.fogBusy = false;
-          const g = this.fogCanvas.getContext('2d')!; g.clearRect(0, 0, this.fogCanvas.width, this.fogCanvas.height); g.drawImage(e.data, 0, 0); e.data.close();
-          (this.textures.get('fog') as Phaser.Textures.CanvasTexture).refresh();
+          this.showFog(e.data.bmp, e.data.ox, e.data.oy); e.data.bmp.close();
           if (this.fogAgain) { this.fogAgain = false; this.drawFog(); }
         };
         w.onerror = () => { w.terminate(); this.fogWorker = null; this.fogBusy = false; this.drawFog(); };
         this.fogWorker = w;
       } catch { this.fogWorker = null; }
     }
+    const F = this.FW, ox = F >= W ? 0 : this.fogX, oy = F >= W ? 0 : this.fogY, seen = this.sim.seen.window(ox, oy, F, F);
     if (this.fogWorker) {
       if (this.fogBusy) { this.fogAgain = true; return; }
-      this.fogBusy = true; this.fogWorker.postMessage({ seen: this.sim.seen.slice(), w: W, h: H, s: FOG_SCALE });
+      this.fogBusy = true; this.fogWorker.postMessage({ seen, w: F, h: F, s: FOG_SCALE, ox, oy }, [seen.buffer]);
       return;
     }
-    if (!this.fogSmall) { this.fogSmall = document.createElement('canvas'); this.fogSmall.width = W; this.fogSmall.height = H; }
-    const sg = this.fogSmall.getContext('2d')!, im = sg.createImageData(W, H), d = im.data, seen = this.sim.seen;
-    for (let i = 0; i < W * H; i++) { const o = i * 4; d[o] = 20; d[o + 1] = 23; d[o + 2] = 28; d[o + 3] = seen[i] ? 0 : 255; }
-    sg.putImageData(im, 0, 0);
-    const g = this.fogCanvas.getContext('2d')!, S = FOG_SCALE;
-    g.clearRect(0, 0, W * S, H * S);
-    g.imageSmoothingEnabled = true;
-    g.filter = `blur(${S * 0.9}px)`;
-    g.drawImage(this.fogSmall, 0, 0, W * S, H * S);
-    g.filter = 'none';
-    // nuages : quelques taches plus claires pour que l'inconnu ne soit pas un aplat (dessinées une seule fois)
-    if (!this.clouds) {
-      this.clouds = document.createElement('canvas'); this.clouds.width = W * S; this.clouds.height = H * S; const cg = this.clouds.getContext('2d')!;
-      for (let k = 0; k < 1200; k++) { const x = hash01(k, 1) * W * S, y = hash01(k, 2) * H * S, r = (6 + hash01(k, 3) * 14) * S; const gr = cg.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(60,66,74,0.35)'); gr.addColorStop(1, 'rgba(60,66,74,0)'); cg.fillStyle = gr; cg.fillRect(x - r, y - r, r * 2, r * 2); }
-    }
-    g.globalCompositeOperation = 'source-atop'; g.drawImage(this.clouds, 0, 0);
-    g.globalCompositeOperation = 'source-over';
-    (this.textures.get('fog') as Phaser.Textures.CanvasTexture).refresh();
+    const tmp = document.createElement('canvas'); tmp.width = tmp.height = F * FOG_SCALE;
+    drawFogTo(tmp, (a, b) => { const c = document.createElement('canvas'); c.width = a; c.height = b; return c; }, this.fogCache, seen, F, F, FOG_SCALE, ox, oy);
+    this.showFog(tmp, ox, oy);
   }
 
   // ------------------------------------------------------------------------------------------ bâtiments
@@ -637,6 +645,7 @@ export class GameScene extends Phaser.Scene {
   private terrG?: Phaser.GameObjects.Graphics;
   private terrR = -1;
   drawTerritory() {
+    if (this.world.kind === 'proc' || this.sim.s.dev) { this.terrG?.clear(); this.terrR = -1; return; } // pas de frontière
     const r = this.sim.territory(); if (r === this.terrR) return; this.terrR = r;
     if (!this.terrG) this.terrG = this.add.graphics().setDepth(1.5);
     const g = this.terrG, [cx, cy] = this.sim.campCenter(); g.clear();
@@ -651,7 +660,7 @@ export class GameScene extends Phaser.Scene {
   private prevMade = new Map<ItemId, number>();
   private lastSlow = 0;
   update(_t: number, dtMs: number) {
-    if (!this.workers.length && this.paintQ.length) { const k = this.paintQ.pop()!, cx = k % 1000, cy = Math.floor(k / 1000); this.chunkWait.delete(k); const im = this.paintLocal(cx, cy); this.addChunk(cx, cy, im, true); putChunk(this.world.seed, cx, cy, im); }
+    if (!this.workers.length && this.paintQ.length) { const k = this.paintQ.pop()!, cx = k % 4096, cy = Math.floor(k / 4096); this.chunkWait.delete(k); const im = this.paintLocal(cx, cy); this.addChunk(cx, cy, im, true); putChunk(this.world.seed, cx, cy, im); }
     this.streamGround();
     const dt = Math.min(0.25, dtMs / 1000), s = this.sim.s, sim = this.sim;
     if (this.keys.size) { // la vue se déplace au clavier, dans tous les modes
@@ -695,6 +704,8 @@ export class GameScene extends Phaser.Scene {
     if (this.time.now - this.lastSlow > 120) { this.lastSlow = this.time.now; this.drawStatus(); if (this.plan.length) this.drawPlan(); }
     this.drawJobs();
     this.streamTrees();
+    this.fogFollow();
+    if (this.grid?.visible) { const c = this.cameras.main.midPoint; this.grid.setPosition((Math.floor(c.x / TILE) - 80) * TILE, (Math.floor(c.y / TILE) - 80) * TILE); }
     if (this.fogDirty && this.time.now - this.fogAt > 350) { this.fogAt = this.time.now; this.drawFog(); }
     if (this.flame) this.flame.frequency = s.stage >= 2 || sim.projectDone ? 60 : 900;
     { const c = sim.camp, cam = this.cameras.main, d = Math.hypot(cam.midPoint.x - (c.x + 1.5) * TILE, cam.midPoint.y - (c.y + 1.5) * TILE) / TILE;
@@ -756,7 +767,7 @@ export class GameScene extends Phaser.Scene {
       const n = footprint(b.type, b.dir).w, f = 1 - b.job.w / b.job.total;
       bar(b.x * TILE + n * 8, this.isPath(b) ? b.y * TILE + 2 : b.y * TILE - 12, f, b.job.k === 'del' ? 0xf06c5c : 0xf2b84b);
     }
-    for (const c of this.sim.s.cut) { const x = c.i % W, y = (c.i / W) | 0; if (c.w < 2.5) bar(x * TILE + 8, y * TILE - 22, 1 - c.w / 2.5, 0xf06c5c); }
+    for (const c of this.sim.s.cut) { const x = c.i % W, y = Math.floor(c.i / W); if (c.w < 2.5) bar(x * TILE + 8, y * TILE - 22, 1 - c.w / 2.5, 0xf06c5c); }
   }
   private drawSelection() {
     const g = this.selG; g.clear();
@@ -766,7 +777,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.mode.kind === 'remove') {
       for (const id of this.remSel.b) { const b = this.sim.byId.get(id); if (!b) continue; for (const [x, y] of this.sim.tiles(b.type, b.x, b.y, b.dir)) g.fillStyle(0xf06c5c, 0.25).fillRect(x * TILE, y * TILE, TILE, TILE); }
-      for (const i of this.remSel.t) g.fillStyle(0xf06c5c, 0.25).fillRect((i % W) * TILE, ((i / W) | 0) * TILE, TILE, TILE);
+      for (const i of this.remSel.t) g.fillStyle(0xf06c5c, 0.25).fillRect((i % W) * TILE, Math.floor(i / W) * TILE, TILE, TILE);
       if (this.remRect) {
         const r = this.remRect, x0 = Math.min(r.x0, r.x1), y0 = Math.min(r.y0, r.y1), x1 = Math.max(r.x0, r.x1), y1 = Math.max(r.y0, r.y1);
         g.fillStyle(0xf06c5c, 0.12).fillRect(x0 * TILE, y0 * TILE, (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE);
@@ -799,7 +810,7 @@ export class GameScene extends Phaser.Scene {
   confirmRemove() {
     let n = 0;
     for (const id of this.remSel.b) { const b = this.sim.byId.get(id); if (b) { this.sim.markRemove(b); n++; } }
-    for (const i of this.remSel.t) { if (this.sim.markCut(i % W, (i / W) | 0)) n++; }
+    for (const i of this.remSel.t) { if (this.sim.markCut(i % W, Math.floor(i / W))) n++; }
     const trees = [...this.remSel.t];
     this.remSel.b.clear(); this.remSel.t.clear();
     for (const i of trees) this.tintTree(i);
@@ -810,7 +821,7 @@ export class GameScene extends Phaser.Scene {
   keepRemove() {
     for (const id of this.remSel.b) { const b = this.sim.byId.get(id); if (b) this.sim.unmarkRemove(b); }
     const trees = [...this.remSel.t];
-    for (const i of trees) this.sim.unmarkCut(i % W, (i / W) | 0);
+    for (const i of trees) this.sim.unmarkCut(i % W, Math.floor(i / W));
     this.remSel.b.clear(); this.remSel.t.clear();
     for (const i of trees) this.tintTree(i);
     this.syncBuildings(); this.host.removeSel(0); this.host.changed();
