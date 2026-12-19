@@ -17,7 +17,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Sortie du camp : sortir une ressource choisie des réserves pour alimenter les ateliers
 - [ ] Passerelles plus longues / souterrains (âges suivants), sortie du camp plus rapide
 - [x] Panneau Production (par minute), pastilles sur les bâtiments à l'arrêt (sortie pleine / il manque quelque chose)
-- [x] Annuler la dernière action (1.9) ; [ ] copier-coller de groupes de bâtiments
+- [x] Annuler la dernière action (1.9) ; copier-coller de groupes de bâtiments (1.9.1)
 
 ## 1 bis. Ce qu'on reprend des grands jeux du genre (0.2)
 - [x] Gisements au sol, sur lesquels on construit (Mindustry, Shapez) ; richesse 1 à 3 visible
@@ -50,7 +50,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Arbre du savoir (une découverte à la fois, temps réel, avance hors ligne) — réorganisé en rangs en 0.7
 - [x] Brouillard et 6 lieux des anciens à découvrir (bonus permanents ou trésor) — découverts par le chef depuis la 0.7
 - [x] Optimisation : sol gardé sur l'appareil (IndexedDB), arbres affichés seulement près de la caméra, Phaser allégé (−40 %), pas de flou d'interface, mise à jour des textures seulement quand elles changent
-- [ ] Copier-coller de groupes de bâtiments, annuler la dernière action
+- [x] Copier-coller de groupes de bâtiments (⧉ : glisser pour copier, toucher pour poser dans le schéma, Tourner pour pivoter), annuler la dernière action
 - [ ] Choisir ce que filtre un carrefour (tri par ressource)
 
 ## 1 quinquies. Machines, schémas, chef (0.7)

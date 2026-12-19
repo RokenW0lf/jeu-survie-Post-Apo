@@ -18,7 +18,7 @@ const hash01 = (a: number, b: number) => { let h = (a * 374761393 + b * 66826526
 const HAS_DIR = (k: string) => k === 'extractor' || k === 'machine' || k === 'store' || k === 'unloader' || k === 'bridge';
 const CH = 32;   // tuiles par morceau de sol
 const TCH = 16;  // tuiles par morceau d'arbres (affichés seulement près de la caméra)
-export type Mode = { kind: 'harvest' } | { kind: 'build'; type: BuildingId } | { kind: 'remove' } | { kind: 'rotate' } | { kind: 'move'; id: number };
+export type Mode = { kind: 'harvest' } | { kind: 'build'; type: BuildingId } | { kind: 'remove' } | { kind: 'rotate' } | { kind: 'move'; id: number } | { kind: 'copy' } | { kind: 'paste' };
 
 /** Ce que la scène demande à l'interface. */
 export interface SceneHost {
@@ -798,6 +798,18 @@ export class GameScene extends Phaser.Scene {
       const b = this.selected; g.lineStyle(1, 0xf2b84b, 0.95);
       for (const [x, y] of this.sim.tiles(b.type, b.x, b.y, b.dir)) g.strokeRect(x * TILE - 0.5, y * TILE - 0.5, TILE + 1, TILE + 1);
     }
+    if (this.mode.kind === 'copy' && this.remRect) {
+      const r = this.remRect, x0 = Math.min(r.x0, r.x1), y0 = Math.min(r.y0, r.y1), x1 = Math.max(r.x0, r.x1), y1 = Math.max(r.y0, r.y1);
+      g.fillStyle(0x6cb0f0, 0.14).fillRect(x0 * TILE, y0 * TILE, (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE);
+      g.lineStyle(1, 0x6cb0f0, 0.95).strokeRect(x0 * TILE, y0 * TILE, (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE);
+    }
+    if (this.mode.kind === 'paste' && this.clip && this.lastHover) {
+      for (const it of this.clipAt(this.lastHover.x, this.lastHover.y)) {
+        const ok = this.sim.canPlace(it.type, it.x, it.y, true, it.dir).ok && !this.sim.tiles(it.type, it.x, it.y, it.dir).some(([a, b]) => !!this.planAt(a, b));
+        for (const [x, y] of this.sim.tiles(it.type, it.x, it.y, it.dir)) g.fillStyle(ok ? 0x6cf08c : 0xf06c5c, 0.28).fillRect(x * TILE, y * TILE, TILE, TILE);
+        if (HAS_DIR(BUILDINGS[it.type].kind)) { const [ox, oy] = this.sim.outTile({ x: it.x, y: it.y } as Building, it.type, it.dir); g.fillStyle(0xffffff, 0.6).fillRect(ox * TILE + 6 - DX[it.dir] * 6, oy * TILE + 6 - DY[it.dir] * 6, 4, 4); }
+      }
+    }
     if (this.mode.kind === 'remove') {
       for (const id of this.remSel.b) { const b = this.sim.byId.get(id); if (!b) continue; for (const [x, y] of this.sim.tiles(b.type, b.x, b.y, b.dir)) g.fillStyle(0xf06c5c, 0.25).fillRect(x * TILE, y * TILE, TILE, TILE); }
       for (const i of this.remSel.t) g.fillStyle(0xf06c5c, 0.25).fillRect((i % W) * TILE, Math.floor(i / W) * TILE, TILE, TILE);
@@ -813,7 +825,8 @@ export class GameScene extends Phaser.Scene {
   setMode(m: Mode) {
     if (this.mode.kind === 'remove' && m.kind !== 'remove') this.clearRemove();
     this.mode = m;
-    this.grid?.setVisible(m.kind === 'build' || m.kind === 'remove');
+    this.grid?.setVisible(m.kind === 'build' || m.kind === 'remove' || m.kind === 'copy' || m.kind === 'paste');
+    if (m.kind !== 'paste') this.selG?.clear();
     this.ghost.setVisible(false); this.ghostArrow.setVisible(false);
     if (m.kind !== 'harvest') this.select(null);
     this.updateGhost();
@@ -857,6 +870,7 @@ export class GameScene extends Phaser.Scene {
   }
   private lastHover: { x: number; y: number } | null = null;
   private updateGhost() {
+    if (this.mode.kind === 'paste') this.drawSelection();
     const mv = this.mode.kind === 'move' ? this.sim.byId.get(this.mode.id) : undefined;
     if ((this.mode.kind !== 'build' && !mv) || !this.lastHover) { this.ghost.setVisible(false); this.ghostArrow.setVisible(false); return; }
     const { x, y } = this.lastHover, t = mv ? mv.type : (this.mode as { type: BuildingId }).type, d = BUILDINGS[t];
@@ -868,6 +882,44 @@ export class GameScene extends Phaser.Scene {
     const hasOut = HAS_DIR(d.kind);
     const [gx, gy] = this.sim.outTile({ x, y } as Building, t, this.dir);
     this.ghostArrow.setVisible(hasOut).setPosition(gx * TILE + 8 - DX[this.dir] * 7, gy * TILE + 8 - DY[this.dir] * 7).setAngle(this.dir * 90);
+  }
+  // ------------------------------------------------------------------------------------------ copier-coller
+  /** Groupe copié : chaque bâtiment par rapport au coin haut-gauche de la sélection. */
+  clip: { items: { type: BuildingId; dx: number; dy: number; dir: Dir }[]; w: number; h: number } | null = null;
+  /** Copier les bâtiments d'un rectangle (pas le camp, les chantiers de grands projets ni les ruines). */
+  private copyRect(x0: number, y0: number, x1: number, y1: number) {
+    const items = this.sim.s.buildings.filter(b => b.x >= x0 && b.y >= y0 && b.x <= x1 && b.y <= y1 && b.type !== 'camp' && !['site', 'ruin', 'gate'].includes(BUILDINGS[b.type].kind))
+      .map(b => ({ type: (b.job?.to || b.type) as BuildingId, dx: b.x - x0, dy: b.y - y0, dir: b.dir }));
+    if (!items.length) { this.host.toast('Rien à copier ici (glisse sur des bâtiments)'); return; }
+    this.clip = { items, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    this.setMode({ kind: 'paste' }); this.host.changed();
+    this.host.toast(`${items.length} bâtiment${items.length > 1 ? 's' : ''} copié${items.length > 1 ? 's' : ''} : touche où poser la copie (Tourner pour la faire pivoter). Elle entre dans le schéma.`);
+  }
+  /** La copie posée avec son coin en (x, y). */
+  clipAt(x: number, y: number) { return (this.clip?.items || []).map(it => ({ type: it.type, x: x + it.dx, y: y + it.dy, dir: it.dir })); }
+  /** Faire pivoter la copie d'un quart de tour (dans le sens des aiguilles d'une montre). */
+  rotateClip() {
+    const c = this.clip; if (!c) return;
+    const items = c.items.map(it => {
+      const nd = ((it.dir + 1) % 4) as Dir;
+      const cells = footprint(it.type, it.dir).cells.map(([i, j]) => [c.h - 1 - (it.dy + j), it.dx + i]);
+      const ox = Math.min(...cells.map(q => q[0])), oy = Math.min(...cells.map(q => q[1]));
+      const fp = footprint(it.type, nd), fx = Math.min(...fp.cells.map(q => q[0])), fy = Math.min(...fp.cells.map(q => q[1]));
+      return { type: it.type, dx: ox - fx, dy: oy - fy, dir: nd };
+    });
+    this.clip = { items, w: c.h, h: c.w }; sfx.click(); this.drawSelection();
+  }
+  /** Poser la copie dans le schéma (ce qui ne peut pas se poser est laissé de côté). */
+  private pasteAt(x: number, y: number) {
+    this.snapPlan(); let n = 0, skip = 0;
+    for (const it of this.clipAt(x, y)) {
+      const c = this.sim.canPlace(it.type, it.x, it.y, true, it.dir), clash = this.sim.tiles(it.type, it.x, it.y, it.dir).some(([a, b]) => !!this.planAt(a, b));
+      if (!c.ok || clash || !this.sim.unlocked(it.type)) { skip++; continue; }
+      this.plan.push({ type: it.type, x: it.x, y: it.y, dir: it.dir }); n++;
+    }
+    this.drawPlan(); this.host.plan(this.plan.length);
+    if (n) sfx.place(); else sfx.deny();
+    this.host.toast(n ? `Copie dans le schéma : ${n} bâtiment${n > 1 ? 's' : ''}${skip ? ` (${skip} impossible${skip > 1 ? 's' : ''} ici)` : ''}. ▶ Construire pour lancer les travaux.` : 'Impossible de poser la copie ici');
   }
   // ------------------------------------------------------------------------------------------ schéma
   /**
@@ -1013,7 +1065,7 @@ export class GameScene extends Phaser.Scene {
       let act: Down['act'] = 'pan';
       if (p.rightButtonDown() || p.middleButtonDown()) act = 'pan';
       else if (m === 'build') act = this.mode.kind === 'build' && BUILDINGS[this.mode.type].kind === 'site' ? 'pan' : 'paint';
-      else if (m === 'remove') act = 'rect';
+      else if (m === 'remove' || m === 'copy') act = 'rect';
       // au doigt, en construction ou démolition : glisser déplace la vue ; rester appuyé un instant puis glisser pose
       // (ou sélectionne) en ligne ; toucher sans bouger pose un seul bâtiment
       const touch = p.wasTouch || (p.event as PointerEvent | undefined)?.pointerType === 'touch';
@@ -1077,6 +1129,10 @@ export class GameScene extends Phaser.Scene {
       if (two) { if (!touches().length) two = null; return; }
       if (!down) return;
       const d = down; down = null; clearTimeout(d.hold);
+      if (this.mode.kind === 'copy' && d.act === 'rect' && this.remRect) {
+        const r = this.remRect; this.remRect = null;
+        this.copyRect(Math.min(r.x0, r.x1), Math.min(r.y0, r.y1), Math.max(r.x0, r.x1), Math.max(r.y0, r.y1)); return;
+      }
       if (d.held && !d.moved) { if (d.act === 'rect' && this.remRect) { const r = this.remRect; this.remRect = null; this.toggleRemove(r.x0, r.y0, true); this.host.removeSel(this.removeCount); } else this.host.changed(); return; }
       if (d.act === 'rect' && this.remRect) {
         const r = this.remRect; this.remRect = null;
@@ -1096,6 +1152,13 @@ export class GameScene extends Phaser.Scene {
           this.tryPlace(t.x, t.y); return;
         }
         case 'remove': if (this.toggleRemove(t.x, t.y)) sfx.click(); this.host.removeSel(this.removeCount); return;
+        case 'paste': {
+          // au doigt (pas de survol) : un premier toucher montre où ira la copie, un second au même endroit la pose
+          const touch = p.wasTouch;
+          if (touch && (!this.lastHover || this.lastHover.x !== t.x || this.lastHover.y !== t.y)) { this.lastHover = t; this.drawSelection(); this.host.toast('Touche encore au même endroit pour poser la copie'); return; }
+          this.pasteAt(t.x, t.y); return;
+        }
+        case 'copy': return;
         case 'move': {
           const b = this.sim.byId.get(this.mode.id); if (!b) { this.setMode({ kind: 'harvest' }); return; }
           const c = this.sim.canMove(b, t.x, t.y);

@@ -61,11 +61,13 @@ export class Ui {
     if (!t.firstChild) {
       const mk = (id: string, label: string, title: string, fn: () => void) => { const b = document.createElement('button'); b.className = 'tool'; b.id = id; b.innerHTML = label; b.title = title; b.onclick = fn; t.appendChild(b); };
       mk('tHarvest', '<b>✋</b><span>Récolter</span>', 'Toucher une ressource pour la ramasser, un bâtiment pour le voir', () => this.setMode({ kind: 'harvest' }));
-      mk('tRotate', '<b>↻</b><span>Tourner</span>', 'Mode Tourner : touche un bâtiment (ou un élément du schéma) pour le faire pivoter', () => this.setMode(this.scene.mode.kind === 'rotate' ? { kind: 'harvest' } : { kind: 'rotate' }));
+      mk('tRotate', '<b>↻</b><span>Tourner</span>', 'Mode Tourner : touche un bâtiment (ou un élément du schéma) pour le faire pivoter', () => { if (this.scene.mode.kind === 'paste') { this.scene.rotateClip(); return; } this.setMode(this.scene.mode.kind === 'rotate' ? { kind: 'harvest' } : { kind: 'rotate' }); });
       mk('tRemove', '<b>✖</b><span>Démolir</span>', 'Sélectionne une zone, puis valide. Tout est rendu.', () => this.setMode(this.scene.mode.kind === 'remove' ? { kind: 'harvest' } : { kind: 'remove' }));
+      mk('tCopy', '<b>⧉</b><span>Copier</span>', 'Copier un groupe de bâtiments : glisse sur eux, puis touche où poser la copie', () => this.setMode(this.scene.mode.kind === 'copy' || this.scene.mode.kind === 'paste' ? { kind: 'harvest' } : { kind: 'copy' }));
       mk('tUndo', '<b>↶</b><span>Annuler</span>', 'Annuler la dernière action (Ctrl+Z)', () => { const msg = this.scene.undo(); if (msg) this.toast(msg); this.changed(); });
     }
     for (const [id, k] of [['tHarvest', 'harvest'], ['tRotate', 'rotate'], ['tRemove', 'remove']]) $(id).classList.toggle('on', m === k);
+    $('tCopy').classList.toggle('on', m === 'copy' || m === 'paste');
     $('tUndo').classList.toggle('off', !this.scene.undoStack.length);
   }
   private renderCats() {
