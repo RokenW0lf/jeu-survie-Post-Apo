@@ -10,7 +10,7 @@ import {
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
-import { Building, CARAVAN_SPEED, DEPOT_CAP, hasAll, Sim } from '../game/sim';
+import { Building, Dir, CARAVAN_SPEED, DEPOT_CAP, hasAll, Sim } from '../game/sim';
 import { BIOMES, BIOME_ORDER, BiomeId, H as MH, W as MW } from '../game/world';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -357,6 +357,8 @@ export class Ui {
   // -------------------------------------------------------------------------------------- fiche
   select(b: Building | null) { this.sel = b; this.renderInfo(true); }
   private infoKey = '';
+  /** Carrefour : la sortie qu'on règle dans la fiche. */
+  private crossDir: Dir = 0;
   private renderInfo(force = false) {
     const el = $('info'), s = this.sim.s, m = this.scene.mode;
     let b = this.sel; if (b && !s.buildings.includes(b)) { b = this.sel = null; }
@@ -392,12 +394,23 @@ export class Ui {
       const canDel = this.sim.canRemove(b);
       // ressource choisie (sortie du camp, trieur)
       const filt = d.filter ? `<div class="filt"><span class="muted">${b.type === 'porte' ? 'Sortir :' : 'Tout droit :'}</span>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || k === b!.f).map(k => `<button data-f="${k}" class="${b!.f === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>` : '';
-      el.innerHTML = `<div class="ih"><b>${b.ruin ? `Ruine : ${PLACES[b.ruin].name}` : d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}<div id="iJob"></div><div id="iDetail"></div>${up}
+      let cross = '';
+      if (b.type === 'carrefour') { // une ressource par sortie (sens absolus : → ↓ ← ↑)
+        const ff = b.ff || [null, null, null, null], sd = this.crossDir, ARW = ['→', '↓', '←', '↑'];
+        cross = `<div class="filt"><span class="muted">Sortie</span>${[3, 0, 1, 2].map(k => `<button data-cd="${k}" class="${sd === k ? 'on' : ''}">${ARW[k]} ${ff[k] ? `<i data-ic="${ff[k]}"></i>` : '<span class="tiny">reste</span>'}</button>`).join('')}</div>
+          <div class="filt"><span class="muted">${ARW[sd]} reçoit :</span><button data-cf="" class="${!ff[sd] ? 'on' : ''}">le reste</button>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || ff.includes(k)).map(k => `<button data-cf="${k}" class="${ff[sd] === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>`;
+      }
+      el.innerHTML = `<div class="ih"><b>${b.ruin ? `Ruine : ${PLACES[b.ruin].name}` : d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}${cross}<div id="iJob"></div><div id="iDetail"></div>${up}
         ${canDel ? `<div class="row">${b.job?.k === 'del' ? '<button id="iKeep">↺ Garder</button>' : '<button id="iDel">✖ Démolir</button>'}</div>` : ''}${d.kind === 'site' ? (this.sim.s.tech.includes('rouleaux') ? '<div class="row"><button id="iMove">✥ Déplacer</button><span class="muted">rien n\'est perdu</span></div>' : '<p class="muted">Pour le déplacer : découverte « Rondins et leviers » (✦ Savoir, Clan).</p>') : ''}`;
       el.style.display = 'block';
       $('iClose').onclick = () => this.scene.select(null);
       fillIcons(el);
       el.querySelectorAll<HTMLButtonElement>('button[data-f]').forEach(bt => bt.onclick = () => { b!.f = bt.dataset.f as ItemId; sfx.click(); this.scene.syncBuildings(); this.renderInfo(true); });
+      el.querySelectorAll<HTMLButtonElement>('button[data-cd]').forEach(bt => bt.onclick = () => { this.crossDir = +bt.dataset.cd! as Dir; sfx.click(); this.renderInfo(true); });
+      el.querySelectorAll<HTMLButtonElement>('button[data-cf]').forEach(bt => bt.onclick = () => {
+        const ff = b!.ff || [null, null, null, null]; ff[this.crossDir] = (bt.dataset.cf || null) as ItemId | null;
+        b!.ff = ff.some(x => x) ? ff : undefined; sfx.click(); this.scene.syncBuildings(); this.renderInfo(true);
+      });
       const ic = document.getElementById('iCamp'); if (ic) ic.onclick = () => {
         if (this.sim.upgradeCamp()) { sfx.upgrade(); this.toast('Les bâtisseurs agrandissent le camp : c\'est un long chantier.'); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); }
         else { sfx.deny(); const l = this.sim.campNeeds().lines.find(x => !x.ok); this.toast(this.sim.camp.job ? 'Le camp est déjà en travaux.' : l ? `Il manque : ${l.text}` : ''); }

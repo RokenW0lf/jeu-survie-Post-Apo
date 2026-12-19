@@ -23,6 +23,7 @@ export interface Building {
   prog: number; out: ItemId | null; buf: Cost;
   item?: ItemId | null; t?: number;   // sentier / carrefour : objet porté et avancement sur la tuile
   from?: Dir; rr?: number;            // carrefour : sens d'arrivée, tour de rôle ; réserve : tour de rôle
+  ff?: (ItemId | null)[];              // carrefour : ressource réservée à chaque sortie (par sens absolu E, S, O, N ; null = le reste)
   res?: ItemId; n?: number;           // extracteur : ressource exploitée et nombre de ressources (mis en cache)
   job?: Job;
   f?: ItemId;                         // sortie du camp, trieur : ressource choisie
@@ -40,7 +41,7 @@ export interface Slot { i: ItemId; t: number; d: Dir; v?: number } // v : vitess
 /** Bâtisseur : marche jusqu'à un chantier, y travaille, puis passe au suivant ou rentre au camp. */
 export interface Unit { x: number; y: number; job: number | null; ph: 'idle' | 'go' | 'work' | 'home' }
 /** Un élément du schéma : ce que le joueur prévoit de construire, avant de lancer les travaux. */
-export interface PlanItem { type: BuildingId; x: number; y: number; dir: Dir }
+export interface PlanItem { type: BuildingId; x: number; y: number; dir: Dir; f?: ItemId; ff?: (ItemId | null)[] }
 export interface GameState {
   version: number; seed: number; created: number; lastSeen: number; playTime: number;
   dev?: boolean; devInf?: boolean; // mode développeur : tout débloqué ; ressources toujours pleines
@@ -950,9 +951,12 @@ export class Sim {
           if (this.accept(b.x + DX[o], b.y + DY[o], b.item, o, pv)) { b.item = null; b.t = 0; b.rr = (rr + k + 1) % 2; break; }
         }
       } else if (b.type === 'carrefour') {
-        const f = b.from ?? 0, outs = [f, (f + 1) % 4, (f + 3) % 4] as Dir[], rr = b.rr || 0;
-        for (let k = 0; k < 3; k++) {
-          const o = outs[(rr + k) % 3];
+        const f = b.from ?? 0, rr = b.rr || 0;
+        let outs = [f, (f + 1) % 4, (f + 3) % 4] as Dir[];
+        // sorties réglées : une ressource va seulement vers les sorties qui la demandent ; sinon vers les sorties « le reste »
+        if (b.ff?.some(x => x)) { const mine = outs.filter(o => b.ff![o] === b.item); outs = mine.length ? mine : outs.filter(o => !b.ff![o]); }
+        for (let k = 0; k < outs.length; k++) {
+          const o = outs[(rr + k) % outs.length];
           if (this.accept(b.x + DX[o], b.y + DY[o], b.item, o, pv)) { b.item = null; b.t = 0; b.rr = (rr + k + 1) % 3; break; }
         }
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
@@ -1255,7 +1259,7 @@ export class Sim {
    */
   buildPlan(plan: PlanItem[]): { placed: number; left: PlanItem[] } {
     let placed = 0; const left: PlanItem[] = [];
-    for (const p of plan) { if (this.place(p.type, p.x, p.y, p.dir)) placed++; else left.push(p); }
+    for (const p of plan) { const b = this.place(p.type, p.x, p.y, p.dir); if (b) { placed++; if (p.f) b.f = p.f; if (p.ff) b.ff = [...p.ff]; } else left.push(p); } // une copie garde ses réglages
     return { placed, left };
   }
 

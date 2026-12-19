@@ -36,7 +36,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Interface nette façon Shapez / Mindustry (panneaux sombres, accent ambré, barres fines)
 - [x] Logo de l'appli et écran de chargement
 - [x] Lancement rapide : sol peint en tâche de fond (Worker), plus de rechargement en pleine partie
-- [ ] Icônes de ressources redessinées dans le même style que les bâtiments
+- [x] Icônes de ressources dans le même style que les bâtiments (1.9.3) : même finition (grain, lumière du nord-ouest, bords à l'ombre, ombre au sol), lentille et pierre redessinées
 - [x] Petits personnages du clan : villageois au camp, bâtisseurs, éclaireurs
 - [x] Sons d'ambiance (vent, feu, oiseaux)
 
@@ -51,7 +51,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Brouillard et 6 lieux des anciens à découvrir (bonus permanents ou trésor) — découverts par le chef depuis la 0.7
 - [x] Optimisation : sol gardé sur l'appareil (IndexedDB), arbres affichés seulement près de la caméra, Phaser allégé (−40 %), pas de flou d'interface, mise à jour des textures seulement quand elles changent
 - [x] Copier-coller de groupes de bâtiments (⧉ : glisser pour copier, toucher pour poser dans le schéma, Tourner pour pivoter), annuler la dernière action
-- [ ] Choisir ce que filtre un carrefour (tri par ressource)
+- [x] Choisir ce que filtre un carrefour (1.9.3) : chaque sortie peut être réservée à une ressource (`b.ff`, sens absolus), les autres prennent le reste ; icônes sur les bords ; le copier-coller garde les réglages (`PlanItem.f` / `ff`)
 
 ## 1 quinquies. Machines, schémas, chef (0.7)
 - [x] Plus d'améliorations par niveau ni de bonus globaux : des machines plus performantes (Sentier battu, Chemin de rondins, Camp de bûcherons, Grande carrière, Grand abri, Atelier du maître tailleur, Grand grenier) qui remplacent l'ancienne sur place, sans arrêt de production

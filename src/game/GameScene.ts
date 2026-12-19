@@ -33,7 +33,7 @@ export interface SceneHost {
   restored(id: PlaceId): void;
   tech(id: TechId): void;
 }
-type BImg = { img: Phaser.GameObjects.Image; key: string; on?: boolean; f?: number; filt?: Phaser.GameObjects.Image; arrow?: Phaser.GameObjects.Image; scaf?: Phaser.GameObjects.Image; badge?: Phaser.GameObjects.Image; had?: boolean };
+type BImg = { img: Phaser.GameObjects.Image; key: string; on?: boolean; f?: number; filt?: Phaser.GameObjects.Image; ffi?: Phaser.GameObjects.Image[]; arrow?: Phaser.GameObjects.Image; scaf?: Phaser.GameObjects.Image; badge?: Phaser.GameObjects.Image; had?: boolean };
 type Walker = { img: Phaser.GameObjects.Image; x: number; y: number; tx: number; ty: number; wait: number; kind: Folk; v: number };
 
 export class GameScene extends Phaser.Scene {
@@ -472,12 +472,17 @@ export class GameScene extends Phaser.Scene {
       if (e.arrow) { const [ox, oy] = this.sim.outTile(b); e.arrow.setPosition(ox * TILE + 8 - DX[b.dir] * 7, oy * TILE + 8 - DY[b.dir] * 7).setAngle(b.dir * 90).setDepth(3); }
       this.styleJob(b, e);
       // ressource choisie (sortie du camp, trieur) : petite icône au-dessus
+      // carrefour réglé : l'icône de chaque sortie réservée, sur le bord correspondant
+      if (b.type === 'carrefour') {
+        if (b.ff && !e.ffi) e.ffi = [0, 1, 2, 3].map(() => this.add.image(0, 0, 'dot').setScale(0.6).setVisible(false));
+        e.ffi?.forEach((im, k) => { const it = b.ff?.[k]; if (it) im.setTexture(`i:${it}`).setVisible(true).setPosition(b.x * TILE + 8 + DX[k] * 7, b.y * TILE + 8 + DY[k] * 7).setDepth(1304); else im.setVisible(false); });
+      }
       if (d.filter) { if (!e.filt) e.filt = this.add.image(0, 0, 'dot'); if (b.f) e.filt.setTexture(`i:${b.f}`).setVisible(true).setPosition(b.x * TILE + 8, b.y * TILE - 16).setDepth(1305); else e.filt.setVisible(false); }
     }
     this.drawSpans();
     for (const e of this.bImgs.values()) e.on = undefined; // tout est revu au prochain tri de la vue
     this.cullView = "";
-    for (const [id, e] of this.bImgs) if (!seen.has(id)) { e.img.destroy(); e.arrow?.destroy(); e.scaf?.destroy(); e.badge?.destroy(); e.filt?.destroy(); this.bImgs.delete(id); }
+    for (const [id, e] of this.bImgs) if (!seen.has(id)) { e.img.destroy(); e.arrow?.destroy(); e.scaf?.destroy(); e.badge?.destroy(); e.filt?.destroy(); e.ffi?.forEach(im => im.destroy()); this.bImgs.delete(id); }
   }
   /**
    * Seuls les bâtiments à l'écran sont affichés et animés : une grande usine coûte autant qu'une petite tant qu'on
@@ -495,7 +500,7 @@ export class GameScene extends Phaser.Scene {
       const px = b.x * TILE, py = b.y * TILE, on = px > x0 && px < x1 && py > y0 && py < y1;
       if (on) vis.push(b);
       if (on === e.on) continue;
-      e.on = on; e.img.setVisible(on); e.arrow?.setVisible(on); e.filt?.setVisible(on && !!b.f);
+      e.on = on; e.img.setVisible(on); e.arrow?.setVisible(on); e.filt?.setVisible(on && !!b.f); e.ffi?.forEach((im, k) => im.setVisible(on && !!b.ff?.[k]));
       if (on) { this.styleJob(b, e); const k = this.keyOf(b, e.f || 0); if (k !== e.key) { e.img.setTexture(k); e.key = k; } }
       else { e.scaf?.setVisible(false); e.badge?.setVisible(false); }
     }
@@ -886,18 +891,18 @@ export class GameScene extends Phaser.Scene {
   }
   // ------------------------------------------------------------------------------------------ copier-coller
   /** Groupe copié : chaque bâtiment par rapport au coin haut-gauche de la sélection. */
-  clip: { items: { type: BuildingId; dx: number; dy: number; dir: Dir }[]; w: number; h: number } | null = null;
+  clip: { items: { type: BuildingId; dx: number; dy: number; dir: Dir; f?: ItemId; ff?: (ItemId | null)[] }[]; w: number; h: number } | null = null;
   /** Copier les bâtiments d'un rectangle (pas le camp, les chantiers de grands projets ni les ruines). */
   private copyRect(x0: number, y0: number, x1: number, y1: number) {
     const items = this.sim.s.buildings.filter(b => b.x >= x0 && b.y >= y0 && b.x <= x1 && b.y <= y1 && b.type !== 'camp' && !['site', 'ruin', 'gate'].includes(BUILDINGS[b.type].kind))
-      .map(b => ({ type: (b.job?.to || b.type) as BuildingId, dx: b.x - x0, dy: b.y - y0, dir: b.dir }));
+      .map(b => ({ type: (b.job?.to || b.type) as BuildingId, dx: b.x - x0, dy: b.y - y0, dir: b.dir, f: b.f, ff: b.ff ? [...b.ff] : undefined }));
     if (!items.length) { this.host.toast('Rien à copier ici (glisse sur des bâtiments)'); return; }
     this.clip = { items, w: x1 - x0 + 1, h: y1 - y0 + 1 };
     this.setMode({ kind: 'paste' }); this.host.changed();
     this.host.toast(`${items.length} bâtiment${items.length > 1 ? 's' : ''} copié${items.length > 1 ? 's' : ''} : touche où poser la copie (Tourner pour la faire pivoter). Elle entre dans le schéma.`);
   }
   /** La copie posée avec son coin en (x, y). */
-  clipAt(x: number, y: number) { return (this.clip?.items || []).map(it => ({ type: it.type, x: x + it.dx, y: y + it.dy, dir: it.dir })); }
+  clipAt(x: number, y: number) { return (this.clip?.items || []).map(it => ({ type: it.type, x: x + it.dx, y: y + it.dy, dir: it.dir, f: it.f, ff: it.ff })); }
   /** Faire pivoter la copie d'un quart de tour (dans le sens des aiguilles d'une montre). */
   rotateClip() {
     const c = this.clip; if (!c) return;
@@ -906,7 +911,7 @@ export class GameScene extends Phaser.Scene {
       const cells = footprint(it.type, it.dir).cells.map(([i, j]) => [c.h - 1 - (it.dy + j), it.dx + i]);
       const ox = Math.min(...cells.map(q => q[0])), oy = Math.min(...cells.map(q => q[1]));
       const fp = footprint(it.type, nd), fx = Math.min(...fp.cells.map(q => q[0])), fy = Math.min(...fp.cells.map(q => q[1]));
-      return { type: it.type, dx: ox - fx, dy: oy - fy, dir: nd };
+      return { type: it.type, dx: ox - fx, dy: oy - fy, dir: nd, f: it.f, ff: it.ff ? [3, 0, 1, 2].map(k => it.ff![k]) : undefined };
     });
     this.clip = { items, w: c.h, h: c.w }; sfx.click(); this.drawSelection();
   }
@@ -916,7 +921,7 @@ export class GameScene extends Phaser.Scene {
     for (const it of this.clipAt(x, y)) {
       const c = this.sim.canPlace(it.type, it.x, it.y, true, it.dir), clash = this.sim.tiles(it.type, it.x, it.y, it.dir).some(([a, b]) => !!this.planAt(a, b));
       if (!c.ok || clash || !this.sim.unlocked(it.type)) { skip++; continue; }
-      this.plan.push({ type: it.type, x: it.x, y: it.y, dir: it.dir }); n++;
+      this.plan.push({ type: it.type, x: it.x, y: it.y, dir: it.dir, ...(it.f ? { f: it.f } : {}), ...(it.ff ? { ff: [...it.ff] } : {}) }); n++;
     }
     this.drawPlan(); this.host.plan(this.plan.length);
     if (n) sfx.place(); else sfx.deny();

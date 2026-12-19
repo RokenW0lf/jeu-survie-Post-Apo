@@ -76,23 +76,26 @@ export class Spr {
    * à gauche (lumière du nord-ouest), bords bas et droits assombris, pied dans l'ombre. Tous les bâtiments reçoivent
    * le même traitement : le jeu garde un style cohérent et les surfaces ne sont plus des aplats.
    */
+  /** icon = icônes d'objets (24 × 24) : même lumière, grain plus fin, pas de pied dans l'ombre. */
+  icon = false;
   private finish() {
+    const ic = this.icon;
     const d = this.d, W = this.w, H = this.h, a = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && d[(y * W + x) * 4 + 3] >= 0.99;
     let bottom = 0; for (let y = H - 1; y >= 0 && !bottom; y--) for (let x = 0; x < W; x++) if (a(x, y)) { bottom = y; break; }
     const k = new Float32Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (!a(x, y)) continue;
-      let l = 0.92 + 0.12 * vnoise(x / 2.6, y / 2.6, 913) + 0.06 * (hash(x >> 1, y >> 1, 917) - 0.5); // grain
+      let l = ic ? 0.95 + 0.08 * vnoise(x / 1.8, y / 1.8, 913) + 0.04 * (hash(x, y, 917) - 0.5) : 0.92 + 0.12 * vnoise(x / 2.6, y / 2.6, 913) + 0.06 * (hash(x >> 1, y >> 1, 917) - 0.5); // grain
       if (!a(x, y - 1)) l *= 1.13; else if (!a(x - 1, y)) l *= 1.07;                                  // liseré de lumière
       if (!a(x + 1, y)) l *= 0.86; if (!a(x, y + 1)) l *= 0.82;                                         // bords à l'ombre
       if (a(x, y - 1) && a(x - 1, y) && a(x + 1, y) && a(x, y + 1) && (!a(x - 1, y - 1) || !a(x + 1, y - 1)) && y > 2) l *= 0.95;
-      const fromFoot = bottom - y; if (fromFoot < 4) l *= 0.8 + fromFoot * 0.05;                       // pied dans l'ombre
+      const fromFoot = bottom - y; if (!ic && fromFoot < 4) l *= 0.8 + fromFoot * 0.05;                       // pied dans l'ombre
       k[y * W + x] = l;
     }
     for (let i = 0; i < W * H; i++) if (k[i]) for (let c = 0; c < 3; c++) d[i * 4 + c] = Math.min(255, d[i * 4 + c] * k[i]);
   }
   pixels(outline = true): Uint8ClampedArray<ArrayBuffer> {
-    if (outline && this.w >= 30 && this.h >= 30) this.finish();
+    if (outline && ((this.w >= 30 && this.h >= 30) || this.icon)) this.finish();
     const out = new Uint8ClampedArray(this.w * this.h * 4), d = this.d, W = this.w, H = this.h;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
@@ -118,7 +121,7 @@ export class Spr {
 // ---------------------------------------------------------------------------------------------- objets
 const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
   bois: g => { g.line(3, 17, 19, 11, 6, '#6a4a2c'); g.line(5, 12, 21, 6, 5, '#7a5634'); g.ell(20, 6, 2.5, 3, '#c8a070'); g.dot(20, 6, '#8a6a44'); g.ell(18, 11, 3, 3.5, '#b89060'); g.dot(18, 11, '#7a5a34'); },
-  pierre: g => { g.ell(10, 14, 7, 6, '#6c6860', true); g.ell(16, 16, 5, 4, '#7c786e'); g.ell(8, 11, 3, 2, '#8e8a80'); },
+  pierre: g => { g.ell(9, 14, 7, 5.5, '#76716a', true); g.ell(16.5, 16, 5, 4, '#88827a'); g.ell(13, 10, 4.5, 3.6, '#9a958c'); g.ell(7, 12, 2.4, 1.4, '#b0aba2'); g.ell(12, 8.6, 1.8, 1, '#bcb7ae'); g.dot(17, 17, '#5a564e'); g.dot(10, 16, '#5a564e'); },
   silex: g => { g.poly([5, 16, 10, 5, 17, 7, 20, 15, 13, 20], '#4a5460'); g.poly([10, 5, 17, 7, 14, 12], '#7a8490'); g.line(9, 15, 15, 9, 1, '#9aa4b0'); },
   baies: g => { g.poly([12, 3, 17, 5, 13, 8], '#4a6a2a'); [[9, 12], [14, 11], [11, 16], [16, 15], [7, 17], [13, 19]].forEach(([x, y], i) => g.ell(x, y, 3, 3, i % 3 ? '#4a3a8a' : '#9a2e4a', true)); },
   fibres: g => { for (let k = 0; k < 7; k++) g.line(6 + k * 2, 21, 4 + k * 2.5, 4 + (k % 3) * 2, 1.4, k % 2 ? '#9aa050' : '#7a8a3a'); g.box(5, 13, 15, 3, '#6a5a30', 'h'); },
@@ -150,7 +153,7 @@ const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
   laiton: g => { g.poly([3, 15, 7, 10, 21, 10, 21, 13, 17, 18, 3, 18], '#a07820'); g.poly([7, 10, 21, 10, 17, 13, 3, 13], '#f0d060'); g.line(8, 11, 19, 11, 1, '#fff0a8'); g.poly([3, 13, 17, 13, 17, 18, 3, 18], '#c8a038'); },
   papier: g => { g.poly([5, 5, 16, 5, 19, 8, 19, 20, 5, 20], '#f4ecd8'); g.poly([16, 5, 19, 8, 16, 8], '#d0c4a8'); for (let k = 0; k < 4; k++) g.line(8, 10 + k * 2.6, 16, 10 + k * 2.6, 0.6, '#b8ac90'); },
   livre: g => { g.box(5, 6, 14, 14, '#8a3a2a'); g.box(6, 18, 13, 2, '#f0e8d0'); g.line(7, 6, 7, 18, 1, '#5a2418'); g.box(10, 10, 6, 3, '#d8b050'); g.line(9, 15, 17, 15, 0.6, '#c8a048'); },
-  lentille: g => { g.ell(12, 12, 7, 7, '#7ab8c8'); g.ell(12, 12, 5.6, 5.6, '#bfe8f0'); g.ell(10, 10, 2, 1.6, '#f4ffff'); g.ell(12, 12, 7, 7, '#c8a040', false, 0); },
+  lentille: g => { g.ell(12, 13, 8, 4.5, '#8a6a30'); g.ell(12, 12, 7.4, 4, '#c8a040'); g.ell(12, 11.6, 6.2, 3.2, '#8ec8d8'); g.ell(12, 11.4, 5, 2.4, '#c8eef6'); g.ell(9.6, 10.8, 2, 1, '#ffffff'); g.dot(14, 12.6, '#e8fcff'); },
   rouage: g => { for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; g.box(12 + Math.cos(a) * 7 - 1.5, 12 + Math.sin(a) * 7 - 1.5, 3, 3, '#a07820'); } g.ell(12, 12, 6.4, 6.4, '#c8a040'); g.ell(12, 12, 4.6, 4.6, '#e0c060'); g.ell(12, 12, 1.8, 1.8, '#6a5018'); },
   ressort: g => { for (let k = 0; k < 6; k++) { g.ell(12, 6 + k * 2.4, 5, 1.6, '#8a98a8', false, 0); g.line(7, 6 + k * 2.4, 17, 7.2 + k * 2.4, 0.8, '#c8d4e0'); } g.line(12, 3, 12, 6, 1, '#6a7888'); g.line(12, 19, 12, 22, 1, '#6a7888'); },
   horloge: g => { g.box(7, 3, 10, 18, '#8a5e36'); g.poly([6, 3, 12, 0, 18, 3], '#6a4626'); g.ell(12, 8, 3.6, 3.6, '#f0e8d0'); g.line(12, 8, 12, 5.6, 0.7, '#2a1a10'); g.line(12, 8, 14, 8, 0.7, '#2a1a10'); g.box(10, 13, 4, 6, '#3a2414'); g.line(12, 13, 12, 17, 0.6, '#c8a040'); g.dot(12, 17.5, '#e0c060', 1.4); },
@@ -165,12 +168,12 @@ const iconCache = new Map<string, HTMLCanvasElement>();
 /** Icône 24 × 24 d'un objet. */
 export function itemIcon(id: ItemId): HTMLCanvasElement {
   let c = iconCache.get(id);
-  if (!c) { const g = new Spr(24, 24); ITEM_DRAW[id](g); c = g.canvas(); iconCache.set(id, c); }
+  if (!c) { const g = new Spr(24, 24); g.icon = true; ITEM_DRAW[id](g); g.shadow(12, 21, 8, 2, 0.28); c = g.canvas(); iconCache.set(id, c); }
   const o = document.createElement('canvas'); o.width = o.height = 24; o.getContext('2d')!.drawImage(c, 0, 0); return o;
 }
 /** Petit objet 10 × 10 porté sur un sentier. */
 export function itemMini(id: ItemId): HTMLCanvasElement {
-  const g = new Spr(24, 24); ITEM_DRAW[id](g);
+  const g = new Spr(24, 24); g.icon = true; ITEM_DRAW[id](g);
   const big = g.canvas(), c = document.createElement('canvas'); c.width = c.height = 10;
   const x = c.getContext('2d')!; x.imageSmoothingEnabled = true; x.drawImage(big, 0, 0, 10, 10);
   return c;
