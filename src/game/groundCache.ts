@@ -2,7 +2,7 @@
  * Cache du sol peint, gardé sur l'appareil (IndexedDB, images PNG) : la carte n'est peinte qu'une fois par partie,
  * les lancements suivants la relisent presque instantanément.
  */
-const DB = 'ages-sol', STORE = 'morceaux', VERSION = 'sol17'; // changer VERSION si le dessin du sol change
+const DB = 'ages-sol', STORE = 'morceaux', VERSION = 'sol18'; // changer VERSION si le dessin du sol change
 const ready = new Map<string, ImageBitmap>();
 /** Signature de ce qui change le dessin du sol en cours de partie (gisements cachés puis découverts). */
 let sig = '';

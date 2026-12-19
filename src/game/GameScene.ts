@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  grandeForgeSprite, rempartsSprite, eboulisSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
 import { setFire, sfx, startAmbience } from './sfx';
-import { Building, Dir, DX, DY, Job, PlanItem, Sim } from './sim';
+import { Building, Dir, DX, DY, Job, PlanItem, Sim, CARAVAN_SPEED } from './sim';
 import { BiomeId, FlatGrid, H, nodeAt, richAt, TILE, W, World } from './world';
 import type { ChunkSrc } from './procgen';
 import { drawFog as drawFogTo, FogCache } from './fogDraw';
@@ -367,6 +367,7 @@ export class GameScene extends Phaser.Scene {
       case 'grandeforge': { const p = Math.floor(this.sim.siteProgress('grandeforge') * 8); return this.tex(`gforge:${p}`, () => grandeForgeSprite(p)); }
       case 'grandaqueduc': { const p = Math.floor(this.sim.siteProgress('grandaqueduc') * 8); return this.tex(`gaq:${p}`, () => aqueducSiteSprite(p)); }
       case 'cathedrale': { const p = Math.floor(this.sim.siteProgress('cathedrale') * 8); return this.tex(`cath:${p}`, () => cathedraleSprite(p)); }
+      case 'observatoire': { const p = Math.floor(this.sim.siteProgress('observatoire') * 8); return this.tex(`obs:${p}`, () => observatoireSprite(p)); }
       case 'arbre': { const m = this.axleMask(b), on = this.sim.powerInfo(b).supply > 0, fr = on ? this.pathFrame % 3 : 0; return this.tex(`ax:${m}:${+on}:${fr}`, () => axleSprite(m, on, fr)); }
       case 'canal': { const m = this.canalMask(b), wet = this.sim.waterInfo(b).supply > 0, fr = wet ? this.pathFrame % 3 : 0; return this.tex(`cn:${m}:${+wet}:${fr}`, () => canalSprite(m, wet, fr)); }
       case 'remparts': { const p = Math.floor(this.sim.siteProgress('remparts') * 8); return this.tex(`remparts:${p}`, () => rempartsSprite(p)); }
@@ -389,12 +390,13 @@ export class GameScene extends Phaser.Scene {
     if (t === 'canal') return this.tex('cn:5:0:0', () => canalSprite(5, false, 0));
     if (t === 'arbre') return this.tex('ax:5:0:0', () => axleSprite(5, false, 0));
     if (t === 'cathedrale') return this.tex('cath:0', () => cathedraleSprite(0));
+    if (t === 'observatoire') return this.tex('obs:0', () => observatoireSprite(0));
     if (d.shape) return this.tex(`sh:${t}:${dir}:${f}`, () => { const fp = footprint(t, dir); return shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, dir, f); });
     if (d.kind === 'path') return this.tex(`p:${look}:s:0`, () => pathSprite(look, 's', 0));
     if (t === 'cercle') return this.tex('cercle:0', () => cercleSprite(0));
     if (t === 'grandeforge') return this.tex('gforge:0', () => grandeForgeSprite(0));
     if (t === 'remparts') return this.tex('remparts:0', () => rempartsSprite(0));
-    if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill')) return this.tex(`big:${t}:${f}`, () => bigSprite(t, f));
+    if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot')) return this.tex(`big:${t}:${f}`, () => bigSprite(t, f));
     if (d.kind === 'house') { const ht = (t === 'hutte' ? 'hutte' : 'maison') as 'hutte' | 'maison'; return this.tex(`h:${ht}:${look}:${f}`, () => houseSprite(ht, look, f)); }
     return this.tex(`b:${base}:${look}:${f}`, () => buildingSprite(base, look, f));
   }
@@ -424,6 +426,8 @@ export class GameScene extends Phaser.Scene {
     if (k === 'extractor') return !!b.res && !b.out;
     if (k === 'machine') return b.prog > 0 && !b.out;
     if (k === 'hub' || k === 'split' || k === 'sorter') return true;
+    if (k === 'spring') return (b.prog || 0) > 1; // remonté
+    if (k === 'depot') return !b.car || b.car.ph === 'retour' ? false : true; // la charrette est partie : la cour est vide
     if (k === 'unloader') return b.prog > 0 && !b.why;
     if (k === 'bridge') return !!b.q?.length;
     if (k === 'junction') return !!(b.ja || b.jb);
@@ -687,7 +691,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
@@ -697,6 +701,7 @@ export class GameScene extends Phaser.Scene {
       for (const b of this.visB) if (this.isPath(b)) { const e = this.bImgs.get(b.id); if (e) { const k = this.keyOf(b, 0); if (k !== e.key) { e.img.setTexture(k); e.key = k; } } }
     }
     this.drawItems();
+    this.drawCaravans();
     this.drawPeople(dt);
     this.drawHero(dt);
     this.drawTerritory();
@@ -744,6 +749,24 @@ export class GameScene extends Phaser.Scene {
       if (b.q?.length) put(b.q[0], b.x * TILE + 8, b.y * TILE - 2, 10 + (b.y + 1) * TILE / 10000 + 0.00003);
     }
     for (let i = n; i < this.itemPool.length; i++) { if (!this.itemPool[i].visible) break; this.itemPool[i].setVisible(false); }
+  }
+  /** Les caravanes des comptoirs, sur la piste entre le comptoir et le camp (seulement celles qu'on voit). */
+  private carImgs = new Map<number, Phaser.GameObjects.Image>();
+  private drawCaravans() {
+    const s = this.sim.s, c = this.sim.camp, v = this.cameras.main.worldView, used = new Set<number>(), fr = Math.floor(this.time.now / 220) % 2;
+    for (const b of s.buildings) {
+      if (BUILDINGS[b.type].kind !== 'depot' || !b.car || b.job?.k === 'build') continue;
+      const car = b.car; if (car.ph === 'camp' || (car.ph === 'retour' && car.t <= 0)) continue;
+      const trip = this.sim.depotDist(b) / CARAVAN_SPEED, f = Math.max(0, Math.min(1, 1 - car.t / trip)), k = car.ph === 'aller' ? f : 1 - f;
+      const ax = (b.x + 1) * TILE, ay = (b.y + 2) * TILE, bx = (c.x + 1.5) * TILE, by = (c.y + 3) * TILE;
+      const x = ax + (bx - ax) * k, y = ay + (by - ay) * k;
+      if (x < v.x - 40 || x > v.right + 40 || y < v.y - 40 || y > v.bottom + 40) continue;
+      used.add(b.id);
+      const key = this.tex(`car:${fr}`, () => caravanSprite(fr));
+      let img = this.carImgs.get(b.id); if (!img) { img = this.add.image(0, 0, key).setOrigin(0.5, 1); this.carImgs.set(b.id, img); }
+      img.setTexture(key).setVisible(true).setPosition(x, y).setFlipX((car.ph === 'aller') !== (bx > ax)); this.dep(img, 10 + y / 10000);
+    }
+    for (const [id, img] of this.carImgs) if (!used.has(id)) img.setVisible(false);
   }
   /** Pastilles au-dessus des bâtiments à l'arrêt (sortie pleine, il manque quelque chose) ou marqués. */
   private drawStatus() {
@@ -809,6 +832,7 @@ export class GameScene extends Phaser.Scene {
   get removeCount() { return this.remSel.b.size + this.remSel.t.size; }
   confirmRemove() {
     let n = 0;
+    this.pushUndo({ k: 'del', ids: [...this.remSel.b], trees: [...this.remSel.t] });
     for (const id of this.remSel.b) { const b = this.sim.byId.get(id); if (b) { this.sim.markRemove(b); n++; } }
     for (const i of this.remSel.t) { if (this.sim.markCut(i % W, Math.floor(i / W))) n++; }
     const trees = [...this.remSel.t];
@@ -850,6 +874,36 @@ export class GameScene extends Phaser.Scene {
    * Poser ne construit pas tout de suite : on dessine un schéma (fantômes bleutés), puis on lance les travaux
    * avec le bouton « Construire ». On ne casse rien par erreur en glissant le doigt.
    */
+  // ------------------------------------------------------------------------------------------ annuler
+  /**
+   * Annuler la dernière action (Ctrl+Z, ou le bouton ↶) : un tracé dans le schéma, un « Construire » (les chantiers
+   * pas encore commencés sont repris et remboursés), une démolition demandée, un bâtiment tourné.
+   */
+  undoStack: ({ k: 'plan'; plan: PlanItem[] } | { k: 'built'; ids: number[]; plan: PlanItem[] } | { k: 'del'; ids: number[]; trees: number[] } | { k: 'rot'; id: number; dir: Dir })[] = [];
+  private pushUndo(e: GameScene['undoStack'][number]) { this.undoStack.push(e); if (this.undoStack.length > 40) this.undoStack.shift(); this.host.changed(); }
+  /** Avant de toucher au schéma (une fois par geste). */
+  snapPlan() { this.pushUndo({ k: 'plan', plan: this.plan.map(p => ({ ...p })) }); }
+  undo(): string | null {
+    const e = this.undoStack.pop(); if (!e) return null;
+    let msg = '';
+    if (e.k === 'plan') { this.plan = e.plan; this.drawPlan(); this.host.plan(this.plan.length); msg = 'Schéma rétabli'; }
+    else if (e.k === 'built') {
+      let n = 0; const back: string[] = [];
+      for (const id of e.ids) { const b = this.sim.byId.get(id); if (!b) continue; const pos = `${b.x},${b.y}`; if (b.job?.k === 'build' && b.job.w >= b.job.total - 0.01) { this.sim.markRemove(b); n++; back.push(pos); } else if (b.job?.to) { this.sim.cancelReplace(b); n++; back.push(pos); } }
+      // seuls les chantiers repris reviennent dans le schéma
+      this.plan = [...this.plan, ...e.plan.filter(p => back.includes(`${p.x},${p.y}`) && !this.plan.some(q => q.x === p.x && q.y === p.y))]; this.drawPlan(); this.host.plan(this.plan.length);
+      msg = n ? `${n} chantier${n > 1 ? 's' : ''} repris (remboursés), remis dans le schéma` : 'Les chantiers ont déjà commencé : rien à reprendre';
+    } else if (e.k === 'del') {
+      for (const id of e.ids) { const b = this.sim.byId.get(id); if (b && b.job?.k === 'del') this.sim.unmarkRemove(b); }
+      for (const i of e.trees) { this.sim.unmarkCut(i % W, Math.floor(i / W)); this.tintTree(i); }
+      msg = 'Démolition annulée';
+    } else if (e.k === 'rot') {
+      const b = this.sim.byId.get(e.id); if (b) { let k = 0; while (b.dir !== e.dir && k++ < 4 && this.sim.canRotate(b).ok) this.sim.rotate(b); }
+      msg = 'Rotation annulée';
+    }
+    this.syncBuildings(); sfx.click(); this.host.changed();
+    return msg;
+  }
   get plan(): PlanItem[] { return (this.sim.s.plan ||= []); }
   set plan(v: PlanItem[]) { this.sim.s.plan = v; }
   private planImgs: Phaser.GameObjects.Image[] = [];
@@ -857,12 +911,15 @@ export class GameScene extends Phaser.Scene {
     return this.plan.find(p => this.sim.tiles(p.type, p.x, p.y, p.dir).some(([a, b]) => a === x && b === y));
   }
   /** Ajoute au schéma à la case (x, y). Renvoie vrai si ajouté. */
+  private planSnapPending = false;
   private tryPlace(x: number, y: number, quiet = false): boolean {
     if (this.mode.kind !== 'build') return false;
+    const take = () => { if (this.planSnapPending) { this.planSnapPending = false; this.snapPlan(); } };
     const t = this.mode.type, c = this.sim.canPlace(t, x, y, true, this.dir);
     const clash = this.sim.tiles(t, x, y, this.dir).some(([a, b]) => !!this.planAt(a, b));
     if (!c.ok || clash) { if (!quiet) { this.host.toast(clash ? 'Déjà dans le schéma' : c.why!); sfx.deny(); } return false; }
     if (BUILDINGS[t].kind === 'site' && this.plan.some(p => p.type === t)) { if (!quiet) this.host.toast('Le chantier est déjà dans le schéma'); return false; }
+    take();
     this.plan.push({ type: t, x, y, dir: this.dir });
     BUILDINGS[t].kind === 'path' ? sfx.path() : sfx.click();
     this.drawPlan(); this.host.plan(this.plan.length);
@@ -870,7 +927,9 @@ export class GameScene extends Phaser.Scene {
   }
   /** Lance les travaux : tout ce qui est payable est confié aux bâtisseurs ; le reste reste dans le schéma. */
   buildPlan() {
-    const before = this.plan.length, r = this.sim.buildPlan(this.plan);
+    const before = this.plan.length, snap = this.plan.map(p => ({ ...p })), known = new Set(this.sim.s.buildings.map(b => b.id)), r = this.sim.buildPlan(this.plan);
+    const ids = this.sim.s.buildings.filter(b => !known.has(b.id) || b.job?.to).map(b => b.id);
+    if (r.placed) this.pushUndo({ k: 'built', ids, plan: snap.filter(p => !r.left.includes(p)) });
     this.plan = r.left; this.drawPlan(); this.syncBuildings();
     if (r.placed) sfx.place(); else sfx.deny();
     this.host.plan(this.plan.length); this.host.changed();
@@ -929,7 +988,9 @@ export class GameScene extends Phaser.Scene {
   }
   private setupInput() {
     const cam = this.cameras.main;
-    addEventListener('keydown', (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; this.keys.add(e.key.toLowerCase()); });
+    addEventListener('keydown', (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); const m = this.undo(); if (m) this.host.toast(m); return; }
+      if (e.ctrlKey || e.metaKey) return; this.keys.add(e.key.toLowerCase()); });
     addEventListener('keyup', (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => this.keys.clear());
     this.input.mouse?.disableContextMenu();
@@ -959,6 +1020,7 @@ export class GameScene extends Phaser.Scene {
       const wanted = act;
       if (touch && (act === 'paint' || act === 'rect')) act = 'pan';
       down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, moved: false, act };
+      if (m === 'build') this.planSnapPending = true;
       const t = tileAt(p.x, p.y);
       if (touch && act !== wanted) {
         const dn = down;
@@ -1030,7 +1092,7 @@ export class GameScene extends Phaser.Scene {
       switch (this.mode.kind) {
         case 'build': {
           const pi = this.planAt(t.x, t.y); // toucher un élément du schéma l'enlève
-          if (pi) { this.plan = this.plan.filter(p => p !== pi); this.drawPlan(); this.host.plan(this.plan.length); sfx.click(); return; }
+          if (pi) { this.snapPlan(); this.plan = this.plan.filter(p => p !== pi); this.drawPlan(); this.host.plan(this.plan.length); sfx.click(); return; }
           this.tryPlace(t.x, t.y); return;
         }
         case 'remove': if (this.toggleRemove(t.x, t.y)) sfx.click(); this.host.removeSel(this.removeCount); return;
@@ -1046,7 +1108,7 @@ export class GameScene extends Phaser.Scene {
           const pi = this.planAt(t.x, t.y);
           if (pi && BUILDINGS[pi.type].kind !== 'site') { pi.dir = ((pi.dir + 1) % 4) as Dir; this.drawPlan(); sfx.click(); return; }
           const b = this.sim.at(t.x, t.y);
-          if (b && b.type !== 'camp' && BUILDINGS[b.type].kind !== 'site') { const r = this.sim.canRotate(b); if (!r.ok) { this.host.toast(r.why!); sfx.deny(); return; } this.sim.rotate(b); this.syncBuildings(); sfx.click(); const e = this.bImgs.get(b.id); if (e && !this.isPath(b)) this.tweens.add({ targets: e.img, scaleX: { from: 0.8, to: 1 }, duration: 150 }); }
+          if (b && b.type !== 'camp' && BUILDINGS[b.type].kind !== 'site') { const r = this.sim.canRotate(b); if (!r.ok) { this.host.toast(r.why!); sfx.deny(); return; } this.pushUndo({ k: 'rot', id: b.id, dir: b.dir }); this.sim.rotate(b); this.syncBuildings(); sfx.click(); const e = this.bImgs.get(b.id); if (e && !this.isPath(b)) this.tweens.add({ targets: e.img, scaleX: { from: 0.8, to: 1 }, duration: 150 }); }
           return;
         }
       }

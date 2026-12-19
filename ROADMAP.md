@@ -17,7 +17,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Sortie du camp : sortir une ressource choisie des réserves pour alimenter les ateliers
 - [ ] Passerelles plus longues / souterrains (âges suivants), sortie du camp plus rapide
 - [x] Panneau Production (par minute), pastilles sur les bâtiments à l'arrêt (sortie pleine / il manque quelque chose)
-- [ ] Annuler la dernière action, copier-coller de groupes de bâtiments
+- [x] Annuler la dernière action (1.9) ; [ ] copier-coller de groupes de bâtiments
 
 ## 1 bis. Ce qu'on reprend des grands jeux du genre (0.2)
 - [x] Gisements au sol, sur lesquels on construit (Mindustry, Shapez) ; richesse 1 à 3 visible
@@ -158,8 +158,16 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] monde procédural (`procgen.ts`) : calculé case par case d'après la graine ; pays de départ autour du camp, puis biomes choisis par le climat (chaleur, humidité, relief) et de plus en plus rudes au loin ; chaînes de montagnes percées de passages, lacs, rivières à gué ; aucune ceinture, aucun éboulis, pas de frontière de territoire (les bâtisseurs partent des maisons) ; foyers garantis (Collines rouges vers 135 cases : le fer jamais à moins d'une centaine de cases ; Forêt profonde ; Marais) ; 97 à 99 % des terres atteignables à pied
   - [x] monde infini : 65 536 × 65 536 cases, morceaux de 64 × 64 générés à la demande (`ChunkSrc`, les changements faits en jeu sont gardés par morceau et réappliqués), couches de la carte derrière `Grid` (`get`/`set`), cases découvertes par morceaux (`SeenMap`), bâtiments dans une table, chemin du chef dans une fenêtre de 256 cases, brouillard dans une fenêtre de 384 cases qui suit la vue (nuages accrochés au monde), quadrillage qui suit la vue, carte du monde centrée sur le chef ; le fil du sol recalcule lui-même les morceaux
 
+- [x] Renaissance (1.9), grand projet le Grand Observatoire (chantier 5 × 5), mécanique des **ressorts** :
+  - [x] Grand ressort : se remonte avec le surplus des moulins et rend la force quand ils faiblissent (`spring`, calcul toutes les 2 s même sans machine qui tourne)
+  - [x] laiton (cuivre + zinc) : le zinc vient des **steppes** (veines au pied des rochers, `vzinc`, VEIN_AGE 5 ; massif garanti ; dans la vallée fermée, le col de la Steppe s'ouvre à la Renaissance)
+  - [x] papier (eau + force), imprimerie (livres), ressorts, rouages, horloges, lentilles, lunettes ; Hôtel particulier (80 villageois) ; camp « Cité marchande » ; 11 découvertes (rangs 34 à 37)
+- [x] Comptoirs et caravanes (1.9, âge du fer) : un avant-poste loin du camp, dont la caravane (40 objets, 2,5 cases/s) ramène au camp ce qu'on y apporte ; rien n'est perdu si le camp est plein
+- [x] Annuler (1.9) : Ctrl+Z ou ↶ — tracé du schéma, « Construire » (chantiers pas commencés repris et remboursés), démolition, rotation
+- [x] Mode développeur : à chaque chargement, ce qu'une mise à jour ajoute est débloqué aussi
+
 ## À faire prochainement
-- [ ] Savoir : le zoom (molette et deux doigts) doit se faire autour du centre de l'écran (ou du point entre les doigts / sous la souris), pas autour du coin de l'arbre
+- [x] Savoir : le zoom (molette et deux doigts) doit se faire autour du centre de l'écran (ou du point entre les doigts / sous la souris), pas autour du coin de l'arbre
 - [ ] Optimiser avant les âges avancés : simulation dans un worker, objets d'un même sentier regroupés, rattrapage hors ligne surveillé (il s'allonge à chaque mécanique)
 
 - [ ] Âges 6 à 18 (Renaissance → Genèse), Voie des arcanes (magie) et civilisations perdues facultatives : tout le détail, avec la nouvelle mécanique de chaque âge, est dans **`AGES.md`**.
@@ -169,7 +177,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Monde **infini** (généré par morceaux au fil de l'exploration) — 1.8
 - [ ] Autres mécaniques de découverte : creuser la montagne (âge de la vapeur) et y trouver des filons de temps en temps, sourciers, géologues, épaves après les tempêtes
 - [ ] Ouvrir Steppe, Toundra et Terres de feu avec leurs âges (ressources propres : salpêtre, fourrures/gaz, soufre/obsidienne)
-- [ ] Comptoirs : un dépôt dans une région qui envoie au camp (caravanes, plus tard trains)
+- [x] Comptoirs : un dépôt dans une région qui envoie au camp (caravanes) — 1.9 ; plus tard trains
 - [ ] Grands défis facultatifs (relier deux régions, produire 1 000 lingots/heure, explorer tous les biomes)
 - [ ] Monuments décoratifs et embellissement du camp
 - [ ] Synchronisation entre appareils

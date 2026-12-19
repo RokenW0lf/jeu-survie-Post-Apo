@@ -3,14 +3,14 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
     ageOfRank, AGE_NAMES, NODES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
-import { Building, hasAll, Sim } from '../game/sim';
+import { Building, CARAVAN_SPEED, DEPOT_CAP, hasAll, Sim } from '../game/sim';
 import { BIOMES, BIOME_ORDER, BiomeId, H as MH, W as MW } from '../game/world';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -63,8 +63,10 @@ export class Ui {
       mk('tHarvest', '<b>✋</b><span>Récolter</span>', 'Toucher une ressource pour la ramasser, un bâtiment pour le voir', () => this.setMode({ kind: 'harvest' }));
       mk('tRotate', '<b>↻</b><span>Tourner</span>', 'Mode Tourner : touche un bâtiment (ou un élément du schéma) pour le faire pivoter', () => this.setMode(this.scene.mode.kind === 'rotate' ? { kind: 'harvest' } : { kind: 'rotate' }));
       mk('tRemove', '<b>✖</b><span>Démolir</span>', 'Sélectionne une zone, puis valide. Tout est rendu.', () => this.setMode(this.scene.mode.kind === 'remove' ? { kind: 'harvest' } : { kind: 'remove' }));
+      mk('tUndo', '<b>↶</b><span>Annuler</span>', 'Annuler la dernière action (Ctrl+Z)', () => { const msg = this.scene.undo(); if (msg) this.toast(msg); this.changed(); });
     }
     for (const [id, k] of [['tHarvest', 'harvest'], ['tRotate', 'rotate'], ['tRemove', 'remove']]) $(id).classList.toggle('on', m === k);
+    $('tUndo').classList.toggle('off', !this.scene.undoStack.length);
   }
   private renderCats() {
     const box = $('cats');
@@ -183,8 +185,9 @@ export class Ui {
       else if (t === 'canal' || t === 'arbre') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(t === 'canal' ? canalSprite(5, true, 0) : axleSprite(5, false, 0), 8, 18); }
       else if (t === 'grandaqueduc') c = aqueducSiteSprite(8);
       else if (t === 'cathedrale') c = cathedraleSprite(8);
+      else if (t === 'observatoire') c = observatoireSprite(8);
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
-      else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill')) c = bigSprite(t, 0);
+      else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot')) c = bigSprite(t, 1);
       else c = buildingSprite(t === 'cercle' ? t : d.family as BuildingId, d.look, 0, 0);
       this.sprites.set(t, c);
     }
@@ -436,6 +439,8 @@ export class Ui {
       rows.push(['Exploite', gives]);
       if (d.period) rows.push(['Rythme', d.radius ? `${dec(60 / d.period)} / min par arbre autour (rayon ${d.radius}, ${d.maxN || '∞'} au plus)` : `${dec(60 / d.period)} / min par ★ de gisement sous lui`]);
     }
+    if (d.spring) rows.push(['Réserve', `garde jusqu'à ${d.spring} de force × seconde (relié aux arbres de transmission)`]);
+    if (d.kind === 'depot') rows.push(['Caravane', `40 objets par voyage, ${dec(CARAVAN_SPEED)} cases/s ; à 100 cases du camp : ${dec(40 / (2 * 100 / CARAVAN_SPEED + 4) * 60)} objets / min`], ['Place', `${DEPOT_CAP} objets en attente`]);
     if (d.speed) rows.push(['Vitesse', `${dec(d.speed)} case/s · ${dec(d.speed * 60)} objets / min au plus`]);
     if (d.range) rows.push(['Portée', `${d.range} cases`]);
     if (d.housing) rows.push(['Logement', `${d.housing} villageois`]);
@@ -467,6 +472,15 @@ export class Ui {
   private detailHtml(b: Building) {
     const d = BUILDINGS[b.type], s = this.sim.s;
     const why = !b.job && b.why && (b.stall || 0) > 2.5 ? `<p class="warn">${b.why === 'full' ? '■ À l\'arrêt : la sortie est pleine (rien ne part, ou le camp est plein).' : '? À l\'arrêt : il manque des matières premières.'}</p>` : '';
+    if (d.kind === 'spring') {
+      const cap = d.spring || 1, pi = this.sim.powerInfo(b);
+      return `<p>Remonté : <b>${Math.round((b.prog || 0) / cap * 100)} %</b> (${Math.round(b.prog || 0)} / ${cap})</p><p class="muted">Réseau : ${dec(pi.supply)} ⚙ disponibles pour ${dec(pi.demand)} ⚙ demandés. Il se remonte quand les moulins donnent plus qu'il ne faut, et rend la force quand ils faiblissent.</p>`;
+    }
+    if (d.kind === 'depot') {
+      const c = b.car, n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0), load = c ? Object.values(c.load).reduce((a, v) => a + (v || 0), 0) : 0;
+      const st = !c || (c.ph === 'retour' && c.t <= 0) ? (n ? 'La caravane charge.' : 'La caravane attend qu\'on apporte quelque chose.') : c.ph === 'aller' ? `La caravane porte ${load} objets vers le camp (arrivée dans ${Math.ceil(c.t)} s).` : c.ph === 'camp' ? 'La caravane attend de la place au camp.' : `La caravane revient (dans ${Math.ceil(c.t)} s).`;
+      return `<p>${st}</p><p class="muted">En attente : ${n} / ${DEPOT_CAP} · ${Math.round(this.sim.depotDist(b))} cases du camp · au mieux <b>${dec(this.sim.depotRate(b))}</b> objets / min</p>${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ')}`;
+    }
     if (d.kind === 'extractor') return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${why}`;
     if (d.kind === 'machine') {
       const r = d.recipe!, h = Math.round((b.h || 0) * 100);
@@ -699,18 +713,23 @@ export class Ui {
     let sc = window.innerHeight < 460 ? 0.8 : 1, tx = 70 - Math.max(0, bandX[cur] - 60) * sc;
     const nowY = nodes.filter(n => ageOf(n) === cur).map(n => n.y).sort((a, b) => a - b), midY = nowY.length ? nowY[0] : byId.get('root')!.y; // haut de l'âge en cours
     let ty = Math.min(10, view.clientHeight / 3 - midY * sc);
-    const apply = () => { world.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
+    const apply = () => { world.style.transformOrigin = '0 0'; world.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
+    /** Zoom autour d'un point de l'écran (sous la souris, entre les doigts) : ce point ne bouge pas. */
+    const zoomAt = (k: number, cx: number, cy: number) => {
+      const r = view.getBoundingClientRect(), fx = cx - r.left, fy = cy - r.top, ns = Math.max(0.4, Math.min(1.8, sc * k));
+      tx = fx - (fx - tx) * ns / sc; ty = fy - (fy - ty) * ns / sc; sc = ns; apply();
+    };
     apply();
     const pts = new Map<number, { x: number; y: number }>(); let moved = 0, pinch = 0;
     view.onpointerdown = e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } };
     view.onpointermove = e => {
       const p = pts.get(e.pointerId); if (!p) return;
-      if (pts.size === 2) { const [a, b] = [...pts.values()]; p.x = e.clientX; p.y = e.clientY; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) { sc = Math.max(0.4, Math.min(1.8, sc * d / pinch)); pinch = d; apply(); } moved = 99; return; }
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; p.x = e.clientX; p.y = e.clientY; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) { zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch = d; } moved = 99; return; }
       tx += e.clientX - p.x; ty += e.clientY - p.y; moved += Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y); p.x = e.clientX; p.y = e.clientY; apply();
     };
     const up = (e: PointerEvent) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
     view.onpointerup = up; view.onpointercancel = up;
-    view.onwheel = e => { e.preventDefault(); sc = Math.max(0.4, Math.min(1.8, sc * (e.deltaY > 0 ? 0.9 : 1.1))); apply(); };
+    view.onwheel = e => { e.preventDefault(); zoomAt(e.deltaY > 0 ? 0.9 : 1.1, e.clientX, e.clientY); };
     let sel: Node | null = null;
     m.querySelectorAll<HTMLButtonElement>('.tn').forEach(el => el.onclick = () => { if (moved > 8) return; sel = byId.get(el.dataset.n!)!; sfx.click(); infoKey = ''; tick(); });
     let infoKey = '';

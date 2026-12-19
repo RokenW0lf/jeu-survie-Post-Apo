@@ -15,7 +15,7 @@ import { CX, CY, FlatGrid, Grid, H, INFINITE, isBlocked, isWater, NODE_IDS, W, W
 
 const C = 64, M = 4; // côté d'un morceau, marge calculée autour (pour les pieds de montagne et les taches)
 const NID = (n: NodeId) => NODE_IDS.indexOf(n) + 1;
-let FE = 0, CU = 0, SN = 0, HOU = 0; // (fixés à la création : world.ts n'est pas encore chargé quand ce fichier l'est)
+let FE = 0, CU = 0, SN = 0, HOU = 0, ZN = 0; // (fixés à la création : world.ts n'est pas encore chargé quand ce fichier l'est)
 
 interface Patch { x: number; y: number; r: number; id: number; rich: number; sand?: boolean; ground?: number[] }
 
@@ -26,7 +26,7 @@ class Gen {
   grove: { x: number; y: number };
   places: { id: PlaceId; x: number; y: number }[] = [];
   constructor(public seed: number) {
-    FE = NID('vfer'); CU = NID('vcuivre'); SN = NID('vetain'); HOU = NID('vhouille');
+    FE = NID('vfer'); CU = NID('vcuivre'); SN = NID('vetain'); HOU = NID('vhouille'); ZN = NID('vzinc');
     const R = (k: number) => hash2(k, 77, seed + 600);
     // foyers garantis : Collines rouges (fer) vers 115 cases, Forêt profonde vers 95, Marais vers 200
     const a1 = R(1) * Math.PI * 2;
@@ -34,6 +34,7 @@ class Gen {
     put(0, a1, 135 + R(2) * 20, 40); // le fer : jamais à moins d'une centaine de cases
     put(1, a1 + 2 + R(3) * 1.5, 92 + R(4) * 15, 44);
     put(2, a1 + Math.PI + (R(5) - 0.5), 195 + R(6) * 30, 62);
+    put(3, a1 - 2 - R(7) * 1.2, 230 + R(8) * 30, 58); // la Steppe et son zinc (Renaissance)
     // taches de départ, comme dans la vallée : de quoi commencer sans marcher loin
     const sp = (n: NodeId, k: number, dMin: number, dMax: number, r: number) => { const a = R(20 + k) * Math.PI * 2, d = dMin + R(40 + k) * (dMax - dMin); this.spawn.push({ x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, r, id: NID(n), rich: 1 }); };
     sp('rocher', 0, 12, 16, 2); sp('rocher', 1, 13, 17, 1.8); sp('buisson', 2, 13, 17, 1.8); sp('herbes', 3, 14, 18, 2); sp('silex', 4, 20, 28, 2); sp('argile', 5, 22, 34, 2.2);
@@ -72,10 +73,12 @@ class Gen {
       else cand(0, Math.max(0, hot(0) * 1.4 - 0.15));
       cand(1, rr > 66 ? 0.12 + wet * 0.75 + hot(1) : hot(1) * 1.4);
       cand(2, rr > 130 ? wet * 1.15 - 0.12 + hot(2) : hot(2) * 1.2);
-      if (rr > 170) cand(3, temp * (1 - wet) * 1.7);
+      cand(3, rr > 170 ? temp * (1 - wet) * 1.7 + hot(3) : hot(3) * 1.2);
       if (rr > 230) cand(4, (1 - temp) * 1.3 - 0.2);
       if (rr > 260) cand(5, rough * temp * 1.8 - 0.15);
     }
+    // un petit massif au cœur du foyer de la Steppe : ses pieds portent du zinc
+    for (const h of this.hot) if (h.k === 3) { const d = Math.hypot(x - h.x, y - h.y) + (vnoise(x / 2, y / 2, s + 351) - 0.5) * 1.5; if (d < 4.2) return (d < 1.5 ? 7 : 6) | 4 << 4; if (d < 7) return 14 | 4 << 4; }
     // eau : lacs, rivières (peu profondes : on les passe à gué)
     const lw = fbm(x / 45, y / 45, s + 507, 3), lakeT = best === 3 ? 0.58 : 0.68;
     if (r > 14 && lw > lakeT) return (lw > lakeT + (best === 3 ? 0.1 : 0.05) ? 4 : 3) | best << 4;
@@ -151,6 +154,7 @@ class Gen {
         if (!foot) continue;
         if (bio === 1) { const fe = fbm(x / 6, y / 6, s + 330); if (fe > 0.55) { node[k] = FE; rich[k] = Math.min(3, 1 + Math.floor((fe - 0.55) * 14)); } else if (fe < 0.3) { node[k] = CU; rich[k] = 2; } continue; }
         if ((bio === 5 || bio === 6) && fbm(x / 7, y / 7, s + 331) > 0.7) { node[k] = FE; rich[k] = 3; continue; }
+        if (bio === 4) { const zn = Math.max(fbm(x / 6, y / 6, s + 332), this.hot.some(h => h.k === 3 && Math.hypot(x - h.x, y - h.y) < 5) ? 0.7 : 0); if (zn > 0.5) { node[k] = ZN; rich[k] = Math.min(3, 1 + Math.floor((zn - 0.5) * 12)); continue; } }
         if (r > 22 && (bio === 0 || bio === 2)) {
           const cu = fbm(x / 9, y / 9, s + 120), sn = fbm(x / 7, y / 7, s + 121);
           if (cu > 0.62) { node[k] = CU; rich[k] = Math.min(3, 1 + Math.floor((cu - 0.62) * 14)); continue; }

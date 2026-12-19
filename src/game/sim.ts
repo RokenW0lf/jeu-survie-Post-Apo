@@ -31,6 +31,8 @@ export interface Building {
   q?: ItemId[];                       // passerelle : objets en attente
   ruin?: PlaceId;                     // ruine : quel lieu des anciens
   h?: number;                         // fourneau : chaleur (0 froid à 1 brûlant)
+  /** Comptoir : la caravane (en route vers le camp, au camp, ou de retour), sa charge et le temps qui reste. */
+  car?: { ph: 'aller' | 'camp' | 'retour'; t: number; load: Cost; wait?: number };
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
 }
 /** Objet de passage dans un croisement. */
@@ -66,6 +68,8 @@ export interface GameState {
   legacyIron?: boolean;                      // partie d'avant la 1.6 : le fer de la vallée reste sous ses mines
 }
 export const SAVE_VERSION = 7;
+/** Comptoir : place, charge d'une caravane, vitesse (cases par seconde). */
+export const DEPOT_CAP = 80, CARAVAN_LOAD = 40, CARAVAN_SPEED = 2.5;
 export const BUILDER_SPEED = 2.6; // cases par seconde
 export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
@@ -155,6 +159,7 @@ export class Sim {
     for (const b of s.buildings) if (BUILDINGS[b.type].kind === 'extractor') this.recount(b);
     for (const u of s.units) if (u.job !== null) this.claimed.add(u.job);
     for (const id of s.found) this.addRuin(id); // les ruines découvertes sont sur la carte
+    if (s.dev) this.devTop();
     // un chef resté sur une case devenue montagne (0.9) revient au camp
     if (s.hero && isMountain(groundAt(w, Math.floor(s.hero.x), Math.floor(s.hero.y)))) { const c = this.camp; s.hero = { x: c.x + 1.5, y: c.y + 3.5 }; }
   }
@@ -272,7 +277,8 @@ export class Sim {
   // ------------------------------------------------------------------------------------------ la force (moulins, arbres)
   private powerDirty = true; private powerT = 0;
   private powerNet = new Map<number, { sat: number; supply: number; demand: number }>();
-  private isPowerNode(b: Building) { const d = BUILDINGS[b.type]; return d.kind === 'axle' || d.kind === 'mill' || !!d.power; }
+  private isPowerNode(b: Building) { const d = BUILDINGS[b.type]; return d.kind === 'axle' || d.kind === 'mill' || d.kind === 'spring' || !!d.power; }
+  private powerAcc = 0; // temps écoulé depuis le dernier calcul des réseaux de force (pour remonter / détendre les ressorts)
   /** Le vent forcit et retombe lentement (un cycle de 5 minutes de jeu) : de 10 % à 100 % de la force des moulins à vent. */
   wind() { return 0.55 + 0.45 * Math.sin(this.s.playTime * Math.PI * 2 / 300); }
   /** Force que fournit un moulin en ce moment. */
@@ -282,6 +288,7 @@ export class Sim {
   }
   private computePower() {
     this.powerDirty = false; this.powerNet.clear();
+    const dtp = Math.min(this.powerAcc, 10); this.powerAcc = 0;
     const nodes = this.s.buildings.filter(b => this.active(b) && this.isPowerNode(b)), seen = new Set<Building>();
     for (const start of nodes) {
       if (seen.has(start)) continue;
@@ -291,12 +298,26 @@ export class Sim {
         for (const [x, y] of this.tiles(b.type, b.x, b.y, b.dir)) for (let d = 0; d < 4; d++) {
           const o = this.at(x + DX[d], y + DY[d]); if (!o || o === b || seen.has(o) || !this.active(o) || !this.isPowerNode(o)) continue;
           const ko = BUILDINGS[o.type].kind; // deux machines ne se passent pas la force : il faut un arbre, ou un moulin contre elles
-          if (kb === 'axle' || ko === 'axle' || kb === 'mill' || ko === 'mill') { seen.add(o); todo.push(o); }
+          if (kb === 'axle' || ko === 'axle' || kb === 'mill' || ko === 'mill' || kb === 'spring' || ko === 'spring') { seen.add(o); todo.push(o); }
         }
       }
       let supply = 0, demand = 0; for (const b of comp) { supply += this.millOut(b); demand += BUILDINGS[b.type].power || 0; }
-      const sat = demand > 0 ? Math.min(1, supply / demand) : supply > 0 ? 1 : 0;
-      for (const b of comp) this.powerNet.set(b.id, { sat, supply, demand });
+      // grands ressorts : le surplus des moulins les remonte ; quand il manque de la force, ils la rendent
+      const springs = comp.filter(b => BUILDINGS[b.type].kind === 'spring');
+      let extra = 0;
+      if (springs.length && dtp > 0) {
+        if (supply > demand) {
+          let give = (supply - demand) * dtp;
+          for (const sp of springs) { const cap = BUILDINGS[sp.type].spring || 0, room = cap - (sp.prog || 0), k = Math.min(room, give / springs.length * 1.0); sp.prog = (sp.prog || 0) + Math.max(0, k); }
+          give = 0;
+        } else if (demand > supply) {
+          let stored = 0; for (const sp of springs) stored += sp.prog || 0;
+          extra = Math.min(demand - supply, stored / dtp);
+          const used = extra * dtp; for (const sp of springs) sp.prog = Math.max(0, (sp.prog || 0) - (stored ? used * (sp.prog || 0) / stored : 0));
+        }
+      }
+      const sat = demand > 0 ? Math.min(1, (supply + extra) / demand) : supply > 0 ? 1 : 0;
+      for (const b of comp) this.powerNet.set(b.id, { sat, supply: supply + extra, demand });
     }
   }
   /** Réseau de force d'un bâtiment : part de sa demande servie, et ce que fournit / demande tout le réseau. */
@@ -504,6 +525,14 @@ export class Sim {
     s.cols = [...BIOME_ORDER]; // toutes les régions ouvertes, même celles des âges à venir
     this.w.hidden = [];
     this.invalidateCap(); this.devFill();
+  }
+  /** Mode développeur : à chaque chargement, ce qu'une mise à jour a ajouté (nouvel âge, découvertes) est aussi débloqué. */
+  private devTop() {
+    const s = this.s;
+    if (s.project < PROJECTS.length - 1) { s.project = PROJECTS.length - 1; s.stage = 0; s.delivered = {}; }
+    for (const t of Object.values(TECH)) if (Object.keys(t.cost).length && !s.tech.includes(t.id)) s.tech.push(t.id);
+    if (this.camp && this.camp.level < CAMP_LEVELS.length) this.camp.level = CAMP_LEVELS.length;
+    s.cols = [...BIOME_ORDER]; this.invalidateCap(); if (s.devInf) this.devFill();
   }
   /** Remplir toutes les réserves (ressources de tous les âges). */
   devFill() { const c = this.cap(); for (const k of ITEM_ORDER) this.s.stock[k] = c; }
@@ -755,6 +784,11 @@ export class Sim {
         if (!this.linkedGreniers().has(t)) return false;
       // un grenier relié au camp reçoit comme le camp
       // falls through
+      case 'depot': { // comptoir : il garde jusqu'à 80 objets en attendant la caravane
+        let n = 0; for (const k in t.buf) n += t.buf[k as ItemId] || 0;
+        if (n >= DEPOT_CAP) return false;
+        add(t.buf, item, 1); return true;
+      }
       case 'hub':
         if (this.meter) add(this.meter.offered, item, 1);
         if ((this.s.stock[item] || 0) >= this.cap()) return this.overflow(item); // réserves pleines : au savoir, sinon le sentier attend
@@ -851,6 +885,8 @@ export class Sim {
         // fourneau : il chauffe en travaillant, refroidit à l'arrêt (deux fois plus vite qu'il ne chauffe)
         if (d.heat) { const on = !b.out && ready; b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / d.heat : -dt * 2 / d.heat))); }
         this.stall(b, dt, b.out ? 'full' : !ready ? 'need' : '');
+      } else if (d.kind === 'depot') {
+        this.caravan(b, dt);
       } else if (d.kind === 'store') {
         let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
         if (n > 0) {
@@ -914,7 +950,7 @@ export class Sim {
         }
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
     }
-    this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; if (s.devInf) this.devFill(); } // le vent change
+    this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne
     this.tickPop(dt);
     this.tickUnits(dt);
     this.tickHeroWork(dt);
@@ -986,6 +1022,32 @@ export class Sim {
   }
   /** Choisir la découverte qui reçoit le surplus (sans rien apporter). */
   focus(id: TechId | null) { if (!id || this.canResearch(id).ok) this.s.research = id; }
+  /** Distance d'un comptoir au camp (en cases, à vol d'oiseau : les caravanes ont leurs pistes). */
+  depotDist(b: Building) { const c = this.camp; return Math.max(4, Math.hypot(b.x + 1 - (c.x + 1.5), b.y + 1 - (c.y + 1.5))); }
+  /** Objets qu'un comptoir livre au camp par minute, au mieux (une caravane pleine à chaque voyage). */
+  depotRate(b: Building) { return CARAVAN_LOAD / (2 * this.depotDist(b) / CARAVAN_SPEED + 4) * 60; }
+  /** La caravane d'un comptoir : elle part pleine (ou au bout de 20 s s'il y a quelque chose), livre au camp et revient. */
+  private caravan(b: Building, dt: number) {
+    const c = b.car || (b.car = { ph: 'retour', t: 0, load: {} });
+    c.t -= dt;
+    if (c.t > 0) return;
+    const trip = this.depotDist(b) / CARAVAN_SPEED;
+    if (c.ph === 'aller') { c.ph = 'camp'; c.t = 0; }
+    if (c.ph === 'camp') {
+      // au camp : on décharge (ce qui ne rentre pas reste sur la caravane : rien n'est perdu)
+      for (const k of Object.keys(c.load) as ItemId[]) { const n = Math.floor(c.load[k] || 0); if (!n) { delete c.load[k]; continue; } const got = this.store(k, n); c.load[k] = n - got; if (!c.load[k]) delete c.load[k]; }
+      if (Object.keys(c.load).length) { c.t = 2; this.stall(b, dt, 'full'); return; }
+      c.ph = 'retour'; c.t = trip; return;
+    }
+    // au comptoir : on charge
+    let n = 0; for (const k in b.buf) n += b.buf[k as ItemId] || 0;
+    c.wait = (c.wait || 0) + Math.max(dt, -c.t);
+    if (n >= CARAVAN_LOAD || (n > 0 && c.wait >= 20)) {
+      let room = CARAVAN_LOAD;
+      for (const k of Object.keys(b.buf) as ItemId[]) { const take = Math.min(room, b.buf[k] || 0); if (take > 0) { add(c.load, k, take); b.buf[k]! -= take; room -= take; if (!b.buf[k]) delete b.buf[k]; } if (!room) break; }
+      c.ph = 'aller'; c.t = trip; c.wait = 0; this.stall(b, dt, '');
+    } else { c.t = 0; this.stall(b, dt, n ? '' : 'need'); }
+  }
   /** Des gisements cachés apparaissent (la scène repeint le sol). */
   onReveal2: (() => void) | null = null;
   private finishTech(id: TechId) {

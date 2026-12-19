@@ -43,7 +43,7 @@ export function setWorldSize(n: number) { W = H = n; VALLEY_OFF = (n - VW) / 2; 
 export type Ground = number;
 /** Rayon de la vallée de la préhistoire : au-delà, des montagnes qu'on ne franchira qu'aux âges suivants. */
 export const VALLEY_R = 84;
-export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille'];
+export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille', 'vzinc'];
 /** Gisements posés au sol (tout sauf l'arbre). */
 export const isDeposit = (n: NodeId | null) => !!n && n !== 'arbre';
 
@@ -53,7 +53,7 @@ export const BIOMES: Record<BiomeId, { name: string; age: number; desc: string; 
   collines: { name: 'les Collines rouges', age: 2, desc: 'Des collines de terre rouge : le fer affleure au pied des rochers.', clear: { pierre: 800, outilb: 100, bronze: 50 } },
   foret: { name: 'la Forêt profonde', age: 3, desc: 'Une forêt immense et sombre : du bois à perte de vue, des baies et des herbes en abondance.', clear: { moellon: 800, outilf: 120, planche: 400 } },
   marais: { name: 'les Marais', age: 4, desc: 'Des marais à perte de vue : la tourbe, une fois séchée, brûle comme du charbon, et la glaise y est riche.', clear: { brique: 1200, mortier: 400, acier: 40 } },
-  steppe: { name: 'la Steppe', age: 5, desc: 'Une plaine sèche et des dunes, que l\'on explorera à la Renaissance.', clear: {} },
+  steppe: { name: 'la Steppe', age: 5, desc: 'Une plaine sèche et des dunes : le zinc affleure au pied de ses rares rochers (pour le laiton de la Renaissance).', clear: { acier: 300, moellon: 2000, verre: 300, planche: 1500 } },
   toundra: { name: 'la Toundra', age: 6, desc: 'Des terres gelées, que l\'on explorera à l\'âge de la vapeur.', clear: {} },
   volcan: { name: 'les Terres de feu', age: 7, desc: 'Des volcans endormis, que l\'on explorera à l\'âge du pétrole.', clear: {} },
 };
@@ -271,6 +271,7 @@ function generateCircle(seed: number): World {
       if (!foot) continue;
       if (bio === 'collines') { const fe = fbm(x / 6, y / 6, seed + 330); if (fe > 0.57) { node[i] = NID('vfer'); rich[i] = Math.min(3, 1 + Math.floor((fe - 0.57) * 14)); } else if (fe < 0.3) { node[i] = NID('vcuivre'); rich[i] = 2; } }
       else if (bio === 'volcan' || bio === 'toundra') { const fe = fbm(x / 7, y / 7, seed + 331); if (fe > 0.7) { node[i] = NID('vfer'); rich[i] = 3; } }
+      else if (bio === 'steppe') { const zn = fbm(x / 6, y / 6, seed + 332); if (zn > 0.5) { node[i] = NID('vzinc'); rich[i] = Math.min(3, 1 + Math.floor((zn - 0.5) * 12)); } }
       continue;
     }
     if (!isLand(i)) continue;
@@ -306,6 +307,15 @@ function generateCircle(seed: number): World {
       if (dd < 3) { ground[i] = dd < 1.5 ? 7 : 6; node[i] = 0; }
       else if (dd < 4.2) { ground[i] = 6; node[i] = NID('vfer'); rich[i] = dd < 3.6 ? 3 : 2; }
       else if (dd < 6 && isBlocked(ground[i])) { ground[i] = 8; node[i] = 0; }
+    } }
+  // un massif de zinc garanti dans la Steppe (Renaissance : le laiton)
+  { const k = BIOME_ORDER.indexOf('steppe'), a = sectorAngle(k) - 0.1, px = CX + Math.cos(a) * (beltR + 26), py = CY + Math.sin(a) * (beltR + 26);
+    for (let y = Math.floor(py - 6); y <= py + 6; y++) for (let x = Math.floor(px - 6); x <= px + 6; x++) {
+      const i = y * W + x; if (region[i] !== k + 1) continue;
+      const dd = Math.hypot(x - px, y - py) + (vnoise(x / 2, y / 2, seed + 351) - 0.5) * 1.5;
+      if (dd < 3) { ground[i] = dd < 1.5 ? 7 : 6; node[i] = 0; }
+      else if (dd < 4.2) { ground[i] = 6; node[i] = NID('vzinc'); rich[i] = dd < 3.6 ? 3 : 2; }
+      else if (dd < 6 && isBlocked(ground[i])) { ground[i] = 14; node[i] = 0; }
     } }
   // 4) les cols : un couloir de 3 cases à travers les montagnes, bouché au milieu par un éboulis
   const cols: Col[] = [], exits: [number, number, number][] = [];
