@@ -1359,6 +1359,16 @@ export function shapeSprite(t: BuildingId, cells: [number, number][], w: number,
       if (i === out[0] && j === out[1]) { g.box(x - 4, y - 18, 8, 16, '#3a3e44'); const c = ['#3a5ad0', '#c83a3a', '#e8c040', '#3aa060']; for (let k = 0; k < 6; k++) g.box(x - 3 + (k % 2) * 3.4, y - 17 + Math.floor(k / 2) * 5, 2.8, 4.4, c[k % 4]); g.poly([x - 4, y - 18, x, y - 22, x + 4, y - 18], '#3a3e44'); }
       else { g.box(x - 7, y - 7, 14, 3, '#8a6038', 'h'); g.line(x - 5, y - 4, x - 5, y + 2, 1, '#6a4626'); g.line(x + 5, y - 4, x + 5, y + 2, 1, '#6a4626'); for (let k = 0; k < 3; k++) g.box(x - 5 + k * 3.5, y - 9, 3, 2, ['#a8d8d0', '#3a5ad0', '#c83a3a'][k]); if (f) g.dot(x + 4, y - 10, '#ffb040'); }
     }
+  } else if (t === 'remise') {
+    // remise à trains : abri de briques allongé, toit à deux pans, grande porte en arc vers la voie, lanterne
+    const xs = cells.map(c => C(c[0], c[1])[0]), ys = cells.map(c => C(c[0], c[1])[1]);
+    const x0 = Math.min(...xs) - 8, x1 = Math.max(...xs) + 8, y1 = Math.max(...ys) + 6, top = Math.min(...ys) - 14;
+    sideWall(g, x1, y1, top, 7, '#a05a3a');
+    g.box(x0, top, x1 - x0, y1 - top, '#a05a3a', 'h'); for (let y = top + 3; y < y1; y += 3) g.line(x0, y, x1, y, 0.5, '#6a3420');
+    gableRoof(g, x0, x1, top + 1, top - 10, 2, 7, '#5a4a4a');
+    const dx = (x0 + x1) / 2; g.box(dx - 7, y1 - 13, 14, 13, '#1a1410'); g.ell(dx, y1 - 13, 7, 4, '#1a1410');
+    g.line(dx - 3, y1 - 1, dx - 3, y1 - 9, 0.6, '#a8b0b8'); g.line(dx + 3, y1 - 1, dx + 3, y1 - 9, 0.6, '#a8b0b8');
+    g.dot(x0 + 3, top + 4, f ? '#ffe080' : '#c09040', 1.4);
   } else if (t === 'atelierloco' || t === 'atelierloco2') {
     // atelier des locomotives : longue rotonde de briques sur toutes les cases, portes en arc, lanterneau vitré ;
     // à la sortie, la locomotive finie fume sur sa voie (verte et cerclée de laiton pour la compound)
@@ -1508,7 +1518,7 @@ export function pipeSprite(mask: number, on: boolean, frame: number): HTMLCanvas
  * sud, sud-ouest, ouest, nord-ouest, nord, nord-est ; les diagonales vont jusqu'aux coins). v : 0 sur la terre, 1 sur un remblai, 2 dans une percée (le ballast change de teinte ;
  * le sol, lui, est déjà peint).
  */
-export function railSprite(mask: number, v: number): HTMLCanvasElement {
+export function railSprite(mask: number, v: number, o8 = -1): HTMLCanvasElement {
   // 24 × 24 centré sur la case : les diagonales débordent jusqu'au centre du coin, pour se raccorder sans trou
   const g = new Spr(24, 24), c = 11.5;
   const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
@@ -1521,6 +1531,11 @@ export function railSprite(mask: number, v: number): HTMLCanvasElement {
     for (let t = 1.5; t < L; t += 2.6) { const px = c + (x - c) * t / L, py = c + (y - c) * t / L; g.line(px - nx * 3.2, py - ny * 3.2, px + nx * 3.2, py + ny * 3.2, 1.2, '#6a4626'); }
   }
   for (const a of arms) { const [x, y] = end(a), L = Math.hypot(x - c, y - c), nx = -(y - c) / L, ny = (x - c) / L; for (const o of [-1.8, 1.8]) g.line(c + nx * o, c + ny * o, x + nx * o, y + ny * o, 0.9, '#b0b8c0'); }
+  if (o8 >= 0) { // sens unique : une flèche blanche bien visible entre les rails, dans le sens de la marche
+    const a = o8 * Math.PI / 4, ux = Math.cos(a), uy = Math.sin(a), px = -uy, py = ux;
+    const tip = [c + ux * 3.6, c + uy * 3.6], l = [c - ux * 2 + px * 3, c - uy * 2 + py * 3], r = [c - ux * 2 - px * 3, c - uy * 2 - py * 3], m = [c - ux * 0.6, c - uy * 0.6];
+    g.poly([tip[0], tip[1], l[0], l[1], m[0], m[1], r[0], r[1]], '#f4f0e0');
+  }
   return g.canvas(false);
 }
 /** Chantier de terrassement (16 × 24) : pieux et pierres sur l'eau (remblai), ou étais, pic et gravats dans la roche (percée). */

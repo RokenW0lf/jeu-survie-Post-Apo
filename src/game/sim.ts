@@ -35,7 +35,9 @@ export interface Building {
   /** Comptoir : la caravane (en route vers le camp, au camp, ou de retour), sa charge et le temps qui reste. */
   car?: { ph: 'aller' | 'camp' | 'retour'; t: number; load: Cost; wait?: number; to?: number }; // comptoir : caravane ; gare : train (to = gare d'arrivée)
   st?: 'charge' | 'decharge';
-  loco?: ItemId; wag?: number;         // gare de chargement : locomotive attelée et nombre de wagons          // gare de marchandises : chargement (par défaut) ou déchargement
+  ob?: Cost;                           // gare : ce que les trains y ont déchargé (vers le camp ou la flèche)
+  ri?: number;                         // atelier à plusieurs modèles : le modèle choisi
+  o8?: number;                         // voie à sens unique : sens de la flèche (0 = est, sens des aiguilles d'une montre)          // gare de marchandises : chargement (par défaut) ou déchargement
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
 }
 /** Objet de passage dans un croisement. */
@@ -43,7 +45,7 @@ export interface Slot { i: ItemId; t: number; d: Dir; v?: number } // v : vitess
 /** Bâtisseur : marche jusqu'à un chantier, y travaille, puis passe au suivant ou rentre au camp. */
 export interface Unit { x: number; y: number; job: number | null; ph: 'idle' | 'go' | 'work' | 'home' }
 /** Un élément du schéma : ce que le joueur prévoit de construire, avant de lancer les travaux. */
-export interface PlanItem { type: BuildingId; x: number; y: number; dir: Dir; f?: ItemId; ff?: (ItemId | null)[] }
+export interface PlanItem { type: BuildingId; x: number; y: number; dir: Dir; f?: ItemId; ff?: (ItemId | null)[]; o8?: number }
 export interface GameState {
   version: number; seed: number; created: number; lastSeen: number; playTime: number;
   dev?: boolean; devInf?: boolean; // mode développeur : tout débloqué ; ressources toujours pleines
@@ -52,6 +54,7 @@ export interface GameState {
   project: number; stage: number; delivered: Cost;
   hints: Record<string, boolean>;
   felled: number[];                          // arbres abattus (index de tuile)
+  trains?: Train[];                          // les trains (un par remise)
   dug?: number[];                            // terrassement : paires [index de tuile, nouveau sol] (percées, remblais)
   cut: { i: number; w: number }[];           // arbres marqués pour être abattus
   tech: TechId[];
@@ -71,11 +74,19 @@ export interface GameState {
   cols?: BiomeId[];                          // cols dégagés (régions ouvertes)
   legacyIron?: boolean;                      // partie d'avant la 1.6 : le fer de la vallée reste sous ses mines
 }
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 /** Comptoir : place, charge d'une caravane, vitesse (cases par seconde). */
 export const DEPOT_CAP = 80, CARAVAN_LOAD = 40, CARAVAN_SPEED = 2.5;
 /** Gare de marchandises : place sur le quai, charge d'un train, vitesse (cases par seconde). */
 export const STATION_CAP = 160;
+/** Un train : rangé dans sa remise (`home`), sur sa ligne de la gare `a` (chargement) à la gare `b` (déchargement). */
+export interface Train {
+  id: number; home: number; loco: ItemId; wag: number; a?: number; b?: number;
+  leg: 'remise' | 'versA' | 'aA' | 'versB' | 'aB' | 'retour'; // où il en est
+  p: number[]; s: number;                                     // chemin en cours (cases) et distance parcourue
+  load: Cost; wait: number;
+  blocked?: boolean;                                          // attend à quai qu'un train venant en face soit passé
+}
 /** Sols créés par le terrassement : galerie creusée dans la montagne, remblai de pierre sur l'eau. */
 export const G_GALERIE = 15, G_REMBLAI = 16;
 export const BUILDER_SPEED = 2.6; // cases par seconde
@@ -364,6 +375,14 @@ export class Sim {
   steamInfo(b: Building) { if (this.steamDirty || this.waterDirty) this.computeSteam(); return this.steamNet.get(b.id) || { sat: 0, supply: 0, demand: 0 }; }
   /** Une machine à vapeur s'arrête sans pression, tourne d'autant qu'elle en reçoit, et jusqu'à 25 % plus vite en surpression. */
   steamK(b: Building) { return BUILDINGS[b.type].steam ? Math.min(1.25, this.steamInfo(b).sat) : 1; }
+  /** La recette d'une machine (le modèle choisi pour un atelier à plusieurs modèles). */
+  rec(b: Building) { const d = BUILDINGS[b.type]; return d.recipes ? d.recipes[b.ri ?? 0] || d.recipes[0] : d.recipe!; }
+  /** Choisir le modèle d'un atelier : ce qui attendait pour l'ancien retourne au camp. */
+  setRecipe(b: Building, ri: number) {
+    const d = BUILDINGS[b.type]; if (!d.recipes || !d.recipes[ri] || (b.ri ?? 0) === ri) return false;
+    for (const [k, v] of entries(b.buf)) if (v > 0) add(this.s.stock, k, v);
+    b.buf = {}; b.prog = 0; b.ri = ri; return true;
+  }
   /** Repas par villageois et par minute, naissances : selon le savoir du clan. */
   eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; return Math.max(0.3, k) / POP.eatEvery; }
   birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += Math.min(3, this.fountains()) * 0.3; return k / POP.birthEvery; }
@@ -620,6 +639,7 @@ export class Sim {
   }
   rotate(b: Building) {
     if (!this.canRotate(b).ok) return false;
+    if (BUILDINGS[b.type].oneway) { b.o8 = ((b.o8 ?? 0) + 1) % 8; this.routeVer++; return true; } // la flèche tourne d'un huitième
     b.dir = ((b.dir + 1) % 4) as Dir; if (BUILDINGS[b.type].shape) this.reindex(); return true;
   }
   moveBuilding(b: Building, x: number, y: number) {
@@ -689,7 +709,8 @@ export class Sim {
     for (const it of b.q || []) add(out, it, 1);
     for (const [k, v] of entries(b.buf)) if (v > 0) add(out, k, v);
     if (b.car) for (const [k, v] of entries(b.car.load)) if (v > 0) add(out, k, v); // la charge de la caravane ou du train
-    if (b.loco) add(out, b.loco, 1); if (b.wag) add(out, 'wagon', b.wag); // la locomotive et les wagons de la gare
+    if (b.ob) for (const [k, v] of entries(b.ob)) if (v > 0) add(out, k, v);
+    if (BUILDINGS[b.type].kind === 'remise') { const t = this.remiseTrain(b); if (t) { add(out, t.loco, 1); if (t.wag) add(out, 'wagon', t.wag); for (const [k, v] of entries(t.load)) if (v > 0) add(out, k, v); } } // le train rangé dans la remise
     return out;
   }
   private removeNow(b: Building) {
@@ -822,7 +843,7 @@ export class Sim {
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
     if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract') * this.digOf(b) * this.powerK(b) * this.steamK(b);
-    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b);
+    if (d.kind === 'machine') return this.rec(b).n / this.rec(b).seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b);
     return 0;
   }
   /** Un fourneau froid tourne à 15 %, brûlant à 100 %. */
@@ -878,8 +899,7 @@ export class Sim {
         if (n >= RESERVE_CAP) return false;
         add(t.buf, item, 1); return true;
       }
-      case 'station': { // gare : en chargement, elle reçoit par sentier (pas par sa sortie)
-        if (t.st === 'decharge') return false;
+      case 'station': { // gare : ce qu'on lui apporte par sentier attend les trains qui chargent ici
         let n = 0; for (const k in t.buf) n += t.buf[k as ItemId] || 0;
         if (n >= STATION_CAP) return false;
         add(t.buf, item, 1); return true;
@@ -890,7 +910,7 @@ export class Sim {
         add(t.buf, item, 1); return true;
       }
       case 'machine': {
-        const need = d.recipe!.inputs[item]; if (!need) return false;
+        const need = this.rec(t).inputs[item]; if (!need) return false;
         if ((t.buf[item] || 0) >= need * 3) return false;
         add(t.buf, item, 1); return true;
       }
@@ -947,7 +967,7 @@ export class Sim {
         this.push(b);
         this.stall(b, dt, b.out && b.prog >= 1 ? 'full' : '');
       } else if (d.kind === 'station') {
-        if (b.st === 'decharge') this.unloadStation(b, dt); else this.train(b, dt);
+        this.unloadStation(b, dt);
       } else if (d.kind === 'boiler') {
         // chaudière : elle brûle ce qu'on lui apporte (le coke dure 2,5 fois plus), et monte en pression s'il y a de l'eau
         if (b.prog <= 0) {
@@ -959,7 +979,7 @@ export class Sim {
         b.h = burning && wet > 0 ? Math.min(1, (b.h || 0) + dt / 30) : Math.max(0, (b.h || 0) - dt / 15);
         this.stall(b, dt, burning ? '' : 'need');
       } else if (d.kind === 'machine') {
-        const r = d.recipe!;
+        const r = this.rec(b);
         let ready = true;
         if (!b.out) {
           for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
@@ -1040,6 +1060,7 @@ export class Sim {
         }
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
     }
+    this.tickTrains(dt);
     this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; } // la pression des chaudières change
     this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne
     this.tickPop(dt);
@@ -1176,117 +1197,198 @@ export class Sim {
     } else { c.t = 0; this.stall(b, dt, n ? '' : 'need'); }
   }
   // ------------------------------------------------------------------------------------------ chemin de fer
-  private trains = new Map<number, { key: string; ver: number; ok: boolean; len: number; pts: number[]; cum: number[]; to: number }>();
-  private isRail(x: number, y: number) { const o = this.at(x, y); return !!o && BUILDINGS[o.type].kind === 'rail' && this.active(o); }
-  /**
-   * Trajet du train d'une gare de chargement : la gare de déchargement la plus proche sur les rails (Dijkstra sur les voies,
-   * 8 directions : les diagonales sont permises). len = longueur en cases.
-   */
-  trainRoute(b: Building) {
-    const key = `${b.x},${b.y}`, old = this.trains.get(b.id);
-    if (old && old.key === key && old.ver === this.routeVer) return old;
-    const none = { key, ver: this.routeVer, ok: false, len: 0, pts: [], cum: [], to: 0 };
-    const own = new Set(this.tiles(b.type, b.x, b.y, b.dir).map(([x, y]) => y * W + x));
-    const dist = new Map<number, number>(), from = new Map<number, number>(), heap: [number, number][] = [];
-    const push = (f: number, i: number) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
-    for (const i of own) { dist.set(i, 0); push(0, i); }
-    let goal = -1, dest: Building | null = null, n = 0;
-    while (heap.length && n++ < 60000) {
-      const [g, i] = pop(); if (g > (dist.get(i) ?? Infinity)) continue;
-      const x = i % W, y = Math.floor(i / W), here = this.at(x, y);
-      if (here && here !== b && BUILDINGS[here.type].kind === 'station' && here.st === 'decharge' && this.active(here)) { goal = i; dest = here; break; }
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue;
-        const nx = x + dx, ny = y + dy, j = ny * W + nx, o = this.at(nx, ny); if (!o || !this.active(o)) continue;
-        const ko = BUILDINGS[o.type].kind;
-        // on avance sur les voies ; on n'entre dans une gare que depuis une voie (ou en partant de la sienne)
-        if (ko === 'rail' || (ko === 'station' && o !== b && o.st === 'decharge' && (here && BUILDINGS[here.type].kind === 'rail'))) {
-          const g2 = g + (dx && dy ? 1.414 : 1); if (g2 < (dist.get(j) ?? Infinity)) { dist.set(j, g2); from.set(j, i); push(g2, j); }
-        }
-      }
+  // Un train vit dans une remise (une remise = un train). Le joueur lui donne une ligne : la gare A où il charge, la gare B
+  // où il décharge ; il fait l'aller-retour sur les voies. Les voies à sens unique ne se parcourent que dans le sens de
+  // leur flèche. Les trains ne se traversent jamais : chacun réserve les cases qu'il occupe plus une d'avance, et attend si
+  // une autre est prise ; bloqué trop longtemps, il cherche un autre chemin.
+  private pathCache = new Map<string, number[] | null>();
+  private pathVer = -1;
+  /** Peut-on aller de la case i à la case voisine j (dx, dy) sur une voie ? (sens unique respecté) */
+  private railStepOk(i: number, j: number, dx: number, dy: number) {
+    for (const k of [i, j]) {
+      const o = this.gget(k); if (!o || !BUILDINGS[o.type].oneway) continue;
+      const a = (o.o8 ?? 0) * Math.PI / 4; if (Math.cos(a) * dx + Math.sin(a) * dy <= 0.01) return false;
     }
-    if (goal < 0 || !dest) { this.trains.set(b.id, none); return none; }
-    const path: number[] = []; for (let i = goal; i !== undefined && !own.has(i); i = from.get(i)!) path.push(i);
-    path.reverse();
-    const pts: number[] = [b.x + 1, b.y + 1], cum: number[] = [0]; let len = 0, px = b.x + 1, py = b.y + 1;
-    for (const i of path) { const x = i % W + 0.5, y = Math.floor(i / W) + 0.5; len += Math.hypot(x - px, y - py); pts.push(x, y); cum.push(len); px = x; py = y; }
-    const r = { key, ver: this.routeVer, ok: true, len: Math.max(2, len), pts, cum, to: dest.id };
-    this.trains.set(b.id, r); return r;
-  }
-  /** Vitesse (cases/s) et charge du train d'une gare : selon la locomotive attelée et ses wagons. */
-  trainSpeed(b: Building) { return (b.loco && LOCOS[b.loco]?.speed) || 5; }
-  trainCap(b: Building) { return b.loco ? Math.min(b.wag || 0, LOCOS[b.loco]?.wagons || 0) * WAGON_CAP : 0; }
-  /** Atteler une locomotive (prise dans les réserves ; l'ancienne y retourne). */
-  attachLoco(b: Building, item: ItemId) {
-    if (!LOCOS[item] || (this.s.stock[item] || 0) < 1 || b.loco === item) return false;
-    this.s.stock[item]! -= 1; if (b.loco) add(this.s.stock, b.loco, 1);
-    b.loco = item; const max = LOCOS[item]!.wagons;
-    if ((b.wag || 0) > max) { add(this.s.stock, 'wagon', b.wag! - max); b.wag = max; } // les wagons en trop retournent au camp
     return true;
   }
-  /** Ajouter (+1) ou rendre (−1) un wagon. */
-  addWagon(b: Building, d: number) {
-    const max = b.loco ? LOCOS[b.loco]!.wagons : 0, n = b.wag || 0;
-    if (d > 0) { if (n >= max || (this.s.stock.wagon || 0) < 1) return false; this.s.stock.wagon! -= 1; b.wag = n + 1; return true; }
-    if (n <= 0) return false; add(this.s.stock, 'wagon', 1); b.wag = n - 1; return true;
-  }
-  /** Point de la piste à la distance `dist` (en cases) depuis le départ, avec le cap de la voie à cet endroit. */
-  routePoint(b: Building, dist: number): [number, number, number] {
-    const r = this.trainRoute(b); if (r.pts.length < 4) return [b.x + 1, b.y + 1, 0];
-    const t = Math.max(0, Math.min(dist, r.cum[r.cum.length - 1]));
-    let i = 1; while (i < r.cum.length - 1 && r.cum[i] < t) i++;
-    const a = r.cum[i - 1], z = r.cum[i], f = z > a ? (t - a) / (z - a) : 0;
-    const x0 = r.pts[2 * i - 2], y0 = r.pts[2 * i - 1], x1 = r.pts[2 * i], y1 = r.pts[2 * i + 1];
-    return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, Math.atan2(y1 - y0, x1 - x0)];
-  }
-  /** Position (en cases) et cap du train d'une gare (k = 0 au départ, 1 à l'arrivée). */
-  trainAt(b: Building, k: number): [number, number, number] {
-    const r = this.trainRoute(b); if (r.pts.length < 4) return [b.x + 1, b.y + 1, 0];
-    const t = k * r.cum[r.cum.length - 1];
-    let i = 1; while (i < r.cum.length - 1 && r.cum[i] < t) i++;
-    const a = r.cum[i - 1], z = r.cum[i], f = z > a ? (t - a) / (z - a) : 0;
-    const x0 = r.pts[2 * i - 2], y0 = r.pts[2 * i - 1], x1 = r.pts[2 * i], y1 = r.pts[2 * i + 1];
-    return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, Math.atan2(y1 - y0, x1 - x0)];
-  }
-  /** Gare de chargement : le train part plein (ou au bout de 20 s s'il y a quelque chose), décharge à l'autre gare et revient. */
-  private train(b: Building, dt: number) {
-    const c = b.car || (b.car = { ph: 'retour', t: 0, load: {} });
-    c.t -= dt;
-    if (c.t > 0) return;
-    if (c.ph === 'aller') { c.ph = 'camp'; c.t = 0; }
-    if (c.ph === 'camp') { // arrivé : on décharge sur le quai d'en face (ce qui ne rentre pas attend dans le train)
-      const to = c.to !== undefined ? this.byId.get(c.to) : undefined;
-      const back = this.trainRoute(b).len / this.trainSpeed(b);
-      if (!to || !this.s.buildings.includes(to) || to.st !== 'decharge') { c.ph = 'retour'; c.t = back; return; } // gare disparue : il revient plein
-      let n = 0; for (const k in to.buf) n += to.buf[k as ItemId] || 0;
-      for (const k of Object.keys(c.load) as ItemId[]) { const room = STATION_CAP - n, take = Math.min(room, Math.floor(c.load[k] || 0)); if (take > 0) { add(to.buf, k, take); c.load[k]! -= take; n += take; } if (!c.load[k]) delete c.load[k]; }
-      if (Object.keys(c.load).length) { c.t = 2; this.stall(b, dt, 'full'); return; }
-      c.ph = 'retour'; c.t = back; return;
+  /**
+   * Chemin sur les voies, des cases `from` jusqu'à une case du bâtiment `to` (gare ou remise) : Dijkstra sur 8 directions,
+   * sans passer par les cases de `avoid`. Rend la liste des cases (départ et arrivée comprises), ou null.
+   */
+  railPath(from: number[], to: Building, avoid?: Set<number>): number[] | null {
+    const key = avoid ? '' : `${from.join(',')}>${to.id}`;
+    if (this.pathVer !== this.routeVer) { this.pathCache.clear(); this.pathVer = this.routeVer; }
+    if (key && this.pathCache.has(key)) return this.pathCache.get(key)!;
+    const goal = new Set(this.tiles(to.type, to.x, to.y, to.dir).map(([x, y]) => y * W + x)), start = new Set(from);
+    const dist = new Map<number, number>(), prev = new Map<number, number>(), heap: [number, number][] = [];
+    const push = (f: number, i: number) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const q = (k - 1) >> 1; if (heap[q][0] <= heap[k][0]) break; [heap[q], heap[k]] = [heap[k], heap[q]]; k = q; } };
+    const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    for (const i of from) { dist.set(i, 0); push(0, i); }
+    let end = -1, n = 0;
+    while (heap.length && n++ < 80000) {
+      const [g, i] = pop(); if (g > (dist.get(i) ?? Infinity)) continue;
+      if (goal.has(i) && !start.has(i)) { end = i; break; }
+      const x = i % W, y = Math.floor(i / W), here = this.gget(i), onRail = !!here && BUILDINGS[here.type].kind === 'rail';
+      if (!onRail && !start.has(i)) continue; // on ne traverse ni les gares ni les remises
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const j = (y + dy) * W + (x + dx); if (start.has(j) || avoid?.has(j)) continue;
+        const o = this.gget(j); if (!o || !this.active(o)) continue;
+        const ko = BUILDINGS[o.type].kind;
+        if (ko !== 'rail' && !(goal.has(j) && onRail)) continue; // on entre dans le bâtiment d'arrivée depuis une voie
+        if (ko === 'rail' && !onRail && start.has(i) === false) continue;
+        if (!this.railStepOk(i, j, dx, dy)) continue;
+        const g2 = g + (dx && dy ? 1.414 : 1);
+        if (g2 < (dist.get(j) ?? Infinity)) { dist.set(j, g2); prev.set(j, i); push(g2, j); }
+      }
     }
-    // à quai : on charge
-    let n = 0; for (const k in b.buf) n += b.buf[k as ItemId] || 0;
-    c.wait = (c.wait || 0) + Math.max(dt, -c.t);
-    const r = this.trainRoute(b);
-    if (!r.ok) { c.t = 3; this.stall(b, dt, 'need'); return; } // pas de gare de déchargement reliée par les rails
-    const cap = this.trainCap(b);
-    if (!cap) { c.t = 3; this.stall(b, dt, 'need'); return; } // pas de locomotive, ou pas de wagon
-    if (n >= cap || (n > 0 && c.wait >= 20) || Object.keys(c.load).length) {
-      let room = cap; for (const k in c.load) room -= c.load[k as ItemId] || 0;
-      for (const k of Object.keys(b.buf) as ItemId[]) { const take = Math.min(room, b.buf[k] || 0); if (take > 0) { add(c.load, k, take); b.buf[k]! -= take; room -= take; if (!b.buf[k]) delete b.buf[k]; } if (!room) break; }
-      c.ph = 'aller'; c.t = r.len / this.trainSpeed(b); c.to = r.to; c.wait = 0; this.stall(b, dt, '');
-    } else { c.t = 0; this.stall(b, dt, n ? '' : 'need'); }
+    let path: number[] | null = null;
+    if (end >= 0) { path = []; for (let i: number | undefined = end; i !== undefined; i = prev.get(i)) path.push(i); path.reverse(); }
+    if (key) this.pathCache.set(key, path);
+    return path;
   }
-  /** Gare de déchargement : contre le camp (ou un grenier relié), tout entre dans les réserves ; sinon les objets sortent par la flèche. */
+  /** Les cases d'un bâtiment (point de départ d'un chemin). */
+  private tilesIdx(b: Building) { return this.tiles(b.type, b.x, b.y, b.dir).map(([x, y]) => y * W + x); }
+  private cumCache = new WeakMap<number[], number[]>();
+  private cumOf(p: number[]) {
+    let c = this.cumCache.get(p); if (c) return c;
+    c = [0]; for (let k = 1; k < p.length; k++) { const a = p[k - 1], b = p[k]; c.push(c[k - 1] + Math.hypot(b % W - a % W, Math.floor(b / W) - Math.floor(a / W))); }
+    this.cumCache.set(p, c); return c;
+  }
+  trainSpeed(t: Train) { return LOCOS[t.loco]?.speed || 5; }
+  trainCap(t: Train) { return Math.min(t.wag, LOCOS[t.loco]?.wagons || 0) * WAGON_CAP; }
+  trainLen(t: Train) { return (1 + t.wag) * 0.95; }
+  /** Le train d'une remise. */
+  remiseTrain(b: Building) { return (this.s.trains || []).find(t => t.home === b.id); }
+  /** Atteler une locomotive dans une remise (prise au camp ; l'ancienne y retourne). Crée le train s'il n'existe pas. */
+  attachLoco(b: Building, item: ItemId) {
+    if (!LOCOS[item] || (this.s.stock[item] || 0) < 1) return false;
+    let t = this.remiseTrain(b);
+    if (t && t.loco === item) return false;
+    if (t && t.leg !== 'remise') return false; // on change la locomotive quand le train est rangé
+    this.s.stock[item]! -= 1;
+    if (!t) { t = { id: this.s.nextId++, home: b.id, loco: item, wag: 0, leg: 'remise', p: [], s: 0, load: {}, wait: 0 }; (this.s.trains ||= []).push(t); }
+    else add(this.s.stock, t.loco, 1);
+    t.loco = item; const max = LOCOS[item]!.wagons; if (t.wag > max) { add(this.s.stock, 'wagon', t.wag - max); t.wag = max; }
+    return true;
+  }
+  /** Ajouter (+1) ou rendre (−1) un wagon au train d'une remise (seulement quand il y est rangé). */
+  addWagon(b: Building, d: number) {
+    const t = this.remiseTrain(b); if (!t || t.leg !== 'remise') return false;
+    const max = LOCOS[t.loco]!.wagons;
+    if (d > 0) { if (t.wag >= max || (this.s.stock.wagon || 0) < 1) return false; this.s.stock.wagon! -= 1; t.wag++; return true; }
+    if (t.wag <= 0) return false; add(this.s.stock, 'wagon', 1); t.wag--; return true;
+  }
+  /** Ranger le train : il rend sa locomotive et ses wagons au camp (seulement s'il est dans sa remise). */
+  storeTrain(b: Building) {
+    const t = this.remiseTrain(b); if (!t || t.leg !== 'remise') return false;
+    add(this.s.stock, t.loco, 1); if (t.wag) add(this.s.stock, 'wagon', t.wag); for (const [k, v] of entries(t.load)) if (v > 0) add(this.s.stock, k, v);
+    this.s.trains = this.s.trains!.filter(x => x !== t); return true;
+  }
+  /** Les gares du réseau, numérotées dans l'ordre où elles ont été posées (pour les choisir dans une ligne). */
+  stations() { return this.s.buildings.filter(b => BUILDINGS[b.type].kind === 'station'); }
+  stationName(b: Building) { return `Gare ${this.stations().indexOf(b) + 1}`; }
+  /** Position (en cases), cap de la voie et visibilité d'un véhicule du train à `dist` cases derrière la tête. */
+  trainCar(t: Train, back: number): [number, number, number] | null {
+    if (t.leg === 'remise' || t.leg === 'aA' || t.leg === 'aB' || t.p.length < 2) return null;
+    const c = this.cumOf(t.p), d = t.s - back, L = c[c.length - 1];
+    if (d < 0.45 || d > L - 0.45) return null; // encore dans le bâtiment de départ, ou déjà dans celui d'arrivée
+    let i = 1; while (i < c.length - 1 && c[i] < d) i++;
+    const a = c[i - 1], z = c[i], f = z > a ? (d - a) / (z - a) : 0, p0 = t.p[i - 1], p1 = t.p[i];
+    const x0 = p0 % W + 0.5, y0 = Math.floor(p0 / W) + 0.5, x1 = p1 % W + 0.5, y1 = Math.floor(p1 / W) + 0.5;
+    return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, Math.atan2(y1 - y0, x1 - x0)];
+  }
+  /** Cases du chemin entre les distances d0 et d1. */
+  private pathTiles(t: Train, d0: number, d1: number, out: number[]) {
+    const c = this.cumOf(t.p);
+    for (let k = 0; k < t.p.length; k++) if (c[k] >= d0 - 0.5 && c[k] <= d1 + 0.5) out.push(t.p[k]);
+    return out;
+  }
+  /** Où le train repart : les cases du bâtiment où il se trouve. */
+  private trainAt(t: Train): Building | undefined {
+    const id = t.leg === 'aA' ? t.a : t.leg === 'aB' ? t.b : t.leg === 'remise' ? t.home : undefined;
+    return id !== undefined ? this.byId.get(id) : undefined;
+  }
+  /** Les tronçons que des trains en route vont parcourir (« u>v ») : un train ne part pas s'il devrait en prendre un à contresens. */
+  private edges = new Set<string>();
+  private trainGo(t: Train, from: Building, to: Building, leg: Train['leg']) {
+    const p = this.railPath(this.tilesIdx(from), to); if (!p) return false;
+    for (let j = 0; j + 1 < p.length; j++) if (this.edges.has(`${p[j + 1]}>${p[j]}`)) { t.blocked = true; return true; } // un train vient en face : il attend à quai
+    t.blocked = false;
+    for (let j = 0; j + 1 < p.length; j++) this.edges.add(`${p[j]}>${p[j + 1]}`);
+    t.p = p; t.s = 0; t.leg = leg; t.wait = 0; return true;
+  }
+  /** La circulation : chaque train avance, charge, décharge, rentre à la remise. */
+  private tickTrains(dt: number) {
+    const ts = this.s.trains; if (!ts || !ts.length) return;
+    // les trains dont la remise a disparu ont été rendus avec elle : on les retire
+    for (let k = ts.length - 1; k >= 0; k--) if (!this.byId.has(ts[k].home)) ts.splice(k, 1);
+    // cases occupées : un train en route occupe sa longueur plus une case d'avance
+    const occ = new Map<number, number>();
+    const mark = (t: Train) => { if (t.p.length < 2 || !this.moving(t)) return; for (const i of this.pathTiles(t, t.s - this.trainLen(t), t.s + 1, [])) if (!occ.has(i)) occ.set(i, t.id); };
+    for (const t of ts) mark(t);
+    this.edges.clear();
+    for (const t of ts) if (this.moving(t)) { const c = this.cumOf(t.p); let k = 0; while (k < c.length - 1 && c[k + 1] <= t.s) k++; for (let j = Math.max(0, k - Math.ceil(this.trainLen(t))); j + 1 < t.p.length; j++) this.edges.add(`${t.p[j]}>${t.p[j + 1]}`); }
+    for (const t of ts) {
+      const A = t.a !== undefined ? this.byId.get(t.a) : undefined, B = t.b !== undefined ? this.byId.get(t.b) : undefined;
+      const home = this.byId.get(t.home)!, line = !!A && !!B && A !== B && t.wag > 0;
+      if (this.moving(t)) {
+        const c = this.cumOf(t.p), L = c[c.length - 1];
+        let want = Math.min(L, t.s + this.trainSpeed(t) * dt);
+        // la case libre la plus loin devant : on s'arrête avant une case prise par un autre train
+        for (let k = 0; k < t.p.length; k++) { if (c[k] <= t.s + 1 - 0.01 || c[k] > want + 1) continue; const o = occ.get(t.p[k]); if (o !== undefined && o !== t.id) { want = Math.min(want, Math.max(t.s, c[k] - 1.5)); break; } }
+        if (want <= t.s + 1e-6 && t.s < L) {
+          t.wait += dt;
+          if (t.wait > 12) { // bloqué : un autre chemin, en évitant les cases des autres trains
+            t.wait = 0; let k = 0; while (k < c.length - 1 && c[k + 1] <= t.s) k++;
+            const target = this.byId.get(t.leg === 'versA' ? t.a! : t.leg === 'versB' ? t.b! : t.home);
+            const avoid = new Set<number>(); for (const [i, id] of occ) if (id !== t.id) avoid.add(i);
+            const alt = target ? this.railPath([t.p[k]], target, avoid) : null;
+            if (alt && alt.length > 1) { t.p = t.p.slice(0, k).concat(alt); }
+          }
+          continue;
+        }
+        t.wait = 0; t.s = want;
+        for (const i of this.pathTiles(t, t.s - this.trainLen(t), t.s + 1, [])) if (!occ.has(i)) occ.set(i, t.id);
+        if (t.s >= L - 1e-6) { // arrivé
+          t.leg = t.leg === 'versA' ? 'aA' : t.leg === 'versB' ? 'aB' : 'remise'; t.s = 0; t.p = []; t.wait = 0;
+        }
+        continue;
+      }
+      const here = this.trainAt(t);
+      if (!here) { if (!this.trainGo(t, home, home, 'retour')) { t.leg = 'remise'; } continue; } // la gare a disparu : il rentre
+      t.wait += dt;
+      if (t.leg === 'remise') {
+        if (line && t.wait > 1) { if (!this.trainGo(t, home, A!, 'versA')) t.wait = -2; }
+        continue;
+      }
+      if (!line) { if (!this.trainGo(t, here, home, 'retour')) t.wait = -3; continue; } // plus de ligne : il rentre
+      if (t.leg === 'aA') { // il charge ce qui attend sur le quai
+        let room = this.trainCap(t); for (const k in t.load) room -= t.load[k as ItemId] || 0;
+        for (const k of Object.keys(A!.buf) as ItemId[]) { const take = Math.min(room, Math.floor(A!.buf[k] || 0)); if (take > 0) { add(t.load, k, take); A!.buf[k]! -= take; room -= take; if (!A!.buf[k]) delete A!.buf[k]; } if (!room) break; }
+        const has = Object.keys(t.load).length > 0;
+        if ((!room || (has && t.wait >= 20)) && !this.trainGo(t, A!, B!, 'versB')) t.wait = 15;
+        continue;
+      }
+      if (t.leg === 'aB') { // il décharge sur le quai d'arrivée
+        let n = 0; for (const k in B!.ob || {}) n += B!.ob![k as ItemId] || 0;
+        const ob = B!.ob ||= {};
+        for (const k of Object.keys(t.load) as ItemId[]) { const take = Math.min(STATION_CAP - n, Math.floor(t.load[k] || 0)); if (take > 0) { add(ob, k, take); t.load[k]! -= take; n += take; } if (!t.load[k]) delete t.load[k]; }
+        if (!Object.keys(t.load).length && !this.trainGo(t, B!, A!, 'versA')) t.wait = 0;
+      }
+    }
+  }
+  private moving(t: Train) { return t.leg === 'versA' || t.leg === 'versB' || t.leg === 'retour'; }
+  /** Gare : ce que les trains y ont déchargé entre dans les réserves (contre le camp) ou sort par la flèche. */
   private unloadStation(b: Building, dt: number) {
-    const keys = Object.keys(b.buf).filter(k => (b.buf[k as ItemId] || 0) > 0) as ItemId[];
+    const ob = b.ob || {}, keys = Object.keys(ob).filter(k => (ob[k as ItemId] || 0) > 0) as ItemId[];
     if (!keys.length) { this.stall(b, dt, ''); return; }
     if (this.touchesCamp(b)) {
       let moved = 0;
-      for (const k of keys) { const n = Math.min(b.buf[k] || 0, Math.ceil(40 * dt) + 1); const got = this.store(k, n); b.buf[k]! -= got; moved += got; if (!b.buf[k]) delete b.buf[k]; }
+      for (const k of keys) { const n = Math.min(ob[k] || 0, Math.ceil(40 * dt) + 1); const got = this.store(k, n); ob[k]! -= got; moved += got; if (!ob[k]) delete ob[k]; }
       this.stall(b, dt, moved ? '' : 'full'); return;
     }
-    if (!b.out) { const k = keys[(b.rr = ((b.rr || 0) + 1) % keys.length)] || keys[0]; b.buf[k]! -= 1; if (!b.buf[k]) delete b.buf[k]; b.out = k; }
+    if (!b.out) { const k = keys[(b.rr = ((b.rr || 0) + 1) % keys.length)] || keys[0]; ob[k]! -= 1; if (!ob[k]) delete ob[k]; b.out = k; }
     this.push(b); this.stall(b, dt, b.out ? 'full' : '');
   }
   /** Des gisements cachés apparaissent (la scène repeint le sol). */
@@ -1458,7 +1560,7 @@ export class Sim {
    */
   buildPlan(plan: PlanItem[]): { placed: number; left: PlanItem[] } {
     let placed = 0; const left: PlanItem[] = [];
-    for (const p of plan) { const b = this.place(p.type, p.x, p.y, p.dir); if (b) { placed++; if (p.f) b.f = p.f; if (p.ff) b.ff = [...p.ff]; } else left.push(p); } // une copie garde ses réglages
+    for (const p of plan) { const b = this.place(p.type, p.x, p.y, p.dir); if (b) { placed++; if (p.f) b.f = p.f; if (p.ff) b.ff = [...p.ff]; if (BUILDINGS[p.type].oneway) b.o8 = p.o8 ?? p.dir * 2; } else left.push(p); } // une copie garde ses réglages
     return { placed, left };
   }
 

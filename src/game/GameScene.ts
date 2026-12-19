@@ -252,6 +252,8 @@ export class GameScene extends Phaser.Scene {
     }
   }
   private chunkSerial = 0;
+  /** Voie à sens unique : le sens du dernier geste (8 directions). */
+  private railO8: number | undefined;
   private terraPending = new Set<number>();
   private addChunk(cx: number, cy: number, im: ImageData | CanvasImageSource, fade: boolean) {
     const k = cy * 4096 + cx, old = this.chunks.get(k);
@@ -384,7 +386,7 @@ export class GameScene extends Phaser.Scene {
       case 'cathedrale': { const p = Math.floor(this.sim.siteProgress('cathedrale') * 8); return this.tex(`cath:${p}`, () => cathedraleSprite(p)); }
       case 'observatoire': { const p = Math.floor(this.sim.siteProgress('observatoire') * 8); return this.tex(`obs:${p}`, () => observatoireSprite(p)); }
       case 'gare': { const p = Math.floor(this.sim.siteProgress('gare') * 8); return this.tex(`gare:${p}`, () => gareSprite(p)); }
-      case 'voieferree': { const m = this.railMask(b), g = this.sim.w.ground.get(b.y * W + b.x), v = g === G_REMBLAI ? 1 : g === G_GALERIE ? 2 : 0; return this.tex(`rl:${v}:${m}`, () => railSprite(m, v)); }
+      case 'voieferree': case 'voieunique': { const m = this.railMask(b), g = this.sim.w.ground.get(b.y * W + b.x), v = g === G_REMBLAI ? 1 : g === G_GALERIE ? 2 : 0, o = b.type === 'voieunique' ? b.o8 ?? 0 : -1; return this.tex(`rl:${v}:${m}:${o}`, () => railSprite(m, v, o)); }
       case 'tuyau': { const m = this.pipeMask(b), on = this.sim.steamInfo(b).supply > 0, fr = on ? Math.floor(this.time.now / 300 + b.id) % 4 === 0 ? 1 : 0 : 0; return this.tex(`tu:${m}:${+on}:${fr}`, () => pipeSprite(m, on, fr)); }
       case 'arbre': { const m = this.axleMask(b), on = this.sim.powerInfo(b).supply > 0, fr = on ? this.pathFrame % 3 : 0; return this.tex(`ax:${m}:${+on}:${fr}`, () => axleSprite(m, on, fr)); }
       case 'canal': { const m = this.canalMask(b), wet = this.sim.waterInfo(b).supply > 0, fr = wet ? this.pathFrame % 3 : 0; return this.tex(`cn:${m}:${+wet}:${fr}`, () => canalSprite(m, wet, fr)); }
@@ -411,7 +413,7 @@ export class GameScene extends Phaser.Scene {
     if (t === 'observatoire') return this.tex('obs:0', () => observatoireSprite(0));
     if (t === 'gare') return this.tex('gare:0', () => gareSprite(0));
     if (t === 'tuyau') return this.tex('tu:5:0:0', () => pipeSprite(5, false, 0));
-    if (d.kind === 'rail') return this.tex('rl:0:17', () => railSprite(17, 0));
+    if (d.kind === 'rail') return this.tex(`rl:0:17:${d.oneway ? 0 : -1}`, () => railSprite(17, 0, d.oneway ? 0 : -1));
     if (d.kind === 'terra') return this.tex(`terra:${t}`, () => terraSprite(t === 'remblai'));
     if (d.shape) return this.tex(`sh:${t}:${dir}:${f}`, () => { const fp = footprint(t, dir); return shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, dir, f); });
     if (d.kind === 'path') return this.tex(`p:${look}:s:0`, () => pathSprite(look, 's', 0));
@@ -444,7 +446,9 @@ export class GameScene extends Phaser.Scene {
   /** Voie ferrée : à quels voisins elle se raccorde, sur 8 directions (voies et gares). */
   private railMask(b: Building) {
     const D8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]; let m = 0;
-    D8.forEach(([dx, dy], k) => { const o = this.sim.at(b.x + dx, b.y + dy); if (o && (BUILDINGS[o.type].kind === 'rail' || BUILDINGS[o.type].kind === 'station')) m |= 1 << k; });
+    // une voie à sens unique ne se raccorde que devant et derrière elle (deux voies côte à côte restent séparées)
+    const side = (o: Building, dx: number, dy: number) => { if (!BUILDINGS[o.type].oneway) return false; const an = (o.o8 ?? 0) * Math.PI / 4; return Math.abs(Math.cos(an) * dx + Math.sin(an) * dy) / Math.hypot(dx, dy) < 0.3; };
+    D8.forEach(([dx, dy], k) => { const o = this.sim.at(b.x + dx, b.y + dy); if (o && ['rail', 'station', 'remise'].includes(BUILDINGS[o.type].kind) && !side(b, dx, dy) && !side(o, dx, dy)) m |= 1 << k; });
     // une diagonale n'est gardée que si elle ne double pas un coude droit (évite les triangles de rails)
     for (const [k, a, c] of [[1, 0, 2], [3, 2, 4], [5, 4, 6], [7, 6, 0]]) if ((m >> k) & 1 && ((m >> a) & 1 || (m >> c) & 1)) m &= ~(1 << k);
     return m;
@@ -743,7 +747,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
@@ -821,28 +825,22 @@ export class GameScene extends Phaser.Scene {
     }
     for (const [id, img] of this.carImgs) if (!used.has(id)) img.setVisible(false);
   }
-  /** Les trains des gares de chargement : la locomotive et chacun de ses wagons suivent la voie (seulement ce qu'on voit). */
+  /** Les trains en route : la locomotive et chacun de ses wagons suivent la voie (seulement ce qu'on voit). */
   private trainImgs = new Map<string, Phaser.GameObjects.Image>();
   private drawTrains() {
     const v = this.cameras.main.worldView, used = new Set<string>(), fr = Math.floor(this.time.now / 180) % 2;
-    for (const b of this.sim.s.buildings) {
-      if (BUILDINGS[b.type].kind !== 'station' || b.st === 'decharge' || !b.car || b.job?.k === 'build' || !b.loco) continue;
-      const car = b.car; if (car.ph === 'camp' || (car.ph === 'retour' && car.t <= 0)) continue;
-      const r = this.sim.trainRoute(b); if (!r.ok) continue;
-      const L = r.cum[r.cum.length - 1], trip = r.len / this.sim.trainSpeed(b), f = Math.max(0, Math.min(1, 1 - car.t / trip));
-      const go = car.ph === 'aller', head = go ? f * L : (1 - f) * L, loaded = go;
-      const cars = [b.loco as string, ...Array.from({ length: Math.min(b.wag || 0, 6) }, () => 'wagon')];
-      cars.forEach((kind, n) => {
+    for (const t of this.sim.s.trains || []) {
+      const loaded = Object.keys(t.load).length > 0;
+      for (let n = 0; n <= Math.min(t.wag, 8); n++) {
         // chaque véhicule a sa place sur la voie, derrière la locomotive : il prend le virage quand il y arrive
-        const dist = go ? head - n * 0.95 : head + n * 0.95; if (dist < 0.4 || dist > L - 0.4) return;
-        const [px, py, a0] = this.sim.routePoint(b, dist), ang = go ? a0 : a0 + Math.PI;
-        const x = px * TILE, y = py * TILE;
-        if (x < v.x - 40 || x > v.right + 40 || y < v.y - 40 || y > v.bottom + 40) return;
-        const d8 = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8, id = `${b.id}:${n}`; used.add(id);
-        const key = this.tex(`rc:${kind}:${d8}:${+loaded}:${n ? 0 : fr}`, () => railCarSprite(kind, d8, loaded, n ? 0 : fr));
+        const c = this.sim.trainCar(t, n * 0.95); if (!c) continue;
+        const [px, py, ang] = c, x = px * TILE, y = py * TILE;
+        if (x < v.x - 40 || x > v.right + 40 || y < v.y - 40 || y > v.bottom + 40) continue;
+        const kind = n ? 'wagon' : t.loco, d8 = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8, id = `${t.id}:${n}`; used.add(id);
+        const f = n ? 0 : fr, key = this.tex(`rc:${kind}:${d8}:${+loaded}:${f}`, () => railCarSprite(kind, d8, loaded, f));
         let img = this.trainImgs.get(id); if (!img) { img = this.add.image(0, 0, key).setOrigin(0.5, 17 / 30); this.trainImgs.set(id, img); }
         img.setTexture(key).setVisible(true).setPosition(x, y); this.dep(img, 9.5 + y / 100000);
-      });
+      }
     }
     for (const [id, img] of this.trainImgs) if (!used.has(id)) img.setVisible(false);
   }
@@ -1050,7 +1048,7 @@ export class GameScene extends Phaser.Scene {
     if (!c.ok || clash) { if (!quiet) { this.host.toast(clash ? 'Déjà dans le schéma' : c.why!); sfx.deny(); } return false; }
     if (BUILDINGS[t].kind === 'site' && this.plan.some(p => p.type === t)) { if (!quiet) this.host.toast('Le chantier est déjà dans le schéma'); return false; }
     take();
-    this.plan.push({ type: t, x, y, dir: this.dir });
+    this.plan.push({ type: t, x, y, dir: this.dir, ...(BUILDINGS[t].oneway ? { o8: this.railO8 } : {}) });
     BUILDINGS[t].kind === 'path' ? sfx.path() : sfx.click();
     this.drawPlan(); this.host.plan(this.plan.length);
     return true;
@@ -1132,6 +1130,7 @@ export class GameScene extends Phaser.Scene {
     const scrollFor = (wx: number, wy: number, sx: number, sy: number) => cam.setScroll(wx - (sx - cam.width / 2) / cam.zoom - cam.width / 2, wy - (sy - cam.height / 2) / cam.zoom - cam.height / 2);
     this.input.addPointer(2);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      this.railO8 = undefined; // un nouveau geste : la flèche d'une voie à sens unique suivra ce geste-ci
       startAmbience();
       const ps = touches();
       if (ps.length >= 2) { // deux doigts : on annule le geste en cours et on passe en déplacement + zoom
@@ -1198,7 +1197,10 @@ export class GameScene extends Phaser.Scene {
             const prev = this.planAt(cx, cy); if (prev && BUILDINGS[prev.type].kind === 'path') prev.dir = nd;
             this.dir = nd;
           }
-          if (rail && dx && dy) { cx += dx; cy += dy; } else if (horiz) cx += dx; else cy += dy;
+          let sx = 0, sy = 0;
+          if (rail && dx && dy) { sx = dx; sy = dy; } else if (horiz) sx = dx; else sy = dy;
+          if (rail) { const o8 = Math.round(Math.atan2(sy, sx) / (Math.PI / 4)); this.railO8 = (o8 + 8) % 8; const prev = this.planAt(cx, cy); if (prev?.type === 'voieunique' && prev.o8 === undefined) prev.o8 = this.railO8; }
+          cx += sx; cy += sy;
           this.tryPlace(cx, cy, true);
         }
         this.drawPlan(); down.last = { x: cx, y: cy };

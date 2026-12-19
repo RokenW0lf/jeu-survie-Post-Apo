@@ -119,7 +119,7 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'tourbiere' | 'eboulis' | 'comptoir'
   | 'laitonnerie' | 'moulinpapier' | 'trefilerie' | 'ressortier' | 'tourneur' | 'horlogerie' | 'imprimerie' | 'optique' | 'lunetier' | 'hotel' | 'observatoire'
   | 'chaudiere' | 'tuyau' | 'cokerie' | 'laminoir' | 'riveterie' | 'convertisseur' | 'mecanique' | 'lamrails' | 'montage' | 'mine5' | 'immeuble' | 'gare'
-  | 'voieferree' | 'remblai' | 'percee' | 'garemarch' | 'atelierloco' | 'atelierloco2' | 'atelierwagon';
+  | 'voieferree' | 'remblai' | 'percee' | 'garemarch' | 'atelierloco' | 'atelierloco2' | 'atelierwagon' | 'remise' | 'voieunique';
 export type Category = 'recolte' | 'transport' | 'energie' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -139,7 +139,7 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'sentiers', cat: 'transport', name: 'Sentiers et routes', list: ['sentier', 'sentier2', 'sentier3', 'route', 'chaussee', 'voie'] },
   { id: 'aiguillages', cat: 'transport', name: 'Aiguillages', list: ['carrefour', 'croisement', 'trieur'] },
   { id: 'ponts', cat: 'transport', name: 'Ponts', list: ['pont', 'pontpierre'] },
-  { id: 'ferre', cat: 'transport', name: 'Chemin de fer', list: ['voieferree', 'garemarch'] },
+  { id: 'ferre', cat: 'transport', name: 'Chemin de fer', list: ['voieferree', 'voieunique', 'garemarch', 'remise'] },
   { id: 'terrassement', cat: 'transport', name: 'Terrassement (eau, montagne)', list: ['remblai', 'percee'] },
   { id: 'sorties', cat: 'transport', name: 'Sorties, réserves, comptoirs', list: ['porte', 'reserve', 'comptoir'] },
   { id: 'eau', cat: 'energie', name: 'Eau', list: ['noria', 'puits', 'canal', 'aqueduc'] },
@@ -149,7 +149,7 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'pierre', cat: 'ateliers', name: 'Pierre', list: ['taille', 'taille2', 'taillerie', 'loge'] },
   { id: 'metal', cat: 'ateliers', name: 'Métal', list: ['charbonniere', 'fonderie', 'fonderie2', 'forge', 'basfourneau', 'hautfourneau', 'affinerie', 'martinet', 'campanier', 'laitonnerie', 'trefilerie'] },
   { id: 'outils', cat: 'ateliers', name: 'Outils et montage', list: ['taillanderie', 'clouterie', 'charronnerie', 'tourneur', 'horlogerie'] },
-  { id: 'industrie', cat: 'ateliers', name: 'Industrie (vapeur)', list: ['cokerie', 'convertisseur', 'laminoir', 'riveterie', 'mecanique', 'lamrails', 'montage', 'atelierwagon', 'atelierloco', 'atelierloco2'] },
+  { id: 'industrie', cat: 'ateliers', name: 'Industrie (vapeur)', list: ['cokerie', 'convertisseur', 'laminoir', 'riveterie', 'mecanique', 'lamrails', 'montage', 'atelierloco', 'atelierloco2'] },
   { id: 'savoir', cat: 'ateliers', name: 'Papier, livres, optique', list: ['moulinpapier', 'imprimerie', 'optique', 'lunetier'] },
   { id: 'argile', cat: 'ateliers', name: 'Argile, chaux et verre', list: ['four', 'chaufour', 'briqueterie', 'gacheuse', 'verrerie', 'vitraux'] },
   { id: 'cuisine', cat: 'ateliers', name: 'Vivres', list: ['meule', 'minoterie', 'boulangerie'] },
@@ -161,7 +161,7 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
   kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site' | 'house' | 'ruin'
-    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station' | 'terra';
+    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station' | 'terra' | 'remise';
   /** Logement : nombre de villageois qu'il abrite. */
   housing?: number;
   /** Se règle sur une ressource (sortie du camp, trieur). */
@@ -173,6 +173,10 @@ export interface BuildingDef {
   /** Mine : force de creusement (comparée à la dureté des veines, voir `digK`). */
   dig?: number;
   recipe?: Recipe;
+  /** Machine à plusieurs modèles (atelier ferroviaire) : le joueur choisit lequel fabriquer (`b.ri`). */
+  recipes?: Recipe[];
+  /** Voie à sens unique : les trains ne la parcourent que dans le sens de sa flèche (`b.o8`, 8 directions). */
+  oneway?: boolean;
   size?: number;
   /**
    * Forme spéciale (ligne, L, croix…), dessinée tournée vers l'est : 'X' une case, 'O' la case qui sort (vers l'avant),
@@ -332,10 +336,12 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   voieferree: B({ id: 'voieferree', name: 'Voie ferrée', desc: 'Des rails sur des traverses : les trains y roulent, tout droit ou en diagonale. Une voie se raccorde aux voies et aux gares qui la touchent, même par un coin. Sur l\'eau, pose d\'abord un Remblai ; dans la montagne, creuse d\'abord une Percée.', cost: { rail: 1, planche: 2 }, cat: 'transport', kind: 'rail', build: 2, tech: 'rails' }),
   remblai: B({ id: 'remblai', name: 'Remblai', desc: 'Des piles et un tablier de pierre sur l\'eau, même profonde : la case devient une terre ferme pour toujours. On y pose ensuite ce qu\'on veut (une voie ferrée, un sentier, un atelier…). Ton chef et les caravanes y passent.', cost: { moellon: 10, acier: 2 }, cat: 'transport', kind: 'terra', terrain: 'water', build: 8, tech: 'rails' }),
   percee: B({ id: 'percee', name: 'Percée', desc: 'On creuse la montagne au pic et à la poudre : la case devient une galerie pour toujours. On y pose ensuite ce qu\'on veut (une voie ferrée, un sentier…). Ton chef et les caravanes y passent.', cost: { outilf: 2, coke: 6 }, cat: 'transport', kind: 'terra', terrain: 'mountain', build: 14, tech: 'tunnels' }),
-  garemarch: B({ id: 'garemarch', name: 'Gare de marchandises', desc: 'Un quai, une halle et une grue. En CHARGEMENT, elle reçoit ce qu\'on lui apporte par sentier et l\'envoie par son train à la gare de déchargement la plus proche sur les rails : attelle-lui une locomotive et des wagons (fabriqués en atelier). En DÉCHARGEMENT, elle vide les trains : contre le camp (ou un grenier relié), tout entre dans les réserves ; sinon elle sort les objets par sa flèche. (2 × 2 cases)', cost: { brique: 120, tole: 30, rail: 10 }, cat: 'transport', kind: 'station', size: 2, build: 30, tech: 'trains' }),
-  atelierloco: B({ id: 'atelierloco', name: 'Atelier des locomotives', desc: 'Une longue halle sur 4 cases, fosse et pont roulant à vapeur (6) : 1 machine à vapeur + 6 tôles + 2 rails + 10 rivets → 1 locomotive à vapeur (5 cases/s, jusqu\'à 4 wagons).', cost: { brique: 250, acier: 100, tole: 40 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], steam: 6, recipe: { inputs: { machvap: 1, tole: 6, rail: 2, rivet: 10 }, output: 'loco1', n: 1, seconds: 20 }, family: 'atelierloco', tier: 1, build: 50, tech: 'trains' }),
-  atelierloco2: B({ id: 'atelierloco2', name: 'Atelier des locomotives compound', desc: 'Les ingénieurs ajoutent un second cylindre qui réutilise la vapeur : 2 machines à vapeur + 8 tôles + 4 pistons + 1 horloge → 1 locomotive compound (8 cases/s, jusqu\'à 6 wagons). Se pose par-dessus l\'atelier des locomotives.', cost: { brique: 300, acier: 150, tole: 80, verre: 30 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], steam: 8, recipe: { inputs: { machvap: 2, tole: 8, piston: 4, horloge: 1 }, output: 'loco2', n: 1, seconds: 24 }, family: 'atelierloco', tier: 2, look: 2, build: 60, tech: 'compound' }),
-  atelierwagon: B({ id: 'atelierwagon', name: 'Atelier des wagons', desc: 'Charpentiers et riveurs, presse à vapeur (4) : 6 planches + 2 tôles + 1 rail + 8 rivets → 1 wagon (20 objets). (2 × 2 cases)', cost: { brique: 120, acier: 40, planche: 80 }, cat: 'ateliers', kind: 'machine', size: 2, steam: 4, recipe: { inputs: { planche: 6, tole: 2, rail: 1, rivet: 8 }, output: 'wagon', n: 1, seconds: 8 }, build: 30, tech: 'trains' }),
+  garemarch: B({ id: 'garemarch', name: 'Gare de marchandises', desc: 'Un quai, une halle et une grue. Ce qu\'on lui apporte par sentier attend les trains qui chargent ici ; ce que les trains y déchargent entre dans les réserves si elle touche le camp (ou un grenier relié), sinon sort par sa flèche. Les lignes se règlent dans les remises à trains. (2 × 2 cases)', cost: { brique: 120, tole: 30, rail: 10 }, cat: 'transport', kind: 'station', size: 2, build: 30, tech: 'trains' }),
+  atelierloco: B({ id: 'atelierloco', name: 'Atelier ferroviaire', desc: 'Une longue halle sur 4 cases, fosse et pont roulant à vapeur (6) : on y construit les trains. Touche-le pour choisir le modèle : locomotive à vapeur (5 cases/s, 4 wagons) ou wagon (20 objets). Amélioré, il saura faire d\'autres locomotives.', cost: { brique: 250, acier: 100, tole: 40 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], steam: 6, recipe: { inputs: { machvap: 1, tole: 6, rail: 2, rivet: 10 }, output: 'loco1', n: 1, seconds: 20 }, recipes: [{ inputs: { machvap: 1, tole: 6, rail: 2, rivet: 10 }, output: 'loco1', n: 1, seconds: 20 }, { inputs: { planche: 6, tole: 2, rail: 1, rivet: 8 }, output: 'wagon', n: 1, seconds: 8 }], family: 'atelierloco', tier: 1, build: 50, tech: 'trains' }),
+  atelierloco2: B({ id: 'atelierloco2', name: 'Atelier ferroviaire compound', desc: 'L\'atelier ferroviaire amélioré (vapeur 8) : en plus de la locomotive à vapeur et des wagons, il construit la locomotive compound (8 cases/s, 6 wagons). Se pose par-dessus l\'atelier ferroviaire.', cost: { brique: 300, acier: 150, tole: 80, verre: 30 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], steam: 8, recipe: { inputs: { machvap: 2, tole: 8, piston: 4, horloge: 1 }, output: 'loco2', n: 1, seconds: 24 }, recipes: [{ inputs: { machvap: 1, tole: 6, rail: 2, rivet: 10 }, output: 'loco1', n: 1, seconds: 20 }, { inputs: { machvap: 2, tole: 8, piston: 4, horloge: 1 }, output: 'loco2', n: 1, seconds: 24 }, { inputs: { planche: 6, tole: 2, rail: 1, rivet: 8 }, output: 'wagon', n: 1, seconds: 8 }], family: 'atelierloco', tier: 2, look: 2, build: 60, tech: 'compound' }),
+  atelierwagon: B({ id: 'atelierwagon', name: 'Atelier des wagons (ancien)', desc: 'L\'ancien atelier des wagons : il marche encore, mais l\'Atelier ferroviaire fait maintenant les wagons aussi.', cost: { brique: 120, acier: 40, planche: 80 }, cat: 'ateliers', kind: 'machine', size: 2, steam: 4, recipe: { inputs: { planche: 6, tole: 2, rail: 1, rivet: 8 }, output: 'wagon', n: 1, seconds: 8 }, build: 30, tech: 'trains' }),
+  remise: B({ id: 'remise', name: 'Remise à trains', desc: 'Un abri de briques au bout d\'une voie : il range UN train. Touche-la pour atteler une locomotive et des wagons (pris au camp), puis choisir sa ligne : la gare où il charge et la gare où il décharge. Autant de remises, autant de trains. (2 cases)', cost: { brique: 80, planche: 60, rail: 4 }, cat: 'transport', kind: 'remise', shape: ['XX'], build: 24, tech: 'trains' }),
+  voieunique: B({ id: 'voieunique', name: 'Voie à sens unique', desc: 'Une voie ferrée où les trains ne roulent que dans le sens de la flèche (tracée dans le sens du geste ; l\'outil Tourner la fait pivoter). Avec deux voies à sens unique côte à côte, les trains se croisent sans s\'attendre.', cost: { rail: 1, planche: 2 }, cat: 'transport', kind: 'rail', oneway: true, build: 2, tech: 'trains' }),
   gare: B({ id: 'gare', name: 'Gare monumentale', desc: 'Le chantier du grand projet de l\'âge de la vapeur, sur 6 × 6 cases. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', size: 6, build: 0 }),
   // ---- régions : tourbe des marais ; éboulis qui bouchent les cols
   tourbiere: B({ id: 'tourbiere', name: 'Tourbière', desc: 'Dans les Marais : on découpe la tourbe en briques et on la fait sécher. Elle brûle comme du charbon. Sur des taches de tourbe.', cost: { planche: 40, outilf: 4, corde: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['tourbe'], build: 14, tech: 'tourbe' }),
@@ -349,7 +355,7 @@ export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', '
   'noria', 'puits', 'canal', 'aqueduc', 'champ', 'meule', 'boulangerie', 'chaufour', 'briqueterie', 'gacheuse', 'fontaine', 'voie', 'insula', 'grandaqueduc',
   'arbre', 'moulinvent', 'moulineau', 'minoterie', 'scierie2', 'martinet', 'verrerie', 'loge', 'vitraux', 'campanier', 'colombage', 'cathedrale', 'tourbiere', 'comptoir',
   'laitonnerie', 'moulinpapier', 'trefilerie', 'ressortier', 'tourneur', 'horlogerie', 'imprimerie', 'optique', 'lunetier', 'hotel', 'observatoire',
-  'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare', 'voieferree', 'remblai', 'percee', 'garemarch', 'atelierloco', 'atelierloco2', 'atelierwagon'];
+  'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare', 'voieferree', 'remblai', 'percee', 'garemarch', 'atelierloco', 'atelierloco2', 'atelierwagon', 'remise', 'voieunique'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
 export interface Foot { cells: [number, number][]; w: number; h: number; out: [number, number] }
@@ -648,8 +654,8 @@ export const TECHS: TechDef[] = [
   { id: 'minesvap', name: 'Les mines à vapeur', desc: 'Débloque la Mine à vapeur : la pompe vide le fond, toutes les veines se creusent plus vite.', branch: 'recolte', rank: 43, cost: { acier: 2000, coke: 1500, brique: 3000 }, req: ['chevalements', 'chaudieres'] },
   { id: 'pistons', name: 'Les pistons', desc: 'Débloque l\'Atelier de mécanique (pistons).', branch: 'ateliers', rank: 44, cost: { tole: 600, rivet: 3000, rouage: 1000 }, req: ['laminoir', 'horlogerie'] },
   { id: 'rails', name: 'Les rails', desc: 'Débloque le Train de laminoir à rails, la Voie ferrée (droite ou en diagonale) et le Remblai (pour passer l\'eau).', branch: 'transport', rank: 44, cost: { tole: 500, acier: 4000 }, req: ['laminoir'] },
-  { id: 'trains', name: 'Le chemin de fer', desc: 'Débloque la Gare de marchandises, l\'Atelier des locomotives et l\'Atelier des wagons : des trains portent tes marchandises d\'une gare à l\'autre, bien plus vite que les caravanes.', branch: 'transport', rank: 45, cost: { rail: 800, tole: 600, machvap: 10 }, req: ['rails', 'machines'] },
-  { id: 'compound', name: 'Les locomotives compound', desc: 'Débloque l\'Atelier des locomotives compound : des locomotives plus rapides (8 cases/s) qui tirent 6 wagons.', branch: 'transport', rank: 45, cost: { machvap: 40, piston: 400, horloge: 200 }, req: ['trains'] },
+  { id: 'trains', name: 'Le chemin de fer', desc: 'Débloque la Gare de marchandises, la Remise à trains, la Voie à sens unique et l\'Atelier ferroviaire : des trains portent tes marchandises d\'une gare à l\'autre sur les lignes que tu choisis.', branch: 'transport', rank: 45, cost: { rail: 800, tole: 600, machvap: 10 }, req: ['rails', 'machines'] },
+  { id: 'compound', name: 'Les locomotives compound', desc: 'Débloque l\'Atelier ferroviaire compound (il se pose par-dessus l\'atelier ferroviaire) : il construit des locomotives plus rapides (8 cases/s) qui tirent 6 wagons.', branch: 'transport', rank: 45, cost: { machvap: 40, piston: 400, horloge: 200 }, req: ['trains'] },
   { id: 'tunnels', name: 'Les percées', desc: 'Débloque la Percée : on creuse la montagne case par case, puis on y pose une voie ferrée ou un sentier (ton chef et les caravanes y passent aussi).', branch: 'transport', rank: 44, cost: { coke: 3000, outilf: 1200, moellon: 3000 }, req: ['rails'] },
   { id: 'immeubles', name: 'Les immeubles', desc: 'Débloque l\'Immeuble ouvrier (120 villageois).', branch: 'clan', rank: 44, cost: { brique: 12000, tole: 400, verre: 2000 }, req: ['hotels'] },
   { id: 'chantier7', name: 'Les grues à vapeur', desc: 'Les bâtisseurs travaillent encore 50 % plus vite et vont 30 cases plus loin.', branch: 'clan', rank: 44, cost: { tole: 800, rivet: 4000, brique: 6000 }, req: ['chantier6', 'laminoir'], build: 0.5, range: 30 },

@@ -10,7 +10,7 @@ import {
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
-import { LOCOS, WAGON_CAP } from '../game/data';
+import { LOCOS, Recipe, WAGON_CAP } from '../game/data';
 import { Building, Dir, CARAVAN_SPEED, DEPOT_CAP, STATION_CAP, hasAll, Sim } from '../game/sim';
 import { BIOMES, BIOME_ORDER, BiomeId, H as MH, W as MW } from '../game/world';
 
@@ -55,15 +55,22 @@ export class Ui {
       s.mount = order[(order.indexOf(cur) + 1) % order.length]; sfx.click();
       this.toast(s.mount === 'pied' ? 'Ton chef va à pied.' : s.mount === 'cheval' ? 'Ton chef monte à cheval.' : 'Ton chef s\'envole en ballon : il survole montagnes et eaux.'); this.renderMount();
     };
-    // gare de marchandises : chargement ou déchargement (les boutons sont dans la fiche, redessinée souvent)
+    // remise : la ligne du train (gare de chargement, gare de déchargement)
+    $('info').addEventListener('change', e => {
+      const el = e.target as HTMLSelectElement, b = this.sel; if (!b || !el.dataset.line) return;
+      const t = this.sim.remiseTrain(b); if (!t) return;
+      const v = el.value ? +el.value : undefined; if (el.dataset.line === 'a') t.a = v; else t.b = v;
+      sfx.click(); this.renderInfo(true);
+    });
+    // boutons des fiches redessinées souvent : trains, modèles d'atelier
     $('info').addEventListener('click', e => {
       const b = this.sel; if (!b) return;
-      const lo = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-loco]'), wg = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-wag]');
-      if (lo) { if (this.sim.attachLoco(b, lo.dataset.loco as ItemId)) { sfx.place(); this.scene.syncBuildings(); } else sfx.deny(); this.renderInfo(true); return; }
-      if (wg) { if (this.sim.addWagon(b, +wg.dataset.wag!)) sfx.click(); else { sfx.deny(); this.toast(+wg.dataset.wag! > 0 ? (b.loco ? 'Plus de wagon au camp, ou la locomotive n\'en tire pas plus' : 'Attelle d\'abord une locomotive') : 'Aucun wagon à rendre'); } this.renderInfo(true); return; }
-      const bt = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-st]'); if (!bt) return;
-      b.st = bt.dataset.st === 'decharge' ? 'decharge' : undefined; this.sim.routeVer++; sfx.click(); this.renderInfo(true);
-      this.toast(b.st ? 'Gare de déchargement : les trains y livrent.' : 'Gare de chargement : ce qu\'on lui apporte part en train.');
+      const el = e.target as HTMLElement, q = (sel: string) => el.closest<HTMLButtonElement>(sel);
+      const lo = q('button[data-loco]'), wg = q('button[data-wag]'), ri = q('button[data-ri]'), sto = q('button[data-store]');
+      if (lo) { if (this.sim.attachLoco(b, lo.dataset.loco as ItemId)) sfx.place(); else { sfx.deny(); this.toast('On change de locomotive quand le train est dans sa remise'); } this.renderInfo(true); return; }
+      if (wg) { if (this.sim.addWagon(b, +wg.dataset.wag!)) sfx.click(); else { sfx.deny(); this.toast(+wg.dataset.wag! > 0 ? 'Plus de wagon au camp, train hors de sa remise, ou la locomotive n\'en tire pas plus' : 'Aucun wagon à rendre (ou le train roule)'); } this.renderInfo(true); return; }
+      if (sto) { if (this.sim.storeTrain(b)) { sfx.click(); this.toast('Le train est rangé : sa locomotive et ses wagons retournent au camp.'); } else sfx.deny(); this.renderInfo(true); return; }
+      if (ri) { if (this.sim.setRecipe(b, +ri.dataset.ri!)) { sfx.click(); this.toast('Nouveau modèle : ce qui attendait pour l\'ancien retourne au camp.'); } this.renderInfo(true); return; }
     });
     $('bStock').onclick = () => { this.stockOpen = !this.stockOpen; try { localStorage.setItem('ages-stock', this.stockOpen ? '1' : '0'); } catch { /* rien */ } this.renderStock(); };
     this.renderTools(); this.renderCats(); this.renderBuilds(); this.refresh();
@@ -367,7 +374,7 @@ export class Ui {
     else if (s.project >= 4 && !s.tech.includes('prospection') && !s.dev && !s.research) h = 'Moyen Âge : la HOUILLE (charbon de terre) est cachée dans les montagnes. Ouvre ✦ Savoir → 🪓 Récolte et découvre « Les prospecteurs » pour la faire apparaître (veines noires), puis creuse-la avec une Mine à galeries.';
     else if (s.project >= 2 && !s.tech.includes('galeries') && placed('mine') && !placed('mine2') && !s.research) h = 'Le fer est dur : une simple Mine le creuse au compte-gouttes. Pose une Mine étayée par-dessus (ou mieux, une Mine à galeries).';
     else if (s.project >= 6 && this.sim.has('chaudieres') && !placed('chaudiere')) h = 'Âge de la vapeur : pose une Chaudière (💧 Eau, force → Vapeur) contre un canal, nourris-la de charbon par un sentier, puis relie-la aux machines par des Tuyaux.';
-    else if (s.project >= 6 && this.sim.has('trains') && !placed('garemarch')) h = 'Chemin de fer : pose deux Gares de marchandises, règle l\'une sur « Décharger » (contre le camp), relie-les par une Voie ferrée (en diagonale si tu veux ; sur l\'eau, un Remblai d\'abord ; dans la montagne, une Percée). Puis attelle à la gare de chargement une locomotive et des wagons, faits dans leurs ateliers.';
+    else if (s.project >= 6 && this.sim.has('trains') && (!placed('garemarch') || !placed('remise'))) h = 'Chemin de fer : pose deux Gares de marchandises et une Remise à trains, relie-les par une Voie ferrée (en diagonale si tu veux ; sur l\'eau, un Remblai d\'abord ; dans la montagne, une Percée). Touche la remise : attelle une locomotive et des wagons (faits à l\'Atelier ferroviaire), puis choisis la gare où le train charge et celle où il décharge.';
     else if (s.project >= 6 && !this.sim.has('chaudieres') && !s.research) h = 'Âge de la vapeur : ouvre ✦ Savoir et découvre « Les chaudières » (⚒ Ateliers).';
     else if (this.sim.stageDef?.site && !placed(this.sim.stageDef.site.building)) h = `Grand chantier : pose ${BUILDINGS[this.sim.stageDef.site.building].name} (⛺ Clan), puis amène-lui les matériaux par des sentiers.`;
     const el = $('hint'); if (el.textContent !== h) el.textContent = h; el.style.display = h ? 'block' : 'none';
@@ -472,7 +479,8 @@ export class Ui {
   specHtml(t: BuildingId) {
     const d = BUILDINGS[t], s = this.sim.s, rows: [string, string][] = [];
     const ic = (k: ItemId) => `<i data-ic="${k}"></i>`, fp = footprint(t, 0);
-    if (d.recipe) {
+    if (d.recipes) rows.push(['Modèles', d.recipes.map(x => `${ic(x.output)} ${ITEMS[x.output].name} (${Object.entries(x.inputs).map(([k, v]) => `${v} ${ic(k as ItemId)}`).join(' + ')}, ${dec(x.seconds)} s)`).join('<br>') + '<br><span class="muted tiny">Touche l\'atelier pour choisir le modèle.</span>']);
+    else if (d.recipe) {
       const r = d.recipe, per = 60 / r.seconds;
       const ins = (Object.entries(r.inputs) as [ItemId, number][]);
       rows.push(['Fabrique', `${r.n} ${ic(r.output)} ${ITEMS[r.output].name} en ${dec(r.seconds)} s`]);
@@ -486,8 +494,9 @@ export class Ui {
       if (d.period) rows.push(['Rythme', d.radius ? `${dec(60 / d.period)} / min par ${d.dig ? 'veine' : 'arbre'} autour (rayon ${d.radius}, ${d.maxN || '∞'} au plus)` : `${dec(60 / d.period)} / min par ★ de gisement sous lui`]);
     }
     if (d.spring) rows.push(['Réserve', `garde jusqu'à ${d.spring} de force × seconde (relié aux arbres de transmission)`]);
-    if (d.kind === 'station') rows.push(['Train', `une locomotive et des wagons à atteler (${WAGON_CAP} objets par wagon) : ${Object.entries(LOCOS).map(([k, l]) => `${ITEMS[k as ItemId].name} ${l!.speed} cases/s, ${l!.wagons} wagons`).join(' ; ')}`], ['Quai', `${STATION_CAP} objets en attente`]);
-    if (d.kind === 'rail') rows.push(['Terrain', 'sur la terre, un remblai ou une percée ; droite ou en diagonale']);
+    if (d.kind === 'station') rows.push(['Quais', `${STATION_CAP} objets à charger, ${STATION_CAP} déchargés`]);
+    if (d.kind === 'remise') rows.push(['Train', `un train par remise : une locomotive et ses wagons (${WAGON_CAP} objets chacun) — ${Object.entries(LOCOS).map(([k, l]) => `${ITEMS[k as ItemId].name} ${l!.speed} cases/s, ${l!.wagons} wagons`).join(' ; ')}`], ['Ligne', 'une gare de chargement et une gare de déchargement, au choix']);
+    if (d.kind === 'rail') rows.push(['Terrain', 'sur la terre, un remblai ou une percée ; droite ou en diagonale'], ...(d.oneway ? [['Sens', 'les trains ne roulent que dans le sens de la flèche (celui du geste ; Tourner la fait pivoter)'] as [string, string]] : []));
     if (d.kind === 'terra') rows.push(['Terrain', d.terrain === 'water' ? 'sur l\'eau (même profonde) : devient une terre ferme pour toujours' : 'dans la montagne : devient une galerie pour toujours'], ['Ensuite', 'on y pose une voie ferrée, un sentier ou un bâtiment ; le chef et les caravanes y passent']);
     if (d.kind === 'depot') rows.push(['Caravane', `40 objets par voyage, ${dec(CARAVAN_SPEED)} cases/s ; à 100 cases du camp : ${dec(40 / (2 * 100 / CARAVAN_SPEED + 4) * 60)} objets / min`], ['Place', `${DEPOT_CAP} objets en attente`]);
     if (d.speed) rows.push(['Vitesse', `${dec(d.speed)} case/s · ${dec(d.speed * 60)} objets / min au plus`]);
@@ -512,8 +521,8 @@ export class Ui {
       <table>${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
       <div class="row">${unlocked ? (costHtml(d.cost, s.stock) || '<span class="muted">Gratuit</span>') : `<span class="warn">🔒 ${this.sim.lockReason(t)}</span>`}</div></div>`;
   }
-  private recipeHtml(t: BuildingId) {
-    const d = BUILDINGS[t];
+  private recipeHtml(t: BuildingId, rr?: Recipe) {
+    const d = { ...BUILDINGS[t], recipe: rr || BUILDINGS[t].recipe };
     const st = this.sim.s.stock, dispo = (k: ItemId) => `<small class="hv pill" data-k="${k}" title="au camp">${fmt(st[k] || 0)}</small>`;
     const wat = (d.water ? ` <span class="muted">+ 💧 ${dec(d.water)}/s</span>` : '') + (d.power ? ` <span class="muted">+ ⚙ ${dec(d.power)}</span>` : '');
     if (d.recipe) return `<p class="rcp">${(Object.entries(d.recipe.inputs) as [ItemId, number][]).map(([k, v]) => `${v} <i data-ic="${k}"></i>${dispo(k)}`).join(' + ') || 'Pousse seul'}${wat} → ${d.recipe.n} <i data-ic="${d.recipe.output}"></i>${dispo(d.recipe.output)} en ${d.recipe.seconds} s</p>`;
@@ -528,20 +537,31 @@ export class Ui {
       return `<p>Remonté : <b>${Math.round((b.prog || 0) / cap * 100)} %</b> (${Math.round(b.prog || 0)} / ${cap})</p><p class="muted">Réseau : ${dec(pi.supply)} ⚙ disponibles pour ${dec(pi.demand)} ⚙ demandés. Il se remonte quand les moulins donnent plus qu'il ne faut, et rend la force quand ils faiblissent.</p>`;
     }
     if (d.kind === 'station') {
-      const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0), un = b.st === 'decharge', s = this.sim.s;
-      let st: string, train = '';
-      if (un) st = this.sim.touchesCamp(b) ? 'Gare de déchargement contre le camp : ce qui arrive entre dans les réserves.' : 'Gare de déchargement : les objets sortent par la flèche (relie-la par un sentier).';
-      else {
-        const r = this.sim.trainRoute(b), c = b.car, load = c ? Object.values(c.load).reduce((a, v) => a + (v || 0), 0) : 0, cap = this.sim.trainCap(b);
-        const max = b.loco ? LOCOS[b.loco]!.wagons : 0, have = (Object.keys(LOCOS) as ItemId[]).filter(k => (s.stock[k] || 0) > 0 && k !== b.loco);
-        train = `<div class="filt"><span class="muted">Locomotive</span><b>${b.loco ? ITEMS[b.loco].name : 'aucune'}</b>${have.map(k => `<button data-loco="${k}"><i data-ic="${k}"></i> atteler</button>`).join('')}</div>
-          <div class="filt"><span class="muted">Wagons</span><button data-wag="-1">−</button><b>${b.wag || 0} / ${max}</b><button data-wag="1">+</button><span class="muted tiny">${s.stock.wagon || 0} au camp</span></div>
-          ${!b.loco ? '<p class="warn">Attelle une locomotive (Atelier des locomotives) : sans elle, rien ne part.</p>' : !b.wag ? '<p class="warn">Ajoute au moins un wagon (Atelier des wagons).</p>' : `<p class="muted">Train : ${cap} objets par voyage, ${this.sim.trainSpeed(b)} cases/s.</p>`}`;
-        st = !r.ok ? '<span class="warn">Aucune gare de DÉCHARGEMENT reliée par les rails : pose des voies jusqu\'à une autre gare réglée sur « Décharger ».</span>'
-          : !c || (c.ph === 'retour' && c.t <= 0) ? `Le train charge (${n} / ${cap}) ; destination à ${Math.round(r.len)} cases de voie.`
-          : c.ph === 'aller' ? `Le train porte ${load} objets (arrivée dans ${Math.ceil(c.t)} s).` : c.ph === 'camp' ? 'Le train attend de la place sur le quai d\'arrivée.' : `Le train revient (dans ${Math.ceil(c.t)} s).`;
-      }
-      return `<div class="filt"><button data-st="charge" class="${!un ? 'on' : ''}">⬆ Charger</button><button data-st="decharge" class="${un ? 'on' : ''}">⬇ Décharger</button></div>${train}<p>${st}</p><p class="muted">Sur le quai : ${n} / ${STATION_CAP}</p>${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ')}`;
+      const sum = (c?: Cost) => Object.values(c || {}).reduce((a, v) => a + (v || 0), 0), list = (c?: Cost) => (Object.entries(c || {}) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ');
+      const ts = this.sim.s.trains || [], load = ts.filter(t => t.a === b.id).length, un = ts.filter(t => t.b === b.id).length;
+      const out = this.sim.touchesCamp(b) ? 'contre le camp : ce qui arrive entre dans les réserves' : 'ce qui arrive sort par la flèche (relie-la par un sentier)';
+      return `<p><b>${this.sim.stationName(b)}</b> · ${load} train(s) chargent ici, ${un} y déchargent</p>
+        <p class="muted">À charger : ${sum(b.buf)} / ${STATION_CAP} ${list(b.buf)}</p><p class="muted">Déchargé : ${sum(b.ob)} / ${STATION_CAP} ${list(b.ob)} — ${out}</p>
+        ${load + un ? '' : '<p class="muted tiny">Pour faire rouler un train : pose une Remise à trains reliée aux voies, attelle-lui une locomotive et des wagons, et choisis sa ligne.</p>'}`;
+    }
+    if (d.kind === 'remise') {
+      const t = this.sim.remiseTrain(b), st = this.sim.s.stock;
+      const locos = (Object.keys(LOCOS) as ItemId[]).filter(k => (st[k] || 0) > 0 && k !== t?.loco);
+      const atteler = `${locos.map(k => `<button data-loco="${k}"><i data-ic="${k}"></i> ${ITEMS[k].name}</button>`).join('')}${locos.length ? '' : '<span class="muted tiny">aucune locomotive au camp (Atelier ferroviaire)</span>'}`;
+      if (!t) return `<p>Remise vide : attelle une locomotive pour créer son train.</p><div class="filt">${atteler}</div>`;
+      const max = LOCOS[t.loco]!.wagons, home = t.leg === 'remise', gares = this.sim.stations();
+      const opt = (sel?: number) => `<option value="">—</option>${gares.map(g => `<option value="${g.id}" ${g.id === sel ? 'selected' : ''}>${this.sim.stationName(g)} (${g.x}, ${g.y})</option>`).join('')}`;
+      const where = { remise: 'rangé dans la remise', versA: 'en route vers la gare de chargement', aA: 'charge', versB: 'en route vers la gare de déchargement', aB: 'décharge', retour: 'rentre à la remise' }[t.leg];
+      const A = t.a !== undefined ? this.sim.byId.get(t.a) : undefined, B = t.b !== undefined ? this.sim.byId.get(t.b) : undefined;
+      const warn = !t.wag ? 'Ajoute au moins un wagon.' : !A || !B ? 'Choisis la gare de chargement et la gare de déchargement.' : A === B ? 'Les deux gares doivent être différentes.'
+        : home && t.wait < -1 ? 'Pas de voie de la remise jusqu\'à la gare de chargement (attention au sens des voies à sens unique).' : t.blocked ? 'Le train attend à quai : un autre train vient en face sur la même voie (pose une seconde voie à sens unique pour qu\'ils se croisent).' : t.wait > 8 && !home && t.leg !== 'aA' ? 'Le train attend : la voie devant est prise par un autre train.' : '';
+      const load = Object.values(t.load).reduce((a, v) => a + (v || 0), 0);
+      return `<p><b>${ITEMS[t.loco].name}</b> · ${t.wag} wagon(s) · ${this.sim.trainCap(t)} objets, ${this.sim.trainSpeed(t)} cases/s · <i>${where}</i>${load ? ` · porte ${load}` : ''}</p>
+        <div class="filt"><span class="muted">Wagons</span><button data-wag="-1">−</button><b>${t.wag} / ${max}</b><button data-wag="1">+</button><span class="muted tiny">${st.wagon || 0} au camp</span></div>
+        ${home ? `<div class="filt"><span class="muted">Changer de locomotive</span>${atteler}<button data-store="1">Ranger le train</button></div>` : ''}
+        <div class="filt"><span class="muted">⬆ Charge à</span><select data-line="a">${opt(t.a)}</select></div>
+        <div class="filt"><span class="muted">⬇ Décharge à</span><select data-line="b">${opt(t.b)}</select></div>
+        ${warn ? `<p class="warn">${warn}</p>` : ''}`;
     }
     if (d.kind === 'boiler') {
       const h = Math.round((b.h || 0) * 100), wi = this.sim.waterInfo(b), si = this.sim.steamInfo(b), fuel = (b.buf.charbon || 0) + (b.buf.coke || 0);
@@ -563,13 +583,14 @@ export class Ui {
       return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${dig}${pw}${this.steamHtml(b)}${why}`;
     }
     if (d.kind === 'machine') {
-      const r = d.recipe!, h = Math.round((b.h || 0) * 100);
+      const r = this.sim.rec(b), h = Math.round((b.h || 0) * 100);
+      const pick = d.recipes ? `<div class="filt"><span class="muted">Modèle</span>${d.recipes.map((x, k) => `<button data-ri="${k}" class="${(b.ri ?? 0) === k ? 'on' : ''}"><i data-ic="${x.output}"></i> ${ITEMS[x.output].name}</button>`).join('')}</div>` : '';
       const heat = d.heat ? `<div class="req heat"><span>🔥 Chaleur</span><div class="bar"><div style="width:${h}%"></div><span>${h} %${h < 100 ? (b.why === 'need' || b.why === 'full' ? ' · refroidit' : ' · chauffe') : ' · brûlant'}</span></div></div><p class="muted tiny">Froid, il tourne à 15 %. Ne le laisse jamais manquer de minerai ni de charbon.</p>` : '';
       const wi = d.water ? this.sim.waterInfo(b) : null, ws = wi ? Math.round(wi.sat * 100) : 0;
       const water = wi ? `<div class="req heat water"><span>💧 Eau</span><div class="bar"><div style="width:${ws}%"></div><span>${ws} %${wi.demand ? ` · réseau ${dec(wi.supply)}/s pour ${dec(wi.demand)}/s` : ' · pas relié'}</span></div></div>${ws < 100 ? `<p class="muted tiny">${wi.demand ? 'Pas assez d\'eau : ajoute une noria ou un puits sur ce réseau.' : 'Relie-le à une noria ou un puits par des canaux.'} Sans eau, il tourne à 10 %.</p>` : ''}` : '';
       const pi = d.power ? this.sim.powerInfo(b) : null, ps = pi ? Math.round(pi.sat * 100) : 0;
       const power = pi ? `<div class="req heat power"><span>⚙ Force</span><div class="bar"><div style="width:${ps}%"></div><span>${ps} %${pi.demand ? ` · réseau ${dec(pi.supply)} pour ${dec(pi.demand)}` : ' · pas relié'}</span></div></div>${ps < 100 ? `<p class="muted tiny">${pi.demand ? 'Pas assez de force : ajoute un moulin sur ce réseau.' : 'Relie-la à un moulin par des arbres de transmission.'} Sans force, elle s'arrête.</p>` : ''}` : '';
-      return `${this.recipeHtml(b.type)}${heat}${water}${power}${this.steamHtml(b)}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
+      return `${pick}${this.recipeHtml(b.type, r)}${heat}${water}${power}${this.steamHtml(b)}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
     }
     const lv = d.kind === 'split' || d.kind === 'sorter' || d.kind === 'junction' || d.kind === 'bridge'
       ? `<p class="muted">Va toujours au rythme du sentier qui l'alimente : ${dec(((d.kind === 'junction' ? (b.ja?.v || b.jb?.v) : b.v) || this.sim.outSpeed(b)) * this.sim.mult('path'))} case/s.</p>` : '';

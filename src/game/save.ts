@@ -127,6 +127,17 @@ export function migrate(s: Any): GameState {
     }
     for (const p of s.plan || []) if (p.type === 'viaduc' || p.type === 'tunnel') p.type = p.type === 'viaduc' ? 'remblai' : 'percee';
   }
+  if (s.version < 9) {
+    // 1.12 → 1.13 : les trains vivent dans des remises ; les gares rendent au camp leur locomotive, leurs wagons et leur
+    // chargement (le joueur pose une remise et règle la ligne)
+    s.stock = s.stock || {};
+    for (const b of s.buildings || []) if (b.type === 'garemarch') {
+      if (b.loco) s.stock[b.loco] = (s.stock[b.loco] || 0) + 1;
+      if (b.wag) s.stock.wagon = (s.stock.wagon || 0) + b.wag;
+      if (b.car) for (const [k, v] of Object.entries(b.car.load || {})) s.stock[k] = (s.stock[k] || 0) + (v as number);
+      delete b.loco; delete b.wag; delete b.car; delete b.st;
+    }
+  }
   s.version = SAVE_VERSION;
   s.hints = s.hints || {};
   return s as GameState;
