@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import * as art from './game/art';
 import './ui/style.css';
-import { BUILDINGS, ITEM_ORDER, PlaceId, PROJECTS, TechId } from './game/data';
+import { BUILDINGS, ITEM_ORDER, footprint, PlaceId, PROJECTS, TechId } from './game/data';
 import { GameScene } from './game/GameScene';
 import { clearGroundCache, preloadGround, setGroundSig } from './game/groundCache';
 import { exportSave, importSave, load, save, wipe } from './game/save';
@@ -154,7 +154,7 @@ addEventListener('visibilitychange', () => {
   }
 });
 console.log(`Forge des Âges ${__APP_VERSION__}`);
-(window as unknown as Record<string, unknown>).__g = { sim, scene, BUILDINGS, art, ITEM_ORDER }; // pour les tests automatiques
+(window as unknown as Record<string, unknown>).__g = { sim, scene, BUILDINGS, art, ITEM_ORDER, footprint }; // pour les tests automatiques
 
 // hors ligne et mises à jour : une nouvelle version ne recharge jamais la page en pleine partie,
 // elle s'applique au prochain lancement du jeu.

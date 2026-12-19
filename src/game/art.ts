@@ -158,6 +158,12 @@ const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
   ressort: g => { for (let k = 0; k < 6; k++) { g.ell(12, 6 + k * 2.4, 5, 1.6, '#8a98a8', false, 0); g.line(7, 6 + k * 2.4, 17, 7.2 + k * 2.4, 0.8, '#c8d4e0'); } g.line(12, 3, 12, 6, 1, '#6a7888'); g.line(12, 19, 12, 22, 1, '#6a7888'); },
   horloge: g => { g.box(7, 3, 10, 18, '#8a5e36'); g.poly([6, 3, 12, 0, 18, 3], '#6a4626'); g.ell(12, 8, 3.6, 3.6, '#f0e8d0'); g.line(12, 8, 12, 5.6, 0.7, '#2a1a10'); g.line(12, 8, 14, 8, 0.7, '#2a1a10'); g.box(10, 13, 4, 6, '#3a2414'); g.line(12, 13, 12, 17, 0.6, '#c8a040'); g.dot(12, 17.5, '#e0c060', 1.4); },
   lunette: g => { g.line(4, 18, 19, 6, 4, '#a07820'); g.line(5, 17, 18, 7, 1.4, '#f0d060'); g.ell(19.5, 5.5, 2.4, 2.4, '#bfe8f0'); g.line(9, 16, 7, 22, 1, '#6a4626'); g.line(11, 15, 13, 22, 1, '#6a4626'); },
+  coke: g => { for (const [x, y, r] of [[8, 15, 4.6], [15, 16, 4.2], [11, 10, 4], [17, 11, 3]] as const) { g.ell(x, y, r, r * 0.85, '#55555e', true); g.dot(x - 1, y - 1, '#7a7a86'); g.dot(x + 1, y + 1, '#2a2a30'); g.dot(x, y - 2, '#6a6a74'); } },
+  tole: g => { for (let k = 0; k < 3; k++) { const y = 15 - k * 3; g.poly([3, y + 2, 8, y - 3, 21, y - 3, 16, y + 2], k === 2 ? '#a8b6c4' : '#7a8896'); g.line(4, y + 2, 16, y + 2, 1, '#4a5662'); } g.line(9, 7, 19, 7, 0.6, '#e0ecf6'); },
+  rivet: g => { for (const [x, y] of [[7, 15], [13, 17], [17, 12], [10, 10], [15, 7]] as const) { g.line(x, y, x + 2, y + 5, 1.8, '#5a6068'); g.ell(x, y, 2.6, 1.8, '#8a929c', true); g.dot(x - 1, y - 0.6, '#c8d0d8'); } },
+  piston: g => { g.box(8, 4, 8, 9, '#9aa4ae', 'cyl'); for (const y of [6, 8, 10]) g.line(8, y, 16, y, 0.6, '#5a626c'); g.line(12, 13, 12, 19, 2.4, '#7a828c'); g.ell(12, 20, 3, 2.2, '#5a626c', true); g.ell(12, 20, 1.2, 1, '#2a2e34'); },
+  rail: g => { g.line(3, 18, 21, 8, 3.6, '#4a5058'); g.line(3, 17, 21, 7, 1.4, '#a8b0b8'); for (let k = 0; k < 4; k++) g.line(4 + k * 5, 21 - k * 2.6, 6 + k * 5, 15 - k * 3.2, 2, '#6a4a2a'); },
+  machvap: g => { g.box(4, 9, 11, 9, '#3a4048', 'cyl'); g.ell(4.5, 13.5, 2, 4.6, '#5a626c'); for (const x of [7, 10, 13]) g.dot(x, 10.5, '#9aa4ae'); g.box(12, 3, 3, 7, '#2a2e34'); g.ell(17, 16, 4.2, 4.2, '#a83a2a', true); g.ell(17, 16, 1.4, 1.4, '#2a2e34'); g.line(13, 15, 17, 16, 1.2, '#c8d0d8'); g.ell(13.5, 2.5, 2.4, 1.4, '#d8d4cc', false, 0); },
   verre: g => { g.poly([5, 19, 7, 7, 17, 7, 19, 19], '#a8d8d0'); g.poly([7, 7, 17, 7, 16, 10, 8, 10], '#d8f4f0'); g.line(9, 9, 8, 17, 1, '#f4fffd'); g.ell(12, 19, 7, 1.6, '#6a9a94'); },
   vitrail: g => { g.box(5, 5, 14, 15, '#3a3e44'); const c = ['#3a5ad0', '#c83a3a', '#e8c040', '#3aa060']; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) g.box(6 + i * 4.3, 6 + j * 4.5, 3.6, 3.8, c[(i + j * 2) % 4]); g.poly([5, 5, 12, 1, 19, 5], '#3a3e44'); g.poly([7, 5, 12, 2.5, 17, 5], '#7a5ad0'); },
   taille: g => { g.box(5, 8, 14, 12, '#c8c0a8', 'flat'); g.poly([5, 8, 8, 5, 22, 5, 19, 8], '#e0d8c4'); g.poly([19, 8, 22, 5, 22, 17, 19, 20], '#a8a090'); g.ell(12, 14, 3.4, 3.4, '#a8a090'); g.ell(12, 14, 2, 2, '#e0d8c4'); for (let k = 0; k < 4; k++) g.dot(7 + k * 3.5, 10, '#8a8270'); },
@@ -373,6 +379,25 @@ export function buildingSprite(t: BuildingId, level: number, frame = 0, stage = 
     g.line(cx + 10, by - 4, hx, hy, 1.6, '#7a5230'); g.ell(hx, hy, 2, 1.6, '#7a766c', true);
     if (f) { g.dot(cx - 1, by - 15, '#fff0a0', 1.3); g.dot(cx + 1, by - 17, '#ffd060'); g.dot(cx - 3, by - 16, '#ffd060'); }
     g.poly([cx - 13, by - 1, cx - 10, by - 6, cx - 7, by - 1], '#4e5a68');
+  } else if (t === 'riveterie') {
+    // riveterie : appentis de briques, presse à vapeur (marteau qui frappe), bac de rivets, tuyau
+    g.box(cx - 12, by - 14, 20, 14, '#a05a3a', 'h'); for (let y = by - 11; y < by; y += 3) g.line(cx - 12, y, cx + 8, y, 0.5, '#6a3420');
+    g.poly([cx - 14, by - 14, cx - 2, by - 20, cx + 10, by - 14], '#5a646e');
+    g.box(cx + 2, by - 24, 3, 22, '#4a525a'); g.box(cx - 1, by - 25, 12, 3, '#5a626c'); const hy = f ? by - 9 : by - 15; g.box(cx + 6, hy - 6, 5, 6, '#6a727c'); g.line(cx + 8.5, by - 22, cx + 8.5, hy - 6, 1.2, '#9aa4ae');
+    g.box(cx + 5, by - 4, 7, 3, '#3a3e44'); if (f) { g.dot(cx + 8.5, by - 5, '#ffd060'); g.dot(cx + 10, by - 6, '#ffb040'); }
+    g.box(cx - 10, by - 6, 6, 5, '#6a4a2a', 'h'); for (let k = 0; k < 4; k++) g.dot(cx - 9 + k * 1.4, by - 6.5, '#9aa4ae');
+    g.line(cx - 14, by - 10, cx - 12, by - 10, 2, '#5a6470');
+    if (f) g.ell(cx + 12, by - 27, 2, 1.5, '#e8ecf0', false, 0);
+  } else if (t === 'mine' && level >= 5) {
+    // mine à vapeur : maison des machines de briques (balancier qui sort du pignon), haute cheminée ronde, wagonnets sur rails
+    g.ell(cx + 7, by - 3, 6, 2.6, '#3a3630'); g.ell(cx + 7, by - 3.4, 4, 1.6, '#0e0b08');
+    g.box(cx - 12, by - 22, 14, 21, '#a05a3a', 'h'); for (let y = by - 19; y < by - 1; y += 3) g.line(cx - 12, y, cx + 2, y, 0.5, '#6a3420');
+    g.poly([cx - 13, by - 22, cx - 5, by - 28, cx + 3, by - 22], '#5a4a4a');
+    g.box(cx - 8, by - 18, 6, 9, '#2a2420'); g.ell(cx - 5, by - 18, 3, 2.4, '#2a2420'); if (f) g.box(cx - 7, by - 15, 4, 5, '#ffc060');
+    const ba = f ? -1.5 : 1.5; g.line(cx - 2, by - 24, cx + 9, by - 24 + ba, 2.2, '#4a3a2a'); g.line(cx + 8, by - 23 + ba, cx + 8, by - 4, 0.8, '#9aa4ae');
+    g.box(cx + 4, by - 34, 5, 32, '#8a4a30', 'cyl'); g.box(cx + 3.5, by - 35, 6, 2, '#5a3020'); for (let y = by - 30; y < by - 4; y += 4) g.line(cx + 4, y, cx + 9, y, 0.5, '#5a3020');
+    if (f) for (let k = 0; k < 3; k++) g.ell(cx + 6.5 + k, by - 37 - k * 3.5, 2 + k * 0.7, 1.5 + k * 0.4, k % 2 ? '#8a8682' : '#aaa69e', false, 0);
+    g.line(cx - 13, by + 1, cx + 13, by + 1, 0.6, '#9a9aa2'); const wx = cx - 11; g.box(wx, by - 3, 6, 3.4, '#4a4a50'); g.dot(wx + 1.5, by - 3.6, '#c8ccd4', 1.2); g.dot(wx + 4, by - 3.6, '#2a2a2a', 1.2);
   } else if (t === 'mine' && level >= 4) {
     // puits à treuil : chevalement de poutres, grande molette, câble qui plonge dans la margelle, cabane du treuil
     g.ell(cx - 2, by - 3, 8, 3.4, '#5a5448'); g.ell(cx - 2, by - 3.4, 5.6, 2.2, '#0e0b08');
@@ -1012,6 +1037,55 @@ export function bigSprite(t: BuildingId, f: number): HTMLCanvasElement {
   if (t === 'champ') return fieldSprite(f);
   const g = new Spr(48, 60), cx = 24, by = 57;
   g.shadow(cx + 6, by, 22, 6, 0.38);
+  if (t === 'chaudiere') {
+    // chaudière : foyer de briques, cuve d'acier rivetée couchée dessus, manomètre, haute cheminée qui fume
+    sideWall(g, 36, by, by - 14, 7, '#a05a3a');
+    g.box(6, by - 14, 30, 14, '#a05a3a', 'h'); for (let y = by - 11; y < by; y += 3) g.line(6, y, 36, y, 0.5, '#6a3420');
+    g.box(10, by - 9, 8, 7, '#1a0c06'); g.box(11, by - 7, 6, 4, f ? '#ffb040' : '#8a3a1a'); g.box(22, by - 8, 6, 5, '#2a2e34');
+    g.box(5, by - 28, 32, 14, '#6a7682', 'cyl'); g.ell(5, by - 21, 3, 7, '#8a96a2'); g.ell(37, by - 21, 3, 7, '#4a545e');
+    for (const x of [11, 19, 27, 33]) { g.line(x, by - 28, x, by - 14, 0.5, '#3a424a'); for (let y = by - 26; y < by - 14; y += 3) g.dot(x - 1, y, '#a8b4c0'); }
+    g.ell(16, by - 31, 3, 3, '#e8e0c8'); g.ell(16, by - 31, 3, 3, '#3a3a40', false, 0); g.line(16, by - 31, f ? 18 : 14, by - 33, 0.6, '#a83a2a'); g.line(16, by - 28, 16, by - 30, 1, '#4a545e');
+    g.box(28, by - 52, 6, 26, '#8a4a30', 'cyl'); g.box(27, by - 53, 8, 2, '#5a3020'); for (let y = by - 48; y < by - 28; y += 4) g.line(28, y, 34, y, 0.5, '#5a3020');
+    if (f) for (let k = 0; k < 4; k++) g.ell(31 + k * 1.5, by - 56 - k * 4, 2.6 + k, 2 + k * 0.6, k % 2 ? '#9a9690' : '#bab6ae', false, 0);
+    g.ell(40, by - 16, 1.5, 1.5, '#e8f0f4', false, 0);
+    return g.canvas();
+  }
+  if (t === 'cokerie') {
+    // cokerie : batterie de fours voûtés en briques (portes rougeoyantes), cheminée, tas de coke devant
+    sideWall(g, 38, by - 2, by - 22, 7, '#8a4a30');
+    g.box(4, by - 22, 34, 20, '#8a4a30', 'h'); for (let y = by - 19; y < by - 2; y += 3) g.line(4, y, 38, y, 0.5, '#5a2a18');
+    for (let k = 0; k < 4; k++) { const x = 6 + k * 8; g.box(x, by - 14, 6, 10, '#1a0c06'); g.ell(x + 3, by - 14, 3, 2.4, '#1a0c06'); g.box(x + 1, by - 11, 4, 6, f ? (k % 2 ? '#ff9030' : '#ffc050') : '#6a2a14'); }
+    g.box(4, by - 25, 34, 3, '#6a3a24', 'h'); for (let k = 0; k < 4; k++) g.ell(9 + k * 8, by - 26, 2, 1, '#3a3a3e');
+    g.box(32, by - 50, 6, 26, '#7a4028', 'cyl'); if (f) for (let k = 0; k < 3; k++) g.ell(35 + k, by - 54 - k * 4, 2.4 + k, 1.8 + k * 0.5, '#8a8682', false, 0);
+    for (const [x, y, r] of [[10, by - 1, 3], [15, by - 1.5, 3.4], [13, by - 4, 2.6]] as const) g.ell(x, y, r, r * 0.6, '#4a4a52', true);
+    return g.canvas();
+  }
+  if (t === 'laminoir') {
+    // laminoir : halle de tôle ondulée, gros cylindres d'acier, la tôle brillante qui sort, tuyau de vapeur
+    sideWall(g, 38, by, by - 26, 7, '#7a8a96');
+    g.box(4, by - 26, 34, 26, '#7a8a96', 'h'); for (let x = 5; x < 38; x += 2) g.line(x, by - 26, x, by, 0.4, '#5a6a76');
+    g.poly([2, by - 26, 21, by - 36, 40, by - 26], '#5a646e'); g.poly([40, by - 26, 21, by - 36, 28, by - 40, 47, by - 30], '#48525a', false);
+    g.box(8, by - 18, 22, 14, '#2a2e34');
+    const r = f ? 0.6 : 0; for (const y of [by - 15, by - 8]) { g.box(9, y - 2.5, 20, 5, '#8a96a2', 'cyl'); g.line(9 + r * 6, y - 2, 9 + r * 6, y + 2, 0.6, '#4a545e'); }
+    g.poly([29, by - 11, 42, by - 9, 42, by - 7, 29, by - 9], '#c8d4de'); g.line(30, by - 10.5, 41, by - 8.6, 0.5, '#f0f8ff');
+    g.line(4, by - 22, -2, by - 22, 2, '#5a6470');
+    if (f) g.ell(36, by - 38, 2.5, 1.8, '#e8ecf0', false, 0);
+    return g.canvas();
+  }
+  if (t === 'convertisseur') {
+    // convertisseur : cornue d'acier en forme d'œuf sur ses tourillons, gerbe d'étincelles quand il souffle, halle de briques derrière
+    sideWall(g, 38, by - 8, by - 34, 7, '#9a5a3e');
+    g.box(6, by - 34, 32, 26, '#9a5a3e', 'h'); for (let y = by - 31; y < by - 8; y += 3) g.line(6, y, 38, y, 0.5, '#6a3420');
+    gableRoof(g, 6, 38, by - 33, by - 44, 2, 7, '#4a4e56');
+    g.box(6, by - 8, 32, 8, '#5a5650', 'flat');
+    for (const x of [9, 35]) { g.box(x - 1.5, by - 22, 3, 18, '#3a3e44'); }
+    const tilt = f ? -0.35 : 0, ex = 22, ey = by - 16;
+    g.ell(ex, ey, 9, 11, '#4a525a', true); g.ell(ex, ey, 9, 11, '#2a2e34', false, 0);
+    g.line(9, ey, 35, ey, 1.6, '#6a727c');
+    g.ell(ex + tilt * 10, ey - 11, 4, 2, '#1a1410'); if (f) g.ell(ex + tilt * 10, ey - 11, 2.6, 1.2, '#ffd060');
+    if (f) for (let k = 0; k < 10; k++) { const a = -1.9 + k * 0.08 + tilt, d = 6 + (k * 7) % 11; g.dot(ex + tilt * 10 + Math.cos(a) * d, ey - 12 + Math.sin(a) * d, k % 3 ? '#ffd060' : '#fff0a0'); }
+    return g.canvas();
+  }
   if (t === 'laitonnerie') {
     // fonderie de laiton : four de briques à creusets, cheminée, coulée dorée dans les moules
     sideWall(g, 36, by - 4, by - 22, 7, '#a05a3a');
@@ -1240,6 +1314,38 @@ export function shapeSprite(t: BuildingId, cells: [number, number][], w: number,
       if (i === out[0] && j === out[1]) { g.box(x - 4, y - 18, 8, 16, '#3a3e44'); const c = ['#3a5ad0', '#c83a3a', '#e8c040', '#3aa060']; for (let k = 0; k < 6; k++) g.box(x - 3 + (k % 2) * 3.4, y - 17 + Math.floor(k / 2) * 5, 2.8, 4.4, c[k % 4]); g.poly([x - 4, y - 18, x, y - 22, x + 4, y - 18], '#3a3e44'); }
       else { g.box(x - 7, y - 7, 14, 3, '#8a6038', 'h'); g.line(x - 5, y - 4, x - 5, y + 2, 1, '#6a4626'); g.line(x + 5, y - 4, x + 5, y + 2, 1, '#6a4626'); for (let k = 0; k < 3; k++) g.box(x - 5 + k * 3.5, y - 9, 3, 2, ['#a8d8d0', '#3a5ad0', '#c83a3a'][k]); if (f) g.dot(x + 4, y - 10, '#ffb040'); }
     }
+  } else if (t === 'mecanique') {
+    // atelier de mécanique : tours et perceuses à courroies sous des appentis de tôle, pistons alignés à la sortie
+    for (const [i, j] of cells) {
+      const [x, y] = C(i, j);
+      if (i === out[0] && j === out[1]) { for (let k = 0; k < 3; k++) { g.box(x - 6 + k * 4.4, y - 9, 3.4, 7, '#9aa4ae', 'cyl'); g.line(x - 4.3 + k * 4.4, y - 2, x - 4.3 + k * 4.4, y + 2, 1.4, '#6a727c'); } continue; }
+      for (const sx of [-6, 6]) g.line(x + sx, y + 3, x + sx, y - 16, 1.2, '#4a525a'); g.box(x - 8, y - 18, 16, 3, '#6a7682', 'h');
+      g.box(x - 6, y - 6, 12, 4, '#3a3e44', 'h'); g.box(x - 4, y - 9, 4, 3, '#6a727c'); const sp = f ? 1 : 0; g.ell(x + 3, y - 8, 2.2, 2.2, '#8a96a2'); g.line(x + 3, y - 15, x + 3, y - 10, 0.6, '#2a2420'); g.line(x + 3 + sp, y - 8, x + 3 - sp, y - 8, 0.6, '#2a2e34');
+      if (f && (i + j) % 2) g.dot(x - 2, y - 9, '#ffd060');
+    }
+  } else if (t === 'lamrails') {
+    // train de laminoir : cages de cylindres en ligne, le rail rouge qui s'allonge vers la sortie, rails finis empilés
+    const ord = [...cells].sort((a, b) => Math.hypot(b[0] - out[0], b[1] - out[1]) - Math.hypot(a[0] - out[0], a[1] - out[1]));
+    const [sx, sy] = C(ord[0][0], ord[0][1]);
+    g.line(sx, sy - 2, ox, oy - 2, 2, f ? '#ff8a30' : '#8a5a3a');
+    ord.forEach(([i, j], k) => {
+      const [x, y] = C(i, j);
+      if (k === ord.length - 1) { for (let q = 0; q < 3; q++) g.box(x - 6, y - 2 - q * 2.4, 12, 1.8, '#5a6068', 'h'); return; }
+      g.box(x - 6, y - 14, 3, 13, '#3a3e44'); g.box(x + 3, y - 14, 3, 13, '#3a3e44'); g.box(x - 7, y - 16, 14, 3, '#5a626c', 'h');
+      g.box(x - 3, y - 8, 6, 3, '#8a96a2', 'cyl'); g.box(x - 3, y - 4, 6, 3, '#8a96a2', 'cyl');
+      if (k === 0) { g.box(x - 7, y - 26, 4, 10, '#8a4a30', 'cyl'); if (f) g.ell(x - 5, y - 28, 2.4, 1.8, '#d8d8d8', false, 0); }
+    });
+  } else if (t === 'montage') {
+    // atelier de montage : grande halle de briques sur toutes les cases, verrière, pont roulant, machine à vapeur finie à la sortie
+    const xs = cells.map(c => C(c[0], c[1])[0]), ys = cells.map(c => C(c[0], c[1])[1]);
+    const x0 = Math.min(...xs) - 8, x1 = Math.max(...xs) + 8, y0 = Math.min(...ys) - 6, y1 = Math.max(...ys) + 6, top = y0 - 16;
+    sideWall(g, x1, y1, top, 8, '#a05a3a');
+    g.box(x0, top, x1 - x0, y1 - top, '#a05a3a', 'h'); for (let y = top + 3; y < y1; y += 3) g.line(x0, y, x1, y, 0.5, '#6a3420');
+    for (let x = x0 + 4; x < x1 - 6; x += 9) { g.box(x, top + 5, 5, 9, '#3a4a5a'); g.ell(x + 2.5, top + 5, 2.5, 2, '#3a4a5a'); if (f) g.dot(x + 2.5, top + 9, '#f0d060'); }
+    g.poly([x0 - 2, top, (x0 + x1) / 2, top - 12, x1 + 2, top], '#8ab0c8'); for (let x = x0 + 4; x < x1; x += 5) g.line(x, top, (x0 + x1) / 2 + (x - (x0 + x1) / 2) * 0.2, top - 10, 0.5, '#4a5a6a');
+    g.poly([x1 + 2, top, (x0 + x1) / 2, top - 12, (x0 + x1) / 2 + 8, top - 16.4, x1 + 10, top - 4.4], '#6a8aa0', false);
+    g.box(ox - 8, oy - 12, 16, 14, '#1a1410');
+    g.box(ox - 6, oy - 7, 8, 6, '#3a4048', 'cyl'); g.ell(ox + 4, oy - 4, 3.4, 3.4, '#a83a2a', true); g.box(ox - 3, oy - 11, 2, 4, '#2a2e34'); if (f) g.ell(ox - 2, oy - 13, 2, 1.4, '#e8e8e8', false, 0);
   }
   void dir;
   return g.canvas();
@@ -1304,6 +1410,80 @@ export function axleSprite(mask: number, turning: boolean, frame: number): HTMLC
   if (horiz && vert) { g.ell(7.5, 7.5, 3.4, 3.4, '#5a5e64'); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + (turning ? frame * 0.5 : 0); g.dot(7.5 + Math.cos(a) * 3.6, 7.5 + Math.sin(a) * 3.6, '#a8b0b8'); } }
   for (const [x, y] of [[3, 7.5], [12, 7.5]] as [number, number][]) if (horiz) g.box(x - 1.2, y - 2.6, 2.4, 2, '#4a4e54');
   return g.canvas(false);
+}
+/** Ballon du chef (âge de la vapeur), 30 × 50 : enveloppe rayée, cordes, nacelle d'osier (le chef se tient dedans). */
+export function balloonSprite(frame: number): HTMLCanvasElement {
+  // 30 × 56 : enveloppe en haut (mi-hauteur 13), bouche du ballon vers 28, cordes jusqu'à la nacelle (45 à 53) ; le chef se tient entre les deux
+  const g = new Spr(30, 56), cx = 15;
+  g.ell(cx, 13, 12, 13, '#c84a3a', true);
+  for (let k = -2; k <= 2; k++) g.line(cx + k * 4.4, 2 + Math.abs(k), cx + k * 2.4, 25, 2, k % 2 ? '#f0e0c0' : '#c84a3a');
+  g.ell(cx - 4, 7, 3, 3, '#ffffff', false, 0.25);
+  g.poly([cx - 6, 24, cx + 6, 24, cx + 3, 28, cx - 3, 28], '#8a3a2a');
+  for (const x of [-6, 6]) g.line(cx + x * 0.5, 28, cx + x * 1.2, 46, 0.6, '#5a3e22');
+  if (frame) { g.ell(cx, 30, 1.4, 1.8, '#ffd060'); g.dot(cx, 29, '#fff0a0'); }
+  g.box(cx - 7, 45, 14, 8, '#a07a48', 'h'); for (let y = 47; y < 53; y += 2) g.line(cx - 7, y, cx + 7, y, 0.5, '#6a4a28'); for (let x = cx - 5; x <= cx + 5; x += 3) g.line(x, 45, x, 53, 0.5, '#7a5634');
+  g.box(cx - 7.5, 44.5, 15, 1.4, '#6a4a28');
+  return g.canvas();
+}
+/** Tuyau de vapeur (16 × 16) : conduites de fonte vers les voisins (masque est, sud, ouest, nord), brides aux joints ; il fuit un peu sous pression. */
+export function pipeSprite(mask: number, on: boolean, frame: number): HTMLCanvasElement {
+  const g = new Spr(16, 16), arm = (k: number) => (mask >> k) & 1;
+  const horiz = arm(0) || arm(2), vert = arm(1) || arm(3);
+  const tube = (x0: number, y0: number, x1: number, y1: number) => { g.line(x0, y0 + 1, x1, y1 + 1, 4, '#22282e'); g.line(x0, y0, x1, y1, 3.4, '#5a6a72'); g.line(x0, y0 - 0.8, x1, y1 - 0.8, 0.8, '#9aacb6'); };
+  if (horiz) tube(arm(2) ? 0 : 7.5, 7.5, arm(0) ? 16 : 7.5, 7.5);
+  if (vert) tube(7.5, arm(3) ? 0 : 7.5, 7.5, arm(1) ? 16 : 7.5);
+  if (horiz) for (const x of [2, 13]) if (arm(x < 8 ? 2 : 0)) g.box(x - 0.8, 4.6, 1.6, 6, '#3a464e');
+  if (vert) for (const y of [2, 13]) if (arm(y < 8 ? 3 : 1)) g.box(4.6, y - 0.8, 6, 1.6, '#3a464e');
+  if (horiz && vert) { g.ell(7.5, 7.5, 3, 3, '#4a5a62', true); g.dot(7.5, 7.5, '#a8b8c0'); }
+  if (on && frame) { g.dot(9.5, 4.5, '#f0f4f6', 1, 0.7); g.dot(10.5, 3.5, '#f0f4f6', 1, 0.5); }
+  return g.canvas(false);
+}
+/** Gare monumentale (chantier 6 × 6 cases, 124 × 150) : p = 0 à 8, des quais et des rails à la verrière, la façade à horloge et la locomotive. */
+export function gareSprite(p: number): HTMLCanvasElement {
+  const g = new Spr(124, 150), by = 147, X0 = 12, XR = 104, D = 14, cx = (X0 + XR) / 2;
+  g.shadow(cx + 12, by, 56, 10, 0.4);
+  // dalle de quais
+  sideWall(g, XR, by, by - 6, D, '#8a8478'); g.box(X0, by - 6, XR - X0, 6, '#8a8478', 'h');
+  g.poly([X0, by - 6, XR, by - 6, XR + D, by - 6 - D * 0.55, X0 + D, by - 6 - D * 0.55], '#a8a296', false);
+  // rails : trois voies qui sortent vers l'avant
+  if (p >= 1) for (const x of [32, 58, 84]) { for (let y = by - 12; y < by - 1; y += 2) g.line(x - 5, y, x + 5, y, 1, '#6a4a2a'); g.line(x - 3, by - 13, x - 3, by - 1, 0.8, '#a8b0b8'); g.line(x + 3, by - 13, x + 3, by - 1, 0.8, '#a8b0b8'); }
+  // colonnes de fonte
+  const ch = Math.min(1, Math.max(0, (p - 1) / 2)) * 40;
+  if (p >= 2) for (const x of [X0 + 2, 45, 71, XR - 4]) g.box(x, by - 6 - ch, 3, ch, '#3a4a52', 'cyl');
+  // fermes en arc et verrière en berceau
+  const vt = by - 46, vh = 34;
+  const half = (rx: number, ry: number, ox = 0, oy = 0) => { const pts: number[] = []; for (let k = 0; k <= 24; k++) { const a = Math.PI * k / 24; pts.push(cx + ox - Math.cos(a) * rx, vt + oy - Math.sin(a) * ry); } return pts; };
+  if (p >= 4) { // fermes de fonte : l'arc du fond, puis le berceau (verré à partir de 5) qui relie le fond à l'avant
+    const R = cx - X0 + 2, bk = half(R, vh, D, -D * 0.55);
+    if (p >= 5) { const fr = half(R, vh); const band: number[] = [...fr]; for (let k = bk.length - 2; k >= 0; k -= 2) band.push(bk[k], bk[k + 1]); g.poly(band, '#7aa8bc', false); for (let k = 2; k < fr.length - 2; k += 4) g.line(fr[k], fr[k + 1], bk[k], bk[k + 1], 0.6, '#4a6a7a'); }
+    for (let k = 0; k < bk.length - 2; k += 2) g.line(bk[k], bk[k + 1], bk[k + 2], bk[k + 3], 1, '#3a4a52');
+  }
+
+  if (p >= 5) { g.poly(half(cx - X0 + 2, vh), '#9ac4d4'); for (let k = 1; k < 12; k++) { const a = Math.PI * k / 12; g.line(cx - Math.cos(a) * (cx - X0 + 2), vt - Math.sin(a) * vh, cx - Math.cos(a) * (cx - X0 + 2), vt, 0.5, '#5a7a8a'); } }
+  // façade : pignon de briques et pierre, grande baie en éventail
+  if (p >= 6) {
+    g.box(X0 - 2, by - 46, XR - X0 + 4, 40, '#b05a3a', 'h'); for (let y = by - 43; y < by - 6; y += 3) g.line(X0 - 2, y, XR + 2, y, 0.5, '#7a3a24');
+    for (const x of [32, 58, 84]) { g.box(x - 8, by - 30, 16, 24, '#1a1410'); g.ell(x, by - 30, 8, 6, '#1a1410'); }
+    g.poly(half(cx - X0 + 2, vh), '#c8c0a8'); g.poly(half(cx - X0 - 4, vh - 5), '#3a5a6a');
+    for (let k = 1; k < 8; k++) { const a = Math.PI * k / 8; g.line(cx, vt, cx - Math.cos(a) * (cx - X0 - 4), vt - Math.sin(a) * (vh - 5), 0.8, '#c8c0a8'); }
+    g.box(X0 - 4, vt - 1, XR - X0 + 8, 3, '#d8d0b8', 'h');
+  }
+  // tour de l'horloge
+  if (p >= 7) {
+    sideWall(g, 22, by - 6, by - 98, 8, '#c8c0a8'); g.box(4, by - 98, 18, 92, '#c8c0a8', 'h'); for (let y = by - 94; y < by - 6; y += 4) g.line(4, y, 22, y, 0.5, '#9a9282');
+    g.ell(13, by - 84, 6, 6, '#f0e8d0'); g.ell(13, by - 84, 6, 6, '#2a2420', false, 0); g.line(13, by - 84, 13, by - 88, 0.8, '#2a2420'); g.line(13, by - 84, 16, by - 84, 0.8, '#2a2420');
+    g.poly([2, by - 98, 13, by - 116, 24, by - 98], '#4a525a'); g.line(13, by - 116, 13, by - 122, 0.8, '#3a3e44');
+  }
+  // échafaudages tant que ce n'est pas fini
+  if (p >= 1 && p < 8) for (let k = 0; k < 5; k++) { const x = X0 + 6 + k * 21; g.line(x, by - 6, x, by - 20 - p * 8, 1, '#8a6a44'); g.line(x - 6, by - 14 - p * 4, x + 6, by - 14 - p * 4, 1, '#8a6a44'); }
+  // la locomotive sur la voie du milieu
+  if (p >= 8) {
+    g.box(50, by - 16, 16, 9, '#2a2e34', 'cyl'); g.box(60, by - 22, 7, 15, '#3a3e44'); g.box(52, by - 22, 3, 6, '#2a2e34');
+    for (const x of [53, 58, 63]) { g.ell(x, by - 6, 2.6, 2.6, '#a83a2a'); g.dot(x, by - 6, '#2a2e34'); }
+    for (let k = 0; k < 4; k++) g.ell(53 + k * 2, by - 26 - k * 5, 3 + k, 2.4 + k * 0.6, k % 2 ? '#d8d8d8' : '#f0f0f0', false, 0);
+    for (const x of [X0 + 2, XR - 4]) { g.line(x, by - 46, x, by - 60, 0.8, '#3a3e44'); g.poly([x, by - 60, x + 8, by - 57, x, by - 54], '#c83a3a'); }
+  }
+  return g.canvas();
 }
 /** Champ irrigué (3 × 3 cases, 64 × 64) : sillons de blé et rigoles ; f = 1 quand il pousse (épis mûrs). */
 function fieldSprite(f: number): HTMLCanvasElement {
@@ -1399,6 +1579,18 @@ export function houseSprite(t: 'hutte' | 'maison', look: number, frame: number):
     g.line(X0 - over, eave, XR + over, eave, 1, shade(col, 0.55));
   };
   g.shadow(cx + 12, by, 30, 7, 0.38);
+  if (look >= 7) {
+    // immeuble ouvrier : quatre étages de briques, balcons de fonte, toit mansardé de tôle, cheminées qui fument
+    side(by - 48, '#a85a3a');
+    g.box(X0, by - 48, FW, 48, '#a85a3a', 'h'); for (let y = by - 45; y < by; y += 3) g.line(X0, y, XR, y, 0.5, '#6a3420');
+    for (let k = 0; k < 4; k++) g.box(X0 + 3 + k * 11, by - 10, 7, 10, '#2a1a10');
+    for (let r = 0; r < 3; r++) { const y = by - 22 - r * 12; g.line(X0 + 1, y + 9, XR - 1, y + 9, 0.8, '#2a2e34'); for (let k = 0; k < 4; k++) { const x = X0 + 4 + k * 11; g.box(x, y, 6, 8, '#3a4a5a'); g.line(x + 3, y, x + 3, y + 8, 0.5, '#d8c8b0'); if (frame && (k + r) % 3 === 0) g.box(x + 1, y + 1, 4, 3, '#f0d060'); for (let q = 0; q < 4; q++) g.dot(x - 1 + q * 2.4, y + 8, '#2a2e34'); } }
+    g.box(X0 - 1, by - 49, FW + 2, 2, '#c8b8a0');
+    g.poly([X0 - 2, by - 48, X0 + 4, by - 58, XR - 4, by - 58, XR + 2, by - 48], '#5a646e'); g.poly([XR + 2, by - 48, XR - 4, by - 58, XR - 4 + D, by - 58 - D * 0.55, XR + 2 + D, by - 48 - D * 0.55], '#48525a', false);
+    for (let k = 0; k < 3; k++) { const x = X0 + 8 + k * 14; g.box(x, by - 57, 5, 5, '#a85a3a'); g.box(x + 1, by - 56, 3, 3, '#3a4a5a'); }
+    for (const x of [X0 + 3, XR - 7]) { g.box(x, by - 63, 4, 6, '#8a4a30'); if (frame) g.ell(x + 2, by - 64, 2, 1.4, '#b4aea6', false, 0); }
+    return g.canvas();
+  }
   if (look >= 6) {
     // hôtel particulier : façade de pierre sculptée, arcades au rez-de-chaussée, grandes fenêtres, toit d'ardoise à lucarnes
     side(by - 46, '#d8d0b8');

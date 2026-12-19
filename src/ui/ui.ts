@@ -3,7 +3,7 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
     ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
@@ -48,7 +48,12 @@ export class Ui {
     $('bTech').onclick = () => this.openTech();
     $('bProd').onclick = () => this.openProd();
     $('bMap').onclick = () => this.openMap();
-    $('bMount').onclick = () => { const s = this.sim.s; s.mount = s.mount === 'pied' ? 'cheval' : 'pied'; sfx.click(); this.toast(s.mount === 'pied' ? 'Ton chef va à pied.' : 'Ton chef remonte à cheval.'); this.renderMount(); };
+    $('bMount').onclick = () => {
+      const s = this.sim.s, st = this.sim.heroStats(), cur = st.balloon ? 'ballon' : st.horse ? 'cheval' : 'pied';
+      const order = (['pied', 'cheval', 'ballon'] as const).filter(m => m === 'pied' || (m === 'cheval' && st.hasHorse) || (m === 'ballon' && st.hasBalloon));
+      s.mount = order[(order.indexOf(cur) + 1) % order.length]; sfx.click();
+      this.toast(s.mount === 'pied' ? 'Ton chef va à pied.' : s.mount === 'cheval' ? 'Ton chef monte à cheval.' : 'Ton chef s\'envole en ballon : il survole montagnes et eaux.'); this.renderMount();
+    };
     $('bStock').onclick = () => { this.stockOpen = !this.stockOpen; try { localStorage.setItem('ages-stock', this.stockOpen ? '1' : '0'); } catch { /* rien */ } this.renderStock(); };
     this.renderTools(); this.renderCats(); this.renderBuilds(); this.refresh();
     setInterval(() => this.refresh(), 250);
@@ -184,12 +189,13 @@ export class Ui {
     if (!c) {
       const d = BUILDINGS[t];
       if (d.kind === 'path') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(pathSprite(d.look, 's', 0), 8, 18); }
-      else if (t === 'canal' || t === 'arbre') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(t === 'canal' ? canalSprite(5, true, 0) : axleSprite(5, false, 0), 8, 18); }
+      else if (t === 'canal' || t === 'arbre' || t === 'tuyau') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(t === 'canal' ? canalSprite(5, true, 0) : t === 'tuyau' ? pipeSprite(5, true, 0) : axleSprite(5, false, 0), 8, 18); }
       else if (t === 'grandaqueduc') c = aqueducSiteSprite(8);
       else if (t === 'cathedrale') c = cathedraleSprite(8);
       else if (t === 'observatoire') c = observatoireSprite(8);
+      else if (t === 'gare') c = gareSprite(8);
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
-      else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot')) c = bigSprite(t, 1);
+      else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot' || d.kind === 'boiler')) c = bigSprite(t, 1);
       else c = buildingSprite(t === 'cercle' ? t : d.family as BuildingId, d.look, 0, 0);
       this.sprites.set(t, c);
     }
@@ -347,6 +353,8 @@ export class Ui {
     else if (s.project >= 1 && !this.sim.has('mines') && !s.research) h = 'Âge du bronze : ouvre ✦ Savoir et découvre « Creuser la montagne » pour creuser le cuivre et l\'étain.';
     else if (s.project >= 4 && !s.tech.includes('prospection') && !s.dev && !s.research) h = 'Moyen Âge : la HOUILLE (charbon de terre) est cachée dans les montagnes. Ouvre ✦ Savoir → 🪓 Récolte et découvre « Les prospecteurs » pour la faire apparaître (veines noires), puis creuse-la avec une Mine à galeries.';
     else if (s.project >= 2 && !s.tech.includes('galeries') && placed('mine') && !placed('mine2') && !s.research) h = 'Le fer est dur : une simple Mine le creuse au compte-gouttes. Pose une Mine étayée par-dessus (ou mieux, une Mine à galeries).';
+    else if (s.project >= 6 && this.sim.has('chaudieres') && !placed('chaudiere')) h = 'Âge de la vapeur : pose une Chaudière (💧 Eau, force → Vapeur) contre un canal, nourris-la de charbon par un sentier, puis relie-la aux machines par des Tuyaux.';
+    else if (s.project >= 6 && !this.sim.has('chaudieres') && !s.research) h = 'Âge de la vapeur : ouvre ✦ Savoir et découvre « Les chaudières » (⚒ Ateliers).';
     else if (this.sim.stageDef?.site && !placed(this.sim.stageDef.site.building)) h = `Grand chantier : pose ${BUILDINGS[this.sim.stageDef.site.building].name} (⛺ Clan), puis amène-lui les matériaux par des sentiers.`;
     const el = $('hint'); if (el.textContent !== h) el.textContent = h; el.style.display = h ? 'block' : 'none';
     if (s.buildings.length > 3 && s.units.some(u => u.ph !== 'idle')) s.hints.planned = true;
@@ -354,6 +362,12 @@ export class Ui {
     if (m.kind === 'build' && !s.hints.twoFingers && !this.twoTimer) this.twoTimer = setTimeout(() => { s.hints.twoFingers = true; }, 6000);
   }
 
+  /** Barre de pression d'une machine à vapeur (rien pour les autres). */
+  private steamHtml(b: Building) {
+    const d = BUILDINGS[b.type]; if (!d.steam) return '';
+    const si = this.sim.steamInfo(b), k = Math.min(1.25, si.sat), ps = Math.round(k * 100);
+    return `<div class="req heat power"><span>♨ Vapeur</span><div class="bar"><div style="width:${Math.min(100, ps)}%"></div><span>${ps} %${si.demand ? ` · réseau ${dec(si.supply)} pour ${dec(si.demand)}` : ' · pas relié'}${k > 1 ? ' · surpression !' : ''}</span></div></div>${ps < 100 ? `<p class="muted tiny">${si.demand ? 'Pas assez de vapeur : ajoute une chaudière (et nourris-la) sur ce réseau.' : 'Relie-la à une chaudière par des tuyaux.'} Sans vapeur, elle s'arrête.</p>` : ''}`;
+  }
   // -------------------------------------------------------------------------------------- fiche
   select(b: Building | null) { this.sel = b; this.renderInfo(true); }
   private infoKey = '';
@@ -455,7 +469,6 @@ export class Ui {
       const gives = (d.nodes || []).map(n => `${ic(NODES[n].gives)} ${NODES[n].name.toLowerCase()}${this.sim.veinOk(n) ? '' : ' <span class="muted">(plus tard)</span>'}`).join(', ');
       rows.push(['Exploite', gives]);
       if (d.dig) rows.push(['Vitesse', (d.nodes || []).map(n => { const h = NODES[n].hard || 0, k = digK(d.dig!, h); return `${ic(NODES[n].gives)} ${k ? `<b>×${dec(k)}</b>` : '<span class="muted">trop dur</span>'}`; }).join(' · ') + `<br><span class="muted tiny">Force de creusement ${d.dig} : ×1 sur une veine ${HARD_NAMES[Math.min(4, d.dig)]}, plus vite sur plus tendre, ×0,25 un cran plus dur.</span>`]);
-      if (d.power) rows.push(['Force', `demande ${d.power} ⚙ (arbre de transmission relié à un moulin)`]);
       if (d.period) rows.push(['Rythme', d.radius ? `${dec(60 / d.period)} / min par ${d.dig ? 'veine' : 'arbre'} autour (rayon ${d.radius}, ${d.maxN || '∞'} au plus)` : `${dec(60 / d.period)} / min par ★ de gisement sous lui`]);
     }
     if (d.spring) rows.push(['Réserve', `garde jusqu'à ${d.spring} de force × seconde (relié aux arbres de transmission)`]);
@@ -469,6 +482,8 @@ export class Ui {
     if (d.waterOut) rows.push(['Eau', `donne ${dec(d.waterOut)} 💧/s au réseau de canaux${d.nearWater ? ' (au bord de l\'eau)' : ''}`]);
     if (d.power) rows.push(['Force', `demande ${dec(d.power)} ⚙ (arbre de transmission relié à un moulin)`]);
     if (d.powerOut) rows.push(['Force', `fournit jusqu'à ${dec(d.powerOut)} ⚙${d.wind ? ', selon le vent' : ''}`]);
+    if (d.steam) rows.push(['Vapeur', `demande ${dec(d.steam)} ♨ (tuyau relié à une chaudière) ; en surpression, jusqu'à +25 %`]);
+    if (d.steamOut) rows.push(['Vapeur', `donne ${dec(d.steamOut)} ♨ sous pleine pression ; brûle 1 charbon toutes les ${dec(d.burn || 0)} s (1 coke : ${dec((d.burn || 0) * 2.5)} s)`]);
     if (d.filter) rows.push(['Réglage', 'se règle sur une ressource (touche-le une fois posé)']);
     rows.push(['Taille', fp.w > 1 || fp.h > 1 ? `${fp.w} × ${fp.h} cases${d.shape ? ' (forme qui tourne)' : ''}` : '1 case']);
     if (d.build) rows.push(['Chantier', `${dur(d.build)} de travail d'un bâtisseur`]);
@@ -495,6 +510,12 @@ export class Ui {
       const cap = d.spring || 1, pi = this.sim.powerInfo(b);
       return `<p>Remonté : <b>${Math.round((b.prog || 0) / cap * 100)} %</b> (${Math.round(b.prog || 0)} / ${cap})</p><p class="muted">Réseau : ${dec(pi.supply)} ⚙ disponibles pour ${dec(pi.demand)} ⚙ demandés. Il se remonte quand les moulins donnent plus qu'il ne faut, et rend la force quand ils faiblissent.</p>`;
     }
+    if (d.kind === 'boiler') {
+      const h = Math.round((b.h || 0) * 100), wi = this.sim.waterInfo(b), si = this.sim.steamInfo(b), fuel = (b.buf.charbon || 0) + (b.buf.coke || 0);
+      return `<div class="req heat"><span>♨ Pression</span><div class="bar"><div style="width:${h}%"></div><span>${h} % · donne ${dec(this.sim.boilerOut(b))} ♨</span></div></div>
+        <p class="muted">Foyer : ${b.buf.charbon || 0} <i data-ic="charbon"></i> ${b.buf.coke || 0} <i data-ic="coke"></i>${fuel ? '' : ' — <b>amène-lui du charbon ou du coke par sentier</b>'} · eau ${Math.round(wi.sat * 100)} %${wi.sat < 1 ? ' (relie-la à un canal)' : ''}</p>
+        <p class="muted">Réseau : ${dec(si.supply)} ♨ donnés pour ${dec(si.demand)} ♨ demandés${si.demand && si.sat > 1 ? ` · surpression ×${dec(Math.min(1.25, si.sat))}` : ''}</p>`;
+    }
     if (d.kind === 'depot') {
       const c = b.car, n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0), load = c ? Object.values(c.load).reduce((a, v) => a + (v || 0), 0) : 0;
       const st = !c || (c.ph === 'retour' && c.t <= 0) ? (n ? 'La caravane charge.' : 'La caravane attend qu\'on apporte quelque chose.') : c.ph === 'aller' ? `La caravane porte ${load} objets vers le camp (arrivée dans ${Math.ceil(c.t)} s).` : c.ph === 'camp' ? 'La caravane attend de la place au camp.' : `La caravane revient (dans ${Math.ceil(c.t)} s).`;
@@ -506,7 +527,7 @@ export class Ui {
       const dk = this.sim.digOf(b), pi = d.power ? this.sim.powerInfo(b) : null;
       const dig = d.dig && b.res ? `<p class="${dk < 1 ? 'warn' : 'muted'}">${dk < 1 ? `Veine trop dure pour cette mine : ×${dec(dk)}. Remplace-la par une mine plus forte (elle se pose par-dessus).` : `Vitesse selon la dureté : ×${dec(dk)}`}</p>` : '';
       const pw = pi ? `<p class="${pi.sat < 1 ? 'warn' : 'muted'}">Force : ${Math.round(pi.sat * 100)} %${pi.sat < 1 ? ' — relie-la à un moulin par des arbres de transmission' : ''}</p>` : '';
-      return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${dig}${pw}${why}`;
+      return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${dig}${pw}${this.steamHtml(b)}${why}`;
     }
     if (d.kind === 'machine') {
       const r = d.recipe!, h = Math.round((b.h || 0) * 100);
@@ -515,7 +536,7 @@ export class Ui {
       const water = wi ? `<div class="req heat water"><span>💧 Eau</span><div class="bar"><div style="width:${ws}%"></div><span>${ws} %${wi.demand ? ` · réseau ${dec(wi.supply)}/s pour ${dec(wi.demand)}/s` : ' · pas relié'}</span></div></div>${ws < 100 ? `<p class="muted tiny">${wi.demand ? 'Pas assez d\'eau : ajoute une noria ou un puits sur ce réseau.' : 'Relie-le à une noria ou un puits par des canaux.'} Sans eau, il tourne à 10 %.</p>` : ''}` : '';
       const pi = d.power ? this.sim.powerInfo(b) : null, ps = pi ? Math.round(pi.sat * 100) : 0;
       const power = pi ? `<div class="req heat power"><span>⚙ Force</span><div class="bar"><div style="width:${ps}%"></div><span>${ps} %${pi.demand ? ` · réseau ${dec(pi.supply)} pour ${dec(pi.demand)}` : ' · pas relié'}</span></div></div>${ps < 100 ? `<p class="muted tiny">${pi.demand ? 'Pas assez de force : ajoute un moulin sur ce réseau.' : 'Relie-la à un moulin par des arbres de transmission.'} Sans force, elle s'arrête.</p>` : ''}` : '';
-      return `${this.recipeHtml(b.type)}${heat}${water}${power}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
+      return `${this.recipeHtml(b.type)}${heat}${water}${power}${this.steamHtml(b)}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
     }
     const lv = d.kind === 'split' || d.kind === 'sorter' || d.kind === 'junction' || d.kind === 'bridge'
       ? `<p class="muted">Va toujours au rythme du sentier qui l'alimente : ${dec(((d.kind === 'junction' ? (b.ja?.v || b.jb?.v) : b.v) || this.sim.outSpeed(b)) * this.sim.mult('path'))} case/s.</p>` : '';
@@ -597,8 +618,9 @@ export class Ui {
   /** Bouton de monture : visible dès que le cheval est débloqué ; montre ce qu'on choisirait en le touchant. */
   renderMount() {
     const b = $('bMount'), st = this.sim.heroStats();
-    b.style.display = st.hasHorse ? '' : 'none';
-    const t = st.horse ? '🚶' : '🐎'; if (b.textContent !== t) { b.textContent = t; b.title = st.horse ? 'Descendre de cheval (aller à pied)' : 'Monter à cheval'; }
+    b.style.display = st.hasHorse || st.hasBalloon ? '' : 'none';
+    // le bouton montre la monture actuelle ; le toucher passe à la suivante
+    const t = st.balloon ? '🎈' : st.horse ? '🐎' : '🚶'; if (b.textContent !== t) { b.textContent = t; b.title = 'Monture : à pied, à cheval' + (st.hasBalloon ? ' ou en ballon' : '') + ' (touche pour changer)'; }
   }
   /** Un éboulis bouche le col d'une région : le dégager quand l'âge est venu. */
   col(id: BiomeId) {

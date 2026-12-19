@@ -62,7 +62,7 @@ export interface GameState {
   ruins: Partial<Record<PlaceId, Cost>>;     // ce qui a été apporté à chaque ruine
   pop: { n: number; eat: number; hunger: number; birth: number; bread?: number }; // villageois, repas, famine, naissance, repas restants du pain entamé
   plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
-  mount?: 'pied' | 'cheval';                 // monture choisie par le joueur
+  mount?: 'pied' | 'cheval' | 'ballon';      // monture choisie par le joueur
   size?: number;
   worldKind?: WorldKind;                     // sorte de monde (absent : vallée fermée, comme avant la 1.8)                             // côté de la carte (448, 576 ou 768)
   cols?: BiomeId[];                          // cols dégagés (régions ouvertes)
@@ -175,7 +175,7 @@ export class Sim {
       const t = b.job?.to && (BUILDINGS[b.job.to].size || 1) > (BUILDINGS[b.type].size || 1) ? b.job.to : b.type;
       for (const [x, y] of this.tiles(t, b.x, b.y, b.dir)) { const i = y * W + x; this.gset(i, b); this.gridUsed.push(i); }
     }
-    this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true; this.routeVer++;
+    this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true; this.steamDirty = true; this.routeVer++;
   }
   /** Cases du sol occupées par un bâtiment (carré, ou forme spéciale tournée selon `dir`). */
   tiles(type: BuildingId, x: number, y: number, dir = 0): [number, number][] {
@@ -325,6 +325,37 @@ export class Sim {
   powerInfo(b: Building) { if (this.powerDirty || this.waterDirty) this.computePower(); return this.powerNet.get(b.id) || { sat: 0, supply: 0, demand: 0 }; }
   /** Une machine qui demande de la force s'arrête sans elle, et tourne d'autant qu'elle en reçoit. */
   powerK(b: Building) { return BUILDINGS[b.type].power ? this.powerInfo(b).sat : 1; }
+
+  // ------------------------------------------------------------------------------------------ la pression (chaudières, tuyaux)
+  private steamDirty = true; private steamT = 0;
+  private steamNet = new Map<number, { sat: number; supply: number; demand: number }>();
+  private isSteamNode(b: Building) { const d = BUILDINGS[b.type]; return d.kind === 'pipe' || d.kind === 'boiler' || !!d.steam; }
+  /** Vapeur que donne une chaudière en ce moment : selon sa pression (b.h) et l'eau qu'elle reçoit. */
+  boilerOut(b: Building) { const d = BUILDINGS[b.type]; return d.steamOut && this.active(b) ? d.steamOut * (b.h || 0) * this.waterSat(b) : 0; }
+  /** Réseaux de vapeur : chaudières, tuyaux et machines, reliés en se touchant (deux machines ne se passent pas la vapeur). */
+  private computeSteam() {
+    this.steamDirty = false; this.steamNet.clear();
+    const nodes = this.s.buildings.filter(b => this.active(b) && this.isSteamNode(b)), seen = new Set<Building>();
+    for (const start of nodes) {
+      if (seen.has(start)) continue;
+      const comp: Building[] = [], todo = [start]; seen.add(start);
+      while (todo.length) {
+        const b = todo.pop()!; comp.push(b); const kb = BUILDINGS[b.type].kind;
+        for (const [x, y] of this.tiles(b.type, b.x, b.y, b.dir)) for (let d = 0; d < 4; d++) {
+          const o = this.at(x + DX[d], y + DY[d]); if (!o || o === b || seen.has(o) || !this.active(o) || !this.isSteamNode(o)) continue;
+          const ko = BUILDINGS[o.type].kind;
+          if (kb === 'pipe' || ko === 'pipe' || kb === 'boiler' || ko === 'boiler') { seen.add(o); todo.push(o); }
+        }
+      }
+      let supply = 0, demand = 0; for (const b of comp) { supply += this.boilerOut(b); demand += BUILDINGS[b.type].steam || 0; }
+      const sat = demand > 0 ? supply / demand : supply > 0 ? 1 : 0; // au-delà de 1 : surpression
+      for (const b of comp) this.steamNet.set(b.id, { sat, supply, demand });
+    }
+  }
+  /** Réseau de vapeur d'un bâtiment : pression (part de la demande servie, plus de 1 en surpression), vapeur donnée / demandée. */
+  steamInfo(b: Building) { if (this.steamDirty || this.waterDirty) this.computeSteam(); return this.steamNet.get(b.id) || { sat: 0, supply: 0, demand: 0 }; }
+  /** Une machine à vapeur s'arrête sans pression, tourne d'autant qu'elle en reçoit, et jusqu'à 25 % plus vite en surpression. */
+  steamK(b: Building) { return BUILDINGS[b.type].steam ? Math.min(1.25, this.steamInfo(b).sat) : 1; }
   /** Repas par villageois et par minute, naissances : selon le savoir du clan. */
   eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; return Math.max(0.3, k) / POP.eatEvery; }
   birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += Math.min(3, this.fountains()) * 0.3; return k / POP.birthEvery; }
@@ -354,7 +385,7 @@ export class Sim {
   }
   private capCache = -1;
   private linkCache: Set<Building> | null = null;
-  private invalidateCap() { this.routeVer++; this.capCache = -1; this.linkCache = null; this.waterDirty = true; this.powerDirty = true; }
+  private invalidateCap() { this.steamDirty = true; this.routeVer++; this.capCache = -1; this.linkCache = null; this.waterDirty = true; this.powerDirty = true; }
   /** Greniers reliés au camp (collés au camp, ou à un grenier relié). */
   linkedGreniers(): Set<Building> {
     if (this.linkCache) return this.linkCache;
@@ -633,7 +664,7 @@ export class Sim {
     if (d.build > 0) b.job = { k: 'build', w: d.build, total: d.build };
     this.s.buildings.push(b); this.byId.set(b.id, b); this.invalidateCap();
     for (const [tx, ty] of this.tiles(type, x, y, dir)) { const i = ty * W + tx; this.gset(i, b); this.gridUsed.push(i); }
-    this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true; this.routeVer++;
+    this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true; this.steamDirty = true; this.routeVer++;
     return b;
   }
   /** Ce que rend un bâtiment démoli : tout ce qu'il a coûté (améliorations comprises) et ce qu'il contient. */
@@ -765,8 +796,8 @@ export class Sim {
   /** Production par seconde d'un extracteur ou d'un atelier (à plein régime). */
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
-    if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract') * this.digOf(b) * this.powerK(b);
-    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b);
+    if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract') * this.digOf(b) * this.powerK(b) * this.steamK(b);
+    if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b);
     return 0;
   }
   /** Un fourneau froid tourne à 15 %, brûlant à 100 %. */
@@ -822,6 +853,11 @@ export class Sim {
         if (n >= RESERVE_CAP) return false;
         add(t.buf, item, 1); return true;
       }
+      case 'boiler': { // chaudière : charbon ou coke, jusqu'à 10 en réserve
+        if (item !== 'charbon' && item !== 'coke') return false;
+        if ((t.buf.charbon || 0) + (t.buf.coke || 0) >= 10) return false;
+        add(t.buf, item, 1); return true;
+      }
       case 'machine': {
         const need = d.recipe!.inputs[item]; if (!need) return false;
         if ((t.buf[item] || 0) >= need * 3) return false;
@@ -874,18 +910,28 @@ export class Sim {
       const d = BUILDINGS[b.type];
       if (d.kind === 'extractor') {
         if (!b.res || !b.n) continue;
-        const r = b.n / d.period! * ext * this.digOf(b) * this.powerK(b);
+        const r = b.n / d.period! * ext * this.digOf(b) * this.powerK(b) * this.steamK(b);
         if (!b.out) { b.prog += dt * r; if (b.prog >= 1) { b.prog -= 1; b.out = b.res; add(s.made, b.res, 1); } }
         else b.prog = Math.min(b.prog + dt * r, 1);
         this.push(b);
         this.stall(b, dt, b.out && b.prog >= 1 ? 'full' : '');
+      } else if (d.kind === 'boiler') {
+        // chaudière : elle brûle ce qu'on lui apporte (le coke dure 2,5 fois plus), et monte en pression s'il y a de l'eau
+        if (b.prog <= 0) {
+          if ((b.buf.coke || 0) >= 1) { b.buf.coke! -= 1; if (!b.buf.coke) delete b.buf.coke; add(s.used, 'coke', 1); b.prog += d.burn! * 2.5; }
+          else if ((b.buf.charbon || 0) >= 1) { b.buf.charbon! -= 1; if (!b.buf.charbon) delete b.buf.charbon; add(s.used, 'charbon', 1); b.prog += d.burn!; }
+        }
+        const wet = this.waterSat(b), burning = b.prog > 0;
+        if (burning) b.prog = Math.max(0, b.prog - dt);
+        b.h = burning && wet > 0 ? Math.min(1, (b.h || 0) + dt / 30) : Math.max(0, (b.h || 0) - dt / 15);
+        this.stall(b, dt, burning ? '' : 'need');
       } else if (d.kind === 'machine') {
         const r = d.recipe!;
         let ready = true;
         if (!b.out) {
           for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
           if (ready) {
-            b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b);
+            b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b);
             if (b.prog >= 1) { b.prog = 0; for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); } b.out = r.output; add(s.made, r.output, r.n); }
           }
         }
@@ -961,6 +1007,7 @@ export class Sim {
         }
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
     }
+    this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; } // la pression des chaudières change
     this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne
     this.tickPop(dt);
     this.tickUnits(dt);
@@ -1111,13 +1158,14 @@ export class Sim {
   heroWading = false;
   /** Ce que le savoir donne au chef : vitesse, vue, eau profonde (vitesse sur l'eau, 0 = interdit), cheval. */
   heroStats() {
-    let speed = 1, sight = HERO.sight, deep = 0, horse = false;
-    for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; }
-    // le cheval débloqué, le joueur choisit d'aller à cheval ou à pied (une seule monture à la fois)
-    const hasHorse = horse; horse = horse && this.s.mount !== 'pied';
+    let speed = 1, sight = HERO.sight, deep = 0, horse = false, balloon = false;
+    for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; balloon ||= !!h.balloon; }
+    // le cheval (et le ballon) débloqués, le joueur choisit sa monture : une seule à la fois
+    const hasHorse = horse, hasBalloon = balloon; balloon = balloon && this.s.mount === 'ballon'; horse = horse && !balloon && this.s.mount !== 'pied';
     // mode développeur : le chef vole, passe partout, très vite, et voit très loin
-    if (this.s.dev) return { speed: HERO.speed * speed * 7, sight: 36, deep: 1.25, horse: false, hasHorse: false, fly: true };
-    return { speed: HERO.speed * speed * (horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, fly: false };
+    if (this.s.dev) return { speed: HERO.speed * speed * 7, sight: 36, deep: 1.25, horse: false, hasHorse: false, hasBalloon: false, balloon: false, fly: true };
+    // en ballon : il survole montagnes et eaux, un peu plus vite qu'à cheval, mais les cols fermés l'arrêtent toujours
+    return { speed: HERO.speed * speed * (balloon ? HERO.horse * 1.2 : horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, hasBalloon, balloon, fly: balloon };
   }
   heroBoat = false;
   private heroOk(x: number, y: number) {
@@ -1196,10 +1244,14 @@ export class Sim {
     const gh = groundAt(this.w, Math.floor(h.x), Math.floor(h.y));
     this.heroWading = !st.fly && gh === 3; this.heroBoat = !st.fly && gh === 4;
     this.heroBump = '';
-    if (st.fly) { // en vol : tout droit vers la cible, au-dessus des montagnes, de l'eau et des éboulis
+    if (st.fly) { // en vol : tout droit vers la cible, au-dessus des montagnes et de l'eau (en ballon, pas au-delà des cols fermés)
       const dx = tx - h.x, dy = ty - h.y, d = Math.hypot(dx, dy), step = Math.min(d, st.speed * dt);
       this.heroPath = [];
-      if (d > 0.05) { h.x = Math.max(1, Math.min(W - 2, h.x + dx / d * step)); h.y = Math.max(1, Math.min(H - 2, h.y + dy / d * step)); }
+      if (d > 0.05) {
+        const nx = Math.max(1, Math.min(W - 2, h.x + dx / d * step)), ny = Math.max(1, Math.min(H - 2, h.y + dy / d * step));
+        if (!this.s.dev && (!this.inTerritory(Math.floor(nx), Math.floor(ny)) || this.gateAt(Math.floor(nx), Math.floor(ny)))) { this.heroBump = 'frontiere'; return false; }
+        h.x = nx; h.y = ny;
+      }
       if (Math.hypot(h.x - (this.heroLast?.[0] ?? 0), h.y - (this.heroLast?.[1] ?? 0)) >= 4) { this.heroLast = [h.x, h.y]; this.reveal(h.x, h.y, st.sight); }
       return d > 0.3;
     }

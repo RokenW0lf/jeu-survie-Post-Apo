@@ -162,6 +162,12 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] Grand ressort : se remonte avec le surplus des moulins et rend la force quand ils faiblissent (`spring`, calcul toutes les 2 s même sans machine qui tourne)
   - [x] laiton (cuivre + zinc) : le zinc vient des **steppes** (veines au pied des rochers, `vzinc`, VEIN_AGE 5 ; massif garanti ; dans la vallée fermée, le col de la Steppe s'ouvre à la Renaissance)
   - [x] papier (eau + force), imprimerie (livres), ressorts, rouages, horloges, lentilles, lunettes ; Hôtel particulier (80 villageois) ; camp « Cité marchande » ; 11 découvertes (rangs 34 à 37)
+- [x] Âge de la vapeur (1.10), grand projet la Gare monumentale (chantier 6 × 6), mécanique de la **pression** :
+  - [x] Chaudière (2 × 2, `kind: 'boiler'`) : brûle charbon ou coke (2,5 × plus durable) apporté par sentier, boit de l'eau, monte en pression en 30 s (`b.h`), donne 8 ♨ ; Tuyau (`kind: 'pipe'`) ; réseaux dans `computeSteam` (recalcul chaque seconde)
+  - [x] surpression : si les chaudières donnent plus que la demande, les machines à vapeur vont jusqu'à +25 % (`steamK`) — mais les chaudières brûlent toujours à plein
+  - [x] coke (cokerie), tôle (laminoir), rivets (riveterie), acier en masse (convertisseur), pistons (atelier de mécanique, 3 cases), rails (train de laminoir, 4 cases), machines à vapeur (atelier de montage, 2 × 3) ; Mine à vapeur (force 5) ; Immeuble ouvrier (120) ; camp « Ville industrielle » ; 12 découvertes (rangs 42 à 45)
+  - [x] le chef en ballon (découverte « Le ballon ») : survole montagnes et eaux, jamais les cols fermés ; bouton de monture à pied / cheval / ballon
+  - [ ] trains sur rails (gares, aiguillages) et dirigeables de fret : le vrai transport longue distance de la vapeur
 - [x] Comptoirs et caravanes (1.9, âge du fer) : un avant-poste loin du camp, dont la caravane (40 objets, 2,5 cases/s) ramène au camp ce qu'on y apporte ; rien n'est perdu si le camp est plein
 - [x] Annuler (1.9) : Ctrl+Z ou ↶ — tracé du schéma, « Construire » (chantiers pas commencés repris et remboursés), démolition, rotation
 - [x] Mode développeur : à chaque chargement, ce qu'une mise à jour ajoute est débloqué aussi
