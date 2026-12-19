@@ -1114,6 +1114,23 @@ export function bigSprite(t: BuildingId, f: number): HTMLCanvasElement {
     if (f) for (let k = 0; k < 10; k++) { const a = -1.9 + k * 0.08 + tilt, d = 6 + (k * 7) % 11; g.dot(ex + tilt * 10 + Math.cos(a) * d, ey - 12 + Math.sin(a) * d, k % 3 ? '#ffd060' : '#fff0a0'); }
     return g.canvas();
   }
+  if (t === 'atelierwagon') {
+    // atelier des wagons : halle de briques à charpente de bois, grande porte ouverte sur un wagon en cours de montage,
+    // pile de planches, presse à vapeur et sa petite cheminée
+    sideWall(g, 38, by, by - 24, 7, '#a05a3a');
+    g.box(4, by - 24, 34, 24, '#a05a3a', 'h'); for (let y = by - 21; y < by; y += 3) g.line(4, y, 38, y, 0.5, '#6a3420');
+    gableRoof(g, 4, 38, by - 23, by - 36, 2, 7, '#6a4a2c');
+    for (let x = 6; x < 38; x += 4) g.line(x, by - 24, x + 2, by - 33, 0.5, '#4a3420');
+    g.box(9, by - 17, 20, 17, '#2a1a10'); g.ell(19, by - 17, 10, 4, '#2a1a10');
+    // le wagon sur ses rails, à moitié fini (caisse de planches sans ridelle de droite)
+    g.line(8, by - 1, 30, by - 1, 0.8, '#a8b0b8');
+    g.box(11, by - 8, 16, 5, '#8a6440', 'h'); for (const x of [15, 19, 23]) g.line(x, by - 8, x, by - 3, 0.5, '#4a3420'); g.box(11, by - 9, 10, 1.4, '#5a6068');
+    for (const x of [14, 24]) { g.ell(x, by - 2, 2, 2, '#3a3e44', true); g.dot(x, by - 2, '#9aa4ae'); }
+    if (f) { g.dot(26, by - 9, '#ffd060'); g.dot(27, by - 10, '#ffb040'); }
+    for (let k = 0; k < 4; k++) g.box(31, by - 3 - k * 1.6, 9, 1.4, k % 2 ? '#b08a5a' : '#9a7448', 'h');
+    g.box(33, by - 42, 4, 16, '#8a4a30', 'cyl'); if (f) for (let k = 0; k < 3; k++) g.ell(35 + k, by - 45 - k * 3.5, 2 + k * 0.6, 1.5 + k * 0.4, '#c8c4bc', false, 0);
+    return g.canvas();
+  }
   if (t === 'laitonnerie') {
     // fonderie de laiton : four de briques à creusets, cheminée, coulée dorée dans les moules
     sideWall(g, 36, by - 4, by - 22, 7, '#a05a3a');
@@ -1342,6 +1359,26 @@ export function shapeSprite(t: BuildingId, cells: [number, number][], w: number,
       if (i === out[0] && j === out[1]) { g.box(x - 4, y - 18, 8, 16, '#3a3e44'); const c = ['#3a5ad0', '#c83a3a', '#e8c040', '#3aa060']; for (let k = 0; k < 6; k++) g.box(x - 3 + (k % 2) * 3.4, y - 17 + Math.floor(k / 2) * 5, 2.8, 4.4, c[k % 4]); g.poly([x - 4, y - 18, x, y - 22, x + 4, y - 18], '#3a3e44'); }
       else { g.box(x - 7, y - 7, 14, 3, '#8a6038', 'h'); g.line(x - 5, y - 4, x - 5, y + 2, 1, '#6a4626'); g.line(x + 5, y - 4, x + 5, y + 2, 1, '#6a4626'); for (let k = 0; k < 3; k++) g.box(x - 5 + k * 3.5, y - 9, 3, 2, ['#a8d8d0', '#3a5ad0', '#c83a3a'][k]); if (f) g.dot(x + 4, y - 10, '#ffb040'); }
     }
+  } else if (t === 'atelierloco' || t === 'atelierloco2') {
+    // atelier des locomotives : longue rotonde de briques sur toutes les cases, portes en arc, lanterneau vitré ;
+    // à la sortie, la locomotive finie fume sur sa voie (verte et cerclée de laiton pour la compound)
+    const xs = cells.map(c => C(c[0], c[1])[0]), ys = cells.map(c => C(c[0], c[1])[1]);
+    const x0 = Math.min(...xs) - 8, x1 = Math.max(...xs) + 8, y0 = Math.min(...ys) - 6, y1 = Math.max(...ys) + 6, top = y0 - 14;
+    const brick = t === 'atelierloco2' ? '#9a5040' : '#a05a3a';
+    sideWall(g, x1, y1, top, 8, brick);
+    g.box(x0, top, x1 - x0, y1 - top, brick, 'h'); for (let y = top + 3; y < y1; y += 3) g.line(x0, y, x1, y, 0.5, '#6a3420');
+    for (let x = x0 + 3; x < x1 - 8; x += 12) { g.box(x, y1 - 12, 8, 12, '#1a1410'); g.ell(x + 4, y1 - 12, 4, 3, '#1a1410'); g.line(x + 1, y1 - 1, x + 7, y1 - 1, 0.6, '#a8b0b8'); }
+    g.poly([x0 - 2, top, x0 + 6, top - 8, x1 - 6, top - 8, x1 + 2, top], '#5a646e'); g.poly([x1 + 2, top, x1 - 6, top - 8, x1 + 2, top - 12.4, x1 + 10, top - 4.4], '#48525a', false);
+    g.box(x0 + 10, top - 12, x1 - x0 - 20, 4, '#8ab0c8', 'h'); for (let x = x0 + 12; x < x1 - 10; x += 4) g.line(x, top - 12, x, top - 8, 0.5, '#4a5a6a');
+    if (f) g.box(x0 + 12, top - 11, 6, 2, '#f0d060');
+    for (const x of [x0 + 6, x1 - 10]) { g.box(x, top - 20, 4, 9, '#8a4a30', 'cyl'); if (f) g.ell(x + 2, top - 23, 2.4, 1.6, '#c8c4bc', false, 0); }
+    // la locomotive qui sort
+    const green = t === 'atelierloco2';
+    g.line(ox - 9, oy + 4, ox + 9, oy + 4, 0.8, '#a8b0b8'); g.line(ox - 9, oy + 1, ox + 9, oy + 1, 0.8, '#a8b0b8');
+    g.box(ox - 7, oy - 6, 9, 7, green ? '#2e6048' : '#2e3238', 'cyl'); g.box(ox + 1, oy - 9, 6, 10, green ? '#2a4a38' : '#3a3e44', 'h'); g.box(ox, oy - 10, 8, 1.4, '#5a5e64');
+    if (green) { g.line(ox - 4, oy - 6, ox - 4, oy + 1, 0.6, '#d8b050'); g.line(ox - 1, oy - 6, ox - 1, oy + 1, 0.6, '#d8b050'); }
+    g.box(ox - 6, oy - 10, 2, 4, '#141416'); for (const x of [ox - 5, ox - 1, ox + 4]) { g.ell(x, oy + 2, 1.7, 1.7, '#b8402e'); g.dot(x, oy + 2, '#2a2420'); }
+    if (f) for (let k = 0; k < 3; k++) g.ell(ox - 5 - k, oy - 13 - k * 3, 1.8 + k * 0.6, 1.3 + k * 0.4, k % 2 ? '#c8c8c8' : '#e8e8e8', false, 0);
   } else if (t === 'mecanique') {
     // atelier de mécanique : tours et perceuses à courroies sous des appentis de tôle, pistons alignés à la sortie
     for (const [i, j] of cells) {
