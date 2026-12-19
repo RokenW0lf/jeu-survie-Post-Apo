@@ -654,6 +654,12 @@ export class GameScene extends Phaser.Scene {
     if (!this.workers.length && this.paintQ.length) { const k = this.paintQ.pop()!, cx = k % 1000, cy = Math.floor(k / 1000); this.chunkWait.delete(k); const im = this.paintLocal(cx, cy); this.addChunk(cx, cy, im, true); putChunk(this.world.seed, cx, cy, im); }
     this.streamGround();
     const dt = Math.min(0.25, dtMs / 1000), s = this.sim.s, sim = this.sim;
+    if (this.keys.size) { // la vue se déplace au clavier, dans tous les modes
+      const k = this.keys, cam = this.cameras.main, v = 520 * dt / cam.zoom * (k.has('shift') ? 2.5 : 1);
+      const dx = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('q') || k.has('a') ? 1 : 0);
+      const dy = (k.has('arrowdown') || k.has('s') ? 1 : 0) - (k.has('arrowup') || k.has('z') || k.has('w') ? 1 : 0);
+      if (dx || dy) cam.setScroll(cam.scrollX + dx * v, cam.scrollY + dy * v);
+    }
     const campBefore = s.produced;
     for (const k of ITEM_ORDER) this.prevMade.set(k, campBefore[k] || 0);
     const jobsBefore = sim.pendingJobs();
@@ -902,10 +908,21 @@ export class GameScene extends Phaser.Scene {
    * Au doigt : un doigt pour l'outil en cours (tracer, sélectionner une zone…), deux doigts pour déplacer et zoomer.
    * En mode Récolter, Tourner et Explorer, un doigt déplace aussi la carte. À la souris : clic droit pour déplacer.
    */
+  /** Touches du clavier enfoncées (déplacement de la vue au clavier : flèches ou ZQSD / WASD). */
+  private keys = new Set<string>();
+  /** Petit cercle qui s'ouvre là où l'on vient de commencer un tracé. */
+  private pulse(x: number, y: number) {
+    if (!this.textures.exists('pulse')) { const cv = document.createElement('canvas'); cv.width = cv.height = 16; const g = cv.getContext('2d')!; g.strokeStyle = 'rgba(242,184,75,0.9)'; g.lineWidth = 2; g.beginPath(); g.arc(8, 8, 6, 0, 7); g.stroke(); this.textures.addCanvas('pulse', cv); }
+    const c = this.add.image(x * TILE + 8, y * TILE + 8, 'pulse').setDepth(1400);
+    this.tweens.add({ targets: c, scale: 2.4, alpha: 0, duration: 380, onComplete: () => c.destroy() });
+  }
   private setupInput() {
     const cam = this.cameras.main;
+    addEventListener('keydown', (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; this.keys.add(e.key.toLowerCase()); });
+    addEventListener('keyup', (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase()));
+    addEventListener('blur', () => this.keys.clear());
     this.input.mouse?.disableContextMenu();
-    type Down = { x: number; y: number; sx: number; sy: number; moved: boolean; act: 'pan' | 'paint' | 'rect' | 'none'; last?: { x: number; y: number } };
+    type Down = { x: number; y: number; sx: number; sy: number; moved: boolean; act: 'pan' | 'paint' | 'rect' | 'none'; last?: { x: number; y: number }; hold?: number; held?: boolean };
     let down: Down | null = null;
     let two: { d: number; z: number; wx: number; wy: number } | null = null;
     const tileAt = (px: number, py: number) => { const wp = cam.getWorldPoint(px, py); return { x: Math.floor(wp.x / TILE), y: Math.floor(wp.y / TILE) }; };
@@ -925,8 +942,23 @@ export class GameScene extends Phaser.Scene {
       if (p.rightButtonDown() || p.middleButtonDown()) act = 'pan';
       else if (m === 'build') act = this.mode.kind === 'build' && BUILDINGS[this.mode.type].kind === 'site' ? 'pan' : 'paint';
       else if (m === 'remove') act = 'rect';
+      // au doigt, en construction ou démolition : glisser déplace la vue ; rester appuyé un instant puis glisser pose
+      // (ou sélectionne) en ligne ; toucher sans bouger pose un seul bâtiment
+      const touch = p.wasTouch || (p.event as PointerEvent | undefined)?.pointerType === 'touch';
+      const wanted = act;
+      if (touch && (act === 'paint' || act === 'rect')) act = 'pan';
       down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, moved: false, act };
       const t = tileAt(p.x, p.y);
+      if (touch && act !== wanted) {
+        const dn = down;
+        dn.hold = window.setTimeout(() => {
+          if (down !== dn || dn.moved) return;
+          dn.held = true; dn.act = wanted; navigator.vibrate?.(12);
+          if (wanted === 'paint') { dn.last = t; this.tryPlace(t.x, t.y, true); this.drawPlan(); }
+          else { this.remRect = { x0: t.x, y0: t.y, x1: t.x, y1: t.y }; }
+          this.pulse(t.x, t.y);
+        }, 280);
+      }
       if (act === 'paint') { down.last = t; }
       if (act === 'rect') this.remRect = { x0: t.x, y0: t.y, x1: t.x, y1: t.y };
     });
@@ -941,7 +973,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (!down || !p.isDown) return;
       if (Math.hypot(p.x - down.x, p.y - down.y) > 8 && !down.moved) {
-        down.moved = true;
+        down.moved = true; clearTimeout(down.hold);
         if (down.act === 'paint') { const t = down.last!; this.tryPlace(t.x, t.y, true); }
       }
       if (!down.moved) return;
@@ -971,7 +1003,8 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (two) { if (!touches().length) two = null; return; }
       if (!down) return;
-      const d = down; down = null;
+      const d = down; down = null; clearTimeout(d.hold);
+      if (d.held && !d.moved) { if (d.act === 'rect' && this.remRect) { const r = this.remRect; this.remRect = null; this.toggleRemove(r.x0, r.y0, true); this.host.removeSel(this.removeCount); } else this.host.changed(); return; }
       if (d.act === 'rect' && this.remRect) {
         const r = this.remRect; this.remRect = null;
         if (d.moved) {

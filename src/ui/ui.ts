@@ -129,19 +129,20 @@ export class Ui {
         b.className = `bld ${m.kind === 'build' && m.type === t ? 'on' : ''} ${unlocked ? '' : 'locked'}`;
         b.dataset.t = t;
         const fp = footprint(t, 0), size = fp.w > 1 || fp.h > 1 ? `<span class="bsz">${fp.w}×${fp.h}</span>` : '';
-        b.innerHTML = `<div class="bic"></div>${size}<div class="bn">${d.name}</div><div class="bc">${unlocked ? costHtml(d.cost, s.stock, true) || '<span class="muted">gratuit</span>' : `<span class="muted">🔒 ${this.sim.lockReason(t)}</span>`}</div>${unlocked && !s.hints['vu:' + t] ? '<i class="new show"></i>' : ''}`;
+        b.innerHTML = `<div class="bic"></div>${size}<span class="binfo" title="Fiche">ⓘ</span><div class="bn">${d.name}</div><div class="bc">${unlocked ? costHtml(d.cost, s.stock, true) || '<span class="muted">gratuit</span>' : `<span class="muted">🔒 ${this.sim.lockReason(t)}</span>`}</div>${unlocked && !s.hints['vu:' + t] ? '<i class="new show"></i>' : ''}`;
         const small = window.innerHeight < 460, ic = this.spriteOf(t), k = Math.min((small ? 50 : 64) / ic.width, (small ? 36 : 52) / ic.height, 2);
         ic.style.width = `${Math.round(ic.width * k)}px`; ic.style.height = `${Math.round(ic.height * k)}px`;
         b.querySelector('.bic')!.appendChild(ic);
         b.title = d.desc;
         b.onpointerenter = () => { this.hover = t; this.renderDesc(); };
         b.onpointerleave = () => { this.hover = null; this.renderDesc(); };
-        b.onclick = () => {
+        b.onclick = (ev: MouseEvent) => {
+          if ((ev.target as HTMLElement).classList.contains('binfo')) { this.openSpec(t); return; }
           if (!unlocked) { this.toast(`${d.name} : ${this.sim.lockReason(t).startsWith('Étape') ? `débloqué à l'${this.sim.lockReason(t).toLowerCase()} du grand projet` : `il faut la découverte « ${TECH[d.tech!].name} » (✦ Savoir)`}.`); sfx.deny(); return; }
           s.hints['vu:' + t] = true;
           const on = m.kind === 'build' && m.type === t;
           // sur un petit écran, le menu se replie pour laisser voir la carte ; sur PC il reste ouvert
-          if (!on && window.innerHeight < 560) this.cat = null;
+          if (!on && window.innerHeight < 560) this.cat = null; // la fiche reste visible (carte à gauche)
           this.setMode(on ? { kind: 'harvest' } : { kind: 'build', type: t });
         };
         box.appendChild(b);
@@ -153,6 +154,12 @@ export class Ui {
     box.querySelectorAll<HTMLElement>('.bld').forEach(b => { const t = b.dataset.t as BuildingId; b.classList.toggle('cant', this.sim.unlocked(t) && !hasAll(s.stock, BUILDINGS[t].cost)); });
     markCosts(box, s.stock);
   }
+  /** Fiche d'un bâtiment en grand (ⓘ, ou la première fois qu'on le choisit sur téléphone). */
+  openSpec(t: BuildingId, choosing = false) {
+    sfx.click();
+    this.modal(this.specHtml(t), choosing ? [['Poser', () => {}, true]] : [['Fermer', () => {}], ...(this.sim.unlocked(t) ? [['Poser', () => { this.sim.s.hints['vu:' + t] = true; if (window.innerHeight < 560) this.cat = null; this.setMode({ kind: 'build', type: t }); }, true] as [string, () => void, boolean]] : [])]);
+    fillIcons($('modal'));
+  }
   /** Bas du menu : la fiche du bâtiment survolé (ou de celui qu'on pose). */
   private descKey = '';
   private renderDesc() {
@@ -160,9 +167,10 @@ export class Ui {
     const key = `${t}|${t ? this.sim.unlocked(t) : ''}`;
     if (key === this.descKey) { markCosts(el, this.sim.s.stock); return; }
     this.descKey = key;
-    if (!t) { el.innerHTML = '<span class="muted">Touche un bâtiment pour le poser · survole-le pour le décrire</span>'; return; }
+    if (!t) { el.innerHTML = '<span class="muted">Touche un bâtiment pour voir sa fiche et le poser · ⓘ pour la fiche seule</span>'; return; }
     const d = BUILDINGS[t], unlocked = this.sim.unlocked(t);
-    el.innerHTML = `<b>${d.name}</b> ${unlocked ? costHtml(d.cost, this.sim.s.stock) : `<span class="warn">🔒 ${this.sim.lockReason(t)}</span>`}<span class="dd">${d.desc}</span>`;
+    void d; void unlocked;
+    el.innerHTML = this.specHtml(t);
     fillIcons(el);
   }
   private sprites = new Map<BuildingId, HTMLCanvasElement>();
@@ -351,7 +359,7 @@ export class Ui {
       const d = BUILDINGS[m.type], key = `build|${m.type}`;
       if (force || key !== this.infoKey) {
         this.infoKey = key;
-        el.innerHTML = `<div class="ih"><b>${d.name}</b></div><p class="muted">${d.desc}</p>${this.recipeHtml(m.type)}<div class="row">${costHtml(d.cost, s.stock) || '<span class="muted">Gratuit</span>'}${d.build ? `<span class="muted">· ${dur(d.build)} de travail</span>` : ''}</div>`;
+        void d; el.innerHTML = this.specHtml(m.type) + '<p class="muted hintb">Glisse pour te déplacer · reste appuyé puis glisse pour tracer une ligne</p>';
         fillIcons(el); el.style.display = 'block';
       }
       markCosts(el, s.stock);
@@ -408,6 +416,45 @@ export class Ui {
     const icr = document.getElementById('iCancelRep'); if (icr) icr.onclick = () => { this.sim.cancelReplace(b!); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
     setHtml(document.getElementById('iDetail'), this.detailHtml(b));
     markCosts(el, s.stock);
+  }
+  /**
+   * Fiche complète d'un bâtiment à poser : à quoi il sert, ce qu'il consomme et produit (par minute), ce dont il a
+   * besoin (chaleur, eau, force), sa taille, son coût, son temps de chantier, ce qu'il remplace.
+   */
+  specHtml(t: BuildingId) {
+    const d = BUILDINGS[t], s = this.sim.s, rows: [string, string][] = [];
+    const ic = (k: ItemId) => `<i data-ic="${k}"></i>`, fp = footprint(t, 0);
+    if (d.recipe) {
+      const r = d.recipe, per = 60 / r.seconds;
+      const ins = (Object.entries(r.inputs) as [ItemId, number][]);
+      rows.push(['Fabrique', `${r.n} ${ic(r.output)} ${ITEMS[r.output].name} en ${dec(r.seconds)} s`]);
+      rows.push(['Consomme', ins.length ? ins.map(([k, v]) => `${v} ${ic(k)}`).join(' + ') : 'rien (pousse seul)']);
+      rows.push(['Rythme', `${dec(per * r.n)} ${ic(r.output)} / min${ins.length ? ` · demande ${ins.map(([k, v]) => `${dec(per * v)} ${ic(k)}`).join(' + ')} / min` : ''}`]);
+    }
+    if (d.kind === 'extractor') {
+      const gives = (d.nodes || []).map(n => `${ic(NODES[n].gives)} ${NODES[n].name.toLowerCase()}${this.sim.veinOk(n) ? '' : ' <span class="muted">(plus tard)</span>'}`).join(', ');
+      rows.push(['Exploite', gives]);
+      if (d.period) rows.push(['Rythme', d.radius ? `${dec(60 / d.period)} / min par arbre autour (rayon ${d.radius}, ${d.maxN || '∞'} au plus)` : `${dec(60 / d.period)} / min par ★ de gisement sous lui`]);
+    }
+    if (d.speed) rows.push(['Vitesse', `${dec(d.speed)} case/s · ${dec(d.speed * 60)} objets / min au plus`]);
+    if (d.range) rows.push(['Portée', `${d.range} cases`]);
+    if (d.housing) rows.push(['Logement', `${d.housing} villageois`]);
+    if (d.room) rows.push(['Réserves', `+${d.room} places au camp (collé au camp ou à un grenier relié)`]);
+    if (d.heat) rows.push(['Chaleur', `fourneau : ${dec(d.heat)} s pour monter en chauffe ; froid, il tourne à 15 %`]);
+    if (d.water) rows.push(['Eau', `boit ${dec(d.water)} 💧/s (canal relié à une noria ou un puits)`]);
+    if (d.waterOut) rows.push(['Eau', `donne ${dec(d.waterOut)} 💧/s au réseau de canaux${d.nearWater ? ' (au bord de l\'eau)' : ''}`]);
+    if (d.power) rows.push(['Force', `demande ${dec(d.power)} ⚙ (arbre de transmission relié à un moulin)`]);
+    if (d.powerOut) rows.push(['Force', `fournit jusqu'à ${dec(d.powerOut)} ⚙${d.wind ? ', selon le vent' : ''}`]);
+    if (d.filter) rows.push(['Réglage', 'se règle sur une ressource (touche-le une fois posé)']);
+    rows.push(['Taille', fp.w > 1 || fp.h > 1 ? `${fp.w} × ${fp.h} cases${d.shape ? ' (forme qui tourne)' : ''}` : '1 case']);
+    if (d.build) rows.push(['Chantier', `${dur(d.build)} de travail d'un bâtisseur`]);
+    const older = BUILD_ORDER.filter(o => o !== t && canReplace(o, t) && BUILDINGS[o].tier < d.tier);
+    if (older.length) rows.push(['Remplace', older.map(o => BUILDINGS[o].name).join(', ') + ' (se pose par-dessus, sans rien perdre)']);
+    const unlocked = this.sim.unlocked(t);
+    return `<div class="spec"><div class="sh"><b>${d.name}</b>${d.tier > 1 ? `<span class="lv">${'★'.repeat(d.tier)}</span>` : ''}</div>
+      <p class="sd">${d.desc}</p>
+      <table>${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
+      <div class="row">${unlocked ? (costHtml(d.cost, s.stock) || '<span class="muted">Gratuit</span>') : `<span class="warn">🔒 ${this.sim.lockReason(t)}</span>`}</div></div>`;
   }
   private recipeHtml(t: BuildingId) {
     const d = BUILDINGS[t];

@@ -332,3 +332,29 @@ body.ctx #hint { bottom: 140px; }
 #newgame button small { opacity: .7; font-size: 11px; }
 #newgame button span { font-size: 12px; opacity: .85; }
 @media (max-width: 640px), (max-height: 460px) { #newgame .ngopts { grid-template-columns: repeat(2, 1fr); } #newgame button { padding: 8px; } #newgame button span { display: none; } }
+
+/* fiche d'un bâtiment */
+.spec .sh { display: flex; gap: 8px; align-items: baseline; }
+.spec .sh b { font-size: 15px; }
+.spec .sd { margin: 4px 0 6px; color: #d8cfb8; }
+.spec table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.spec th { text-align: left; color: var(--mute); font-weight: 600; padding: 2px 8px 2px 0; vertical-align: top; white-space: nowrap; }
+.spec td { padding: 2px 0; }
+.spec tr + tr th, .spec tr + tr td { border-top: 1px solid rgba(255,255,255,.05); }
+.bdesc .spec .sd { font-size: 12px; }
+.bld .binfo { position: absolute; top: 3px; right: 5px; font-size: 13px; opacity: .65; padding: 2px 4px; border-radius: 6px; }
+.bld .binfo:hover { opacity: 1; background: rgba(255,255,255,.08); }
+.bdesc { overflow: auto; }
+.hintb { font-size: 11px; margin-top: 6px !important; }
+.bld .new { right: 26px !important; }
+/* PC : la fiche du bâtiment est une colonne à droite du menu, toujours lisible */
+@media (min-width: 901px) and (min-height: 461px) {
+  #bpanel { width: min(900px, 68vw); height: 300px; grid-template-columns: 150px 1fr 280px; grid-template-rows: 1fr; }
+  #bpanel .bdesc { grid-column: 3; grid-row: 1; max-height: none; display: block; border-top: 0; border-left: 1px solid var(--line); padding: 10px 12px; }
+}
+/* tablette, téléphone : en bas du menu seulement le nom et le coût ; la fiche complète avec ⓘ */
+@media (max-width: 900px), (max-height: 460px) {
+  .bdesc .spec .sd, .bdesc .spec table { display: none; }
+  .bdesc .spec { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .bdesc .spec .row { margin-top: 0; }
+}

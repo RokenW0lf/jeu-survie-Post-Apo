@@ -151,6 +151,8 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] affichage : seuls les bâtiments à l'écran sont dessinés et animés ; profondeur changée seulement si elle change (plus de tri de toute la scène à chaque image) — mise à jour de la scène 4 ms → 2 ms avec 8 000 bâtiments
   - [ ] la simulation elle-même reste sur le fil principal : mesurée à ~1,5 ms par image pour 8 000 bâtiments, la passer dans un fil coûterait plus en échanges qu'elle ne rapporte ; à revoir avec le monde infini
 
+- [x] 1.7.1 : en construction et en démolition, glisser au doigt déplace la vue (rester appuyé un instant puis glisser trace une ligne ; toucher pose un bâtiment) ; flèches / ZQSD / WASD au clavier dans tous les modes (Maj pour aller vite) ; fiche complète de chaque bâtiment (fabrique, consomme, rythme par minute, chaleur, eau, force, logement, réserves, vitesse, taille, chantier, ce qu'il remplace) : colonne à droite du menu sur PC, carte et bouton ⓘ sur téléphone
+
 ## À faire prochainement
 - [ ] Savoir : le zoom (molette et deux doigts) doit se faire autour du centre de l'écran (ou du point entre les doigts / sous la souris), pas autour du coin de l'arbre
 - [ ] Optimiser avant les âges avancés : simulation dans un worker, objets d'un même sentier regroupés, rattrapage hors ligne surveillé (il s'allonge à chaque mécanique)
