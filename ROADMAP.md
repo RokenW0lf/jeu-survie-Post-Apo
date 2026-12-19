@@ -165,6 +165,10 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [x] Comptoirs et caravanes (1.9, âge du fer) : un avant-poste loin du camp, dont la caravane (40 objets, 2,5 cases/s) ramène au camp ce qu'on y apporte ; rien n'est perdu si le camp est plein
 - [x] Annuler (1.9) : Ctrl+Z ou ↶ — tracé du schéma, « Construire » (chantiers pas commencés repris et remboursés), démolition, rotation
 - [x] Mode développeur : à chaque chargement, ce qu'une mise à jour ajoute est débloqué aussi
+- [x] Caravanes sur une vraie piste (1.9.2) : A* du comptoir au camp (`depotRoute`, `astarPath` fenêtre 512) — pas de montagne, d'eau profonde (sauf pont) ni d'éboulis ; sentiers plus rapides, gué lent ; piste refaite quand les bâtiments changent (`routeVer`) ; sans piste, la caravane ne part pas (message dans la fiche)
+- [x] Dureté des minerais (1.9.2) : chaque veine a une dureté (`NODES.hard` : cuivre/étain 1, fer 2, houille 3, zinc 4), chaque mine une force (`dig`) ; `digK` : ×2 / ×1,5 / ×1 / ×0,25 / rien. Nouvelles mines : Mine à galeries (fer, rang 13, `galeries`) et Puits à treuil (force 2 ⚙, rayon 3, rang 29, `chevalements`). La mine garde la veine qu'elle creuse le mieux
+- [x] Aide pour la houille : conseil au Moyen Âge tant que « Les prospecteurs » n'est pas découvert
+- [ ] Idée : dureté aussi pour d'autres récolteurs si c'est utile (pierre de taille, bois dur des forêts du Nord…)
 
 ## À faire prochainement
 - [x] Savoir : le zoom (molette et deux doigts) doit se faire autour du centre de l'écran (ou du point entre les doigts / sous la souris), pas autour du coin de l'arbre

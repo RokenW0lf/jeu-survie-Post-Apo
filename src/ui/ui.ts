@@ -6,7 +6,7 @@
 import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
-    ageOfRank, AGE_NAMES, NODES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
+    ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
@@ -345,6 +345,8 @@ export class Ui {
     else if (s.stage >= 1 && placed('taille') && !placed('porte') && (s.stock.silex || 0) >= 10) h = 'Pour fabriquer avec ce qui est en stock : pose une Sortie du camp (👣 Transport) collée au camp, choisis la ressource, et relie-la à l\'atelier.';
     else if (s.project >= 1 && !placed('mine') && this.sim.has('mines')) h = 'Âge du bronze : pose une Mine (🪓 Récolte) au pied d\'une montagne, près des veines vertes (cuivre) ou grises (étain).';
     else if (s.project >= 1 && !this.sim.has('mines') && !s.research) h = 'Âge du bronze : ouvre ✦ Savoir et découvre « Creuser la montagne » pour creuser le cuivre et l\'étain.';
+    else if (s.project >= 4 && !s.tech.includes('prospection') && !s.dev && !s.research) h = 'Moyen Âge : la HOUILLE (charbon de terre) est cachée dans les montagnes. Ouvre ✦ Savoir → 🪓 Récolte et découvre « Les prospecteurs » pour la faire apparaître (veines noires), puis creuse-la avec une Mine à galeries.';
+    else if (s.project >= 2 && !s.tech.includes('galeries') && placed('mine') && !placed('mine2') && !s.research) h = 'Le fer est dur : une simple Mine le creuse au compte-gouttes. Pose une Mine étayée par-dessus (ou mieux, une Mine à galeries).';
     else if (this.sim.stageDef?.site && !placed(this.sim.stageDef.site.building)) h = `Grand chantier : pose ${BUILDINGS[this.sim.stageDef.site.building].name} (⛺ Clan), puis amène-lui les matériaux par des sentiers.`;
     const el = $('hint'); if (el.textContent !== h) el.textContent = h; el.style.display = h ? 'block' : 'none';
     if (s.buildings.length > 3 && s.units.some(u => u.ph !== 'idle')) s.hints.planned = true;
@@ -439,7 +441,9 @@ export class Ui {
     if (d.kind === 'extractor') {
       const gives = (d.nodes || []).map(n => `${ic(NODES[n].gives)} ${NODES[n].name.toLowerCase()}${this.sim.veinOk(n) ? '' : ' <span class="muted">(plus tard)</span>'}`).join(', ');
       rows.push(['Exploite', gives]);
-      if (d.period) rows.push(['Rythme', d.radius ? `${dec(60 / d.period)} / min par arbre autour (rayon ${d.radius}, ${d.maxN || '∞'} au plus)` : `${dec(60 / d.period)} / min par ★ de gisement sous lui`]);
+      if (d.dig) rows.push(['Vitesse', (d.nodes || []).map(n => { const h = NODES[n].hard || 0, k = digK(d.dig!, h); return `${ic(NODES[n].gives)} ${k ? `<b>×${dec(k)}</b>` : '<span class="muted">trop dur</span>'}`; }).join(' · ') + `<br><span class="muted tiny">Force de creusement ${d.dig} : ×1 sur une veine ${HARD_NAMES[Math.min(4, d.dig)]}, plus vite sur plus tendre, ×0,25 un cran plus dur.</span>`]);
+      if (d.power) rows.push(['Force', `demande ${d.power} ⚙ (arbre de transmission relié à un moulin)`]);
+      if (d.period) rows.push(['Rythme', d.radius ? `${dec(60 / d.period)} / min par ${d.dig ? 'veine' : 'arbre'} autour (rayon ${d.radius}, ${d.maxN || '∞'} au plus)` : `${dec(60 / d.period)} / min par ★ de gisement sous lui`]);
     }
     if (d.spring) rows.push(['Réserve', `garde jusqu'à ${d.spring} de force × seconde (relié aux arbres de transmission)`]);
     if (d.kind === 'depot') rows.push(['Caravane', `40 objets par voyage, ${dec(CARAVAN_SPEED)} cases/s ; à 100 cases du camp : ${dec(40 / (2 * 100 / CARAVAN_SPEED + 4) * 60)} objets / min`], ['Place', `${DEPOT_CAP} objets en attente`]);
@@ -481,9 +485,16 @@ export class Ui {
     if (d.kind === 'depot') {
       const c = b.car, n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0), load = c ? Object.values(c.load).reduce((a, v) => a + (v || 0), 0) : 0;
       const st = !c || (c.ph === 'retour' && c.t <= 0) ? (n ? 'La caravane charge.' : 'La caravane attend qu\'on apporte quelque chose.') : c.ph === 'aller' ? `La caravane porte ${load} objets vers le camp (arrivée dans ${Math.ceil(c.t)} s).` : c.ph === 'camp' ? 'La caravane attend de la place au camp.' : `La caravane revient (dans ${Math.ceil(c.t)} s).`;
-      return `<p>${st}</p><p class="muted">En attente : ${n} / ${DEPOT_CAP} · ${Math.round(this.sim.depotDist(b))} cases du camp · au mieux <b>${dec(this.sim.depotRate(b))}</b> objets / min</p>${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ')}`;
+      const dd = this.sim.depotDist(b);
+      if (!isFinite(dd)) return `<p class="warn">Pas de piste jusqu'au camp : la caravane ne passe ni les montagnes, ni l'eau profonde (pose un pont), ni les éboulis.</p><p class="muted">En attente : ${n} / ${DEPOT_CAP}</p>`;
+      return `<p>${st}</p><p class="muted">En attente : ${n} / ${DEPOT_CAP} · ${Math.round(dd)} cases de piste (elle contourne les montagnes ; les sentiers l'accélèrent) · au mieux <b>${dec(this.sim.depotRate(b))}</b> objets / min</p>${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ')}`;
     }
-    if (d.kind === 'extractor') return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${why}`;
+    if (d.kind === 'extractor') {
+      const dk = this.sim.digOf(b), pi = d.power ? this.sim.powerInfo(b) : null;
+      const dig = d.dig && b.res ? `<p class="${dk < 1 ? 'warn' : 'muted'}">${dk < 1 ? `Veine trop dure pour cette mine : ×${dec(dk)}. Remplace-la par une mine plus forte (elle se pose par-dessus).` : `Vitesse selon la dureté : ×${dec(dk)}`}</p>` : '';
+      const pw = pi ? `<p class="${pi.sat < 1 ? 'warn' : 'muted'}">Force : ${Math.round(pi.sat * 100)} %${pi.sat < 1 ? ' — relie-la à un moulin par des arbres de transmission' : ''}</p>` : '';
+      return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${dig}${pw}${why}`;
+    }
     if (d.kind === 'machine') {
       const r = d.recipe!, h = Math.round((b.h || 0) * 100);
       const heat = d.heat ? `<div class="req heat"><span>🔥 Chaleur</span><div class="bar"><div style="width:${h}%"></div><span>${h} %${h < 100 ? (b.why === 'need' || b.why === 'full' ? ' · refroidit' : ' · chauffe') : ' · brûlant'}</span></div></div><p class="muted tiny">Froid, il tourne à 15 %. Ne le laisse jamais manquer de minerai ni de charbon.</p>` : '';

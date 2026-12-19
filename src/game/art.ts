@@ -370,11 +370,28 @@ export function buildingSprite(t: BuildingId, level: number, frame = 0, stage = 
     g.line(cx + 10, by - 4, hx, hy, 1.6, '#7a5230'); g.ell(hx, hy, 2, 1.6, '#7a766c', true);
     if (f) { g.dot(cx - 1, by - 15, '#fff0a0', 1.3); g.dot(cx + 1, by - 17, '#ffd060'); g.dot(cx - 3, by - 16, '#ffd060'); }
     g.poly([cx - 13, by - 1, cx - 10, by - 6, cx - 7, by - 1], '#4e5a68');
+  } else if (t === 'mine' && level >= 4) {
+    // puits à treuil : chevalement de poutres, grande molette, câble qui plonge dans la margelle, cabane du treuil
+    g.ell(cx - 2, by - 3, 8, 3.4, '#5a5448'); g.ell(cx - 2, by - 3.4, 5.6, 2.2, '#0e0b08');
+    g.line(cx - 10, by - 2, cx - 4, by - 26, 2, '#6a4626'); g.line(cx + 5, by - 2, cx, by - 26, 2, '#5a3a1e');
+    g.line(cx - 8, by - 12, cx + 3.4, by - 12, 1.4, '#7a5230'); g.line(cx - 6, by - 19, cx + 1.6, by - 19, 1.2, '#7a5230');
+    g.box(cx - 6, by - 27, 8, 2, '#8a6038');
+    const a0 = f * 0.8; g.ell(cx - 2, by - 28, 4.4, 4.4, '#3a3430', false, 0); g.ell(cx - 2, by - 28, 3.4, 3.4, '#6a625a', false, 0);
+    for (let k = 0; k < 4; k++) { const an = a0 + k * Math.PI / 4; g.line(cx - 2 - Math.cos(an) * 3.4, by - 28 - Math.sin(an) * 3.4, cx - 2 + Math.cos(an) * 3.4, by - 28 + Math.sin(an) * 3.4, 0.7, '#9a9088'); }
+    g.line(cx - 5.4, by - 28, cx - 5.4, by - 4, 0.6, '#e0c890'); g.line(cx + 1.4, by - 28, cx + 9, by - 10, 0.6, '#e0c890');
+    g.box(cx + 6, by - 11, 9, 9, '#8a6a44'); g.poly([cx + 5, by - 11, cx + 10.5, by - 16, cx + 16, by - 11], '#5a4a3a'); g.box(cx + 9, by - 7, 2.5, 3, '#1a1410');
+    g.box(cx + 13, by - 4, 4, 1.4, '#6a4626'); // l'arbre de transmission qui entraîne le treuil
   } else if (t === 'mine') {
-    // entrée de galerie étayée dans un talus de roche, wagonnet de minerai ; level 2 : étais doublés et treuil
+    // entrée de galerie étayée dans un talus de roche, wagonnet de minerai ; level 2 : étais doublés et treuil ; level 3 : portail de pierre, rails et lanterne
     g.ell(cx, by - 8, 13, 9, '#6a6152', true, 0.12); g.ell(cx - 3, by - 12, 7, 4, '#857a68');
     g.ell(cx, by - 5, 6, 5, '#120e0a'); g.box(cx - 6, by - 11, 12, 1.6, '#7a5230'); g.line(cx - 5.5, by - 10, cx - 5.5, by - 1, 1.6, '#7a5230'); g.line(cx + 5.5, by - 10, cx + 5.5, by - 1, 1.6, '#7a5230');
-    if (level >= 2) { g.line(cx - 8, by - 13, cx - 8, by - 1, 1.6, '#6a4626'); g.line(cx + 8, by - 13, cx + 8, by - 1, 1.6, '#6a4626'); g.box(cx - 9, by - 15, 18, 2, '#8a6038'); g.ell(cx + 10, by - 18, 2.5, 2.5, '#6a4626'); g.line(cx + 10, by - 18, cx + 3, by - 8, 0.6, '#d8c090'); }
+    if (level >= 3) { // portail de pierre taillée, rails qui sortent de la galerie, lanterne
+      g.box(cx - 9, by - 15, 18, 3, '#c0b8a6'); g.box(cx - 9.5, by - 12, 3.4, 11, '#aca492'); g.box(cx + 6.1, by - 12, 3.4, 11, '#aca492');
+      for (let k = 0; k < 4; k++) g.line(cx - 8 + k * 5, by - 15, cx - 8 + k * 5, by - 12, 0.5, '#7a7464');
+      g.line(cx - 9.5, by - 7, cx - 6.1, by - 7, 0.5, '#7a7464'); g.line(cx + 6.1, by - 6, cx + 9.5, by - 6, 0.5, '#7a7464');
+      g.line(cx - 2, by - 4, cx - 4, by + 2, 0.7, '#9a9aa2'); g.line(cx + 2, by - 4, cx + 4, by + 2, 0.7, '#9a9aa2');
+      g.dot(cx + 8, by - 15, f ? '#ffe080' : '#f0b040', 1.5);
+    } else if (level >= 2) { g.line(cx - 8, by - 13, cx - 8, by - 1, 1.6, '#6a4626'); g.line(cx + 8, by - 13, cx + 8, by - 1, 1.6, '#6a4626'); g.box(cx - 9, by - 15, 18, 2, '#8a6038'); g.ell(cx + 10, by - 18, 2.5, 2.5, '#6a4626'); g.line(cx + 10, by - 18, cx + 3, by - 8, 0.6, '#d8c090'); }
     const wx = f ? cx + 9 : cx + 6; g.box(wx - 3, by - 5, 7, 4, '#5a4a3a'); g.ell(wx - 1, by - 1, 1.2, 1.2, '#2a2420'); g.ell(wx + 3, by - 1, 1.2, 1.2, '#2a2420');
     g.dot(wx - 1, by - 6, '#3aa07c', 1.4); g.dot(wx + 2, by - 6, '#c8ccd4', 1.2);
   } else if (t === 'charbonniere') {

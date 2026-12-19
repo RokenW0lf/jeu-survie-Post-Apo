@@ -5,7 +5,7 @@
  */
 import {
   BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
-  RESERVE_CAP, rankWhen, TECH, TechId, VEIN_AGE,
+  RESERVE_CAP, rankWhen, TECH, TechId, VEIN_AGE, digK,
 } from './data';
 import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, INFINITE, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World, WorldKind } from './world';
 const AW = 256; // fenêtre de recherche du chemin du chef
@@ -174,7 +174,7 @@ export class Sim {
       const t = b.job?.to && (BUILDINGS[b.job.to].size || 1) > (BUILDINGS[b.type].size || 1) ? b.job.to : b.type;
       for (const [x, y] of this.tiles(t, b.x, b.y, b.dir)) { const i = y * W + x; this.gset(i, b); this.gridUsed.push(i); }
     }
-    this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true;
+    this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true; this.routeVer++;
   }
   /** Cases du sol occupées par un bâtiment (carré, ou forme spéciale tournée selon `dir`). */
   tiles(type: BuildingId, x: number, y: number, dir = 0): [number, number][] {
@@ -353,7 +353,7 @@ export class Sim {
   }
   private capCache = -1;
   private linkCache: Set<Building> | null = null;
-  private invalidateCap() { this.capCache = -1; this.linkCache = null; this.waterDirty = true; this.powerDirty = true; }
+  private invalidateCap() { this.routeVer++; this.capCache = -1; this.linkCache = null; this.waterDirty = true; this.powerDirty = true; }
   /** Greniers reliés au camp (collés au camp, ou à un grenier relié). */
   linkedGreniers(): Set<Building> {
     if (this.linkCache) return this.linkCache;
@@ -498,7 +498,7 @@ export class Sim {
    * Ce qu'un extracteur exploiterait en (x, y) : la hutte de bûcheron compte les arbres autour (jusqu'à 4),
    * les autres exploitent le gisement SOUS elles (richesse 1 à 3).
    */
-  nodesAround(type: BuildingId, x: number, y: number): { count: number; res: ItemId | null } {
+  nodesAround(type: BuildingId, x: number, y: number): { count: number; res: ItemId | null; k?: number; hard?: boolean; node?: NodeId } {
     const d = BUILDINGS[type], ok = (d.nodes || []).filter(k => this.veinOk(k));
     if (!d.radius) {
       const n = nodeAt(this.w, x, y);
@@ -508,8 +508,11 @@ export class Sim {
     const r = d.radius, n: Record<string, number> = {}; let c = 0;
     for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const k = nodeAt(this.w, x + i, y + j); if ((i || j) && k && ok.includes(k)) { n[k] = (n[k] || 0) + 1; c++; } }
     if (!c) return { count: 0, res: null };
-    const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
-    return { count: Math.min(d.maxN || 4, best[1]), res: NODES[best[0] as keyof typeof NODES].gives };
+    // une mine garde la veine qu'elle creuse le mieux (nombre de veines × vitesse selon la dureté)
+    const kOf = (k: string) => d.dig ? digK(d.dig, NODES[k as NodeId].hard || 0) : 1;
+    const best = Object.entries(n).map(([k, v]) => [k, Math.min(d.maxN || 4, v)] as [string, number]).sort((a, b) => b[1] * kOf(b[0]) - a[1] * kOf(a[0]))[0];
+    if (!kOf(best[0])) return { count: 0, res: null, hard: true };
+    return { count: best[1], res: NODES[best[0] as NodeId].gives, k: kOf(best[0]), node: best[0] as NodeId };
   }
   // ------------------------------------------------------------------------------------------ mode développeur
   /** Tout débloquer : dernier âge jouable, tout le savoir, camp au plus haut niveau, réserves pleines, carte dévoilée. */
@@ -538,7 +541,10 @@ export class Sim {
   devFill() { const c = this.cap(); for (const k of ITEM_ORDER) this.s.stock[k] = c; }
   /** Une veine de montagne ne se creuse qu'à partir de son âge (le fer à l'âge du fer). */
   veinOk(n: NodeId) { return (VEIN_AGE[n] ?? 0) <= this.s.project; }
-  private recount(b: Building) { const n = this.nodesAround(b.type, b.x, b.y); b.n = n.count; b.res = n.res || undefined; }
+  private recount(b: Building) { const n = this.nodesAround(b.type, b.x, b.y); b.n = n.count; b.res = n.res || undefined; this.digKs.set(b.id, n.k ?? 1); }
+  /** Vitesse d'une mine selon la dureté de la veine qu'elle creuse (1 pour les autres récolteurs). */
+  private digKs = new Map<number, number>();
+  digOf(b: Building) { return this.digKs.get(b.id) ?? 1; }
   /** Bâtiment que `type` remplacerait en (x, y) (machine plus performante posée par-dessus), s'il y en a un. */
   replaceTarget(type: BuildingId, x: number, y: number): Building | null {
     const o = this.at(x, y);
@@ -600,12 +606,13 @@ export class Sim {
     if (d.kind === 'site' && this.s.buildings.some(b => b.type === type)) return { ok: false, why: 'Le chantier est déjà posé' };
     const rep = this.replaceTarget(type, x, y);
     if (rep) {
-      if (d.kind === 'extractor' && !this.nodesAround(type, x, y).count) return { ok: false, why: 'Rien à récolter ici' };
+      if (d.kind === 'extractor' && !this.nodesAround(type, x, y).count) return { ok: false, why: this.nodesAround(type, x, y).hard ? 'Veines trop dures pour cette mine' : 'Rien à récolter ici' };
       if (!free && !hasAll(this.s.stock, d.cost)) return { ok: false, why: 'Pas assez de ressources' };
       return { ok: true, replace: rep };
     }
     const tw = this.tilesWhy(type, x, y, dir); if (tw) return { ok: false, why: tw };
     if (d.nearWater && !this.tiles(type, x, y, dir).some(([tx, ty]) => [0, 1, 2, 3].some(k => isWater(groundAt(this.w, tx + DX[k], ty + DY[k]))))) return { ok: false, why: 'À poser contre l\'eau (rivière ou lac)' };
+    if (d.kind === 'extractor' && this.nodesAround(type, x, y).hard) return { ok: false, why: 'Veines trop dures pour cette mine : il faut une mine plus forte' };
     if (d.kind === 'extractor' && !this.nodesAround(type, x, y).count)
       return { ok: false, why: type === 'bucheron' ? 'Il faut des arbres tout autour' : `À poser sur un gisement : ${(d.nodes || []).map(n => NODES[n].name.toLowerCase()).join(' ou ')}` };
     if (!free && !hasAll(this.s.stock, d.cost)) return { ok: false, why: 'Pas assez de ressources' };
@@ -625,7 +632,7 @@ export class Sim {
     if (d.build > 0) b.job = { k: 'build', w: d.build, total: d.build };
     this.s.buildings.push(b); this.byId.set(b.id, b); this.invalidateCap();
     for (const [tx, ty] of this.tiles(type, x, y, dir)) { const i = ty * W + tx; this.gset(i, b); this.gridUsed.push(i); }
-    this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true;
+    this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true; this.routeVer++;
     return b;
   }
   /** Ce que rend un bâtiment démoli : tout ce qu'il a coûté (améliorations comprises) et ce qu'il contient. */
@@ -757,7 +764,7 @@ export class Sim {
   /** Production par seconde d'un extracteur ou d'un atelier (à plein régime). */
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
-    if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract');
+    if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract') * this.digOf(b) * this.powerK(b);
     if (d.kind === 'machine') return d.recipe!.n / d.recipe!.seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b);
     return 0;
   }
@@ -866,7 +873,7 @@ export class Sim {
       const d = BUILDINGS[b.type];
       if (d.kind === 'extractor') {
         if (!b.res || !b.n) continue;
-        const r = b.n / d.period! * ext;
+        const r = b.n / d.period! * ext * this.digOf(b) * this.powerK(b);
         if (!b.out) { b.prog += dt * r; if (b.prog >= 1) { b.prog -= 1; b.out = b.res; add(s.made, b.res, 1); } }
         else b.prog = Math.min(b.prog + dt * r, 1);
         this.push(b);
@@ -1023,7 +1030,42 @@ export class Sim {
   /** Choisir la découverte qui reçoit le surplus (sans rien apporter). */
   focus(id: TechId | null) { if (!id || this.canResearch(id).ok) this.s.research = id; }
   /** Distance d'un comptoir au camp (en cases, à vol d'oiseau : les caravanes ont leurs pistes). */
-  depotDist(b: Building) { const c = this.camp; return Math.max(4, Math.hypot(b.x + 1 - (c.x + 1.5), b.y + 1 - (c.y + 1.5))); }
+  depotDist(b: Building) { const r = this.depotRoute(b); return r.ok ? Math.max(4, r.len) : Infinity; }
+  /** Les pistes des caravanes (calculées à la demande, refaites quand la carte ou les bâtiments changent). */
+  private routes = new Map<number, { key: string; ver: number; ok: boolean; len: number; pts: number[]; cum: number[] }>();
+  routeVer = 0;
+  /**
+   * Piste d'une caravane, du comptoir au camp : elle contourne les montagnes, l'eau profonde (sauf sur un pont) et les
+   * éboulis ; les sentiers la font aller plus vite, le gué la ralentit. len = durée du trajet en « cases de plaine ».
+   */
+  depotRoute(b: Building) {
+    const c = this.camp, key = `${b.x},${b.y},${c.x},${c.y}`, old = this.routes.get(b.id);
+    if (old && old.key === key && old.ver === this.routeVer) return old;
+    const sx = b.x, sy = b.y, gx = c.x + 1, gy = c.y + 1;
+    const res = this.astarPath(sx, sy, gx, gy, (x, y) => this.caravanCost(x, y), 512, 120000, 2);
+    const pts: number[] = [sx + 1, sy + 1], cum: number[] = [0];
+    let len = 0;
+    for (const [x, y, g] of res.path) { pts.push(x, y); cum.push(g); len = g; }
+    pts.push(c.x + 1.5, c.y + 2.6); cum.push(len + 1);
+    const r = { key, ver: this.routeVer, ok: res.ok, len: len + 1, pts, cum };
+    this.routes.set(b.id, r); return r;
+  }
+  /** Position de la caravane sur sa piste (k = 0 au comptoir, 1 au camp), en cases. */
+  routeAt(b: Building, k: number): [number, number] {
+    const r = this.depotRoute(b), t = k * r.cum[r.cum.length - 1];
+    let i = 1; while (i < r.cum.length - 1 && r.cum[i] < t) i++;
+    const a = r.cum[i - 1], z = r.cum[i], f = z > a ? (t - a) / (z - a) : 0;
+    return [r.pts[2 * i - 2] + (r.pts[2 * i] - r.pts[2 * i - 2]) * f, r.pts[2 * i - 1] + (r.pts[2 * i + 1] - r.pts[2 * i - 1]) * f];
+  }
+  private caravanCost(x: number, y: number) {
+    if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
+    if (this.gateAt(x, y)) return 0;
+    const g = this.w.ground.get(y * W + x), on = this.at(x, y), k = on ? BUILDINGS[on.type].kind : '';
+    if (k === 'bridge') return 0.8;
+    if (isMountain(g) || g === 4) return 0;
+    if (k === 'path') return 0.6; // sur un sentier, la caravane roule mieux
+    return g === 3 ? 2 : 1;
+  }
   /** Objets qu'un comptoir livre au camp par minute, au mieux (une caravane pleine à chaque voyage). */
   depotRate(b: Building) { return CARAVAN_LOAD / (2 * this.depotDist(b) / CARAVAN_SPEED + 4) * 60; }
   /** La caravane d'un comptoir : elle part pleine (ou au bout de 20 s s'il y a quelque chose), livre au camp et revient. */
@@ -1032,6 +1074,7 @@ export class Sim {
     c.t -= dt;
     if (c.t > 0) return;
     const trip = this.depotDist(b) / CARAVAN_SPEED;
+    if (!isFinite(trip)) { c.ph = 'retour'; c.t = 5; this.stall(b, dt, 'need'); return; } // pas de piste jusqu'au camp
     if (c.ph === 'aller') { c.ph = 'camp'; c.t = 0; }
     if (c.ph === 'camp') {
       // au camp : on décharge (ce qui ne rentre pas reste sur la caravane : rien n'est perdu)
@@ -1092,7 +1135,6 @@ export class Sim {
     if (g === 4) return deep ? 1 / deep : 0;
     return g === 3 ? 2 : 1;
   }
-  private astar?: { gS: Float32Array; from: Float64Array; mark: Uint32Array; closedM: Uint32Array; gen: number };
   private heroPath: [number, number][] = [];
   private heroGoal = -1;
   private heroRepath = 0;
@@ -1101,12 +1143,22 @@ export class Sim {
    * profonde lente). Si le but est inaccessible, il va au plus près.
    */
   private findPath(sx: number, sy: number, gx: number, gy: number, deep: number): [number, number][] {
+    return this.astarPath(sx, sy, gx, gy, (x, y) => this.heroCost(x, y, deep), AW, 6000, 0).path.map(([x, y]) => [x, y] as [number, number]);
+  }
+  private bufs = new Map<number, { gS: Float32Array; from: Float64Array; mark: Uint32Array; closedM: Uint32Array; gen: number }>();
+  /**
+   * A* sur les cases, dans une fenêtre de win × win cases centrée entre le départ et le but. cost(x, y) = 0 pour
+   * une case interdite. Rend le chemin (centres des cases et coût cumulé) ; ok = but atteint (à « près » cases près).
+   * S'il est inaccessible, le chemin mène au plus près.
+   */
+  astarPath(sx: number, sy: number, gx: number, gy: number, cost: (x: number, y: number) => number, win: number, maxN: number, near: number): { ok: boolean; path: [number, number, number][] } {
     const start = sy * W + sx, goal = gy * W + gx;
+    const AW = win;
     // tableaux gardés d'un appel à l'autre (la carte est grande) : une case n'est valide que si elle porte la marque de cet appel
     // la recherche se fait dans une fenêtre de 256 × 256 cases autour du chef (la carte peut être immense)
-    const A = this.astar || (this.astar = { gS: new Float32Array(AW * AW), from: new Float64Array(AW * AW), mark: new Uint32Array(AW * AW), closedM: new Uint32Array(AW * AW), gen: 0 });
+    let A = this.bufs.get(AW); if (!A) { A = { gS: new Float32Array(AW * AW), from: new Float64Array(AW * AW), mark: new Uint32Array(AW * AW), closedM: new Uint32Array(AW * AW), gen: 0 }; this.bufs.set(AW, A); }
     const gen = ++A.gen, gS = A.gS, from = A.from, mark = A.mark, closedM = A.closedM;
-    const ox = sx - AW / 2, oy = sy - AW / 2;
+    const ox = Math.floor((sx + gx) / 2) - AW / 2, oy = Math.floor((sy + gy) / 2) - AW / 2;
     const L = (i: number) => { const x = i % W - ox, y = Math.floor(i / W) - oy; return x < 0 || y < 0 || x >= AW || y >= AW ? -1 : y * AW + x; };
     const G = (l: number) => mark[l] === gen ? gS[l] : Infinity;
     const heap: [number, number][] = []; // [f, i]
@@ -1115,23 +1167,23 @@ export class Sim {
     const hfn = (i: number) => Math.hypot(i % W - gx, Math.floor(i / W) - gy);
     { const l = L(start); gS[l] = 0; mark[l] = gen; from[l] = -1; } push(hfn(start), start);
     let best = start, bestH = hfn(start), n = 0;
-    while (heap.length && n++ < 6000) {
+    while (heap.length && n++ < maxN) {
       const [, i] = pop(), li = L(i); if (closedM[li] === gen) continue; closedM[li] = gen;
       if (i === goal) { best = i; break; }
       const hi = hfn(i); if (hi < bestH) { bestH = hi; best = i; }
       const x = i % W, y = Math.floor(i / W);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
-        const nx = x + dx, ny = y + dy, c = this.heroCost(nx, ny, deep); if (!c) continue;
-        if (dx && dy && (!this.heroCost(x + dx, y, deep) || !this.heroCost(x, y + dy, deep))) continue; // pas de coin coupé
+        const nx = x + dx, ny = y + dy, c = cost(nx, ny); if (!c) continue;
+        if (dx && dy && (!cost(x + dx, y) || !cost(x, y + dy))) continue; // pas de coin coupé
         const j = ny * W + nx, lj = L(j); if (lj < 0) continue;
         const g2 = gS[li] + c * (dx && dy ? 1.414 : 1);
         if (g2 < G(lj)) { gS[lj] = g2; mark[lj] = gen; from[lj] = i; push(g2 + hfn(j), j); }
       }
     }
-    const out: [number, number][] = [];
-    for (let i = best; i !== -1 && i !== start; i = from[L(i)]) out.push([i % W + 0.5, Math.floor(i / W) + 0.5]);
-    return out.reverse();
+    const out: [number, number, number][] = [];
+    for (let i = best; i !== -1 && i !== start; i = from[L(i)]) out.push([i % W + 0.5, Math.floor(i / W) + 0.5, gS[L(i)]]);
+    return { ok: bestH <= near + 0.01 || best === goal, path: out.reverse() };
   }
   /** Le chef suit la vue en contournant les obstacles, et découvre la carte autour de lui. */
   moveHero(tx: number, ty: number, dt: number): boolean {

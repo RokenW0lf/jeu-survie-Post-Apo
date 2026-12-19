@@ -758,13 +758,14 @@ export class GameScene extends Phaser.Scene {
       if (BUILDINGS[b.type].kind !== 'depot' || !b.car || b.job?.k === 'build') continue;
       const car = b.car; if (car.ph === 'camp' || (car.ph === 'retour' && car.t <= 0)) continue;
       const trip = this.sim.depotDist(b) / CARAVAN_SPEED, f = Math.max(0, Math.min(1, 1 - car.t / trip)), k = car.ph === 'aller' ? f : 1 - f;
-      const ax = (b.x + 1) * TILE, ay = (b.y + 2) * TILE, bx = (c.x + 1.5) * TILE, by = (c.y + 3) * TILE;
-      const x = ax + (bx - ax) * k, y = ay + (by - ay) * k;
+      if (!isFinite(trip)) continue;
+      const [px, py] = this.sim.routeAt(b, k), [qx] = this.sim.routeAt(b, Math.min(1, k + 0.01));
+      const x = px * TILE, y = py * TILE + TILE * 0.6, right = car.ph === 'aller' ? qx >= px : qx < px;
       if (x < v.x - 40 || x > v.right + 40 || y < v.y - 40 || y > v.bottom + 40) continue;
       used.add(b.id);
       const key = this.tex(`car:${fr}`, () => caravanSprite(fr));
       let img = this.carImgs.get(b.id); if (!img) { img = this.add.image(0, 0, key).setOrigin(0.5, 1); this.carImgs.set(b.id, img); }
-      img.setTexture(key).setVisible(true).setPosition(x, y).setFlipX((car.ph === 'aller') !== (bx > ax)); this.dep(img, 10 + y / 10000);
+      img.setTexture(key).setVisible(true).setPosition(x, y).setFlipX(!right); this.dep(img, 10 + y / 10000);
     }
     for (const [id, img] of this.carImgs) if (!used.has(id)) img.setVisible(false);
   }
