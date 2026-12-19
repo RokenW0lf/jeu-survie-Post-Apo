@@ -114,6 +114,12 @@ export class Sim {
   onReveal: (() => void) | null = null;
 
   constructor(public s: GameState, public w: World) {
+    this.init();
+  }
+  /** Recharge un état (après un rattrapage calculé dans un autre fil) : mêmes réglages qu'à la création. */
+  load(s: GameState) { this.s = s; this.seen.fill(0); this.claimed.clear(); this.heroPath = []; this.init(); }
+  private init() {
+    const s = this.s, w = this.w;
     this.reindex();
     for (let k = 0; k < s.reveal.length; k += 3) this.paintSeen(s.reveal[k], s.reveal[k + 1], s.reveal[k + 2]);
     for (const b of s.buildings) if (BUILDINGS[b.type].kind === 'extractor') this.recount(b);
@@ -376,8 +382,11 @@ export class Sim {
     return this.capCache;
   }
   /** Ajoute au camp dans la limite de la place ; renvoie ce qui est entré. */
+  /** Compteurs du rattrapage : ce qui arrive au camp, et ce qui entre dans ses réserves. */
+  meter: { offered: Cost; kept: Cost } | null = null;
   store(it: ItemId, n: number) {
     const room = Math.max(0, this.cap() - (this.s.stock[it] || 0)), k = Math.min(n, room);
+    if (this.meter) { add(this.meter.offered, it, n); if (k > 0) add(this.meter.kept, it, k); }
     if (k > 0) { add(this.s.stock, it, k); add(this.s.produced, it, k); }
     let o = 0; while (k + o < n && this.overflow(it)) o++;
     return k + o;
@@ -555,7 +564,7 @@ export class Sim {
     if (d.kind === 'extractor') this.recount(b);
     if (d.build > 0) b.job = { k: 'build', w: d.build, total: d.build };
     this.s.buildings.push(b); this.byId.set(b.id, b); this.invalidateCap();
-    for (const [tx, ty] of this.tiles(type, x, y, dir)) this.grid[ty * W + tx] = b;
+    for (const [tx, ty] of this.tiles(type, x, y, dir)) { const i = ty * W + tx; this.grid[i] = b; this.gridUsed.push(i); }
     this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true;
     return b;
   }
@@ -716,8 +725,9 @@ export class Sim {
       // un grenier relié au camp reçoit comme le camp
       // falls through
       case 'hub':
+        if (this.meter) add(this.meter.offered, item, 1);
         if ((this.s.stock[item] || 0) >= this.cap()) return this.overflow(item); // réserves pleines : au savoir, sinon le sentier attend
-        add(this.s.stock, item, 1); add(this.s.produced, item, 1); this.s.hints.hub = true; return true;
+        add(this.s.stock, item, 1); add(this.s.produced, item, 1); this.s.hints.hub = true; if (this.meter) add(this.meter.kept, item, 1); return true;
       case 'path':
         if (t.item || (t.dir + 2) % 4 === from) return false; // pas d'entrée par la sortie
         t.item = item; t.t = 0; return true;
@@ -1113,11 +1123,59 @@ export class Sim {
 }
 
 /** Avance la simulation du temps passé hors ligne (12 h au plus) et renvoie ce qui est arrivé au camp. */
-export function catchUp(sim: Sim, seconds: number): { seconds: number; gained: Cost } {
-  const sec = Math.min(Math.floor(seconds), 12 * 3600), before: Cost = { ...sim.s.produced };
-  for (let i = 0; i < sec; i++) sim.tick(1);
+/**
+ * Production pendant l'absence (12 h au plus).
+ * Petite usine : seconde par seconde, exactement. Grande usine (le calcul exact prendrait trop longtemps) : les
+ * premières minutes exactement, le temps que tout se mette en régime, puis le reste au rythme mesuré pendant ces
+ * minutes (par pas d'une minute : réserves pleines, surplus vers la découverte, nourriture, population).
+ * `budgetMs` : temps de calcul accordé ; `onProgress` reçoit l'avancement (0 à 1).
+ */
+export function catchUp(sim: Sim, seconds: number, budgetMs = 1500, onProgress?: (f: number) => void): { seconds: number; gained: Cost; exact: number } {
+  const sec = Math.min(Math.floor(seconds), 12 * 3600), before: Cost = { ...sim.s.produced }, s = sim.s;
+  const t0 = performance.now(); let i = 0, lastP = 0;
+  const prog = (f: number) => { if (onProgress && f - lastP > 0.01) { lastP = f; onProgress(f); } };
+  // combien coûte une seconde de simulation ? (sur les 30 premières)
+  for (; i < Math.min(sec, 30); i++) sim.tick(1);
+  const per = (performance.now() - t0) / Math.max(1, i);
+  let exactN = sec;
+  if (per * sec > budgetMs) exactN = Math.min(sec, Math.max(600, Math.floor(budgetMs / Math.max(per, 1e-3))));
+  const win = Math.min(300, Math.floor(exactN / 2)), winStart = exactN - win;
+  let snap: { stock: Cost; made: Cost; used: Cost; pop: number } | null = null;
+  for (; i < exactN; i++) {
+    if (i === winStart) { sim.meter = { offered: {}, kept: {} }; snap = { stock: { ...s.stock }, made: { ...s.made }, used: { ...s.used }, pop: s.pop.n }; }
+    sim.tick(1); if (i % 50 === 0) prog(i / sec);
+  }
+  const m = sim.meter; sim.meter = null;
+  if (exactN < sec && m && snap && win > 0) {
+    // rythmes mesurés en régime (par seconde)
+    const keys = new Set<ItemId>([...Object.keys(m.offered), ...Object.keys(snap.stock), ...Object.keys(s.stock)] as ItemId[]);
+    const offer: Cost = {}, take: Cost = {}, made: Cost = {}, used: Cost = {};
+    for (const k of keys) {
+      offer[k] = (m.offered[k] || 0) / win;
+      const delta = (s.stock[k] || 0) - (snap.stock[k] || 0);
+      take[k] = Math.max(0, ((m.kept[k] || 0) - delta) / win); // ce qui est sorti des réserves (repas, sorties du camp…)
+    }
+    for (const k of Object.keys(s.made) as ItemId[]) made[k] = ((s.made[k] || 0) - (snap.made[k] || 0)) / win;
+    for (const k of Object.keys(s.used) as ItemId[]) used[k] = ((s.used[k] || 0) - (snap.used[k] || 0)) / win;
+    const popRate = (s.pop.n - snap.pop) / win, room = sim.housing();
+    for (let t = exactN; t < sec; t += 60) {
+      const dt = Math.min(60, sec - t);
+      for (const k of keys) {
+        if (take[k]) s.stock[k] = Math.max(0, (s.stock[k] || 0) - take[k]! * dt);
+        if (offer[k]) sim.store(k, offer[k]! * dt);
+      }
+      for (const k in made) add(s.made, k as ItemId, made[k as ItemId]! * dt);
+      for (const k in used) add(s.used, k as ItemId, used[k as ItemId]! * dt);
+      if (popRate) s.pop.n = Math.max(1, Math.min(room, s.pop.n + popRate * dt));
+      prog(t / sec);
+    }
+    s.pop.n = Math.round(s.pop.n);
+    for (const k of keys) if (s.stock[k]) s.stock[k] = Math.floor(s.stock[k]!);
+    sim.tick(1); // une découverte payée pendant l'absence se termine
+  }
+  onProgress?.(1);
   const gained: Cost = {};
   for (const k of Object.keys(sim.s.produced) as ItemId[]) { const d = (sim.s.produced[k] || 0) - (before[k] || 0); if (d > 0) gained[k] = d; }
-  return { seconds: sec, gained };
+  return { seconds: sec, gained, exact: exactN };
 }
 export const itemName = (k: ItemId) => ITEMS[k].name;

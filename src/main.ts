@@ -6,7 +6,8 @@ import { GameScene } from './game/GameScene';
 import { clearGroundCache, preloadGround, setGroundSig } from './game/groundCache';
 import { exportSave, importSave, load, save, wipe } from './game/save';
 import { sfx } from './game/sfx';
-import { applyWorldChanges, Building, catchUp, GameState, newState, Sim } from './game/sim';
+import { applyWorldChanges, Building, GameState, newState, Sim } from './game/sim';
+import { catchUpAsync, Report } from './game/offline';
 import { BiomeId, generate, setWorldSize, WORLD_SIZES, WorldSize } from './game/world';
 import { Ui } from './ui/ui';
 
@@ -49,15 +50,26 @@ const T1 = performance.now();
 
 // production pendant l'absence (rattrapée avant d'afficher le jeu)
 const away = fresh ? 0 : (Date.now() - state.lastSeen) / 1000;
-const report = away > 30 ? catchUp(sim, away) : null;
+/** Avancement du rattrapage sur l'écran de chargement (le calcul tourne dans un autre fil : la page reste vivante). */
+function loadingText(t: string) {
+  let el = document.getElementById('lprog');
+  if (!el) { el = document.createElement('div'); el.id = 'lprog'; el.style.cssText = 'margin-top:10px;font-size:12px;letter-spacing:0;opacity:.8'; document.getElementById('lbar')?.after(el); }
+  el.textContent = t;
+}
+let report: Report | null = null;
+if (away > 30) {
+  const r = await catchUpAsync(sim, away, f => loadingText(`Ton usine a tourné pendant ton absence… ${Math.round(f * 100)} %`));
+  if (r.state) { applyWorldChanges(r.state, world); sim.load(r.state); state = r.state; }
+  report = r.report;
+}
 const T2 = performance.now();
 
-let resetting = false;
+let resetting = false, catching = false;
 const scene = new GameScene();
 let ui: Ui;
 function onReady() {
   ui = new Ui(sim, scene, cmd => {
-    if (cmd === 'export') { navigator.clipboard?.writeText(exportSave(state!)).then(() => ui.toast('Sauvegarde copiée dans le presse-papiers.'), () => prompt('Copie ce texte :', exportSave(state!))); }
+    if (cmd === 'export') { navigator.clipboard?.writeText(exportSave(sim.s)).then(() => ui.toast('Sauvegarde copiée dans le presse-papiers.'), () => prompt('Copie ce texte :', exportSave(sim.s))); }
     if (cmd === 'import') { const t = prompt('Colle ta sauvegarde :'); const s = t && importSave(t); if (s) { resetting = true; localStorage.setItem('ages-save', JSON.stringify(s)); location.reload(); } else if (t) ui.toast('Sauvegarde illisible.'); }
     if (cmd === 'reset') { resetting = true; wipe(); clearGroundCache().finally(() => location.reload()); }
     // mode développeur : la partie d'avant est mise de côté (une seule fois), puis on recharge pour tout remettre à plat
@@ -112,13 +124,21 @@ preloadGround(state.seed, around).finally(() => {
   });
 });
 // sauvegarde régulière, et en quittant
-setInterval(() => { if (!resetting) save(sim.s); }, 10000);
-addEventListener('pagehide', () => { if (!resetting) save(sim.s); });
+setInterval(() => { if (!resetting && !catching) save(sim.s); }, 10000);
+addEventListener('pagehide', () => { if (!resetting && !catching) save(sim.s); });
 addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (!resetting) save(sim.s); return; }
+  if (document.hidden) { if (!resetting && !catching) save(sim.s); return; }
   // retour sur l'onglet : rattraper le temps passé
   const gone = (Date.now() - sim.s.lastSeen) / 1000;
-  if (gone > 30) { const r = catchUp(sim, gone); sim.s.lastSeen = Date.now(); scene.syncBuildings(); ui?.offlineReport(r.seconds, r.gained); }
+  if (gone > 30 && !catching) {
+    // le jeu attend pendant le calcul (fait dans un autre fil), avec l'avancement à l'écran
+    catching = true; scene.scene.pause(); ui?.progress('Rattrapage de l\'usine…');
+    catchUpAsync(sim, gone, f => ui?.progress(`Rattrapage de l'usine… ${Math.round(f * 100)} %`)).then(r => {
+      if (r.state) { applyWorldChanges(r.state, world); sim.load(r.state); state = r.state; }
+      sim.s.lastSeen = Date.now(); catching = false; scene.scene.resume(); scene.syncBuildings(); scene.refreshWorld();
+      ui?.progress(null); ui?.offlineReport(r.report.seconds, r.report.gained);
+    });
+  }
 });
 console.log(`Forge des Âges ${__APP_VERSION__}`);
 (window as unknown as Record<string, unknown>).__g = { sim, scene, BUILDINGS, art }; // pour les tests automatiques

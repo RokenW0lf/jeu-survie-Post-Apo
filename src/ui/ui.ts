@@ -468,6 +468,13 @@ export class Ui {
   }
 
   // -------------------------------------------------------------------------------------- messages
+  /** Message qui reste affiché et se met à jour (avancement d'un calcul) ; null pour l'enlever. */
+  private progEl?: HTMLDivElement;
+  progress(msg: string | null) {
+    if (msg === null) { this.progEl?.remove(); this.progEl = undefined; return; }
+    if (!this.progEl) { this.progEl = document.createElement('div'); this.progEl.className = 'toast'; $('toasts').appendChild(this.progEl); }
+    this.progEl.textContent = msg;
+  }
   toast(msg: string, ms = 3000) {
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; $('toasts').appendChild(t);
     setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, ms);

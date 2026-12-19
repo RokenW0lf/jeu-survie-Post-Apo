@@ -31,7 +31,7 @@ export interface SceneHost {
   restored(id: PlaceId): void;
   tech(id: TechId): void;
 }
-type BImg = { img: Phaser.GameObjects.Image; key: string; f?: number; filt?: Phaser.GameObjects.Image; arrow?: Phaser.GameObjects.Image; scaf?: Phaser.GameObjects.Image; badge?: Phaser.GameObjects.Image; had?: boolean };
+type BImg = { img: Phaser.GameObjects.Image; key: string; on?: boolean; f?: number; filt?: Phaser.GameObjects.Image; arrow?: Phaser.GameObjects.Image; scaf?: Phaser.GameObjects.Image; badge?: Phaser.GameObjects.Image; had?: boolean };
 type Walker = { img: Phaser.GameObjects.Image; x: number; y: number; tx: number; ty: number; wait: number; kind: Folk; v: number };
 
 export class GameScene extends Phaser.Scene {
@@ -138,12 +138,12 @@ export class GameScene extends Phaser.Scene {
   private near(x: number, y: number) { const v = this.cameras.main.worldView; return x * TILE > v.x - 64 && x * TILE < v.right + 64 && y * TILE > v.y - 64 && y * TILE < v.bottom + 64; }
 
   // ------------------------------------------------------------------------------------------ sol
-  private worker?: Worker;
+  /** Fils de peinture du sol : autant que l'appareil a de cœurs libres (1 à 3) ; aucun = peinture sur place. */
+  private workers: { w: Worker; busy: boolean }[] = [];
   /** Morceaux de sol affichés (clé cy·1000+cx), avec la « génération » du dessin (elle change quand des gisements apparaissent). */
   private chunks = new Map<number, { img: Phaser.GameObjects.Image; key: string; gen: number }>();
   private chunkWait = new Set<number>();   // en cours de lecture dans le cache ou de peinture
   private paintQ: number[] = [];
-  private workerBusy = false;
   private groundGen = 0;
   private lastGround = 0;
   /**
@@ -154,18 +154,20 @@ export class GameScene extends Phaser.Scene {
    * Les morceaux loin de la caméra sont oubliés (la mémoire du téléphone ne suffirait pas pour toute la carte).
    */
   private setupGround() {
-    try {
-      const w = this.world;
-      this.worker = new Worker(new URL('./groundWorker.ts', import.meta.url), { type: 'module' });
-      this.worker.postMessage({ size: W, world: { seed: w.seed, ground: w.ground, node: w.node, rich: w.rich, camp: w.camp, places: w.places, hidden: w.hidden } });
-      this.worker.onmessage = (e: MessageEvent) => {
+    const cores = navigator.hardwareConcurrency || 2, n = Math.max(1, Math.min(3, cores - 2));
+    const w = this.world, world = { seed: w.seed, ground: w.ground, node: w.node, rich: w.rich, camp: w.camp, places: w.places, hidden: w.hidden };
+    for (let k = 0; k < n; k++) try {
+      const wk = new Worker(new URL('./groundWorker.ts', import.meta.url), { type: 'module' }), slot = { w: wk, busy: false };
+      wk.postMessage({ size: W, world });
+      wk.onmessage = (e: MessageEvent) => {
         const { cx, cy, size, buf, gen } = e.data, im = new ImageData(new Uint8ClampedArray(buf), size, size);
-        this.workerBusy = false; this.chunkWait.delete(cy * 1000 + cx);
+        slot.busy = false; this.chunkWait.delete(cy * 1000 + cx);
         if (gen === this.groundGen) { this.addChunk(cx, cy, im, true); putChunk(this.world.seed, cx, cy, im); }
         this.nextChunk();
       };
-      this.worker.onerror = () => { this.worker?.terminate(); this.worker = undefined; this.workerBusy = false; }; // repli : peinture image par image
-    } catch { this.worker = undefined; }
+      wk.onerror = () => { wk.terminate(); this.workers = this.workers.filter(o => o !== slot); }; // repli : peinture image par image
+      this.workers.push(slot);
+    } catch { break; }
   }
   /** Morceaux voulus autour de la caméra (vue + marge), seulement s'ils ont une case découverte. */
   private chunkSeen(cx: number, cy: number) {
@@ -214,7 +216,7 @@ export class GameScene extends Phaser.Scene {
   /** Des gisements cachés viennent d'apparaître : le sol est repeint (l'ancien reste affiché en attendant). */
   refreshGround() {
     this.groundGen++; setGroundSig(this.world.hidden.join(','));
-    this.worker?.postMessage({ hidden: this.world.hidden });
+    for (const o of this.workers) o.w.postMessage({ hidden: this.world.hidden });
     for (const k of [...this.chunkWait]) this.chunkWait.delete(k);
     this.paintQ = []; this.streamGround(false); this.lastGround = 0;
   }
@@ -223,9 +225,11 @@ export class GameScene extends Phaser.Scene {
     return paintGround((x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 7 : w.ground[y * W + x], cx * CH, cy * CH, CH, w.seed, (x, y) => nodeAt(w, x, y), (x, y) => richAt(w, x, y));
   }
   private nextChunk() {
-    if (!this.worker || this.workerBusy) return;
-    const k = this.paintQ.pop(); if (k === undefined) return;
-    this.workerBusy = true; this.worker.postMessage({ chunk: [k % 1000, Math.floor(k / 1000), CH], gen: this.groundGen });
+    for (const o of this.workers) {
+      if (o.busy) continue;
+      const k = this.paintQ.pop(); if (k === undefined) return;
+      o.busy = true; o.w.postMessage({ chunk: [k % 1000, Math.floor(k / 1000), CH], gen: this.groundGen });
+    }
   }
   private addChunk(cx: number, cy: number, im: ImageData | CanvasImageSource, fade: boolean) {
     const k = cy * 1000 + cx, old = this.chunks.get(k);
@@ -255,6 +259,8 @@ export class GameScene extends Phaser.Scene {
       }
     }
   }
+  /** Après un rattrapage : arbres abattus, brouillard, éboulis à jour. */
+  refreshWorld() { this.streamTrees(true); this.fogDirty = true; this.syncGates(); this.cullView = ''; }
   private lastRegion: BiomeId | null | undefined = undefined;
   private flyShadow?: Phaser.GameObjects.Image;
   private nearGate() { const h = this.sim.s.hero; return this.world.cols.some(c => !this.sim.colOpen(c.id) && Math.hypot(c.x + 1.5 - h.x, c.y + 1.5 - h.y) < 12); }
@@ -299,8 +305,30 @@ export class GameScene extends Phaser.Scene {
   /** Brouillard : la carte des cases vues (1 pixel par case), agrandie 4 fois avec un flou pour des bords doux. */
   private fogSmall?: HTMLCanvasElement;
   private clouds?: HTMLCanvasElement;
+  private fogWorker?: Worker | null;
+  private fogBusy = false; private fogAgain = false;
+  /** Le brouillard est dessiné dans un autre fil quand le navigateur le permet (sinon ici, comme avant). */
   private drawFog() {
     this.fogDirty = false;
+    if (this.fogWorker === undefined) {
+      this.fogWorker = null;
+      if (typeof OffscreenCanvas !== 'undefined') try {
+        const w = new Worker(new URL('./fogWorker.ts', import.meta.url), { type: 'module' });
+        w.onmessage = (e: MessageEvent<ImageBitmap>) => {
+          this.fogBusy = false;
+          const g = this.fogCanvas.getContext('2d')!; g.clearRect(0, 0, this.fogCanvas.width, this.fogCanvas.height); g.drawImage(e.data, 0, 0); e.data.close();
+          (this.textures.get('fog') as Phaser.Textures.CanvasTexture).refresh();
+          if (this.fogAgain) { this.fogAgain = false; this.drawFog(); }
+        };
+        w.onerror = () => { w.terminate(); this.fogWorker = null; this.fogBusy = false; this.drawFog(); };
+        this.fogWorker = w;
+      } catch { this.fogWorker = null; }
+    }
+    if (this.fogWorker) {
+      if (this.fogBusy) { this.fogAgain = true; return; }
+      this.fogBusy = true; this.fogWorker.postMessage({ seen: this.sim.seen.slice(), w: W, h: H, s: FOG_SCALE });
+      return;
+    }
     if (!this.fogSmall) { this.fogSmall = document.createElement('canvas'); this.fogSmall.width = W; this.fogSmall.height = H; }
     const sg = this.fogSmall.getContext('2d')!, im = sg.createImageData(W, H), d = im.data, seen = this.sim.seen;
     for (let i = 0; i < W * H; i++) { const o = i * 4; d[o] = 20; d[o + 1] = 23; d[o + 2] = 28; d[o + 3] = seen[i] ? 0 : 255; }
@@ -435,8 +463,34 @@ export class GameScene extends Phaser.Scene {
       if (d.filter) { if (!e.filt) e.filt = this.add.image(0, 0, 'dot'); if (b.f) e.filt.setTexture(`i:${b.f}`).setVisible(true).setPosition(b.x * TILE + 8, b.y * TILE - 16).setDepth(1305); else e.filt.setVisible(false); }
     }
     this.drawSpans();
+    for (const e of this.bImgs.values()) e.on = undefined; // tout est revu au prochain tri de la vue
+    this.cullView = "";
     for (const [id, e] of this.bImgs) if (!seen.has(id)) { e.img.destroy(); e.arrow?.destroy(); e.scaf?.destroy(); e.badge?.destroy(); e.filt?.destroy(); this.bImgs.delete(id); }
   }
+  /**
+   * Seuls les bâtiments à l'écran sont affichés et animés : une grande usine coûte autant qu'une petite tant qu'on
+   * n'en voit qu'un morceau (Phaser n'a plus à trier ni dessiner des milliers d'images hors de la vue).
+   */
+  private visB: Building[] = [];
+  private cullAt = 0; private cullView = '';
+  private cull(force = false) {
+    const v = this.cameras.main.worldView, key = `${Math.round(v.x / 32)},${Math.round(v.y / 32)},${Math.round(v.width / 32)}`;
+    if (!force && key === this.cullView && this.cullView && this.time.now - this.cullAt < 500) return;
+    this.cullView = key; this.cullAt = this.time.now;
+    const x0 = v.x - 96, x1 = v.right + 96, y0 = v.y - 64, y1 = v.bottom + 160, vis: Building[] = [];
+    for (const b of this.sim.s.buildings) {
+      const e = this.bImgs.get(b.id); if (!e) continue;
+      const px = b.x * TILE, py = b.y * TILE, on = px > x0 && px < x1 && py > y0 && py < y1;
+      if (on) vis.push(b);
+      if (on === e.on) continue;
+      e.on = on; e.img.setVisible(on); e.arrow?.setVisible(on); e.filt?.setVisible(on && !!b.f);
+      if (on) { this.styleJob(b, e); const k = this.keyOf(b, e.f || 0); if (k !== e.key) { e.img.setTexture(k); e.key = k; } }
+      else { e.scaf?.setVisible(false); e.badge?.setVisible(false); }
+    }
+    this.visB = vis;
+  }
+  /** Change la profondeur seulement si elle change (sinon Phaser retrie toute la scène à chaque image). */
+  private dep(o: Phaser.GameObjects.Image, d: number) { if (o.depth !== d) o.setDepth(d); return o; }
   /** Chantier : bâtiment transparent sous un échafaudage ; marqué pour démolition : teinté de rouge. */
   private styleJob(b: Building, e: BImg) {
     const j: Job | undefined = b.job, building = j?.k === 'build' && !j.to, marked = j?.k === 'del' || this.remSel.b.has(b.id);
@@ -539,13 +593,13 @@ export class GameScene extends Phaser.Scene {
     const kind: Folk = this.sim.heroStats().horse && !this.sim.heroBoat ? 'cavalier' : 'chef';
     if (!this.hero) this.hero = this.add.image(0, 0, this.folkKey(kind, 0, 0)).setOrigin(0.5, 1);
     const step = moving ? Math.floor(this.time.now / (kind === 'cavalier' ? 110 : 160)) % 2 : 0;
-    this.hero.setTexture(this.folkKey(kind, 0, step)).setPosition(h.x * TILE, h.y * TILE).setDepth(10 + h.y * TILE / 10000 + 0.00004);
+    this.hero.setTexture(this.folkKey(kind, 0, step)).setPosition(h.x * TILE, h.y * TILE); this.dep(this.hero, 10 + Math.round(h.y * 4) / 4 * TILE / 10000 + 0.00004);
     const dx = cam.midPoint.x / TILE - h.x; if (moving && Math.abs(dx) > 0.3) this.hero.setFlipX(dx < 0);
     // dans l'eau : on ne voit que le haut du corps, et des ronds dans l'eau
     // sur l'eau profonde : un radeau (ou une pirogue) sous le chef
     if (!this.raft) { const c = document.createElement('canvas'); c.width = 22; c.height = 8; const g = c.getContext('2d')!; g.fillStyle = '#3a2416'; g.beginPath(); g.moveTo(0, 1); g.lineTo(22, 1); g.lineTo(19, 7); g.lineTo(3, 7); g.closePath(); g.fill(); g.fillStyle = '#8a6038'; g.fillRect(1, 1, 20, 2); g.fillStyle = '#b08050'; g.fillRect(2, 1, 18, 1); g.fillStyle = '#5a3a22'; g.fillRect(4, 4, 14, 1); g.fillStyle = 'rgba(200,230,240,0.85)'; g.fillRect(2, 7, 18, 1); this.textures.addCanvas('raft', c); this.raft = this.add.image(0, 0, 'raft').setOrigin(0.5, 1); }
     // dans le bateau : la coque passe devant ses jambes (il est assis dedans)
-    this.raft.setVisible(this.sim.heroBoat).setPosition(h.x * TILE, h.y * TILE + 2).setDepth(this.hero.depth + 0.000001);
+    this.dep(this.raft.setVisible(this.sim.heroBoat).setPosition(h.x * TILE, h.y * TILE + 2), this.hero.depth + 0.000001);
     this.hero.setCrop(0, 0, 22, this.sim.heroWading ? (kind === 'cavalier' ? 14 : 11) : 22).setY(h.y * TILE - (this.sim.heroBoat ? 2 : 0));
     // en vol (mode développeur) : il plane au-dessus du sol, avec son ombre en dessous
     const fly = this.sim.heroStats().fly;
@@ -553,7 +607,7 @@ export class GameScene extends Phaser.Scene {
       if (!this.textures.exists('flyshadow')) { const c = document.createElement('canvas'); c.width = 16; c.height = 6; const g = c.getContext('2d')!; g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(8, 3, 7.5, 2.6, 0, 0, 7); g.fill(); this.textures.addCanvas('flyshadow', c); }
       if (!this.flyShadow) this.flyShadow = this.add.image(0, 0, 'flyshadow');
       const bob = Math.sin(this.time.now / 260) * 2;
-      this.hero.setY(h.y * TILE - 16 + bob).setDepth(9000); // au-dessus de tout
+      this.hero.setY(h.y * TILE - 16 + bob); this.dep(this.hero, 9000); // au-dessus de tout
       this.flyShadow.setVisible(true).setPosition(h.x * TILE, h.y * TILE - 1).setScale(1 - bob * 0.05).setDepth(10 + h.y * TILE / 10000);
       this.hero.setRotation(moving ? (this.hero.flipX ? -0.12 : 0.12) : 0);
     } else if (this.flyShadow) { this.flyShadow.setVisible(false); this.hero.setRotation(0); }
@@ -597,7 +651,7 @@ export class GameScene extends Phaser.Scene {
   private prevMade = new Map<ItemId, number>();
   private lastSlow = 0;
   update(_t: number, dtMs: number) {
-    if (!this.worker && this.paintQ.length) { const k = this.paintQ.pop()!, cx = k % 1000, cy = Math.floor(k / 1000); this.chunkWait.delete(k); const im = this.paintLocal(cx, cy); this.addChunk(cx, cy, im, true); putChunk(this.world.seed, cx, cy, im); }
+    if (!this.workers.length && this.paintQ.length) { const k = this.paintQ.pop()!, cx = k % 1000, cy = Math.floor(k / 1000); this.chunkWait.delete(k); const im = this.paintLocal(cx, cy); this.addChunk(cx, cy, im, true); putChunk(this.world.seed, cx, cy, im); }
     this.streamGround();
     const dt = Math.min(0.25, dtMs / 1000), s = this.sim.s, sim = this.sim;
     const campBefore = s.produced;
@@ -612,8 +666,9 @@ export class GameScene extends Phaser.Scene {
     }
     // bâtiments : rebond quand ils produisent, deux images en alternance quand ils travaillent
     const wf = Math.floor(this.time.now / 240) % 2, v = this.cameras.main.worldView, slow = this.time.now - this.lastSlow > 120;
-    for (const b of s.buildings) {
-      const e = this.bImgs.get(b.id); if (!e) continue;
+    this.cull(this.visB.length === 0);
+    for (const b of this.visB) {
+      const e = this.bImgs.get(b.id); if (!e || !e.on) continue;
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
@@ -624,7 +679,7 @@ export class GameScene extends Phaser.Scene {
     const pf = Math.floor(this.time.now / 260 * sim.mult('path')) % 4;
     if (pf !== this.pathFrame) {
       this.pathFrame = pf;
-      for (const b of s.buildings) if (this.isPath(b)) { const e = this.bImgs.get(b.id); if (e) { const k = this.keyOf(b, 0); e.img.setTexture(k); e.key = k; } }
+      for (const b of this.visB) if (this.isPath(b)) { const e = this.bImgs.get(b.id); if (e) { const k = this.keyOf(b, 0); if (k !== e.key) { e.img.setTexture(k); e.key = k; } } }
     }
     this.drawItems();
     this.drawPeople(dt);
@@ -642,7 +697,7 @@ export class GameScene extends Phaser.Scene {
   }
   private drawItems() {
     let n = 0;
-    for (const b of this.sim.s.buildings) {
+    for (const b of this.visB) {
       if (!b.item) continue;
       let img = this.itemPool[n];
       if (!img) { img = this.add.image(0, 0, `i:${b.item}`).setDepth(6); this.itemPool.push(img); }
@@ -657,24 +712,26 @@ export class GameScene extends Phaser.Scene {
         px = cxp + ax * Math.cos(a) + bx * Math.sin(a); py = cyp + ay * Math.cos(a) + by * Math.sin(a);
       }
       if (hub) { px = b.x * TILE + 8 + (px - b.x * TILE - 8) * 0.6; py = b.y * TILE + 8 + (py - b.y * TILE - 8) * 0.6; }
-      img.setTexture(`i:${b.item}`).setVisible(true).setPosition(px, py).setDepth(hub ? 10 + (b.y + 1) * TILE / 10000 + 0.00003 : 6);
+      if (img.texture.key !== `i:${b.item}`) img.setTexture(`i:${b.item}`);
+      this.dep(img.setVisible(true).setPosition(px, py), hub ? 10 + (b.y + 1) * TILE / 10000 + 0.00003 : 6);
       n++;
     }
     // croisements (un objet par axe) et passerelles (le premier objet qui attend)
     const put = (it: ItemId, x: number, y: number, depth: number) => {
       let img = this.itemPool[n]; if (!img) { img = this.add.image(0, 0, `i:${it}`); this.itemPool.push(img); }
-      img.setTexture(`i:${it}`).setVisible(true).setPosition(x, y).setDepth(depth); n++;
+      if (img.texture.key !== `i:${it}`) img.setTexture(`i:${it}`);
+      this.dep(img.setVisible(true).setPosition(x, y), depth); n++;
     };
-    for (const b of this.sim.s.buildings) {
+    for (const b of this.visB) {
       for (const sl of [b.ja, b.jb]) if (sl) put(sl.i, b.x * TILE + 8 + DX[sl.d] * (sl.t - 0.5) * TILE, b.y * TILE + 8 + DY[sl.d] * (sl.t - 0.5) * TILE - (sl.d % 2 ? 3 : 0), 10 + (b.y + 1) * TILE / 10000 + 0.00003);
       if (b.q?.length) put(b.q[0], b.x * TILE + 8, b.y * TILE - 2, 10 + (b.y + 1) * TILE / 10000 + 0.00003);
     }
-    for (let i = n; i < this.itemPool.length; i++) this.itemPool[i].setVisible(false);
+    for (let i = n; i < this.itemPool.length; i++) { if (!this.itemPool[i].visible) break; this.itemPool[i].setVisible(false); }
   }
   /** Pastilles au-dessus des bâtiments à l'arrêt (sortie pleine, il manque quelque chose) ou marqués. */
   private drawStatus() {
-    for (const b of this.sim.s.buildings) {
-      const e = this.bImgs.get(b.id); if (!e) continue;
+    for (const b of this.visB) {
+      const e = this.bImgs.get(b.id); if (!e || !e.on) continue;
       let k: string | null = null;
       if (b.job?.k === 'del') k = 'del';
       else if (!b.job && b.why && (b.stall || 0) > 2.5) k = b.why;
@@ -689,7 +746,7 @@ export class GameScene extends Phaser.Scene {
   private drawJobs() {
     const g = this.jobG; g.clear();
     const bar = (x: number, y: number, f: number, col: number) => { g.fillStyle(0x14110d, 0.85).fillRect(x - 8, y, 16, 3); g.fillStyle(col, 1).fillRect(x - 7, y + 1, Math.max(1, 14 * f), 1); };
-    for (const b of this.sim.s.buildings) if (b.job) {
+    for (const b of this.visB) if (b.job) {
       const n = footprint(b.type, b.dir).w, f = 1 - b.job.w / b.job.total;
       bar(b.x * TILE + n * 8, this.isPath(b) ? b.y * TILE + 2 : b.y * TILE - 12, f, b.job.k === 'del' ? 0xf06c5c : 0xf2b84b);
     }

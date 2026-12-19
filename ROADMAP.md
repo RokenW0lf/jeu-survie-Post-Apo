@@ -143,6 +143,14 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] mode développeur au maximum : chef qui vole (passe montagnes, eau, éboulis, hors territoire, 7 × plus vite, voit à 36 cases), tout le monde est territoire, bâtisseurs partout et plus rapides, toutes les régions ouvertes, +200 places de logement
   - [x] sols des régions moins plats (terre rouge, dunes, neige, basalte, touffes d'herbe selon le sol) ; `?taille=moyen` dans l'adresse saute la question (tests)
 
+- [x] Plusieurs fils de calcul (1.7) :
+  - [x] rattrapage hors ligne dans un fil à part (`simWorker.ts`, `offline.ts`) avec barre d'avancement ; repli sur le fil principal si le navigateur ne sait pas
+  - [x] rattrapage hybride : seconde par seconde pour une petite usine ; pour une grande, les premières minutes exactement puis le rythme mesuré (arrivées au camp, sorties des réserves, population), par pas d'une minute, réserves pleines et surplus vers la découverte respectés (6 h d'une usine de 4 000 bâtiments : ~2 s au lieu de ~20 s)
+  - [x] brouillard dessiné dans un fil (`fogWorker.ts`, OffscreenCanvas), repli sur place
+  - [x] peinture du sol par 1 à 3 fils selon les cœurs de l'appareil
+  - [x] affichage : seuls les bâtiments à l'écran sont dessinés et animés ; profondeur changée seulement si elle change (plus de tri de toute la scène à chaque image) — mise à jour de la scène 4 ms → 2 ms avec 8 000 bâtiments
+  - [ ] la simulation elle-même reste sur le fil principal : mesurée à ~1,5 ms par image pour 8 000 bâtiments, la passer dans un fil coûterait plus en échanges qu'elle ne rapporte ; à revoir avec le monde infini
+
 ## À faire prochainement
 - [ ] Savoir : le zoom (molette et deux doigts) doit se faire autour du centre de l'écran (ou du point entre les doigts / sous la souris), pas autour du coin de l'arbre
 - [ ] Optimiser avant les âges avancés : simulation dans un worker, objets d'un même sentier regroupés, rattrapage hors ligne surveillé (il s'allonge à chaque mécanique)
