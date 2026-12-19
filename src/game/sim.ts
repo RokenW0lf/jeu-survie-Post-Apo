@@ -5,7 +5,7 @@
  */
 import {
   BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
-  RESERVE_CAP, rankWhen, TECH, TechId, VEIN_AGE, digK,
+  RESERVE_CAP, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP,
 } from './data';
 import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, INFINITE, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World, WorldKind } from './world';
 const AW = 256; // fenêtre de recherche du chemin du chef
@@ -34,7 +34,8 @@ export interface Building {
   h?: number;                         // fourneau : chaleur (0 froid à 1 brûlant)
   /** Comptoir : la caravane (en route vers le camp, au camp, ou de retour), sa charge et le temps qui reste. */
   car?: { ph: 'aller' | 'camp' | 'retour'; t: number; load: Cost; wait?: number; to?: number }; // comptoir : caravane ; gare : train (to = gare d'arrivée)
-  st?: 'charge' | 'decharge';          // gare de marchandises : chargement (par défaut) ou déchargement
+  st?: 'charge' | 'decharge';
+  loco?: ItemId; wag?: number;         // gare de chargement : locomotive attelée et nombre de wagons          // gare de marchandises : chargement (par défaut) ou déchargement
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
 }
 /** Objet de passage dans un croisement. */
@@ -51,6 +52,7 @@ export interface GameState {
   project: number; stage: number; delivered: Cost;
   hints: Record<string, boolean>;
   felled: number[];                          // arbres abattus (index de tuile)
+  dug?: number[];                            // terrassement : paires [index de tuile, nouveau sol] (percées, remblais)
   cut: { i: number; w: number }[];           // arbres marqués pour être abattus
   tech: TechId[];
   research: TechId | null;                   // découverte choisie : elle reçoit le surplus que le camp ne peut plus garder
@@ -69,16 +71,19 @@ export interface GameState {
   cols?: BiomeId[];                          // cols dégagés (régions ouvertes)
   legacyIron?: boolean;                      // partie d'avant la 1.6 : le fer de la vallée reste sous ses mines
 }
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 /** Comptoir : place, charge d'une caravane, vitesse (cases par seconde). */
 export const DEPOT_CAP = 80, CARAVAN_LOAD = 40, CARAVAN_SPEED = 2.5;
 /** Gare de marchandises : place sur le quai, charge d'un train, vitesse (cases par seconde). */
-export const STATION_CAP = 160, TRAIN_LOAD = 80, TRAIN_SPEED = 6;
+export const STATION_CAP = 160;
+/** Sols créés par le terrassement : galerie creusée dans la montagne, remblai de pierre sur l'eau. */
+export const G_GALERIE = 15, G_REMBLAI = 16;
 export const BUILDER_SPEED = 2.6; // cases par seconde
 export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
 export function applyWorldChanges(s: GameState, w: World) {
   for (const i of s.felled) w.node.set(i, 0);
+  const dug = s.dug || []; for (let k = 0; k + 1 < dug.length; k += 2) w.ground.set(dug[k], dug[k + 1]); // percées et remblais
   if (s.dev) { s.cols = [...BIOME_ORDER]; w.hidden = []; } // mode développeur : tout ouvert (aussi ce qui arrive après coup)
   // partie d'avant la 1.6 : les veines de fer de la vallée restent autour des mines déjà posées (on ne perd jamais rien)
   if (s.legacyIron) {
@@ -627,10 +632,10 @@ export class Sim {
       if (!this.isSeen(tx, ty)) return 'Zone inconnue : emmène ton chef la découvrir';
       if (!this.inTerritory(tx, ty) && !this.inHeroSight(tx, ty)) return 'Hors du territoire : agrandis le camp, ou emmène ton chef (on construit là où il voit)';
       const ter = BUILDINGS[type].terrain, g0 = groundAt(this.w, tx, ty);
-      if (ter === 'water') { if (!isWater(g0)) return 'Un viaduc se pose sur l\'eau (sur la terre, pose une voie ferrée)'; }
-      else if (ter === 'mountain') { if (!isMountain(g0)) return 'Un tunnel se pose dans la montagne (ailleurs, pose une voie ferrée)'; }
-      else if (isWater(g0)) return BUILDINGS[type].kind === 'rail' ? 'Dans l\'eau : pose un viaduc' : 'Dans l\'eau';
-      else if (isMountain(g0)) return BUILDINGS[type].kind === 'rail' ? (this.has('tunnels') ? 'Montagne : pose un tunnel' : 'Montagne : il faudra des tunnels (savoir « Les tunnels »)') : 'Montagne : infranchissable à cet âge';
+      if (ter === 'water') { if (!isWater(g0)) return 'Le remblai se pose sur l\'eau'; }
+      else if (ter === 'mountain') { if (!isMountain(g0)) return 'La percée se creuse dans la montagne'; }
+      else if (isWater(g0)) return this.has('rails') ? 'Dans l\'eau : pose d\'abord un Remblai (Transport → Terrassement)' : 'Dans l\'eau';
+      else if (isMountain(g0)) return this.has('tunnels') ? 'Montagne : creuse d\'abord une Percée (Transport → Terrassement)' : 'Montagne : infranchissable à cet âge';
       if (this.gateAt(tx, ty)) return 'Un éboulis bouche le col : touche-le pour le dégager';
       { const o = this.at(tx, ty); if (o && o !== ignore) return 'Case occupée'; }
       if (nodeAt(this.w, tx, ty) === 'arbre' && !BUILDINGS[type].terrain) return 'Un arbre gêne : abats-le avec Démolir';
@@ -684,6 +689,7 @@ export class Sim {
     for (const it of b.q || []) add(out, it, 1);
     for (const [k, v] of entries(b.buf)) if (v > 0) add(out, k, v);
     if (b.car) for (const [k, v] of entries(b.car.load)) if (v > 0) add(out, k, v); // la charge de la caravane ou du train
+    if (b.loco) add(out, b.loco, 1); if (b.wag) add(out, 'wagon', b.wag); // la locomotive et les wagons de la gare
     return out;
   }
   private removeNow(b: Building) {
@@ -691,6 +697,17 @@ export class Sim {
     this.s.buildings = this.s.buildings.filter(x => x !== b); this.byId.delete(b.id);
     for (const [tx, ty] of this.tiles(b.type, b.x, b.y, b.dir)) this.gset(ty * W + tx, undefined);
     this.claimed.delete(b.id); this.jobsDirty = true; this.invalidateCap();
+  }
+  /** Terrassement achevé : la case change de sol pour toujours (galerie ou remblai) et le chantier disparaît. */
+  onTerra: ((x: number, y: number) => void) | null = null;
+  private terraform(b: Building) {
+    const g = BUILDINGS[b.type].terrain === 'water' ? G_REMBLAI : G_GALERIE;
+    this.s.buildings = this.s.buildings.filter(x => x !== b); this.byId.delete(b.id); this.claimed.delete(b.id);
+    for (const [tx, ty] of this.tiles(b.type, b.x, b.y, b.dir)) {
+      const i = ty * W + tx; this.gset(i, undefined); this.w.ground.set(i, g); (this.s.dug ||= []).push(i, g);
+      this.onTerra?.(tx, ty);
+    }
+    this.jobsDirty = true; this.invalidateCap(); this.routeVer++;
   }
   canRemove(b: Building) { const k = BUILDINGS[b.type].kind; return b.type !== 'camp' && k !== 'site' && k !== 'ruin'; }
   /** Le camp (seul) a un niveau ; les autres bâtiments restent au niveau 1 depuis la 0.7. */
@@ -792,6 +809,7 @@ export class Sim {
     const k = b.job!.k;
     if (k === 'del') { this.removeNow(b); this.onBuilt?.(b, k); return; }
     if (k === 'up') { b.level = (b.level || 1) + 1; delete b.job; this.jobsDirty = true; this.invalidateCap(); this.onBuilt?.(b, k); return; }
+    if (BUILDINGS[b.type].kind === 'terra') { this.terraform(b); this.onBuilt?.(b, k); return; }
     const to = b.job!.to;
     if (to) { for (const [kk, v] of entries(BUILDINGS[b.type].cost)) add(this.s.stock, kk, v); b.type = to; this.reindex(); } // l'ancienne machine est rendue
     delete b.job; this.jobsDirty = true; this.invalidateCap();
@@ -1127,7 +1145,7 @@ export class Sim {
     if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
     if (this.gateAt(x, y)) return 0;
     const g = this.w.ground.get(y * W + x), on = this.at(x, y), k = on ? BUILDINGS[on.type].kind : '';
-    if (k === 'bridge' || (k === 'rail' && this.passage(x, y))) return 0.8; // pont, viaduc, tunnel
+    if (k === 'bridge') return 0.8;
     if (isMountain(g) || g === 4) return 0;
     if (k === 'path') return 0.6; // sur un sentier, la caravane roule mieux
     return g === 3 ? 2 : 1;
@@ -1196,6 +1214,32 @@ export class Sim {
     const r = { key, ver: this.routeVer, ok: true, len: Math.max(2, len), pts, cum, to: dest.id };
     this.trains.set(b.id, r); return r;
   }
+  /** Vitesse (cases/s) et charge du train d'une gare : selon la locomotive attelée et ses wagons. */
+  trainSpeed(b: Building) { return (b.loco && LOCOS[b.loco]?.speed) || 5; }
+  trainCap(b: Building) { return b.loco ? Math.min(b.wag || 0, LOCOS[b.loco]?.wagons || 0) * WAGON_CAP : 0; }
+  /** Atteler une locomotive (prise dans les réserves ; l'ancienne y retourne). */
+  attachLoco(b: Building, item: ItemId) {
+    if (!LOCOS[item] || (this.s.stock[item] || 0) < 1 || b.loco === item) return false;
+    this.s.stock[item]! -= 1; if (b.loco) add(this.s.stock, b.loco, 1);
+    b.loco = item; const max = LOCOS[item]!.wagons;
+    if ((b.wag || 0) > max) { add(this.s.stock, 'wagon', b.wag! - max); b.wag = max; } // les wagons en trop retournent au camp
+    return true;
+  }
+  /** Ajouter (+1) ou rendre (−1) un wagon. */
+  addWagon(b: Building, d: number) {
+    const max = b.loco ? LOCOS[b.loco]!.wagons : 0, n = b.wag || 0;
+    if (d > 0) { if (n >= max || (this.s.stock.wagon || 0) < 1) return false; this.s.stock.wagon! -= 1; b.wag = n + 1; return true; }
+    if (n <= 0) return false; add(this.s.stock, 'wagon', 1); b.wag = n - 1; return true;
+  }
+  /** Point de la piste à la distance `dist` (en cases) depuis le départ, avec le cap de la voie à cet endroit. */
+  routePoint(b: Building, dist: number): [number, number, number] {
+    const r = this.trainRoute(b); if (r.pts.length < 4) return [b.x + 1, b.y + 1, 0];
+    const t = Math.max(0, Math.min(dist, r.cum[r.cum.length - 1]));
+    let i = 1; while (i < r.cum.length - 1 && r.cum[i] < t) i++;
+    const a = r.cum[i - 1], z = r.cum[i], f = z > a ? (t - a) / (z - a) : 0;
+    const x0 = r.pts[2 * i - 2], y0 = r.pts[2 * i - 1], x1 = r.pts[2 * i], y1 = r.pts[2 * i + 1];
+    return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, Math.atan2(y1 - y0, x1 - x0)];
+  }
   /** Position (en cases) et cap du train d'une gare (k = 0 au départ, 1 à l'arrivée). */
   trainAt(b: Building, k: number): [number, number, number] {
     const r = this.trainRoute(b); if (r.pts.length < 4) return [b.x + 1, b.y + 1, 0];
@@ -1213,7 +1257,7 @@ export class Sim {
     if (c.ph === 'aller') { c.ph = 'camp'; c.t = 0; }
     if (c.ph === 'camp') { // arrivé : on décharge sur le quai d'en face (ce qui ne rentre pas attend dans le train)
       const to = c.to !== undefined ? this.byId.get(c.to) : undefined;
-      const back = this.trainRoute(b).len / TRAIN_SPEED;
+      const back = this.trainRoute(b).len / this.trainSpeed(b);
       if (!to || !this.s.buildings.includes(to) || to.st !== 'decharge') { c.ph = 'retour'; c.t = back; return; } // gare disparue : il revient plein
       let n = 0; for (const k in to.buf) n += to.buf[k as ItemId] || 0;
       for (const k of Object.keys(c.load) as ItemId[]) { const room = STATION_CAP - n, take = Math.min(room, Math.floor(c.load[k] || 0)); if (take > 0) { add(to.buf, k, take); c.load[k]! -= take; n += take; } if (!c.load[k]) delete c.load[k]; }
@@ -1225,10 +1269,12 @@ export class Sim {
     c.wait = (c.wait || 0) + Math.max(dt, -c.t);
     const r = this.trainRoute(b);
     if (!r.ok) { c.t = 3; this.stall(b, dt, 'need'); return; } // pas de gare de déchargement reliée par les rails
-    if (n >= TRAIN_LOAD || (n > 0 && c.wait >= 20) || Object.keys(c.load).length) {
-      let room = TRAIN_LOAD; for (const k in c.load) room -= c.load[k as ItemId] || 0;
+    const cap = this.trainCap(b);
+    if (!cap) { c.t = 3; this.stall(b, dt, 'need'); return; } // pas de locomotive, ou pas de wagon
+    if (n >= cap || (n > 0 && c.wait >= 20) || Object.keys(c.load).length) {
+      let room = cap; for (const k in c.load) room -= c.load[k as ItemId] || 0;
       for (const k of Object.keys(b.buf) as ItemId[]) { const take = Math.min(room, b.buf[k] || 0); if (take > 0) { add(c.load, k, take); b.buf[k]! -= take; room -= take; if (!b.buf[k]) delete b.buf[k]; } if (!room) break; }
-      c.ph = 'aller'; c.t = r.len / TRAIN_SPEED; c.to = r.to; c.wait = 0; this.stall(b, dt, '');
+      c.ph = 'aller'; c.t = r.len / this.trainSpeed(b); c.to = r.to; c.wait = 0; this.stall(b, dt, '');
     } else { c.t = 0; this.stall(b, dt, n ? '' : 'need'); }
   }
   /** Gare de déchargement : contre le camp (ou un grenier relié), tout entre dans les réserves ; sinon les objets sortent par la flèche. */
@@ -1274,19 +1320,15 @@ export class Sim {
     if (this.s.dev) return true; // en vol : rien ne l'arrête
     if (!this.inTerritory(Math.floor(x), Math.floor(y)) || this.gateAt(Math.floor(x), Math.floor(y))) { this.heroBump = 'frontiere'; return false; }
     const g = groundAt(this.w, Math.floor(x), Math.floor(y));
-    if (this.passage(Math.floor(x), Math.floor(y))) return true; // tunnel ou viaduc : on passe
     if (isMountain(g) || (heroBlocked(g) && !this.heroStats().deep)) { this.heroBump = isMountain(g) ? 'montagne' : 'eau'; return false; }
     return true;
   }
   /** Le chef voit-il la case (x, y) ? On peut y construire, même hors du territoire. */
   inHeroSight(x: number, y: number) { const h = this.s.hero; return Math.hypot(x + 0.5 - h.x, y + 0.5 - h.y) <= this.heroStats().sight; }
   /** Case praticable pour le chef (et son coût : l'eau ralentit). 0 = infranchissable. */
-  /** Un tunnel ou un viaduc achevé sur cette case : le chef et les caravanes y passent. */
-  passage(x: number, y: number) { const o = this.at(x, y); return !!o && !!BUILDINGS[o.type].terrain && this.active(o); }
   private heroCost(x: number, y: number, deep: number) {
     if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
     if (!this.inTerritory(x, y) || this.gateAt(x, y)) return 0;
-    if (this.passage(x, y)) return 1;
     const g = this.w.ground.get(y * W + x);
     if (isMountain(g)) return 0;
     if (g === 4) return deep ? 1 / deep : 0;

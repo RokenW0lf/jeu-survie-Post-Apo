@@ -117,6 +117,16 @@ export function migrate(s: Any): GameState {
     if ((s.project || 0) >= 2) s.cols = ['collines']; // déjà à l'âge du fer : le col du fer est ouvert
     s.hints = { ...s.hints, migrated16: true };
   }
+  if (s.version < 8) {
+    // 1.11 → 1.12 : viaducs et tunnels deviennent un terrassement (remblai, percée) sous une voie ordinaire ;
+    // les gares de chargement déjà en service reçoivent une locomotive et 4 wagons (on ne perd jamais rien)
+    const W0 = s.size || 576; s.dug = s.dug || [];
+    for (const b of s.buildings || []) {
+      if (b.type === 'viaduc' || b.type === 'tunnel') { if (!b.job) s.dug.push(b.y * W0 + b.x, b.type === 'viaduc' ? 16 : 15); b.type = b.job ? (b.type === 'viaduc' ? 'remblai' : 'percee') : 'voieferree'; }
+      if (b.type === 'garemarch' && b.st !== 'decharge' && !b.loco) { b.loco = 'loco1'; b.wag = 4; }
+    }
+    for (const p of s.plan || []) if (p.type === 'viaduc' || p.type === 'tunnel') p.type = p.type === 'viaduc' ? 'remblai' : 'percee';
+  }
   s.version = SAVE_VERSION;
   s.hints = s.hints || {};
   return s as GameState;

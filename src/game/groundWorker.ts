@@ -16,6 +16,7 @@ self.onmessage = (e: MessageEvent) => {
     return;
   }
   if (m.hidden && w) { w.hidden = m.hidden; return; }
+  if (m.setGround && w) { w.ground.set(m.setGround[0], m.setGround[1]); return; } // percée, remblai
   if (!w) return;
   const wo = w, [cx, cy, n] = m.chunk as number[];
   if (m.mods && wo.src) wo.src.applyMods(m.mods); // arbres abattus, etc.

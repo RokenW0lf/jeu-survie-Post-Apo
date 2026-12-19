@@ -3,14 +3,15 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
     ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
-import { Building, Dir, CARAVAN_SPEED, DEPOT_CAP, STATION_CAP, TRAIN_LOAD, TRAIN_SPEED, hasAll, Sim } from '../game/sim';
+import { LOCOS, WAGON_CAP } from '../game/data';
+import { Building, Dir, CARAVAN_SPEED, DEPOT_CAP, STATION_CAP, hasAll, Sim } from '../game/sim';
 import { BIOMES, BIOME_ORDER, BiomeId, H as MH, W as MW } from '../game/world';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -56,7 +57,11 @@ export class Ui {
     };
     // gare de marchandises : chargement ou déchargement (les boutons sont dans la fiche, redessinée souvent)
     $('info').addEventListener('click', e => {
-      const bt = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-st]'), b = this.sel; if (!bt || !b) return;
+      const b = this.sel; if (!b) return;
+      const lo = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-loco]'), wg = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-wag]');
+      if (lo) { if (this.sim.attachLoco(b, lo.dataset.loco as ItemId)) { sfx.place(); this.scene.syncBuildings(); } else sfx.deny(); this.renderInfo(true); return; }
+      if (wg) { if (this.sim.addWagon(b, +wg.dataset.wag!)) sfx.click(); else { sfx.deny(); this.toast(+wg.dataset.wag! > 0 ? (b.loco ? 'Plus de wagon au camp, ou la locomotive n\'en tire pas plus' : 'Attelle d\'abord une locomotive') : 'Aucun wagon à rendre'); } this.renderInfo(true); return; }
+      const bt = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-st]'); if (!bt) return;
       b.st = bt.dataset.st === 'decharge' ? 'decharge' : undefined; this.sim.routeVer++; sfx.click(); this.renderInfo(true);
       this.toast(b.st ? 'Gare de déchargement : les trains y livrent.' : 'Gare de chargement : ce qu\'on lui apporte part en train.');
     });
@@ -195,7 +200,8 @@ export class Ui {
     if (!c) {
       const d = BUILDINGS[t];
       if (d.kind === 'path') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(pathSprite(d.look, 's', 0), 8, 18); }
-      else if (d.kind === 'rail') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(railSprite(17 | 34, t === 'viaduc' ? 1 : t === 'tunnel' ? 2 : 0), 4, 14); }
+      else if (d.kind === 'rail') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(railSprite(17 | 34, 0), 4, 14); }
+      else if (d.kind === 'terra') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(terraSprite(t === 'remblai'), 8, 12); }
       else if (t === 'canal' || t === 'arbre' || t === 'tuyau') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(t === 'canal' ? canalSprite(5, true, 0) : t === 'tuyau' ? pipeSprite(5, true, 0) : axleSprite(5, false, 0), 8, 18); }
       else if (t === 'grandaqueduc') c = aqueducSiteSprite(8);
       else if (t === 'cathedrale') c = cathedraleSprite(8);
@@ -361,7 +367,7 @@ export class Ui {
     else if (s.project >= 4 && !s.tech.includes('prospection') && !s.dev && !s.research) h = 'Moyen Âge : la HOUILLE (charbon de terre) est cachée dans les montagnes. Ouvre ✦ Savoir → 🪓 Récolte et découvre « Les prospecteurs » pour la faire apparaître (veines noires), puis creuse-la avec une Mine à galeries.';
     else if (s.project >= 2 && !s.tech.includes('galeries') && placed('mine') && !placed('mine2') && !s.research) h = 'Le fer est dur : une simple Mine le creuse au compte-gouttes. Pose une Mine étayée par-dessus (ou mieux, une Mine à galeries).';
     else if (s.project >= 6 && this.sim.has('chaudieres') && !placed('chaudiere')) h = 'Âge de la vapeur : pose une Chaudière (💧 Eau, force → Vapeur) contre un canal, nourris-la de charbon par un sentier, puis relie-la aux machines par des Tuyaux.';
-    else if (s.project >= 6 && this.sim.has('trains') && !placed('garemarch')) h = 'Chemin de fer : pose deux Gares de marchandises (👣 Transport → Chemin de fer), règle l\'une sur « Décharger » (contre le camp, tout entre dans les réserves), et relie-les par une Voie ferrée — en diagonale si tu veux ; elle devient viaduc sur l\'eau et tunnel dans la montagne.';
+    else if (s.project >= 6 && this.sim.has('trains') && !placed('garemarch')) h = 'Chemin de fer : pose deux Gares de marchandises, règle l\'une sur « Décharger » (contre le camp), relie-les par une Voie ferrée (en diagonale si tu veux ; sur l\'eau, un Remblai d\'abord ; dans la montagne, une Percée). Puis attelle à la gare de chargement une locomotive et des wagons, faits dans leurs ateliers.';
     else if (s.project >= 6 && !this.sim.has('chaudieres') && !s.research) h = 'Âge de la vapeur : ouvre ✦ Savoir et découvre « Les chaudières » (⚒ Ateliers).';
     else if (this.sim.stageDef?.site && !placed(this.sim.stageDef.site.building)) h = `Grand chantier : pose ${BUILDINGS[this.sim.stageDef.site.building].name} (⛺ Clan), puis amène-lui les matériaux par des sentiers.`;
     const el = $('hint'); if (el.textContent !== h) el.textContent = h; el.style.display = h ? 'block' : 'none';
@@ -480,8 +486,9 @@ export class Ui {
       if (d.period) rows.push(['Rythme', d.radius ? `${dec(60 / d.period)} / min par ${d.dig ? 'veine' : 'arbre'} autour (rayon ${d.radius}, ${d.maxN || '∞'} au plus)` : `${dec(60 / d.period)} / min par ★ de gisement sous lui`]);
     }
     if (d.spring) rows.push(['Réserve', `garde jusqu'à ${d.spring} de force × seconde (relié aux arbres de transmission)`]);
-    if (d.kind === 'station') rows.push(['Train', `${TRAIN_LOAD} objets par voyage, ${TRAIN_SPEED} cases/s sur les rails (droits ou en diagonale)`], ['Quai', `${STATION_CAP} objets en attente`]);
-    if (d.kind === 'rail') rows.push(['Terrain', d.terrain === 'water' ? 'sur l\'eau, même profonde' : d.terrain === 'mountain' ? 'dans la montagne' : 'sur la terre ; en traçant, la voie devient viaduc sur l\'eau et tunnel dans la montagne']);
+    if (d.kind === 'station') rows.push(['Train', `une locomotive et des wagons à atteler (${WAGON_CAP} objets par wagon) : ${Object.entries(LOCOS).map(([k, l]) => `${ITEMS[k as ItemId].name} ${l!.speed} cases/s, ${l!.wagons} wagons`).join(' ; ')}`], ['Quai', `${STATION_CAP} objets en attente`]);
+    if (d.kind === 'rail') rows.push(['Terrain', 'sur la terre, un remblai ou une percée ; droite ou en diagonale']);
+    if (d.kind === 'terra') rows.push(['Terrain', d.terrain === 'water' ? 'sur l\'eau (même profonde) : devient une terre ferme pour toujours' : 'dans la montagne : devient une galerie pour toujours'], ['Ensuite', 'on y pose une voie ferrée, un sentier ou un bâtiment ; le chef et les caravanes y passent']);
     if (d.kind === 'depot') rows.push(['Caravane', `40 objets par voyage, ${dec(CARAVAN_SPEED)} cases/s ; à 100 cases du camp : ${dec(40 / (2 * 100 / CARAVAN_SPEED + 4) * 60)} objets / min`], ['Place', `${DEPOT_CAP} objets en attente`]);
     if (d.speed) rows.push(['Vitesse', `${dec(d.speed)} case/s · ${dec(d.speed * 60)} objets / min au plus`]);
     if (d.range) rows.push(['Portée', `${d.range} cases`]);
@@ -521,16 +528,20 @@ export class Ui {
       return `<p>Remonté : <b>${Math.round((b.prog || 0) / cap * 100)} %</b> (${Math.round(b.prog || 0)} / ${cap})</p><p class="muted">Réseau : ${dec(pi.supply)} ⚙ disponibles pour ${dec(pi.demand)} ⚙ demandés. Il se remonte quand les moulins donnent plus qu'il ne faut, et rend la force quand ils faiblissent.</p>`;
     }
     if (d.kind === 'station') {
-      const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0), un = b.st === 'decharge';
-      let st: string;
+      const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0), un = b.st === 'decharge', s = this.sim.s;
+      let st: string, train = '';
       if (un) st = this.sim.touchesCamp(b) ? 'Gare de déchargement contre le camp : ce qui arrive entre dans les réserves.' : 'Gare de déchargement : les objets sortent par la flèche (relie-la par un sentier).';
       else {
-        const r = this.sim.trainRoute(b), c = b.car, load = c ? Object.values(c.load).reduce((a, v) => a + (v || 0), 0) : 0;
+        const r = this.sim.trainRoute(b), c = b.car, load = c ? Object.values(c.load).reduce((a, v) => a + (v || 0), 0) : 0, cap = this.sim.trainCap(b);
+        const max = b.loco ? LOCOS[b.loco]!.wagons : 0, have = (Object.keys(LOCOS) as ItemId[]).filter(k => (s.stock[k] || 0) > 0 && k !== b.loco);
+        train = `<div class="filt"><span class="muted">Locomotive</span><b>${b.loco ? ITEMS[b.loco].name : 'aucune'}</b>${have.map(k => `<button data-loco="${k}"><i data-ic="${k}"></i> atteler</button>`).join('')}</div>
+          <div class="filt"><span class="muted">Wagons</span><button data-wag="-1">−</button><b>${b.wag || 0} / ${max}</b><button data-wag="1">+</button><span class="muted tiny">${s.stock.wagon || 0} au camp</span></div>
+          ${!b.loco ? '<p class="warn">Attelle une locomotive (Atelier des locomotives) : sans elle, rien ne part.</p>' : !b.wag ? '<p class="warn">Ajoute au moins un wagon (Atelier des wagons).</p>' : `<p class="muted">Train : ${cap} objets par voyage, ${this.sim.trainSpeed(b)} cases/s.</p>`}`;
         st = !r.ok ? '<span class="warn">Aucune gare de DÉCHARGEMENT reliée par les rails : pose des voies jusqu\'à une autre gare réglée sur « Décharger ».</span>'
-          : !c || (c.ph === 'retour' && c.t <= 0) ? `Le train charge (${n} / ${TRAIN_LOAD}) ; destination à ${Math.round(r.len)} cases de voie.`
+          : !c || (c.ph === 'retour' && c.t <= 0) ? `Le train charge (${n} / ${cap}) ; destination à ${Math.round(r.len)} cases de voie.`
           : c.ph === 'aller' ? `Le train porte ${load} objets (arrivée dans ${Math.ceil(c.t)} s).` : c.ph === 'camp' ? 'Le train attend de la place sur le quai d\'arrivée.' : `Le train revient (dans ${Math.ceil(c.t)} s).`;
       }
-      return `<div class="filt"><button data-st="charge" class="${!un ? 'on' : ''}">⬆ Charger</button><button data-st="decharge" class="${un ? 'on' : ''}">⬇ Décharger</button></div><p>${st}</p><p class="muted">Sur le quai : ${n} / ${STATION_CAP}</p>${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ')}`;
+      return `<div class="filt"><button data-st="charge" class="${!un ? 'on' : ''}">⬆ Charger</button><button data-st="decharge" class="${un ? 'on' : ''}">⬇ Décharger</button></div>${train}<p>${st}</p><p class="muted">Sur le quai : ${n} / ${STATION_CAP}</p>${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ')}`;
     }
     if (d.kind === 'boiler') {
       const h = Math.round((b.h || 0) * 100), wi = this.sim.waterInfo(b), si = this.sim.steamInfo(b), fuel = (b.buf.charbon || 0) + (b.buf.coke || 0);

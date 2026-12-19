@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, trainSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
 import { setFire, sfx, startAmbience } from './sfx';
-import { Building, Dir, DX, DY, Job, PlanItem, Sim, CARAVAN_SPEED, TRAIN_SPEED } from './sim';
+import { Building, Dir, DX, DY, Job, PlanItem, Sim, CARAVAN_SPEED, G_GALERIE, G_REMBLAI } from './sim';
 import { BiomeId, FlatGrid, H, isMountain, isWater, nodeAt, richAt, TILE, W, World } from './world';
 import type { ChunkSrc } from './procgen';
 import { drawFog as drawFogTo, FogCache } from './fogDraw';
@@ -94,6 +94,19 @@ export class GameScene extends Phaser.Scene {
       this.host.changed();
     };
     sim.onReveal = () => { this.fogDirty = true; };
+    // terrassement achevé : la case change de sol (on repeint son morceau, et ses voisins si elle est au bord)
+    sim.onTerra = (x, y) => {
+      for (const o of this.workers) o.w.postMessage({ setGround: [y * W + x, this.world.ground.get(y * W + x)] });
+      const cs = new Set<number>(); for (const [dx, dy] of [[0, 0], [-3, 0], [3, 0], [0, -3], [0, 3], [-3, -3], [3, 3], [-3, 3], [3, -3]]) { const cx = Math.floor((x + dx) / CH), cy = Math.floor((y + dy) / CH); if (cx >= 0 && cy >= 0) cs.add(cy * 4096 + cx); }
+      // on repeint une seule fois par morceau, même si plusieurs cases changent d'un coup
+      const first = !this.terraPending.size; for (const k of cs) this.terraPending.add(k);
+      if (first) this.time.delayedCall(0, () => {
+        for (const k of this.terraPending) { const cx = k % 4096, cy = Math.floor(k / 4096); if (!this.chunks.has(k)) continue; const im = this.paintLocal(cx, cy); this.addChunk(cx, cy, im, true); putChunk(this.world.seed, cx, cy, im); }
+        this.terraPending.clear();
+      });
+      if (this.near(x, y)) { this.dust.setParticleTint(0x9a8e7a); this.dust.explode(14, x * TILE + 8, y * TILE + 8); sfx.built(); }
+      this.fogDirty = true;
+    };
     sim.onFound = id => { sfx.discover(); this.syncBuildings(); this.host.found(id); };
     sim.onRestored = id => { sfx.stage(); this.syncBuildings(); this.host.restored(id); };
     sim.onPop = k => {
@@ -238,12 +251,14 @@ export class GameScene extends Phaser.Scene {
       o.w.postMessage({ chunk: [cx, cy, CH], gen: this.groundGen, mods: src ? src.modsAround(cx >> 1, cy >> 1, 1) : undefined });
     }
   }
+  private chunkSerial = 0;
+  private terraPending = new Set<number>();
   private addChunk(cx: number, cy: number, im: ImageData | CanvasImageSource, fade: boolean) {
     const k = cy * 4096 + cx, old = this.chunks.get(k);
     const c = document.createElement('canvas'); c.width = c.height = CH * TILE + 1;
     const g = c.getContext('2d')!;
     if (im instanceof ImageData) g.putImageData(im, 0, 0); else { g.drawImage(im, 0, 0); if ('close' in im) (im as ImageBitmap).close(); }
-    const key = `g${cx},${cy}:${this.groundGen}`;
+    const key = `g${cx},${cy}:${this.groundGen}:${++this.chunkSerial}`; // une clé neuve : l'ancienne image reste valable pendant le fondu
     if (this.textures.exists(key)) this.textures.remove(key);
     this.textures.addCanvas(key, c); this.textures.get(key).add('c', 0, 0, 0, CH * TILE, CH * TILE);
     const img = this.add.image(cx * CH * TILE, cy * CH * TILE, key, 'c').setOrigin(0).setDepth(old ? 0.01 : 0);
@@ -369,7 +384,7 @@ export class GameScene extends Phaser.Scene {
       case 'cathedrale': { const p = Math.floor(this.sim.siteProgress('cathedrale') * 8); return this.tex(`cath:${p}`, () => cathedraleSprite(p)); }
       case 'observatoire': { const p = Math.floor(this.sim.siteProgress('observatoire') * 8); return this.tex(`obs:${p}`, () => observatoireSprite(p)); }
       case 'gare': { const p = Math.floor(this.sim.siteProgress('gare') * 8); return this.tex(`gare:${p}`, () => gareSprite(p)); }
-      case 'voieferree': case 'viaduc': case 'tunnel': { const m = this.railMask(b), v = b.type === 'viaduc' ? 1 : b.type === 'tunnel' ? 2 : 0; return this.tex(`rl:${v}:${m}`, () => railSprite(m, v)); }
+      case 'voieferree': { const m = this.railMask(b), g = this.sim.w.ground.get(b.y * W + b.x), v = g === G_REMBLAI ? 1 : g === G_GALERIE ? 2 : 0; return this.tex(`rl:${v}:${m}`, () => railSprite(m, v)); }
       case 'tuyau': { const m = this.pipeMask(b), on = this.sim.steamInfo(b).supply > 0, fr = on ? Math.floor(this.time.now / 300 + b.id) % 4 === 0 ? 1 : 0 : 0; return this.tex(`tu:${m}:${+on}:${fr}`, () => pipeSprite(m, on, fr)); }
       case 'arbre': { const m = this.axleMask(b), on = this.sim.powerInfo(b).supply > 0, fr = on ? this.pathFrame % 3 : 0; return this.tex(`ax:${m}:${+on}:${fr}`, () => axleSprite(m, on, fr)); }
       case 'canal': { const m = this.canalMask(b), wet = this.sim.waterInfo(b).supply > 0, fr = wet ? this.pathFrame % 3 : 0; return this.tex(`cn:${m}:${+wet}:${fr}`, () => canalSprite(m, wet, fr)); }
@@ -396,7 +411,8 @@ export class GameScene extends Phaser.Scene {
     if (t === 'observatoire') return this.tex('obs:0', () => observatoireSprite(0));
     if (t === 'gare') return this.tex('gare:0', () => gareSprite(0));
     if (t === 'tuyau') return this.tex('tu:5:0:0', () => pipeSprite(5, false, 0));
-    if (d.kind === 'rail') { const v = t === 'viaduc' ? 1 : t === 'tunnel' ? 2 : 0; return this.tex(`rl:${v}:17`, () => railSprite(17, v)); }
+    if (d.kind === 'rail') return this.tex('rl:0:17', () => railSprite(17, 0));
+    if (d.kind === 'terra') return this.tex(`terra:${t}`, () => terraSprite(t === 'remblai'));
     if (d.shape) return this.tex(`sh:${t}:${dir}:${f}`, () => { const fp = footprint(t, dir); return shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, dir, f); });
     if (d.kind === 'path') return this.tex(`p:${look}:s:0`, () => pathSprite(look, 's', 0));
     if (t === 'cercle') return this.tex('cercle:0', () => cercleSprite(0));
@@ -727,7 +743,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'viaduc' || b.type === 'tunnel' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
@@ -805,22 +821,28 @@ export class GameScene extends Phaser.Scene {
     }
     for (const [id, img] of this.carImgs) if (!used.has(id)) img.setVisible(false);
   }
-  /** Les trains des gares de chargement, sur leurs voies (seulement ceux qu'on voit). */
-  private trainImgs = new Map<number, Phaser.GameObjects.Image>();
+  /** Les trains des gares de chargement : la locomotive et chacun de ses wagons suivent la voie (seulement ce qu'on voit). */
+  private trainImgs = new Map<string, Phaser.GameObjects.Image>();
   private drawTrains() {
-    const v = this.cameras.main.worldView, used = new Set<number>(), fr = Math.floor(this.time.now / 180) % 2;
+    const v = this.cameras.main.worldView, used = new Set<string>(), fr = Math.floor(this.time.now / 180) % 2;
     for (const b of this.sim.s.buildings) {
-      if (BUILDINGS[b.type].kind !== 'station' || b.st === 'decharge' || !b.car || b.job?.k === 'build') continue;
+      if (BUILDINGS[b.type].kind !== 'station' || b.st === 'decharge' || !b.car || b.job?.k === 'build' || !b.loco) continue;
       const car = b.car; if (car.ph === 'camp' || (car.ph === 'retour' && car.t <= 0)) continue;
       const r = this.sim.trainRoute(b); if (!r.ok) continue;
-      const trip = r.len / TRAIN_SPEED, f = Math.max(0, Math.min(1, 1 - car.t / trip)), k = car.ph === 'aller' ? f : 1 - f;
-      const [px, py, a0] = this.sim.trainAt(b, k), ang = car.ph === 'aller' ? a0 : a0 + Math.PI;
-      const x = px * TILE, y = py * TILE;
-      if (x < v.x - 40 || x > v.right + 40 || y < v.y - 40 || y > v.bottom + 40) continue;
-      used.add(b.id);
-      const loaded = car.ph === 'aller', key = this.tex(`train:${fr}:${+loaded}`, () => trainSprite(fr, loaded));
-      let img = this.trainImgs.get(b.id); if (!img) { img = this.add.image(0, 0, key).setOrigin(0.75, 0.5); this.trainImgs.set(b.id, img); }
-      img.setTexture(key).setVisible(true).setPosition(x, y).setRotation(ang).setFlipY(Math.cos(ang) < 0); this.dep(img, 9.5 + y / 100000);
+      const L = r.cum[r.cum.length - 1], trip = r.len / this.sim.trainSpeed(b), f = Math.max(0, Math.min(1, 1 - car.t / trip));
+      const go = car.ph === 'aller', head = go ? f * L : (1 - f) * L, loaded = go;
+      const cars = [b.loco as string, ...Array.from({ length: Math.min(b.wag || 0, 6) }, () => 'wagon')];
+      cars.forEach((kind, n) => {
+        // chaque véhicule a sa place sur la voie, derrière la locomotive : il prend le virage quand il y arrive
+        const dist = go ? head - n * 0.95 : head + n * 0.95; if (dist < 0.4 || dist > L - 0.4) return;
+        const [px, py, a0] = this.sim.routePoint(b, dist), ang = go ? a0 : a0 + Math.PI;
+        const x = px * TILE, y = py * TILE;
+        if (x < v.x - 40 || x > v.right + 40 || y < v.y - 40 || y > v.bottom + 40) return;
+        const d8 = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8, id = `${b.id}:${n}`; used.add(id);
+        const key = this.tex(`rc:${kind}:${d8}:${+loaded}:${n ? 0 : fr}`, () => railCarSprite(kind, d8, loaded, n ? 0 : fr));
+        let img = this.trainImgs.get(id); if (!img) { img = this.add.image(0, 0, key).setOrigin(0.5, 17 / 30); this.trainImgs.set(id, img); }
+        img.setTexture(key).setVisible(true).setPosition(x, y); this.dep(img, 9.5 + y / 100000);
+      });
     }
     for (const [id, img] of this.trainImgs) if (!used.has(id)) img.setVisible(false);
   }
@@ -1020,18 +1042,10 @@ export class GameScene extends Phaser.Scene {
   }
   /** Ajoute au schéma à la case (x, y). Renvoie vrai si ajouté. */
   private planSnapPending = false;
-  /** Voie ferrée : en traçant, elle devient viaduc sur l'eau et tunnel dans la montagne (si on les connaît). */
-  private railFor(t: BuildingId, x: number, y: number): BuildingId {
-    if (BUILDINGS[t].kind !== 'rail') return t;
-    const g = this.sim.w.ground.get(y * W + x);
-    if (isWater(g)) return 'viaduc';
-    if (isMountain(g)) return 'tunnel';
-    return 'voieferree';
-  }
   private tryPlace(x: number, y: number, quiet = false): boolean {
     if (this.mode.kind !== 'build') return false;
     const take = () => { if (this.planSnapPending) { this.planSnapPending = false; this.snapPlan(); } };
-    const t = this.railFor(this.mode.type, x, y), c = this.sim.canPlace(t, x, y, true, this.dir);
+    const t = this.mode.type, c = this.sim.canPlace(t, x, y, true, this.dir);
     const clash = this.sim.tiles(t, x, y, this.dir).some(([a, b]) => !!this.planAt(a, b));
     if (!c.ok || clash) { if (!quiet) { this.host.toast(clash ? 'Déjà dans le schéma' : c.why!); sfx.deny(); } return false; }
     if (BUILDINGS[t].kind === 'site' && this.plan.some(p => p.type === t)) { if (!quiet) this.host.toast('Le chantier est déjà dans le schéma'); return false; }

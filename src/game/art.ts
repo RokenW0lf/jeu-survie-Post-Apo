@@ -158,6 +158,9 @@ const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
   ressort: g => { for (let k = 0; k < 6; k++) { g.ell(12, 6 + k * 2.4, 5, 1.6, '#8a98a8', false, 0); g.line(7, 6 + k * 2.4, 17, 7.2 + k * 2.4, 0.8, '#c8d4e0'); } g.line(12, 3, 12, 6, 1, '#6a7888'); g.line(12, 19, 12, 22, 1, '#6a7888'); },
   horloge: g => { g.box(7, 3, 10, 18, '#8a5e36'); g.poly([6, 3, 12, 0, 18, 3], '#6a4626'); g.ell(12, 8, 3.6, 3.6, '#f0e8d0'); g.line(12, 8, 12, 5.6, 0.7, '#2a1a10'); g.line(12, 8, 14, 8, 0.7, '#2a1a10'); g.box(10, 13, 4, 6, '#3a2414'); g.line(12, 13, 12, 17, 0.6, '#c8a040'); g.dot(12, 17.5, '#e0c060', 1.4); },
   lunette: g => { g.line(4, 18, 19, 6, 4, '#a07820'); g.line(5, 17, 18, 7, 1.4, '#f0d060'); g.ell(19.5, 5.5, 2.4, 2.4, '#bfe8f0'); g.line(9, 16, 7, 22, 1, '#6a4626'); g.line(11, 15, 13, 22, 1, '#6a4626'); },
+  loco1: g => { g.box(3, 9, 13, 7, '#2a2e34', 'cyl'); g.box(13, 6, 7, 10, '#3a3e44', 'h'); g.box(12, 5, 9, 1.6, '#5a5e64'); g.box(15, 8, 3, 3, '#f0d070'); g.box(5, 5, 2.6, 4, '#1a1a1a'); g.ell(6.3, 4.6, 2, 1, '#3a3a3a'); for (const x of [6, 11, 17]) { g.ell(x, 17, 2.6, 2.6, '#a83a2a', true); g.dot(x, 17, '#2a2420'); } g.line(2, 15, 1, 17, 1.2, '#a83a2a'); },
+  loco2: g => { g.box(2, 9, 14, 7, '#2a5a42', 'cyl'); g.line(7, 9, 7, 16, 0.8, '#d8b050'); g.line(11, 9, 11, 16, 0.8, '#d8b050'); g.ell(9, 8.4, 1.8, 1.2, '#d8b050'); g.box(14, 6, 7, 10, '#2a4a36', 'h'); g.box(13, 5, 9, 1.6, '#5a5e64'); g.box(16, 8, 3, 3, '#f0d070'); g.box(4, 5, 2.6, 4, '#1a1a1a'); for (const x of [5, 9, 13, 18]) { g.ell(x, 17.5, 2.2, 2.2, '#a83a2a', true); g.dot(x, 17.5, '#2a2420'); } },
+  wagon: g => { g.box(3, 8, 18, 8, '#7a5a3a', 'h'); for (const x of [8, 13, 18]) g.line(x, 8, x, 16, 0.6, '#4a3420'); g.box(3, 7, 18, 1.4, '#5a6068'); g.ell(8, 9, 4, 2, '#6a6a72'); g.ell(15, 9, 4, 2, '#8a7a5a'); for (const x of [7, 17]) { g.ell(x, 17.5, 2.4, 2.4, '#3a3e44', true); g.dot(x, 17.5, '#9aa4ae'); } },
   coke: g => { for (const [x, y, r] of [[8, 15, 4.6], [15, 16, 4.2], [11, 10, 4], [17, 11, 3]] as const) { g.ell(x, y, r, r * 0.85, '#55555e', true); g.dot(x - 1, y - 1, '#7a7a86'); g.dot(x + 1, y + 1, '#2a2a30'); g.dot(x, y - 2, '#6a6a74'); } },
   tole: g => { for (let k = 0; k < 3; k++) { const y = 15 - k * 3; g.poly([3, y + 2, 8, y - 3, 21, y - 3, 16, y + 2], k === 2 ? '#a8b6c4' : '#7a8896'); g.line(4, y + 2, 16, y + 2, 1, '#4a5662'); } g.line(9, 7, 19, 7, 0.6, '#e0ecf6'); },
   rivet: g => { for (const [x, y] of [[7, 15], [13, 17], [17, 12], [10, 10], [15, 7]] as const) { g.line(x, y, x + 2, y + 5, 1.8, '#5a6068'); g.ell(x, y, 2.6, 1.8, '#8a929c', true); g.dot(x - 1, y - 0.6, '#c8d0d8'); } },
@@ -744,7 +747,8 @@ export function arrowSprite(): HTMLCanvasElement {
 
 // ---------------------------------------------------------------------------------------------- sol
 const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1: ['#86764a', '#988656'], 2: ['#c2b080', '#d2c094'], 3: ['#3e7486', '#4a8494'], 4: ['#24506a', '#2e5e78'], 5: ['#425a28', '#4e6a30'], 6: ['#6a6152', '#857a68'], 7: ['#8a867e', '#a6a198'],
-  8: ['#8a5a3c', '#a46e4a'], 9: ['#3e4a2a', '#52582e'], 10: ['#c8ae74', '#dcc28a'], 11: ['#d6dee4', '#eef2f5'], 12: ['#3a3634', '#55504c'], 13: ['#2a4020', '#3a5228'], 14: ['#9a9456', '#b0a866'] };
+  8: ['#8a5a3c', '#a46e4a'], 9: ['#3e4a2a', '#52582e'], 10: ['#c8ae74', '#dcc28a'], 11: ['#d6dee4', '#eef2f5'], 12: ['#3a3634', '#55504c'], 13: ['#2a4020', '#3a5228'], 14: ['#9a9456', '#b0a866'],
+  15: ['#4a4238', '#5a5044'], 16: ['#8e8a80', '#a29d92'] }; // 15 : galerie creusée (percée), 16 : remblai de pierre
 /** Couleur des touffes d'herbe selon le sol. */
 const TUFT: Record<number, string> = { 0: '#66803a', 5: '#4e6a30', 8: '#7e7a3c', 9: '#5e7030', 13: '#40602c', 14: '#b8ae64' };
 /** Roche par palier (du pied au sommet) et neige. */
@@ -804,6 +808,18 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
     // lumière à grande échelle (vallons) et détails
     c = mul(c, 0.9 + 0.2 * vnoise(gx / 90, gy / 90, seed + 57));
     const h = hash(gx, gy, seed + 53);
+    if (g === 15) {
+      // percée : sol de galerie tassé, gravier, plus sombre contre les parois de roche
+      const hp = hash(gx, gy, seed + 91); if (hp > 0.92) c = mul(c, 1.18); else if (hp < 0.08) c = mul(c, 0.78);
+      let wall = 0; for (const [ox, oy] of N4) if (mount(ground(tx + ox, ty + oy))) wall++;
+      if (wall) c = mul(c, 1 - 0.06 * wall);
+    }
+    if (g === 16) {
+      // remblai : pierres de taille en rangées décalées, joints sombres, bord mouillé du côté de l'eau
+      const bx = (gx + ((gy >> 3) & 1) * 5) % 10, by = gy % 8;
+      if (bx === 0 || by === 0) c = mul(c, 0.72); else c = mul(c, 0.94 + 0.12 * hash(Math.floor((gx + ((gy >> 3) & 1) * 5) / 10), gy >> 3, seed + 92));
+      for (const [ox, oy] of N4) if (water(ground(tx + ox, ty + oy))) { const e = ox > 0 ? 1 - fx : ox < 0 ? fx : oy > 0 ? 1 - fy : fy; if (e < 0.18) c = mul(c, 0.7); }
+    }
     if (g === 6 || g === 7) {
       // montagne en terrasses : ton de roche selon le palier, petite falaise striée au sud de chaque palier,
       // liseré clair au nord, neige sur les paliers les plus hauts des sommets
@@ -1452,8 +1468,8 @@ export function pipeSprite(mask: number, on: boolean, frame: number): HTMLCanvas
 }
 /**
  * Voie ferrée (16 × 16) : ballast, traverses et deux rails vers chaque voisin relié (masque sur 8 directions : est, sud-est,
- * sud, sud-ouest, ouest, nord-ouest, nord, nord-est ; les diagonales vont jusqu'aux coins). v : 0 voie, 1 viaduc
- * (arche de pierre sous la voie, au-dessus de l'eau), 2 tunnel (voie dans la roche, voûte de pierre).
+ * sud, sud-ouest, ouest, nord-ouest, nord, nord-est ; les diagonales vont jusqu'aux coins). v : 0 sur la terre, 1 sur un remblai, 2 dans une percée (le ballast change de teinte ;
+ * le sol, lui, est déjà peint).
  */
 export function railSprite(mask: number, v: number): HTMLCanvasElement {
   // 24 × 24 centré sur la case : les diagonales débordent jusqu'au centre du coin, pour se raccorder sans trou
@@ -1461,8 +1477,6 @@ export function railSprite(mask: number, v: number): HTMLCanvasElement {
   const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
   const arms = dirs.filter((_, k) => (mask >> k) & 1);
   if (!arms.length) arms.push([1, 0], [-1, 0]);
-  if (v === 1) { g.box(4, 4, 16, 16, '#9a9282', 'flat'); for (let k = 0; k < 4; k++) g.line(4, 5 + k * 4, 20, 5 + k * 4, 0.5, '#6a645a'); g.ell(c, 16, 4.5, 3.5, '#2a3a44'); }
-  if (v === 2) { g.box(4, 4, 16, 16, '#3a3630', 'flat'); g.ell(c, c, 7, 7, '#2a2620'); }
   const end = ([dx, dy]: number[]) => dx && dy ? [c + dx * 8.6, c + dy * 8.6] : [c + dx * 8.6, c + dy * 8.6];
   for (const a of arms) { const [x, y] = end(a); g.line(c, c, x, y, 6, v === 2 ? '#4a4038' : '#6e665a'); }
   for (const a of arms) {
@@ -1470,10 +1484,67 @@ export function railSprite(mask: number, v: number): HTMLCanvasElement {
     for (let t = 1.5; t < L; t += 2.6) { const px = c + (x - c) * t / L, py = c + (y - c) * t / L; g.line(px - nx * 3.2, py - ny * 3.2, px + nx * 3.2, py + ny * 3.2, 1.2, '#6a4626'); }
   }
   for (const a of arms) { const [x, y] = end(a), L = Math.hypot(x - c, y - c), nx = -(y - c) / L, ny = (x - c) / L; for (const o of [-1.8, 1.8]) g.line(c + nx * o, c + ny * o, x + nx * o, y + ny * o, 0.9, '#b0b8c0'); }
-  if (v === 2) for (const [x, y] of [[5, 5], [18, 18], [5, 18], [18, 5]]) g.dot(x, y, '#8a8070');
   return g.canvas(false);
 }
-/** Train (34 × 12, vu de dessus, vers la droite) : locomotive noire à cheminée et un wagon chargé. */
+/** Chantier de terrassement (16 × 24) : pieux et pierres sur l'eau (remblai), ou étais, pic et gravats dans la roche (percée). */
+export function terraSprite(water: boolean): HTMLCanvasElement {
+  const g = new Spr(16, 24), by = 22;
+  if (water) {
+    for (const x of [3, 8, 13]) g.box(x - 1, by - 9, 2, 9, '#6a4a2a', 'cyl');
+    g.line(1, by - 7, 15, by - 7, 1, '#8a6a44'); g.ell(8, by - 2, 5, 2, '#8e8a80', true); g.ell(5, by - 3, 2.2, 1.2, '#a29d92');
+  } else {
+    g.ell(8, by - 2, 6, 2.6, '#2a2620'); g.line(3, by - 1, 3, by - 11, 1.4, '#7a5230'); g.line(13, by - 1, 13, by - 11, 1.4, '#7a5230'); g.line(2, by - 11, 14, by - 11, 1.6, '#8a6038');
+    g.ell(11, by - 2, 2.4, 1.4, '#8a8070', true); g.ell(5, by - 1.5, 1.8, 1, '#7a7062'); g.line(7, by - 6, 10, by - 3, 0.8, '#5a5e64'); g.line(6.4, by - 6.8, 8, by - 5.6, 1.2, '#8a8e94');
+  }
+  return g.canvas();
+}
+/**
+ * Véhicules du chemin de fer, vus de trois quarts comme les bâtiments (30 × 30, centre de la voie en 15, 17), dans l'une
+* des 8 directions (0 = est, puis dans le sens des aiguilles d'une montre) : le corps est un pavé posé sur la voie,
+ * les faces tournées vers nous sont dessinées en dessous du toit. Locomotives : 'loco1' (à vapeur), 'loco2' (compound) ;
+ * 'wagon' : un tombereau, chargé ou vide.
+ */
+export function railCarSprite(kind: string, dir: number, loaded: boolean, frame: number): HTMLCanvasElement {
+  const g = new Spr(30, 30), cx = 15, cy = 17, a = dir * Math.PI / 4, ux = Math.cos(a), uy = Math.sin(a), vx = -uy, vy = ux;
+  const P = (l: number, w: number, z: number) => [cx + ux * l + vx * w, cy + uy * l + vy * w - z];
+  /** Pavé de l0 à l1 (le long de la voie), demi-largeur hw, de la hauteur z0 à z1. */
+  const block = (l0: number, l1: number, hw: number, z0: number, z1: number, top: string, side: string) => {
+    const base = [[l1, -hw], [l1, hw], [l0, hw], [l0, -hw]];
+    for (let k = 0; k < 4; k++) {
+      const [la, wa] = base[k], [lb, wb] = base[(k + 1) % 4];
+      const ml = (la + lb) / 2, mw = (wa + wb) / 2, ny = uy * ml + vy * mw; // la face regarde vers le sud ?
+      if (ny <= 0.01) continue;
+      const nx = ux * ml + vx * mw, sh = nx < 0 ? 1 : 0.82; // lumière du nord-ouest
+      g.poly([...P(la, wa, z0), ...P(lb, wb, z0), ...P(lb, wb, z1), ...P(la, wa, z1)], sh === 1 ? side : shadeHex(side, 0.82), false);
+    }
+    g.poly(base.flatMap(([l, w]) => P(l, w, z1)), top, false);
+  };
+  g.shadow(cx, cy + 1, 9, 5, 0.3);
+  // châssis sombre et roues (on voit les roues du côté sud)
+  block(-6.5, 6.5, 3.4, 0, 2, '#1e1e22', '#1e1e22');
+  for (const l of [-4.5, 0, 4.5]) for (const w of [-3.4, 3.4]) { const [x, y] = P(l, w, 1.2); if (uy * 0 + vy * w > 0 || Math.abs(vy) < 0.3) g.dot(x, y, kind === 'wagon' ? '#4a4e54' : '#b8402e', 1.1); }
+  if (kind === 'wagon') {
+    block(-6, 6, 3.6, 2, 6, '#8a6440', '#6a4a2c');
+    g.poly([...P(5, -2.6, 6), ...P(5, 2.6, 6), ...P(-5, 2.6, 6), ...P(-5, -2.6, 6)], loaded ? '#5a4a3a' : '#2a1e14', false);
+    if (loaded) { const [x, y] = P(0, 0, 7); g.ell(x, y, 4.2, 2.6, '#7a7068', true); const [x2, y2] = P(-2, 1, 7.5); g.ell(x2, y2, 2, 1.2, '#a08a64'); }
+    for (const l of [-3, 0, 3]) { const [x0, y0] = P(l, -3.6, 6), [x1, y1] = P(l, 3.6, 6); g.line(x0, y0, x1, y1, 0.5, '#4a3420'); }
+    return g.canvas();
+  }
+  const boiler = kind === 'loco2' ? '#2e6048' : '#2e3238', boilerSide = kind === 'loco2' ? '#1e4232' : '#1c1e22';
+  // chaudière couchée vers l'avant, cabine à l'arrière, cheminée à l'avant
+  block(-1, 6.5, 2.6, 2, 6.5, boiler, boilerSide);
+  { const [x0, y0] = P(-1, -0.6, 6.6), [x1, y1] = P(6.3, -0.6, 6.6); g.line(x0, y0, x1, y1, 0.7, kind === 'loco2' ? '#5a9a78' : '#5a606a'); }
+  if (kind === 'loco2') for (const l of [1.5, 4]) { const [x0, y0] = P(l, -2.6, 6.6), [x1, y1] = P(l, 2.6, 6.6); g.line(x0, y0, x1, y1, 0.6, '#d8b050'); }
+  block(-6.5, -1, 3.4, 2, 9, '#4a4e56', kind === 'loco2' ? '#2a4a38' : '#2a2e34');
+  { const [x, y] = P(-6.5, 0, 9.2); const [x2, y2] = P(-1, 0, 9.2); g.line(x, y, x2, y2, 1.6, '#5a5e66'); }
+  { const [wx, wy] = P(-3.8, 3.4 * Math.sign(vy || 1), 6); g.box(wx - 1, wy - 1, 2, 1.6, '#f0d070'); }
+  const [sx, sy] = P(4.8, 0, 6.5); g.box(sx - 1.1, sy - 4, 2.2, 4, '#141416'); g.ell(sx, sy - 4, 1.6, 0.9, '#3a3a3a');
+  if (kind === 'loco2') { const [dx2, dy2] = P(1.8, 0, 6.6); g.ell(dx2, dy2 - 0.8, 1.2, 1, '#d8b050'); }
+  { const [fx0, fy0] = P(6.6, -3, 2), [fx1, fy1] = P(6.6, 3, 2); g.line(fx0, fy0, fx1, fy1, 1, '#b8402e'); }
+  if (frame) for (let k = 0; k < 3; k++) g.ell(sx - ux * k * 2, sy - 6 - k * 2.4, 1.6 + k * 0.6, 1.2 + k * 0.4, k % 2 ? '#c8c8c8' : '#e8e8e8', false, 0);
+  return g.canvas();
+}
+/** (ancien) Train (34 × 12, vu de dessus, vers la droite) : locomotive noire à cheminée et un wagon chargé. */
 export function trainSprite(frame: number, loaded: boolean): HTMLCanvasElement {
   const g = new Spr(34, 12);
   g.box(1, 3, 13, 6, '#6a4a2a', 'h'); g.box(1, 3, 13, 1, '#8a6a44'); if (loaded) { g.box(2, 4, 5, 4, '#a08060', 'h'); g.box(8, 4, 5, 4, '#7a8a96', 'h'); }
