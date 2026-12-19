@@ -167,7 +167,9 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] surpression : si les chaudières donnent plus que la demande, les machines à vapeur vont jusqu'à +25 % (`steamK`) — mais les chaudières brûlent toujours à plein
   - [x] coke (cokerie), tôle (laminoir), rivets (riveterie), acier en masse (convertisseur), pistons (atelier de mécanique, 3 cases), rails (train de laminoir, 4 cases), machines à vapeur (atelier de montage, 2 × 3) ; Mine à vapeur (force 5) ; Immeuble ouvrier (120) ; camp « Ville industrielle » ; 12 découvertes (rangs 42 à 45)
   - [x] le chef en ballon (découverte « Le ballon ») : survole montagnes et eaux, jamais les cols fermés ; bouton de monture à pied / cheval / ballon
-  - [ ] trains sur rails (gares, aiguillages) et dirigeables de fret : le vrai transport longue distance de la vapeur
+  - [x] chemin de fer (1.11) : Voie ferrée (droite ou en diagonale, raccord sur 8 directions), Viaduc (sur l'eau, même profonde), Tunnel (dans la montagne, découverte « Les tunnels ») ; en traçant, la voie devient viaduc ou tunnel toute seule ; le chef et les caravanes passent par les viaducs et les tunnels (`passage`)
+  - [x] Gare de marchandises (2 × 2) : chargement (reçoit par sentier, envoie un train de 80 objets à 6 cases/s vers la gare de DÉCHARGEMENT la plus proche, Dijkstra sur les voies `trainRoute`) ou déchargement (contre le camp : dans les réserves ; sinon sortie par la flèche) ; trains dessinés sur la voie
+  - [ ] aiguillages et horaires (choisir la gare d'arrivée, plusieurs trains par ligne), dirigeables de fret
 - [x] Comptoirs et caravanes (1.9, âge du fer) : un avant-poste loin du camp, dont la caravane (40 objets, 2,5 cases/s) ramène au camp ce qu'on y apporte ; rien n'est perdu si le camp est plein
 - [x] Annuler (1.9) : Ctrl+Z ou ↶ — tracé du schéma, « Construire » (chantiers pas commencés repris et remboursés), démolition, rotation
 - [x] Mode développeur : à chaque chargement, ce qu'une mise à jour ajoute est débloqué aussi

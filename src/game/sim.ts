@@ -33,7 +33,8 @@ export interface Building {
   ruin?: PlaceId;                     // ruine : quel lieu des anciens
   h?: number;                         // fourneau : chaleur (0 froid à 1 brûlant)
   /** Comptoir : la caravane (en route vers le camp, au camp, ou de retour), sa charge et le temps qui reste. */
-  car?: { ph: 'aller' | 'camp' | 'retour'; t: number; load: Cost; wait?: number };
+  car?: { ph: 'aller' | 'camp' | 'retour'; t: number; load: Cost; wait?: number; to?: number }; // comptoir : caravane ; gare : train (to = gare d'arrivée)
+  st?: 'charge' | 'decharge';          // gare de marchandises : chargement (par défaut) ou déchargement
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
 }
 /** Objet de passage dans un croisement. */
@@ -71,6 +72,8 @@ export interface GameState {
 export const SAVE_VERSION = 7;
 /** Comptoir : place, charge d'une caravane, vitesse (cases par seconde). */
 export const DEPOT_CAP = 80, CARAVAN_LOAD = 40, CARAVAN_SPEED = 2.5;
+/** Gare de marchandises : place sur le quai, charge d'un train, vitesse (cases par seconde). */
+export const STATION_CAP = 160, TRAIN_LOAD = 80, TRAIN_SPEED = 6;
 export const BUILDER_SPEED = 2.6; // cases par seconde
 export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
@@ -88,7 +91,7 @@ export function applyWorldChanges(s: GameState, w: World) {
   // gisements cachés que la partie a déjà découverts
   w.hidden = w.hidden.filter(n => !(n === 'vhouille' && s.tech.includes('prospection')));
   // une ancienne partie ne perd rien : sous un bâtiment, la montagne (apparue en 0.9) redevient de la terre
-  for (const b of s.buildings) { if (!BUILDINGS[b.type]) continue; for (const [i, j] of footprint(b.type, b.dir).cells) { const k = (b.y + j) * W + b.x + i; if (isMountain(w.ground.get(k))) w.ground.set(k, 1); } }
+  for (const b of s.buildings) { if (!BUILDINGS[b.type] || BUILDINGS[b.type].terrain) continue; for (const [i, j] of footprint(b.type, b.dir).cells) { const k = (b.y + j) * W + b.x + i; if (isMountain(w.ground.get(k))) w.ground.set(k, 1); } }
 }
 
 export function newState(seed: number, w: World): GameState {
@@ -623,11 +626,14 @@ export class Sim {
       if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= H - 1) return 'Hors de la carte';
       if (!this.isSeen(tx, ty)) return 'Zone inconnue : emmène ton chef la découvrir';
       if (!this.inTerritory(tx, ty) && !this.inHeroSight(tx, ty)) return 'Hors du territoire : agrandis le camp, ou emmène ton chef (on construit là où il voit)';
-      if (isWater(groundAt(this.w, tx, ty))) return 'Dans l\'eau';
-      if (isMountain(groundAt(this.w, tx, ty))) return 'Montagne : infranchissable à cet âge';
+      const ter = BUILDINGS[type].terrain, g0 = groundAt(this.w, tx, ty);
+      if (ter === 'water') { if (!isWater(g0)) return 'Un viaduc se pose sur l\'eau (sur la terre, pose une voie ferrée)'; }
+      else if (ter === 'mountain') { if (!isMountain(g0)) return 'Un tunnel se pose dans la montagne (ailleurs, pose une voie ferrée)'; }
+      else if (isWater(g0)) return BUILDINGS[type].kind === 'rail' ? 'Dans l\'eau : pose un viaduc' : 'Dans l\'eau';
+      else if (isMountain(g0)) return BUILDINGS[type].kind === 'rail' ? (this.has('tunnels') ? 'Montagne : pose un tunnel' : 'Montagne : il faudra des tunnels (savoir « Les tunnels »)') : 'Montagne : infranchissable à cet âge';
       if (this.gateAt(tx, ty)) return 'Un éboulis bouche le col : touche-le pour le dégager';
       { const o = this.at(tx, ty); if (o && o !== ignore) return 'Case occupée'; }
-      if (nodeAt(this.w, tx, ty) === 'arbre') return 'Un arbre gêne : abats-le avec Démolir';
+      if (nodeAt(this.w, tx, ty) === 'arbre' && !BUILDINGS[type].terrain) return 'Un arbre gêne : abats-le avec Démolir';
       if (placeAt(this.w, tx, ty)) return 'Un lieu des anciens : on n\'y construit pas';
     }
     return null;
@@ -677,6 +683,7 @@ export class Sim {
     for (const sl of [b.ja, b.jb]) if (sl) add(out, sl.i, 1);
     for (const it of b.q || []) add(out, it, 1);
     for (const [k, v] of entries(b.buf)) if (v > 0) add(out, k, v);
+    if (b.car) for (const [k, v] of entries(b.car.load)) if (v > 0) add(out, k, v); // la charge de la caravane ou du train
     return out;
   }
   private removeNow(b: Building) {
@@ -853,6 +860,12 @@ export class Sim {
         if (n >= RESERVE_CAP) return false;
         add(t.buf, item, 1); return true;
       }
+      case 'station': { // gare : en chargement, elle reçoit par sentier (pas par sa sortie)
+        if (t.st === 'decharge') return false;
+        let n = 0; for (const k in t.buf) n += t.buf[k as ItemId] || 0;
+        if (n >= STATION_CAP) return false;
+        add(t.buf, item, 1); return true;
+      }
       case 'boiler': { // chaudière : charbon ou coke, jusqu'à 10 en réserve
         if (item !== 'charbon' && item !== 'coke') return false;
         if ((t.buf.charbon || 0) + (t.buf.coke || 0) >= 10) return false;
@@ -894,10 +907,10 @@ export class Sim {
     }
     return null;
   }
-  /** La sortie du camp touche-t-elle le camp ou un grenier relié ? */
+  /** La sortie du camp (ou une gare) touche-t-elle le camp ou un grenier relié ? */
   touchesCamp(b: Building) {
     const g = this.linkedGreniers();
-    for (let d = 0; d < 4; d++) { const o = this.at(b.x + DX[d], b.y + DY[d]); if (o && (o.type === 'camp' || g.has(o))) return true; }
+    for (const [x, y] of this.tiles(b.type, b.x, b.y, b.dir)) for (let d = 0; d < 4; d++) { const o = this.at(x + DX[d], y + DY[d]); if (o && o !== b && (o.type === 'camp' || g.has(o))) return true; }
     return false;
   }
   onBridge: ((from: Building, to: Building, item: ItemId) => void) | null = null;
@@ -915,6 +928,8 @@ export class Sim {
         else b.prog = Math.min(b.prog + dt * r, 1);
         this.push(b);
         this.stall(b, dt, b.out && b.prog >= 1 ? 'full' : '');
+      } else if (d.kind === 'station') {
+        if (b.st === 'decharge') this.unloadStation(b, dt); else this.train(b, dt);
       } else if (d.kind === 'boiler') {
         // chaudière : elle brûle ce qu'on lui apporte (le coke dure 2,5 fois plus), et monte en pression s'il y a de l'eau
         if (b.prog <= 0) {
@@ -1112,7 +1127,7 @@ export class Sim {
     if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
     if (this.gateAt(x, y)) return 0;
     const g = this.w.ground.get(y * W + x), on = this.at(x, y), k = on ? BUILDINGS[on.type].kind : '';
-    if (k === 'bridge') return 0.8;
+    if (k === 'bridge' || (k === 'rail' && this.passage(x, y))) return 0.8; // pont, viaduc, tunnel
     if (isMountain(g) || g === 4) return 0;
     if (k === 'path') return 0.6; // sur un sentier, la caravane roule mieux
     return g === 3 ? 2 : 1;
@@ -1141,6 +1156,92 @@ export class Sim {
       for (const k of Object.keys(b.buf) as ItemId[]) { const take = Math.min(room, b.buf[k] || 0); if (take > 0) { add(c.load, k, take); b.buf[k]! -= take; room -= take; if (!b.buf[k]) delete b.buf[k]; } if (!room) break; }
       c.ph = 'aller'; c.t = trip; c.wait = 0; this.stall(b, dt, '');
     } else { c.t = 0; this.stall(b, dt, n ? '' : 'need'); }
+  }
+  // ------------------------------------------------------------------------------------------ chemin de fer
+  private trains = new Map<number, { key: string; ver: number; ok: boolean; len: number; pts: number[]; cum: number[]; to: number }>();
+  private isRail(x: number, y: number) { const o = this.at(x, y); return !!o && BUILDINGS[o.type].kind === 'rail' && this.active(o); }
+  /**
+   * Trajet du train d'une gare de chargement : la gare de déchargement la plus proche sur les rails (Dijkstra sur les voies,
+   * 8 directions : les diagonales sont permises). len = longueur en cases.
+   */
+  trainRoute(b: Building) {
+    const key = `${b.x},${b.y}`, old = this.trains.get(b.id);
+    if (old && old.key === key && old.ver === this.routeVer) return old;
+    const none = { key, ver: this.routeVer, ok: false, len: 0, pts: [], cum: [], to: 0 };
+    const own = new Set(this.tiles(b.type, b.x, b.y, b.dir).map(([x, y]) => y * W + x));
+    const dist = new Map<number, number>(), from = new Map<number, number>(), heap: [number, number][] = [];
+    const push = (f: number, i: number) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    for (const i of own) { dist.set(i, 0); push(0, i); }
+    let goal = -1, dest: Building | null = null, n = 0;
+    while (heap.length && n++ < 60000) {
+      const [g, i] = pop(); if (g > (dist.get(i) ?? Infinity)) continue;
+      const x = i % W, y = Math.floor(i / W), here = this.at(x, y);
+      if (here && here !== b && BUILDINGS[here.type].kind === 'station' && here.st === 'decharge' && this.active(here)) { goal = i; dest = here; break; }
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy, j = ny * W + nx, o = this.at(nx, ny); if (!o || !this.active(o)) continue;
+        const ko = BUILDINGS[o.type].kind;
+        // on avance sur les voies ; on n'entre dans une gare que depuis une voie (ou en partant de la sienne)
+        if (ko === 'rail' || (ko === 'station' && o !== b && o.st === 'decharge' && (here && BUILDINGS[here.type].kind === 'rail'))) {
+          const g2 = g + (dx && dy ? 1.414 : 1); if (g2 < (dist.get(j) ?? Infinity)) { dist.set(j, g2); from.set(j, i); push(g2, j); }
+        }
+      }
+    }
+    if (goal < 0 || !dest) { this.trains.set(b.id, none); return none; }
+    const path: number[] = []; for (let i = goal; i !== undefined && !own.has(i); i = from.get(i)!) path.push(i);
+    path.reverse();
+    const pts: number[] = [b.x + 1, b.y + 1], cum: number[] = [0]; let len = 0, px = b.x + 1, py = b.y + 1;
+    for (const i of path) { const x = i % W + 0.5, y = Math.floor(i / W) + 0.5; len += Math.hypot(x - px, y - py); pts.push(x, y); cum.push(len); px = x; py = y; }
+    const r = { key, ver: this.routeVer, ok: true, len: Math.max(2, len), pts, cum, to: dest.id };
+    this.trains.set(b.id, r); return r;
+  }
+  /** Position (en cases) et cap du train d'une gare (k = 0 au départ, 1 à l'arrivée). */
+  trainAt(b: Building, k: number): [number, number, number] {
+    const r = this.trainRoute(b); if (r.pts.length < 4) return [b.x + 1, b.y + 1, 0];
+    const t = k * r.cum[r.cum.length - 1];
+    let i = 1; while (i < r.cum.length - 1 && r.cum[i] < t) i++;
+    const a = r.cum[i - 1], z = r.cum[i], f = z > a ? (t - a) / (z - a) : 0;
+    const x0 = r.pts[2 * i - 2], y0 = r.pts[2 * i - 1], x1 = r.pts[2 * i], y1 = r.pts[2 * i + 1];
+    return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, Math.atan2(y1 - y0, x1 - x0)];
+  }
+  /** Gare de chargement : le train part plein (ou au bout de 20 s s'il y a quelque chose), décharge à l'autre gare et revient. */
+  private train(b: Building, dt: number) {
+    const c = b.car || (b.car = { ph: 'retour', t: 0, load: {} });
+    c.t -= dt;
+    if (c.t > 0) return;
+    if (c.ph === 'aller') { c.ph = 'camp'; c.t = 0; }
+    if (c.ph === 'camp') { // arrivé : on décharge sur le quai d'en face (ce qui ne rentre pas attend dans le train)
+      const to = c.to !== undefined ? this.byId.get(c.to) : undefined;
+      const back = this.trainRoute(b).len / TRAIN_SPEED;
+      if (!to || !this.s.buildings.includes(to) || to.st !== 'decharge') { c.ph = 'retour'; c.t = back; return; } // gare disparue : il revient plein
+      let n = 0; for (const k in to.buf) n += to.buf[k as ItemId] || 0;
+      for (const k of Object.keys(c.load) as ItemId[]) { const room = STATION_CAP - n, take = Math.min(room, Math.floor(c.load[k] || 0)); if (take > 0) { add(to.buf, k, take); c.load[k]! -= take; n += take; } if (!c.load[k]) delete c.load[k]; }
+      if (Object.keys(c.load).length) { c.t = 2; this.stall(b, dt, 'full'); return; }
+      c.ph = 'retour'; c.t = back; return;
+    }
+    // à quai : on charge
+    let n = 0; for (const k in b.buf) n += b.buf[k as ItemId] || 0;
+    c.wait = (c.wait || 0) + Math.max(dt, -c.t);
+    const r = this.trainRoute(b);
+    if (!r.ok) { c.t = 3; this.stall(b, dt, 'need'); return; } // pas de gare de déchargement reliée par les rails
+    if (n >= TRAIN_LOAD || (n > 0 && c.wait >= 20) || Object.keys(c.load).length) {
+      let room = TRAIN_LOAD; for (const k in c.load) room -= c.load[k as ItemId] || 0;
+      for (const k of Object.keys(b.buf) as ItemId[]) { const take = Math.min(room, b.buf[k] || 0); if (take > 0) { add(c.load, k, take); b.buf[k]! -= take; room -= take; if (!b.buf[k]) delete b.buf[k]; } if (!room) break; }
+      c.ph = 'aller'; c.t = r.len / TRAIN_SPEED; c.to = r.to; c.wait = 0; this.stall(b, dt, '');
+    } else { c.t = 0; this.stall(b, dt, n ? '' : 'need'); }
+  }
+  /** Gare de déchargement : contre le camp (ou un grenier relié), tout entre dans les réserves ; sinon les objets sortent par la flèche. */
+  private unloadStation(b: Building, dt: number) {
+    const keys = Object.keys(b.buf).filter(k => (b.buf[k as ItemId] || 0) > 0) as ItemId[];
+    if (!keys.length) { this.stall(b, dt, ''); return; }
+    if (this.touchesCamp(b)) {
+      let moved = 0;
+      for (const k of keys) { const n = Math.min(b.buf[k] || 0, Math.ceil(40 * dt) + 1); const got = this.store(k, n); b.buf[k]! -= got; moved += got; if (!b.buf[k]) delete b.buf[k]; }
+      this.stall(b, dt, moved ? '' : 'full'); return;
+    }
+    if (!b.out) { const k = keys[(b.rr = ((b.rr || 0) + 1) % keys.length)] || keys[0]; b.buf[k]! -= 1; if (!b.buf[k]) delete b.buf[k]; b.out = k; }
+    this.push(b); this.stall(b, dt, b.out ? 'full' : '');
   }
   /** Des gisements cachés apparaissent (la scène repeint le sol). */
   onReveal2: (() => void) | null = null;
@@ -1173,15 +1274,19 @@ export class Sim {
     if (this.s.dev) return true; // en vol : rien ne l'arrête
     if (!this.inTerritory(Math.floor(x), Math.floor(y)) || this.gateAt(Math.floor(x), Math.floor(y))) { this.heroBump = 'frontiere'; return false; }
     const g = groundAt(this.w, Math.floor(x), Math.floor(y));
+    if (this.passage(Math.floor(x), Math.floor(y))) return true; // tunnel ou viaduc : on passe
     if (isMountain(g) || (heroBlocked(g) && !this.heroStats().deep)) { this.heroBump = isMountain(g) ? 'montagne' : 'eau'; return false; }
     return true;
   }
   /** Le chef voit-il la case (x, y) ? On peut y construire, même hors du territoire. */
   inHeroSight(x: number, y: number) { const h = this.s.hero; return Math.hypot(x + 0.5 - h.x, y + 0.5 - h.y) <= this.heroStats().sight; }
   /** Case praticable pour le chef (et son coût : l'eau ralentit). 0 = infranchissable. */
+  /** Un tunnel ou un viaduc achevé sur cette case : le chef et les caravanes y passent. */
+  passage(x: number, y: number) { const o = this.at(x, y); return !!o && !!BUILDINGS[o.type].terrain && this.active(o); }
   private heroCost(x: number, y: number, deep: number) {
     if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
     if (!this.inTerritory(x, y) || this.gateAt(x, y)) return 0;
+    if (this.passage(x, y)) return 1;
     const g = this.w.ground.get(y * W + x);
     if (isMountain(g)) return 0;
     if (g === 4) return deep ? 1 / deep : 0;

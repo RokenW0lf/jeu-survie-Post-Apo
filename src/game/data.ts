@@ -106,7 +106,8 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'arbre' | 'moulinvent' | 'moulineau' | 'minoterie' | 'scierie2' | 'martinet' | 'verrerie' | 'loge' | 'vitraux' | 'campanier' | 'colombage' | 'cathedrale'
   | 'tourbiere' | 'eboulis' | 'comptoir'
   | 'laitonnerie' | 'moulinpapier' | 'trefilerie' | 'ressortier' | 'tourneur' | 'horlogerie' | 'imprimerie' | 'optique' | 'lunetier' | 'hotel' | 'observatoire'
-  | 'chaudiere' | 'tuyau' | 'cokerie' | 'laminoir' | 'riveterie' | 'convertisseur' | 'mecanique' | 'lamrails' | 'montage' | 'mine5' | 'immeuble' | 'gare';
+  | 'chaudiere' | 'tuyau' | 'cokerie' | 'laminoir' | 'riveterie' | 'convertisseur' | 'mecanique' | 'lamrails' | 'montage' | 'mine5' | 'immeuble' | 'gare'
+  | 'voieferree' | 'viaduc' | 'tunnel' | 'garemarch';
 export type Category = 'recolte' | 'transport' | 'energie' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -126,6 +127,7 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'sentiers', cat: 'transport', name: 'Sentiers et routes', list: ['sentier', 'sentier2', 'sentier3', 'route', 'chaussee', 'voie'] },
   { id: 'aiguillages', cat: 'transport', name: 'Aiguillages', list: ['carrefour', 'croisement', 'trieur'] },
   { id: 'ponts', cat: 'transport', name: 'Ponts', list: ['pont', 'pontpierre'] },
+  { id: 'ferre', cat: 'transport', name: 'Chemin de fer', list: ['voieferree', 'viaduc', 'tunnel', 'garemarch'] },
   { id: 'sorties', cat: 'transport', name: 'Sorties, réserves, comptoirs', list: ['porte', 'reserve', 'comptoir'] },
   { id: 'eau', cat: 'energie', name: 'Eau', list: ['noria', 'puits', 'canal', 'aqueduc'] },
   { id: 'force', cat: 'energie', name: 'Force des moulins', list: ['moulinvent', 'moulineau', 'arbre', 'ressortier'] },
@@ -146,7 +148,7 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
   kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site' | 'house' | 'ruin'
-    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe';
+    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station';
   /** Logement : nombre de villageois qu'il abrite. */
   housing?: number;
   /** Se règle sur une ressource (sortie du camp, trieur). */
@@ -200,6 +202,8 @@ export interface BuildingDef {
    * chaudières donnent plus qu'il ne faut, la SURPRESSION fait tourner les machines plus vite (jusqu'à +25 %).
    */
   steamOut?: number; steam?: number; burn?: number;
+  /** Se pose seulement sur ce terrain : l'eau (viaduc) ou la montagne (tunnel). */
+  terrain?: 'water' | 'mountain';
   /** Grand ressort (Renaissance) : force mise en réserve (force × secondes), rendue quand les moulins faiblissent. */
   spring?: number;
   /** Découverte du savoir qui le débloque (aucune = connu dès le début). */
@@ -312,6 +316,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   montage: B({ id: 'montage', name: 'Atelier de montage', desc: 'Une grande halle sur 2 × 3 cases, ponts roulants à vapeur (8) : 2 pistons + 3 tôles + 10 rivets + 1 horloge (le régulateur) → 1 machine à vapeur.', cost: { brique: 300, acier: 120, tole: 60, verre: 40 }, cat: 'ateliers', kind: 'machine', shape: ['XXX', 'XXO'], steam: 8, recipe: { inputs: { piston: 2, tole: 3, rivet: 10, horloge: 1 }, output: 'machvap', n: 1, seconds: 12 }, build: 60, tech: 'machines' }),
   mine5: B({ id: 'mine5', name: 'Mine à vapeur', desc: 'Une maison des machines de briques et sa haute cheminée : la pompe à vapeur (4) vide l\'eau du fond et le treuil remonte le minerai. Rayon de 3 cases (jusqu\'à 12 veines), creuse toutes les veines connues plus vite. Se pose par-dessus une mine.', cost: { brique: 200, acier: 60, tole: 20, moellon: 60 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc'], dig: 5, steam: 4, period: 3, radius: 3, maxN: 12, family: 'mine', tier: 5, look: 5, build: 40, tech: 'minesvap' }),
   immeuble: B({ id: 'immeuble', name: 'Immeuble ouvrier', desc: 'Quatre étages de briques, balcons de fonte et toits de tôle : abrite 120 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { brique: 400, tole: 40, acier: 60, verre: 60 }, cat: 'clan', kind: 'house', size: 3, housing: 120, family: 'maison', tier: 7, look: 7, build: 80, tech: 'immeubles' }),
+  voieferree: B({ id: 'voieferree', name: 'Voie ferrée', desc: 'Des rails sur des traverses : les trains y roulent, tout droit ou en diagonale. Une voie se raccorde aux voies et aux gares qui la touchent, même par un coin.', cost: { rail: 1, planche: 2 }, cat: 'transport', kind: 'rail', build: 2, tech: 'trains' }),
+  viaduc: B({ id: 'viaduc', name: 'Viaduc', desc: 'Une voie ferrée portée par des arches de pierre : elle passe au-dessus de l\'eau, même profonde. Ton chef et les caravanes peuvent l\'emprunter aussi.', cost: { rail: 1, moellon: 8, acier: 2 }, cat: 'transport', kind: 'rail', terrain: 'water', build: 6, tech: 'trains' }),
+  tunnel: B({ id: 'tunnel', name: 'Tunnel', desc: 'On perce la montagne au pic et à la poudre, case par case : une voie ferrée passe dessous. Ton chef et les caravanes peuvent le traverser aussi.', cost: { rail: 1, moellon: 6, coke: 6, outilf: 2 }, cat: 'transport', kind: 'rail', terrain: 'mountain', build: 10, tech: 'tunnels' }),
+  garemarch: B({ id: 'garemarch', name: 'Gare de marchandises', desc: 'Un quai, une halle et une grue. En CHARGEMENT, elle reçoit ce qu\'on lui apporte par sentier et l\'envoie par train (80 objets) à la gare de déchargement la plus proche sur les rails. En DÉCHARGEMENT, elle vide les trains : contre le camp (ou un grenier relié), tout entre dans les réserves ; sinon elle sort les objets par sa flèche. Touche-la pour choisir. (2 × 2 cases)', cost: { brique: 120, tole: 30, rail: 10, piston: 4 }, cat: 'transport', kind: 'station', size: 2, build: 30, tech: 'trains' }),
   gare: B({ id: 'gare', name: 'Gare monumentale', desc: 'Le chantier du grand projet de l\'âge de la vapeur, sur 6 × 6 cases. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', size: 6, build: 0 }),
   // ---- régions : tourbe des marais ; éboulis qui bouchent les cols
   tourbiere: B({ id: 'tourbiere', name: 'Tourbière', desc: 'Dans les Marais : on découpe la tourbe en briques et on la fait sécher. Elle brûle comme du charbon. Sur des taches de tourbe.', cost: { planche: 40, outilf: 4, corde: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['tourbe'], build: 14, tech: 'tourbe' }),
@@ -325,7 +333,7 @@ export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', '
   'noria', 'puits', 'canal', 'aqueduc', 'champ', 'meule', 'boulangerie', 'chaufour', 'briqueterie', 'gacheuse', 'fontaine', 'voie', 'insula', 'grandaqueduc',
   'arbre', 'moulinvent', 'moulineau', 'minoterie', 'scierie2', 'martinet', 'verrerie', 'loge', 'vitraux', 'campanier', 'colombage', 'cathedrale', 'tourbiere', 'comptoir',
   'laitonnerie', 'moulinpapier', 'trefilerie', 'ressortier', 'tourneur', 'horlogerie', 'imprimerie', 'optique', 'lunetier', 'hotel', 'observatoire',
-  'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare'];
+  'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare', 'voieferree', 'viaduc', 'tunnel', 'garemarch'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
 export interface Foot { cells: [number, number][]; w: number; h: number; out: [number, number] }
@@ -496,7 +504,7 @@ export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | '
   | 'insulae' | 'annone' | 'chariots3'
   | 'moulins' | 'engrenages' | 'minoterie' | 'scieries' | 'acier' | 'verre' | 'sculpture' | 'vitraux' | 'cloches' | 'colombages' | 'chantier5' | 'assolement'
   | 'prospection' | 'tourbe' | 'caravanes'
-  | 'chaudieres' | 'coke' | 'laminoir' | 'convertisseur' | 'minesvap' | 'pistons' | 'rails' | 'immeubles' | 'chantier7' | 'machines' | 'vapeurs2'
+  | 'chaudieres' | 'coke' | 'laminoir' | 'convertisseur' | 'minesvap' | 'pistons' | 'rails' | 'immeubles' | 'chantier7' | 'machines' | 'vapeurs2' | 'trains' | 'tunnels'
   | 'galeries' | 'chevalements' | 'laiton' | 'papier' | 'ressorts' | 'horlogerie' | 'imprimerie' | 'optique' | 'lunettes' | 'hotels' | 'cartes2' | 'chantier6' | 'caravanes2'
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
@@ -624,6 +632,8 @@ export const TECHS: TechDef[] = [
   { id: 'minesvap', name: 'Les mines à vapeur', desc: 'Débloque la Mine à vapeur : la pompe vide le fond, toutes les veines se creusent plus vite.', branch: 'recolte', rank: 43, cost: { acier: 2000, coke: 1500, brique: 3000 }, req: ['chevalements', 'chaudieres'] },
   { id: 'pistons', name: 'Les pistons', desc: 'Débloque l\'Atelier de mécanique (pistons).', branch: 'ateliers', rank: 44, cost: { tole: 600, rivet: 3000, rouage: 1000 }, req: ['laminoir', 'horlogerie'] },
   { id: 'rails', name: 'Les rails', desc: 'Débloque le Train de laminoir à rails.', branch: 'transport', rank: 44, cost: { tole: 500, acier: 4000 }, req: ['laminoir'] },
+  { id: 'trains', name: 'Le chemin de fer', desc: 'Débloque la Voie ferrée (droite ou en diagonale), le Viaduc (sur l\'eau) et la Gare de marchandises : les trains portent 80 objets d\'une gare à l\'autre, bien plus vite que les caravanes.', branch: 'transport', rank: 44, cost: { rail: 600, tole: 400, piston: 60 }, req: ['rails'] },
+  { id: 'tunnels', name: 'Les tunnels', desc: 'Débloque le Tunnel : la voie ferrée passe sous les montagnes (ton chef et les caravanes aussi).', branch: 'transport', rank: 45, cost: { coke: 4000, outilf: 1500, rail: 800 }, req: ['trains'] },
   { id: 'immeubles', name: 'Les immeubles', desc: 'Débloque l\'Immeuble ouvrier (120 villageois).', branch: 'clan', rank: 44, cost: { brique: 12000, tole: 400, verre: 2000 }, req: ['hotels'] },
   { id: 'chantier7', name: 'Les grues à vapeur', desc: 'Les bâtisseurs travaillent encore 50 % plus vite et vont 30 cases plus loin.', branch: 'clan', rank: 44, cost: { tole: 800, rivet: 4000, brique: 6000 }, req: ['chantier6', 'laminoir'], build: 0.5, range: 30 },
   { id: 'machines', name: 'Les machines à vapeur', desc: 'Débloque l\'Atelier de montage : les machines à vapeur, cœur des locomotives.', branch: 'ateliers', rank: 45, cost: { piston: 400, tole: 1500, horloge: 200 }, req: ['pistons'] },
@@ -635,7 +645,7 @@ export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [
 /** Place de chaque découverte dans l'arbre affiché (son « parent » visuel) ; les autres prérequis sont en pointillés. */
 export const TECH_PARENT: Partial<Record<TechId, string>> = {
   galeries: 'etais', chevalements: 'galeries',
-  chaudieres: 'acier', coke: 'prospection', laminoir: 'chaudieres', convertisseur: 'chaudieres', minesvap: 'chevalements', pistons: 'laminoir', rails: 'laminoir', immeubles: 'hotels', chantier7: 'chantier6', machines: 'pistons', vapeurs2: 'immeubles', ballon: 'voile',
+  chaudieres: 'acier', coke: 'prospection', laminoir: 'chaudieres', convertisseur: 'chaudieres', minesvap: 'chevalements', pistons: 'laminoir', rails: 'laminoir', immeubles: 'hotels', chantier7: 'chantier6', machines: 'pistons', trains: 'rails', tunnels: 'trains', vapeurs2: 'immeubles', ballon: 'voile',
   pas1: 'root', cheval: 'pas2', regard2: 'regard1', pirogue: 'radeau',
   mines: 'pic', routes: 'rondins', etais: 'mines', charbon: 'four', fonte: 'charbon',
   prospection: 'mines', tourbe: 'prospection', moulins: 'irrigation', engrenages: 'charron', minoterie: 'meunerie', verre: 'chaux', scieries: 'scie', acier: 'affinage', sculpture: 'moellons', voile: 'pirogue',

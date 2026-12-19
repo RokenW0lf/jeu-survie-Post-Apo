@@ -1037,6 +1037,18 @@ export function bigSprite(t: BuildingId, f: number): HTMLCanvasElement {
   if (t === 'champ') return fieldSprite(f);
   const g = new Spr(48, 60), cx = 24, by = 57;
   g.shadow(cx + 6, by, 22, 6, 0.38);
+  if (t === 'garemarch') {
+    // gare de marchandises : quai de pierre, halle à toit de tôle, grue à vapeur, caisses et sacs
+    g.box(4, by - 8, 36, 8, '#8a8478', 'h'); g.line(4, by - 8, 40, by - 8, 1, '#a8a296');
+    sideWall(g, 34, by - 8, by - 26, 7, '#a05a3a');
+    g.box(6, by - 26, 28, 18, '#a05a3a', 'h'); for (let y = by - 23; y < by - 8; y += 3) g.line(6, y, 34, y, 0.5, '#6a3420');
+    g.box(12, by - 20, 10, 12, '#2a1a10'); g.box(25, by - 21, 6, 5, '#3a4a5a');
+    g.poly([3, by - 26, 20, by - 36, 37, by - 26], '#5a646e'); g.poly([37, by - 26, 20, by - 36, 27, by - 40, 44, by - 30], '#48525a', false);
+    for (let k = 0; k < 3; k++) g.box(6 + k * 5, by - 12 + (k % 2), 4, 4, k % 2 ? '#a08060' : '#8a6a44', 'h');
+    const ang = f ? 0.4 : 0; g.line(40, by - 2, 40, by - 30, 1.6, '#3a3e44'); g.line(40, by - 30, 40 - 12 * Math.cos(ang), by - 30 + 12 * Math.sin(ang) - 4, 1.2, '#3a3e44'); g.line(40 - 12 * Math.cos(ang), by - 34 + 12 * Math.sin(ang), 40 - 12 * Math.cos(ang), by - 22, 0.5, '#9aa4ae');
+    g.box(36, by - 6, 7, 5, '#5a5e64');
+    return g.canvas();
+  }
   if (t === 'chaudiere') {
     // chaudière : foyer de briques, cuve d'acier rivetée couchée dessus, manomètre, haute cheminée qui fume
     sideWall(g, 36, by, by - 14, 7, '#a05a3a');
@@ -1437,6 +1449,38 @@ export function pipeSprite(mask: number, on: boolean, frame: number): HTMLCanvas
   if (horiz && vert) { g.ell(7.5, 7.5, 3, 3, '#4a5a62', true); g.dot(7.5, 7.5, '#a8b8c0'); }
   if (on && frame) { g.dot(9.5, 4.5, '#f0f4f6', 1, 0.7); g.dot(10.5, 3.5, '#f0f4f6', 1, 0.5); }
   return g.canvas(false);
+}
+/**
+ * Voie ferrée (16 × 16) : ballast, traverses et deux rails vers chaque voisin relié (masque sur 8 directions : est, sud-est,
+ * sud, sud-ouest, ouest, nord-ouest, nord, nord-est ; les diagonales vont jusqu'aux coins). v : 0 voie, 1 viaduc
+ * (arche de pierre sous la voie, au-dessus de l'eau), 2 tunnel (voie dans la roche, voûte de pierre).
+ */
+export function railSprite(mask: number, v: number): HTMLCanvasElement {
+  // 24 × 24 centré sur la case : les diagonales débordent jusqu'au centre du coin, pour se raccorder sans trou
+  const g = new Spr(24, 24), c = 11.5;
+  const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  const arms = dirs.filter((_, k) => (mask >> k) & 1);
+  if (!arms.length) arms.push([1, 0], [-1, 0]);
+  if (v === 1) { g.box(4, 4, 16, 16, '#9a9282', 'flat'); for (let k = 0; k < 4; k++) g.line(4, 5 + k * 4, 20, 5 + k * 4, 0.5, '#6a645a'); g.ell(c, 16, 4.5, 3.5, '#2a3a44'); }
+  if (v === 2) { g.box(4, 4, 16, 16, '#3a3630', 'flat'); g.ell(c, c, 7, 7, '#2a2620'); }
+  const end = ([dx, dy]: number[]) => dx && dy ? [c + dx * 8.6, c + dy * 8.6] : [c + dx * 8.6, c + dy * 8.6];
+  for (const a of arms) { const [x, y] = end(a); g.line(c, c, x, y, 6, v === 2 ? '#4a4038' : '#6e665a'); }
+  for (const a of arms) {
+    const [x, y] = end(a), L = Math.hypot(x - c, y - c), nx = -(y - c) / L, ny = (x - c) / L;
+    for (let t = 1.5; t < L; t += 2.6) { const px = c + (x - c) * t / L, py = c + (y - c) * t / L; g.line(px - nx * 3.2, py - ny * 3.2, px + nx * 3.2, py + ny * 3.2, 1.2, '#6a4626'); }
+  }
+  for (const a of arms) { const [x, y] = end(a), L = Math.hypot(x - c, y - c), nx = -(y - c) / L, ny = (x - c) / L; for (const o of [-1.8, 1.8]) g.line(c + nx * o, c + ny * o, x + nx * o, y + ny * o, 0.9, '#b0b8c0'); }
+  if (v === 2) for (const [x, y] of [[5, 5], [18, 18], [5, 18], [18, 5]]) g.dot(x, y, '#8a8070');
+  return g.canvas(false);
+}
+/** Train (34 × 12, vu de dessus, vers la droite) : locomotive noire à cheminée et un wagon chargé. */
+export function trainSprite(frame: number, loaded: boolean): HTMLCanvasElement {
+  const g = new Spr(34, 12);
+  g.box(1, 3, 13, 6, '#6a4a2a', 'h'); g.box(1, 3, 13, 1, '#8a6a44'); if (loaded) { g.box(2, 4, 5, 4, '#a08060', 'h'); g.box(8, 4, 5, 4, '#7a8a96', 'h'); }
+  g.line(14, 6, 16, 6, 1, '#2a2420');
+  g.box(16, 2.5, 12, 7, '#2a2e34', 'cyl'); g.box(24, 2, 5, 8, '#3a3e44'); g.ell(29.5, 6, 2, 3, '#a83a2a');
+  g.ell(19, 6, 1.6, 1.6, '#1a1a1a'); if (frame) g.ell(19, 6, 2.6, 2.6, '#d8d8d8', false, 0);
+  return g.canvas();
 }
 /** Gare monumentale (chantier 6 × 6 cases, 124 × 150) : p = 0 à 8, des quais et des rails à la verrière, la façade à horloge et la locomotive. */
 export function gareSprite(p: number): HTMLCanvasElement {
