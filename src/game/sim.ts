@@ -5,7 +5,7 @@
  */
 import {
   BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
-  RESERVE_CAP, Recipe, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP,
+  RESERVE_CAP, Recipe, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP, HIDDEN_BY, LIQUIDS, BuildingDef,
 } from './data';
 import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, INFINITE, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World, WorldKind } from './world';
 const AW = 256; // fenêtre de recherche du chemin du chef
@@ -34,7 +34,7 @@ export interface Building {
   ox?: Cost;                          // atelier : ce qu'il a fini et qui attend de sortir, en plus de `out` (recettes à plusieurs objets ou produits)
   h?: number;                         // fourneau : chaleur (0 froid à 1 brûlant)
   /** Comptoir : la caravane (en route vers le camp, au camp, ou de retour), sa charge et le temps qui reste. */
-  car?: { ph: 'aller' | 'camp' | 'retour'; t: number; load: Cost; wait?: number; to?: number }; // comptoir : caravane ; gare : train (to = gare d'arrivée)
+  car?: { ph: 'aller' | 'camp' | 'retour'; t: number; load: Cost; wait?: number; to?: number; dry?: boolean }; // comptoir : caravane ; gare : train (to = gare d'arrivée)
   st?: 'charge' | 'decharge';
   ob?: Cost;                           // gare : ce que les trains y ont déchargé (vers le camp ou la flèche)
   ri?: number;                         // atelier à plusieurs modèles : le modèle choisi
@@ -69,7 +69,7 @@ export interface GameState {
   ruins: Partial<Record<PlaceId, Cost>>;     // ce qui a été apporté à chaque ruine
   pop: { n: number; eat: number; hunger: number; birth: number; bread?: number }; // villageois, repas, famine, naissance, repas restants du pain entamé
   plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
-  mount?: 'pied' | 'cheval' | 'ballon';      // monture choisie par le joueur
+  mount?: 'pied' | 'cheval' | 'ballon' | 'avion';      // monture choisie par le joueur
   size?: number;
   worldKind?: WorldKind;                     // sorte de monde (absent : vallée fermée, comme avant la 1.8)                             // côté de la carte (448, 576 ou 768)
   cols?: BiomeId[];                          // cols dégagés (régions ouvertes)
@@ -78,6 +78,8 @@ export interface GameState {
 export const SAVE_VERSION = 9;
 /** Comptoir : place, charge d'une caravane, vitesse (cases par seconde). */
 export const DEPOT_CAP = 80, CARAVAN_LOAD = 40, CARAVAN_SPEED = 2.5;
+/** Ce que transporte un dépôt : la charrette du comptoir par défaut, le camion d'un relais routier, l'avion d'un aérodrome. */
+export const haulOf = (d: BuildingDef) => d.haul || { load: CARAVAN_LOAD, speed: CARAVAN_SPEED, cap: DEPOT_CAP } as NonNullable<BuildingDef['haul']>;
 /** Gare de marchandises : place sur le quai, charge d'un train, vitesse (cases par seconde). */
 export const STATION_CAP = 160;
 /** Un train : rangé dans sa remise (`home`), sur sa ligne de la gare `a` (chargement) à la gare `b` (déchargement). */
@@ -106,7 +108,7 @@ export function applyWorldChanges(s: GameState, w: World) {
     }
   }
   // gisements cachés que la partie a déjà découverts
-  w.hidden = w.hidden.filter(n => !(n === 'vhouille' && s.tech.includes('prospection')));
+  w.hidden = w.hidden.filter(n => !s.tech.includes(HIDDEN_BY[n]!));
   // une ancienne partie ne perd rien : sous un bâtiment, la montagne (apparue en 0.9) redevient de la terre
   for (const b of s.buildings) { if (!BUILDINGS[b.type] || BUILDINGS[b.type].terrain) continue; for (const [i, j] of footprint(b.type, b.dir).cells) { const k = (b.y + j) * W + b.x + i; if (isMountain(w.ground.get(k))) w.ground.set(k, 1); } }
 }
@@ -254,10 +256,12 @@ export class Sim {
     let n = CAMP_LEVELS[this.campLevel() - 1].housing;
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'house' && !(b.job?.k === 'build' && !b.job.to)) n += BUILDINGS[b.type].housing || 0;
     for (const p of this.s.restored) n += PLACES[p].housing || 0;
-    n += this.fountains() * 8;
+    n += this.fountains() * 8 + this.lamps() * 10;
     if (this.s.dev) n += 200; // mode développeur : de la place pour un grand clan
     return n;
   }
+  /** Lampadaires allumés : ils attirent des familles. */
+  lamps() { let k = 0; for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'lamp' && this.active(b) && this.elecInfo(b).sat >= 0.5) k++; return k; }
   /** Fontaines arrosées (au moins à moitié) : elles attirent des familles. */
   fountains() { let k = 0; for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'fountain' && this.active(b) && this.waterSat(b) >= 0.5) k++; return k; }
 
@@ -310,7 +314,7 @@ export class Sim {
   /** Force que fournit un moulin en ce moment. */
   millOut(b: Building) {
     const d = BUILDINGS[b.type]; if (!d.powerOut || !this.active(b)) return 0;
-    return d.powerOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1);
+    return d.powerOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1);
   }
   private computePower() {
     this.powerDirty = false; this.powerNet.clear();
@@ -350,6 +354,55 @@ export class Sim {
   powerInfo(b: Building) { if (this.powerDirty || this.waterDirty) this.computePower(); return this.powerNet.get(b.id) || { sat: 0, supply: 0, demand: 0 }; }
   /** Une machine qui demande de la force s'arrête sans elle, et tourne d'autant qu'elle en reçoit. */
   powerK(b: Building) { return BUILDINGS[b.type].power ? this.powerInfo(b).sat : 1; }
+
+  // ------------------------------------------------------------------------------------------ l'électricité (poteaux, centrales, batteries)
+  private elecNets: { devs: Building[]; supply: number; demand: number; sat: number; extra: number }[] = [];
+  private elecOf = new Map<number, number>();
+  /** Fils entre poteaux (pour le dessin) : x0, y0, x1, y1… en cases. */
+  wires: number[] = [];
+  elecVer = 0; private elecTopoVer = -1; private elecT = 0;
+  /** Relie poteaux et bâtiments : refait seulement quand un bâtiment change. */
+  private elecTopo() {
+    this.elecTopoVer = this.routeVer; this.elecVer++; this.elecNets = []; this.elecOf.clear(); this.wires = [];
+    const poles = this.s.buildings.filter(b => BUILDINGS[b.type].kind === 'pole' && this.active(b));
+    if (!poles.length) return;
+    const CELL = 18, grid = new Map<number, number[]>(), key = (x: number, y: number) => Math.floor(y / CELL) * 100000 + Math.floor(x / CELL);
+    poles.forEach((p, i) => { const k = key(p.x, p.y); (grid.get(k) || grid.set(k, []).get(k)!).push(i); });
+    const up = poles.map((_, i) => i), find = (i: number): number => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
+    const near = (x: number, y: number, fn: (i: number) => void) => { const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const q of grid.get((cy + j) * 100000 + cx + i) || []) fn(q); };
+    // les fils : du plus court au plus long, on ne tend un fil que s'il relie deux morceaux séparés (pas de toile d'araignée)
+    const pairs: [number, number, number][] = [];
+    poles.forEach((p, i) => near(p.x, p.y, j => { if (j <= i) return; const o = poles[j], d = Math.hypot(o.x - p.x, o.y - p.y); if (d <= Math.min(CELL, Math.max(BUILDINGS[p.type].wire!, BUILDINGS[o.type].wire!)) + 0.01) pairs.push([d, i, j]); }));
+    pairs.sort((a, b) => a[0] - b[0]);
+    for (const [, i, j] of pairs) { const a = find(i), b = find(j); if (a === b) continue; up[a] = b; this.wires.push(poles[i].x, poles[i].y, poles[j].x, poles[j].y); }
+    const netOf = new Map<number, number>();
+    poles.forEach((p, i) => { const r = find(i); let n = netOf.get(r); if (n === undefined) { n = this.elecNets.length; netOf.set(r, n); this.elecNets.push({ devs: [], supply: 0, demand: 0, sat: 0, extra: 0 }); } this.elecOf.set(p.id, n); });
+    for (const b of this.s.buildings) {
+      const d = BUILDINGS[b.type]; if (!(d.elec || d.elecOut || d.store) || !this.active(b)) continue;
+      let best = -1, bd = 1e9;
+      for (const [x, y] of this.tiles(b.type, b.x, b.y, b.dir)) near(x, y, i => { const p = poles[i], dd = Math.max(Math.abs(p.x - x), Math.abs(p.y - y)); if (dd <= BUILDINGS[p.type].reach! && dd < bd) { bd = dd; best = i; } });
+      if (best < 0) continue;
+      const n = netOf.get(find(best))!; this.elecOf.set(b.id, n); this.elecNets[n].devs.push(b);
+    }
+  }
+  /** Courant que donne une centrale en ce moment. */
+  genOut(b: Building) { const d = BUILDINGS[b.type]; return d.elecOut && this.active(b) ? d.elecOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
+  private computeElec(dt: number) {
+    if (this.elecTopoVer !== this.routeVer) this.elecTopo();
+    for (const n of this.elecNets) {
+      n.supply = 0; n.demand = 0; n.extra = 0; let stored = 0, room = 0; const acc: Building[] = [];
+      for (const b of n.devs) { const d = BUILDINGS[b.type]; n.supply += this.genOut(b); if (d.elec && b.why !== 'full' && b.why !== 'need') n.demand += d.elec; else if (d.elec) n.demand += d.elec * 0.1; if (d.store) { acc.push(b); stored += b.prog || 0; room += d.store - (b.prog || 0); } }
+      if (dt > 0 && acc.length) {
+        if (n.supply > n.demand && room > 0) { const k = Math.min(1, (n.supply - n.demand) * dt / room); for (const b of acc) b.prog += (BUILDINGS[b.type].store! - (b.prog || 0)) * k; }
+        else if (n.demand > n.supply && stored > 0) { const use = Math.min(stored, (n.demand - n.supply) * dt); n.extra = use / dt; for (const b of acc) b.prog = Math.max(0, b.prog - use * b.prog / stored); }
+      }
+      n.sat = n.demand > 0 ? Math.min(1, (n.supply + n.extra) / n.demand) : n.supply > 0 ? 1 : 0;
+    }
+  }
+  /** Réseau électrique d'un bâtiment (sat = part de la demande servie ; linked = branché à un poteau). */
+  elecInfo(b: Building) { const n = this.elecNets[this.elecOf.get(b.id) ?? -1]; return n ? { sat: n.sat, supply: n.supply + n.extra, demand: n.demand, linked: true } : { sat: 0, supply: 0, demand: 0, linked: false }; }
+  /** Tension : une machine électrique ralentit fortement dès qu'il manque du courant (au carré), et s'arrête sans lui. */
+  elecK(b: Building) { if (!BUILDINGS[b.type].elec) return 1; const k = this.elecInfo(b).sat; return k * k; }
 
   // ------------------------------------------------------------------------------------------ la pression (chaudières, tuyaux)
   private steamDirty = true; private steamT = 0;
@@ -392,7 +445,7 @@ export class Sim {
   }
   /** Repas par villageois et par minute, naissances : selon le savoir du clan. */
   eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; return Math.max(0.3, k) / POP.eatEvery; }
-  birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += Math.min(3, this.fountains()) * 0.3; return k / POP.birthEvery; }
+  birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += Math.min(3, this.fountains()) * 0.3 + Math.min(10, this.lamps()) * 0.05; return k / POP.birthEvery; }
   /** Vivres du clan, comptés en repas : une baie = un repas, un pain = trois. */
   meals() { return (this.s.stock[POP.food] || 0) + (this.s.stock[POP.bread] || 0) * POP.breadMeals + (this.s.pop.bread || 0); }
   /** Un repas : d'abord le pain entamé, puis un pain, sinon des baies. */
@@ -850,8 +903,8 @@ export class Sim {
   /** Production par seconde d'un extracteur ou d'un atelier (à plein régime). */
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
-    if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract') * this.digOf(b) * this.powerK(b) * this.steamK(b);
-    if (d.kind === 'machine') return this.rec(b).n / this.rec(b).seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b);
+    if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract') * this.digOf(b) * this.powerK(b) * this.steamK(b) * this.elecK(b);
+    if (d.kind === 'machine') return this.rec(b).n / this.rec(b).seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b);
     return 0;
   }
   /** Un fourneau froid tourne à 15 %, brûlant à 100 %. */
@@ -875,7 +928,7 @@ export class Sim {
     switch (d.kind) {
       case 'depot': { // comptoir : il garde jusqu'à 80 objets en attendant la caravane
         let n = 0; for (const k in t.buf) n += t.buf[k as ItemId] || 0;
-        if (n >= DEPOT_CAP) return false;
+        if (n >= haulOf(d).cap) return false;
         add(t.buf, item, 1); return true;
       }
       case 'grenier':
@@ -887,6 +940,7 @@ export class Sim {
         if ((this.s.stock[item] || 0) >= this.cap()) return this.overflow(item); // réserves pleines : au savoir, sinon le sentier attend
         add(this.s.stock, item, 1); add(this.s.produced, item, 1); this.s.hints.hub = true; if (this.meter) add(this.meter.kept, item, 1); return true;
       case 'path':
+        if (d.liquid && !LIQUIDS.includes(item)) return false; // oléoduc : les liquides seulement
         if (t.item || (t.dir + 2) % 4 === from) return false; // pas d'entrée par la sortie
         t.item = item; t.t = 0; return true;
       case 'split': case 'sorter':
@@ -904,7 +958,7 @@ export class Sim {
       case 'store': {
         if ((t.dir + 2) % 4 === from) return false;
         let n = 0; for (const v of Object.values(t.buf)) n += v || 0;
-        if (n >= RESERVE_CAP) return false;
+        if (n >= (d.cap || RESERVE_CAP) || (d.liquid && !LIQUIDS.includes(item))) return false;
         add(t.buf, item, 1); return true;
       }
       case 'station': { // gare : ce qu'on lui apporte par sentier attend les trains qui chargent ici
@@ -915,6 +969,12 @@ export class Sim {
       case 'boiler': { // chaudière : charbon ou coke, jusqu'à 10 en réserve
         if (item !== 'charbon' && item !== 'coke') return false;
         if ((t.buf.charbon || 0) + (t.buf.coke || 0) >= 10) return false;
+        add(t.buf, item, 1); return true;
+      }
+      case 'mill': case 'gen': { // moteur fixe, centrale : leur carburant, jusqu'à 20 en réserve
+        if (!d.fuel || !d.fuel[item]) return false;
+        let n = 0; for (const k in t.buf) n += t.buf[k as ItemId] || 0;
+        if (n >= 20) return false;
         add(t.buf, item, 1); return true;
       }
       case 'machine': {
@@ -979,7 +1039,7 @@ export class Sim {
       const d = BUILDINGS[b.type];
       if (d.kind === 'extractor') {
         if (!b.res || !b.n) continue;
-        const r = b.n / d.period! * ext * this.digOf(b) * this.powerK(b) * this.steamK(b);
+        const r = b.n / d.period! * ext * this.digOf(b) * this.powerK(b) * this.steamK(b) * this.elecK(b);
         if (!b.out) { b.prog += dt * r; if (b.prog >= 1) { b.prog -= 1; b.out = b.res; add(s.made, b.res, 1); } }
         else b.prog = Math.min(b.prog + dt * r, 1);
         this.push(b);
@@ -996,6 +1056,13 @@ export class Sim {
         if (burning) b.prog = Math.max(0, b.prog - dt);
         b.h = burning && wet > 0 ? Math.min(1, (b.h || 0) + dt / 30) : Math.max(0, (b.h || 0) - dt / 15);
         this.stall(b, dt, burning ? '' : 'need');
+      } else if ((d.kind === 'mill' || d.kind === 'gen') && d.fuel) {
+        // moteur ou centrale : brûle son carburant selon la charge du réseau (au ralenti, presque rien), et prend 6 s à se lancer
+        if (b.prog <= 0) for (const [k, sec] of entries(d.fuel)) if ((b.buf[k] || 0) >= 1) { b.buf[k]! -= 1; if (!b.buf[k]) delete b.buf[k]; add(s.used, k, 1); b.prog += sec; break; }
+        const on = b.prog > 0, ni = d.kind === 'gen' ? this.elecInfo(b) : this.powerInfo(b), load = ni.supply > 0 ? Math.min(1, Math.max(0.05, ni.demand / ni.supply)) : 0.05;
+        if (on) b.prog = Math.max(0, b.prog - dt * load);
+        b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / 6 : -dt / 3)));
+        this.stall(b, dt, on ? '' : 'need');
       } else if (d.kind === 'machine') {
         const r = this.rec(b);
         let ready = true;
@@ -1004,7 +1071,7 @@ export class Sim {
         if (free) {
           for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
           if (ready) {
-            b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b);
+            b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b);
             if (b.prog >= 1) { b.prog = 0; for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); } const ox = b.ox ||= {}; for (const [k, v] of outputsOf(r)) { add(ox, k, v); add(s.made, k, v); } this.nextOut(b); }
           }
         }
@@ -1017,7 +1084,7 @@ export class Sim {
       } else if (d.kind === 'store') {
         let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
         if (n > 0) {
-          b.prog = Math.min(1, b.prog + dt * 2);
+          b.prog = Math.min(1, b.prog + dt * (d.cap ? 8 : 2));
           if (b.prog >= 1) {
             const rr = b.rr || 0;
             for (let k = 0; k < ITEM_ORDER.length; k++) {
@@ -1026,7 +1093,7 @@ export class Sim {
             }
           }
         }
-        this.stall(b, dt, n >= RESERVE_CAP ? 'full' : '');
+        this.stall(b, dt, n >= (d.cap || RESERVE_CAP) ? 'full' : '');
       }
     }
     // sorties du camp, croisements, passerelles
@@ -1081,6 +1148,7 @@ export class Sim {
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
     }
     this.tickTrains(dt);
+    this.elecT += dt; if (this.elecT >= 0.5) { this.computeElec(this.elecT); this.elecT = 0; }
     this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; } // la pression des chaudières change
     this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne
     this.tickPop(dt);
@@ -1166,6 +1234,10 @@ export class Sim {
   depotRoute(b: Building) {
     const c = this.camp, key = `${b.x},${b.y},${c.x},${c.y}`, old = this.routes.get(b.id);
     if (old && old.key === key && old.ver === this.routeVer) return old;
+    if (haulOf(BUILDINGS[b.type]).fly) { // en avion : tout droit
+      const L = Math.hypot(c.x - b.x, c.y - b.y), r = { key, ver: this.routeVer, ok: true, len: L, pts: [b.x + 1.5, b.y + 1.5, c.x + 1.5, c.y + 2.6], cum: [0, L] };
+      this.routes.set(b.id, r); return r;
+    }
     const sx = b.x, sy = b.y, gx = c.x + 1, gy = c.y + 1;
     const res = this.astarPath(sx, sy, gx, gy, (x, y) => this.caravanCost(x, y), 512, 120000, 2);
     const pts: number[] = [sx + 1, sy + 1], cum: number[] = [0];
@@ -1192,13 +1264,15 @@ export class Sim {
     return g === 3 ? 2 : 1;
   }
   /** Objets qu'un comptoir livre au camp par minute, au mieux (une caravane pleine à chaque voyage). */
-  depotRate(b: Building) { return CARAVAN_LOAD / (2 * this.depotDist(b) / CARAVAN_SPEED + 4) * 60; }
+  depotRate(b: Building) { const h = haulOf(BUILDINGS[b.type]); return h.load / (2 * this.depotDist(b) / h.speed + 4) * 60; }
+  /** Durée (s) d'un trajet entre un dépôt et le camp, au rythme de son véhicule en ce moment (sans essence, trois fois plus long). */
+  haulTrip(b: Building) { return this.depotDist(b) / haulOf(BUILDINGS[b.type]).speed * (b.car?.dry ? 3 : 1); }
   /** La caravane d'un comptoir : elle part pleine (ou au bout de 20 s s'il y a quelque chose), livre au camp et revient. */
   private caravan(b: Building, dt: number) {
     const c = b.car || (b.car = { ph: 'retour', t: 0, load: {} });
     c.t -= dt;
     if (c.t > 0) return;
-    const trip = this.depotDist(b) / CARAVAN_SPEED;
+    const hl = haulOf(BUILDINGS[b.type]), trip = this.haulTrip(b);
     if (!isFinite(trip)) { c.ph = 'retour'; c.t = 5; this.stall(b, dt, 'need'); return; } // pas de piste jusqu'au camp
     if (c.ph === 'aller') { c.ph = 'camp'; c.t = 0; }
     if (c.ph === 'camp') {
@@ -1210,10 +1284,13 @@ export class Sim {
     // au comptoir : on charge
     let n = 0; for (const k in b.buf) n += b.buf[k as ItemId] || 0;
     c.wait = (c.wait || 0) + Math.max(dt, -c.t);
-    if (n >= CARAVAN_LOAD || (n > 0 && c.wait >= 20)) {
-      let room = CARAVAN_LOAD;
+    if (n >= hl.load || (n > 0 && c.wait >= 20)) {
+      let room = hl.load;
+      if (hl.fuel) { // un camion ou un avion fait le plein avant de partir (essence des réserves)
+        const st = this.s.stock; if ((st.essence || 0) >= hl.fuel) { st.essence! -= hl.fuel; add(this.s.used, 'essence', hl.fuel); delete c.dry; } else c.dry = true;
+      }
       for (const k of Object.keys(b.buf) as ItemId[]) { const take = Math.min(room, b.buf[k] || 0); if (take > 0) { add(c.load, k, take); b.buf[k]! -= take; room -= take; if (!b.buf[k]) delete b.buf[k]; } if (!room) break; }
-      c.ph = 'aller'; c.t = trip; c.wait = 0; this.stall(b, dt, '');
+      c.ph = 'aller'; c.t = this.haulTrip(b); c.wait = 0; this.stall(b, dt, '');
     } else { c.t = 0; this.stall(b, dt, n ? '' : 'need'); }
   }
   // ------------------------------------------------------------------------------------------ chemin de fer
@@ -1415,7 +1492,7 @@ export class Sim {
   onReveal2: (() => void) | null = null;
   private finishTech(id: TechId) {
     this.s.tech.push(id); delete this.s.rpaid[id];
-    if (id === 'prospection' && this.w.hidden.includes('vhouille')) { this.w.hidden = this.w.hidden.filter(n => n !== 'vhouille'); for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'extractor') this.recount(b); this.onReveal2?.(); }
+    if (this.w.hidden.some(n => HIDDEN_BY[n] === id)) { this.w.hidden = this.w.hidden.filter(n => HIDDEN_BY[n] !== id); for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'extractor') this.recount(b); this.onReveal2?.(); }
     if (this.s.research === id) this.s.research = null;
     this.jobsDirty = true; this.onTech?.(id);
   }
@@ -1427,14 +1504,14 @@ export class Sim {
   heroWading = false;
   /** Ce que le savoir donne au chef : vitesse, vue, eau profonde (vitesse sur l'eau, 0 = interdit), cheval. */
   heroStats() {
-    let speed = 1, sight = HERO.sight, deep = 0, horse = false, balloon = false;
-    for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; balloon ||= !!h.balloon; }
+    let speed = 1, sight = HERO.sight, deep = 0, horse = false, balloon = false, plane = false;
+    for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; balloon ||= !!h.balloon; plane ||= !!h.plane; }
     // le cheval (et le ballon) débloqués, le joueur choisit sa monture : une seule à la fois
-    const hasHorse = horse, hasBalloon = balloon; balloon = balloon && this.s.mount === 'ballon'; horse = horse && !balloon && this.s.mount !== 'pied';
+    const hasHorse = horse, hasBalloon = balloon, hasPlane = plane; plane = plane && this.s.mount === 'avion'; balloon = balloon && this.s.mount === 'ballon'; horse = horse && !balloon && !plane && this.s.mount !== 'pied';
     // mode développeur : le chef vole, passe partout, très vite, et voit très loin
-    if (this.s.dev) return { speed: HERO.speed * speed * 7, sight: 36, deep: 1.25, horse: false, hasHorse: false, hasBalloon: false, balloon: false, fly: true };
+    if (this.s.dev) return { speed: HERO.speed * speed * 7, sight: 36, deep: 1.25, horse: false, hasHorse: false, hasBalloon: false, balloon: false, hasPlane: false, plane: false, fly: true };
     // en ballon : il survole montagnes et eaux, un peu plus vite qu'à cheval, mais les cols fermés l'arrêtent toujours
-    return { speed: HERO.speed * speed * (balloon ? HERO.horse * 1.2 : horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, hasBalloon, balloon, fly: balloon };
+    return { speed: HERO.speed * speed * (plane ? HERO.horse * 2.2 : balloon ? HERO.horse * 1.2 : horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, hasBalloon, balloon, hasPlane, plane, fly: balloon || plane };
   }
   heroBoat = false;
   private heroOk(x: number, y: number) {

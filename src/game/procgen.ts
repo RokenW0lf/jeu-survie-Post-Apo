@@ -10,6 +10,7 @@
  * Marais à une distance raisonnable du camp, dans une direction tirée au hasard.
  */
 import { NodeId, PLACE_IDS, PlaceId } from './data';
+import { bauxiteAt, freeSpot, Nappes } from './deposits';
 import { fbm, hash2, vnoise } from './rng';
 import { CX, CY, FlatGrid, Grid, H, INFINITE, isBlocked, isWater, NODE_IDS, W, World, ZERO_GRID } from './world';
 
@@ -25,6 +26,7 @@ class Gen {
   spawn: Patch[] = [];
   grove: { x: number; y: number };
   places: { id: PlaceId; x: number; y: number }[] = [];
+  nappes!: Nappes;
   constructor(public seed: number) {
     FE = NID('vfer'); CU = NID('vcuivre'); SN = NID('vetain'); HOU = NID('vhouille'); ZN = NID('vzinc');
     const R = (k: number) => hash2(k, 77, seed + 600);
@@ -40,6 +42,10 @@ class Gen {
     sp('rocher', 0, 12, 16, 2); sp('rocher', 1, 13, 17, 1.8); sp('buisson', 2, 13, 17, 1.8); sp('herbes', 3, 14, 18, 2); sp('silex', 4, 20, 28, 2); sp('argile', 5, 22, 34, 2.2);
     this.spawn[5].sand = false;
     const ga = R(60) * Math.PI * 2; this.grove = { x: CX + Math.cos(ga) * 14, y: CY + Math.sin(ga) * 14 };
+    // pétrole : trois nappes garanties, assez loin du camp pour qu'un oléoduc ou un train vaille la peine
+    const sure: { x: number; y: number; r: number }[] = [];
+    for (let k = 0; k < 3; k++) { const a = a1 + 1 + k * 2.1 + R(70 + k) * 0.6, d = 105 + k * 25 + R(74 + k) * 20, p = freeSpot(CX + Math.cos(a) * d, CY + Math.sin(a) * d, (x, y) => !isBlocked(this.cell(x, y) & 15)); if (p) sure.push(p); }
+    this.nappes = new Nappes(seed, CX, CY, 95, sure);
     // ruines à découvrir autour du camp
     PLACE_IDS.forEach((id, k) => {
       const a = (k / PLACE_IDS.length + hash2(k, 5, seed + 90) * 0.12) * Math.PI * 2, d = 36 + hash2(k, 6, seed + 91) * 40;
@@ -187,6 +193,17 @@ class Gen {
       if (!tree && Math.hypot(x - this.grove.x, y - this.grove.y) < 2.8 && hash2(x, y, s + 12) < 0.8) tree = true;
       if (tree) { node[k] = 1; rich[k] = 1; }
     }
+    // gisements modernes, seulement sur ce qui est resté vide : nappes de pétrole, bauxite au pied des montagnes
+    for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
+      const k = j * C + i; if (node[k]) continue;
+      const x = x0 + i, y = y0 + j, g = ground[k];
+      if (!isBlocked(g)) { if (inPlace(x, y)) continue; const n = this.nappes.at(x, y); if (n) { node[k] = NID('nappe'); rich[k] = n; } }
+      else if (g === 6 && Math.hypot(x - CX, y - CY) > 60) {
+        const b = bauxiteAt(x, y, s); if (!b) continue;
+        let foot = false; for (let v = -2; v <= 2 && !foot; v++) for (let u = -2; u <= 2; u++) if (!isBlocked(at(x + u, y + v) & 15)) { foot = true; break; }
+        if (foot) { node[k] = NID('vbauxite'); rich[k] = b; }
+      }
+    }
     return [ground, node, rich, region];
   }
 }
@@ -240,7 +257,7 @@ class ChunkGrid implements Grid {
 /** Monde procédural : fini (tout calculé d'avance) ou infini (morceaux à la demande). */
 export function generateProc(seed: number): World & { src?: ChunkSrc } {
   const gen = new Gen(seed), camp = { x: Math.round(CX) - 1, y: Math.round(CY) - 1 };
-  const base = { seed, kind: 'proc' as const, camp, places: gen.places, cols: [], hidden: ['vhouille'] as NodeId[], legacyIron: [], pass: ZERO_GRID };
+  const base = { seed, kind: 'proc' as const, camp, places: gen.places, cols: [], hidden: ['vhouille', 'nappe', 'vbauxite'] as NodeId[], legacyIron: [], pass: ZERO_GRID };
   if (W === INFINITE) {
     const src = new ChunkSrc(gen);
     return { ...base, infinite: true, src, ground: new ChunkGrid(src, 0), node: new ChunkGrid(src, 1), rich: new ChunkGrid(src, 2), region: new ChunkGrid(src, 3) };

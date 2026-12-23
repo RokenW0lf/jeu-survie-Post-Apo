@@ -11,7 +11,8 @@ export type ItemId = 'bois' | 'pierre' | 'silex' | 'baies' | 'fibres' | 'argile'
   | 'ble' | 'farine' | 'pain' | 'chaux' | 'brique' | 'mortier'
   | 'acier' | 'verre' | 'vitrail' | 'taille' | 'cloche'
   | 'zinc' | 'laiton' | 'papier' | 'livre' | 'lentille' | 'rouage' | 'ressort' | 'horloge' | 'lunette'
-  | 'coke' | 'tole' | 'rivet' | 'piston' | 'rail' | 'machvap' | 'loco1' | 'loco2' | 'wagon';
+  | 'coke' | 'tole' | 'rivet' | 'piston' | 'rail' | 'machvap' | 'loco1' | 'loco2' | 'wagon'
+  | 'brut' | 'essence' | 'naphte' | 'goudron' | 'plastique' | 'caoutchouc' | 'moteur' | 'camion' | 'loco3' | 'bauxite' | 'alu' | 'fil' | 'bobine' | 'ampoule' | 'moteurel' | 'accu' | 'loco4';
 export interface ItemDef { id: ItemId; name: string; color: string }
 export const ITEMS: Record<ItemId, ItemDef> = {
   bois: { id: 'bois', name: 'Bois', color: '#8a6440' },
@@ -65,11 +66,30 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   loco1: { id: 'loco1', name: 'Locomotive à vapeur', color: '#2a2e34' },
   loco2: { id: 'loco2', name: 'Locomotive compound', color: '#2a4a3a' },
   wagon: { id: 'wagon', name: 'Wagon', color: '#7a5a3a' },
+  brut: { id: 'brut', name: 'Pétrole brut', color: '#2a2430' },
+  essence: { id: 'essence', name: 'Essence', color: '#d8a040' },
+  naphte: { id: 'naphte', name: 'Naphte', color: '#8ab0a0' },
+  goudron: { id: 'goudron', name: 'Bitume', color: '#24222a' },
+  plastique: { id: 'plastique', name: 'Plastique', color: '#e0e4e8' },
+  caoutchouc: { id: 'caoutchouc', name: 'Caoutchouc', color: '#34343a' },
+  moteur: { id: 'moteur', name: 'Moteur', color: '#707a86' },
+  camion: { id: 'camion', name: 'Camion', color: '#b04a3a' },
+  loco3: { id: 'loco3', name: 'Locomotive diesel', color: '#c08030' },
+  bauxite: { id: 'bauxite', name: 'Bauxite', color: '#b8603a' },
+  alu: { id: 'alu', name: 'Aluminium', color: '#c8d0d8' },
+  fil: { id: 'fil', name: 'Fil de cuivre', color: '#d08040' },
+  bobine: { id: 'bobine', name: 'Bobine', color: '#c07030' },
+  ampoule: { id: 'ampoule', name: 'Ampoule', color: '#f8e890' },
+  moteurel: { id: 'moteurel', name: 'Moteur électrique', color: '#5a8ab0' },
+  accu: { id: 'accu', name: 'Accumulateur', color: '#4a7a5a' },
+  loco4: { id: 'loco4', name: 'Locomotive électrique', color: '#3a6ab0' },
 };
-export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche', 'zinc', 'laiton', 'papier', 'livre', 'lentille', 'rouage', 'ressort', 'horloge', 'lunette', 'coke', 'tole', 'rivet', 'piston', 'rail', 'machvap', 'loco1', 'loco2', 'wagon'];
+export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche', 'zinc', 'laiton', 'papier', 'livre', 'lentille', 'rouage', 'ressort', 'horloge', 'lunette', 'coke', 'tole', 'rivet', 'piston', 'rail', 'machvap', 'loco1', 'loco2', 'wagon', 'brut', 'essence', 'naphte', 'goudron', 'plastique', 'caoutchouc', 'moteur', 'camion', 'loco3', 'bauxite', 'alu', 'fil', 'bobine', 'ampoule', 'moteurel', 'accu', 'loco4'];
+/** Les liquides : seuls ils passent dans un oléoduc. */
+export const LIQUIDS: ItemId[] = ['brut', 'essence', 'naphte', 'goudron'];
 
 /** Ressources posées sur la carte (inépuisables) : récolte à la main ou par un bâtiment. */
-export type NodeId = 'arbre' | 'rocher' | 'silex' | 'buisson' | 'herbes' | 'argile' | 'vcuivre' | 'vetain' | 'vfer' | 'tourbe' | 'vhouille' | 'vzinc';
+export type NodeId = 'arbre' | 'rocher' | 'silex' | 'buisson' | 'herbes' | 'argile' | 'vcuivre' | 'vetain' | 'vfer' | 'tourbe' | 'vhouille' | 'vzinc' | 'nappe' | 'vbauxite';
 export const NODES: Record<NodeId, { name: string; gives: ItemId; hard?: number }> = {
   arbre: { name: 'Arbre', gives: 'bois' },
   rocher: { name: 'Rocher', gives: 'pierre' },
@@ -83,9 +103,13 @@ export const NODES: Record<NodeId, { name: string; gives: ItemId; hard?: number 
   tourbe: { name: 'Tourbière', gives: 'charbon' },
   vhouille: { name: 'Veine de houille', gives: 'charbon', hard: 3 },
   vzinc: { name: 'Veine de zinc', gives: 'zinc', hard: 4 },
+  nappe: { name: 'Nappe de pétrole', gives: 'brut' },
+  vbauxite: { name: 'Veine de bauxite', gives: 'bauxite', hard: 5 },
 };
 /** Les veines de la montagne et l'âge (index de grand projet) à partir duquel on sait les creuser. */
-export const VEINS: NodeId[] = ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc'];
+export const VEINS: NodeId[] = ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite'];
+/** Gisements cachés au début, et la découverte qui les fait apparaître. */
+export const HIDDEN_BY: Partial<Record<NodeId, TechId>> = { vhouille: 'prospection', nappe: 'geologues', vbauxite: 'bauxite' };
 /**
  * Dureté des veines et force des mines : une mine creuse à vitesse normale une veine de sa dureté, plus vite une veine
  * plus tendre (×1,5 pour un cran, ×2 pour deux et plus), très lentement une veine d'un cran plus dure (×0,25), et pas
@@ -98,11 +122,13 @@ export const VEINS: NodeId[] = ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc'
 export const LOCOS: Partial<Record<ItemId, { speed: number; wagons: number; look: number }>> = {
   loco1: { speed: 5, wagons: 4, look: 1 },
   loco2: { speed: 8, wagons: 6, look: 2 },
+  loco3: { speed: 11, wagons: 8, look: 3 },
+  loco4: { speed: 15, wagons: 10, look: 4 },
 };
 export const WAGON_CAP = 20;
-export const HARD_NAMES = ['', 'tendre', 'dure', 'très dure', 'extrêmement dure'];
+export const HARD_NAMES = ['', 'tendre', 'dure', 'très dure', 'extrêmement dure', 'à la limite du possible'];
 export const digK = (dig: number, hard: number) => { const d = dig - hard; return d >= 2 ? 2 : d === 1 ? 1.5 : d === 0 ? 1 : d === -1 ? 0.25 : 0; };
-export const VEIN_AGE: Partial<Record<NodeId, number>> = { vcuivre: 1, vetain: 1, vfer: 2, vhouille: 4, vzinc: 5 };
+export const VEIN_AGE: Partial<Record<NodeId, number>> = { vcuivre: 1, vetain: 1, vfer: 2, vhouille: 4, vzinc: 5, nappe: 7, vbauxite: 8 };
 
 export type Cost = Partial<Record<ItemId, number>>;
 /** `extra` : sous-produits qui sortent avec le produit principal (raffinage) ; si l'un n'est pas écoulé, tout s'arrête. */
@@ -120,7 +146,8 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'tourbiere' | 'eboulis' | 'comptoir'
   | 'laitonnerie' | 'moulinpapier' | 'trefilerie' | 'ressortier' | 'tourneur' | 'horlogerie' | 'imprimerie' | 'optique' | 'lunetier' | 'hotel' | 'observatoire'
   | 'chaudiere' | 'tuyau' | 'cokerie' | 'laminoir' | 'riveterie' | 'convertisseur' | 'mecanique' | 'lamrails' | 'montage' | 'mine5' | 'immeuble' | 'gare'
-  | 'voieferree' | 'remblai' | 'percee' | 'garemarch' | 'atelierloco' | 'atelierloco2' | 'atelierwagon' | 'remise' | 'voieunique';
+  | 'voieferree' | 'remblai' | 'percee' | 'garemarch' | 'atelierloco' | 'atelierloco2' | 'atelierwagon' | 'remise' | 'voieunique'
+  | 'derrick' | 'derrick2' | 'oleoduc' | 'citerne' | 'raffinerie' | 'craqueur' | 'petrochimie' | 'moteurfixe' | 'ateliermoteur' | 'chaineauto' | 'asphalte' | 'relais' | 'aerodrome' | 'atelierloco3' | 'mine6' | 'tour' | 'raffgeante' | 'centrale' | 'eolienne' | 'turbine' | 'poteau' | 'pylone' | 'relaistesla' | 'batterie' | 'cablerie' | 'bobineuse' | 'electrolyse' | 'ampoulerie' | 'usinemoteur' | 'usineaccu' | 'fourarc' | 'usinelec' | 'tapis' | 'lampadaire' | 'atelierloco4' | 'gratteciel' | 'mine7' | 'tourtesla';
 export type Category = 'recolte' | 'transport' | 'energie' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -136,33 +163,39 @@ export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
 export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingId[] }[] = [
   { id: 'bois', cat: 'recolte', name: 'Bois et pierre', list: ['bucheron', 'bucheron2', 'carriere', 'carriere2'] },
   { id: 'vivres', cat: 'recolte', name: 'Cueillette et champs', list: ['cueilleur', 'cueilleur2', 'champ'] },
-  { id: 'mines', cat: 'recolte', name: 'Mines et argile', list: ['glaisiere', 'mine', 'mine2', 'mine3', 'mine4', 'mine5', 'tourbiere'] },
-  { id: 'sentiers', cat: 'transport', name: 'Sentiers et routes', list: ['sentier', 'sentier2', 'sentier3', 'route', 'chaussee', 'voie'] },
+  { id: 'mines', cat: 'recolte', name: 'Mines et argile', list: ['glaisiere', 'mine', 'mine2', 'mine3', 'mine4', 'mine5', 'mine6', 'mine7', 'tourbiere'] },
+  { id: 'petrole', cat: 'recolte', name: 'Pétrole', list: ['derrick', 'derrick2'] },
+  { id: 'sentiers', cat: 'transport', name: 'Sentiers et routes', list: ['sentier', 'sentier2', 'sentier3', 'route', 'chaussee', 'voie', 'asphalte', 'tapis'] },
+  { id: 'liquides', cat: 'transport', name: 'Oléoducs et citernes', list: ['oleoduc', 'citerne'] },
   { id: 'aiguillages', cat: 'transport', name: 'Aiguillages', list: ['carrefour', 'croisement', 'trieur'] },
   { id: 'ponts', cat: 'transport', name: 'Ponts', list: ['pont', 'pontpierre'] },
   { id: 'ferre', cat: 'transport', name: 'Chemin de fer', list: ['voieferree', 'voieunique', 'garemarch', 'remise'] },
   { id: 'terrassement', cat: 'transport', name: 'Terrassement (eau, montagne)', list: ['remblai', 'percee'] },
-  { id: 'sorties', cat: 'transport', name: 'Sorties, réserves, comptoirs', list: ['porte', 'reserve', 'comptoir'] },
+  { id: 'sorties', cat: 'transport', name: 'Sorties, réserves, comptoirs', list: ['porte', 'reserve', 'comptoir', 'relais', 'aerodrome'] },
   { id: 'eau', cat: 'energie', name: 'Eau', list: ['noria', 'puits', 'canal', 'aqueduc'] },
-  { id: 'force', cat: 'energie', name: 'Force des moulins', list: ['moulinvent', 'moulineau', 'arbre', 'ressortier'] },
+  { id: 'force', cat: 'energie', name: 'Force des moulins', list: ['moulinvent', 'moulineau', 'arbre', 'ressortier', 'moteurfixe'] },
   { id: 'vapeur', cat: 'energie', name: 'Vapeur', list: ['chaudiere', 'tuyau'] },
+  { id: 'elec', cat: 'energie', name: 'Électricité', list: ['centrale', 'turbine', 'eolienne', 'poteau', 'pylone', 'relaistesla', 'batterie'] },
   { id: 'fibres', cat: 'ateliers', name: 'Bois et fibres', list: ['tresseur', 'corderie', 'scierie', 'scierie2'] },
   { id: 'pierre', cat: 'ateliers', name: 'Pierre', list: ['taille', 'taille2', 'taillerie', 'loge'] },
   { id: 'metal', cat: 'ateliers', name: 'Métal', list: ['charbonniere', 'fonderie', 'fonderie2', 'forge', 'basfourneau', 'hautfourneau', 'affinerie', 'martinet', 'campanier', 'laitonnerie', 'trefilerie'] },
   { id: 'outils', cat: 'ateliers', name: 'Outils et montage', list: ['taillanderie', 'clouterie', 'charronnerie', 'tourneur', 'horlogerie'] },
-  { id: 'industrie', cat: 'ateliers', name: 'Industrie (vapeur)', list: ['cokerie', 'convertisseur', 'laminoir', 'riveterie', 'mecanique', 'lamrails', 'montage', 'atelierloco', 'atelierloco2'] },
+  { id: 'industrie', cat: 'ateliers', name: 'Industrie (vapeur)', list: ['cokerie', 'convertisseur', 'laminoir', 'riveterie', 'mecanique', 'lamrails', 'montage', 'atelierloco', 'atelierloco2', 'atelierloco3', 'atelierloco4'] },
+  { id: 'chimie', cat: 'ateliers', name: 'Pétrole et chimie', list: ['raffinerie', 'craqueur', 'petrochimie'] },
+  { id: 'moteurs', cat: 'ateliers', name: 'Moteurs et véhicules', list: ['ateliermoteur', 'chaineauto', 'usinemoteur'] },
+  { id: 'electrique', cat: 'ateliers', name: 'Usines électriques', list: ['cablerie', 'bobineuse', 'electrolyse', 'ampoulerie', 'usineaccu', 'fourarc', 'usinelec'] },
   { id: 'savoir', cat: 'ateliers', name: 'Papier, livres, optique', list: ['moulinpapier', 'imprimerie', 'optique', 'lunetier'] },
   { id: 'argile', cat: 'ateliers', name: 'Argile, chaux et verre', list: ['four', 'chaufour', 'briqueterie', 'gacheuse', 'verrerie', 'vitraux'] },
   { id: 'cuisine', cat: 'ateliers', name: 'Vivres', list: ['meule', 'minoterie', 'boulangerie'] },
-  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble'] },
+  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble', 'tour', 'gratteciel'] },
   { id: 'greniers', cat: 'clan', name: 'Réserves du camp', list: ['grenier', 'grenier2', 'entrepot'] },
-  { id: 'village', cat: 'clan', name: 'Village', list: ['fontaine'] },
-  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare'] },
+  { id: 'village', cat: 'clan', name: 'Village', list: ['fontaine', 'lampadaire'] },
+  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare', 'raffgeante', 'tourtesla'] },
 ];
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
   kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site' | 'house' | 'ruin'
-    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station' | 'terra' | 'remise';
+    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station' | 'terra' | 'remise' | 'pole' | 'gen' | 'accu' | 'lamp';
   /** Logement : nombre de villageois qu'il abrite. */
   housing?: number;
   /** Se règle sur une ressource (sortie du camp, trieur). */
@@ -220,6 +253,20 @@ export interface BuildingDef {
    * chaudières donnent plus qu'il ne faut, la SURPRESSION fait tourner les machines plus vite (jusqu'à +25 %).
    */
   steamOut?: number; steam?: number; burn?: number;
+  /** Carburants d'un moteur ou d'une centrale : secondes de marche à plein régime par unité. */
+  fuel?: Cost;
+  /** N'accepte que les liquides (oléoduc, citerne). */
+  liquid?: boolean;
+  /** Réserve, citerne : place. */
+  cap?: number;
+  /** Dépôt (comptoir, relais routier, aérodrome) : charge, vitesse, place, essence brûlée par voyage (prise au camp), vol. */
+  haul?: { load: number; speed: number; cap: number; fuel?: number; fly?: boolean };
+  /**
+   * L'électricité : `elecOut` = ce que donne une centrale, `elec` = ce que demande une machine. Les poteaux se relient
+   * tout seuls entre eux (`wire` cases) et branchent tout ce qui est à moins de `reach` cases. Dans un réseau, si on
+   * demande plus que ce que donnent les centrales et les batteries, la tension chute et tout ralentit fortement.
+   */
+  elec?: number; elecOut?: number; wire?: number; reach?: number; store?: number;
   /** Terrassement : se pose seulement sur ce terrain, l'eau (remblai) ou la montagne (percée) ; achevé, il change le sol pour toujours. */
   terrain?: 'water' | 'mountain';
   /** Grand ressort (Renaissance) : force mise en réserve (force × secondes), rendue quand les moulins faiblissent. */
@@ -332,7 +379,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   mecanique: B({ id: 'mecanique', name: 'Atelier de mécanique', desc: 'Tours et perceuses à vapeur (4), sur une ligne de 3 cases : 1 tôle + 2 rouages + 4 rivets → 1 piston. Le piston sort au bout.', cost: { brique: 80, acier: 40, tole: 20 }, cat: 'ateliers', kind: 'machine', shape: ['XXO'], steam: 4, recipe: { inputs: { tole: 1, rouage: 2, rivet: 4 }, output: 'piston', n: 1, seconds: 6 }, build: 30, tech: 'pistons' }),
   lamrails: B({ id: 'lamrails', name: 'Train de laminoir à rails', desc: 'Une longue ligne de cylindres à vapeur (6) sur 4 cases : 3 acier → 2 rails.', cost: { brique: 150, acier: 80, tole: 30 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], steam: 6, recipe: { inputs: { acier: 3 }, output: 'rail', n: 2, seconds: 5 }, build: 40, tech: 'rails' }),
   montage: B({ id: 'montage', name: 'Atelier de montage', desc: 'Une grande halle sur 2 × 3 cases, ponts roulants à vapeur (8) : 2 pistons + 3 tôles + 10 rivets + 1 horloge (le régulateur) → 1 machine à vapeur.', cost: { brique: 300, acier: 120, tole: 60, verre: 40 }, cat: 'ateliers', kind: 'machine', shape: ['XXX', 'XXO'], steam: 8, recipe: { inputs: { piston: 2, tole: 3, rivet: 10, horloge: 1 }, output: 'machvap', n: 1, seconds: 12 }, build: 60, tech: 'machines' }),
-  mine5: B({ id: 'mine5', name: 'Mine à vapeur', desc: 'Une maison des machines de briques et sa haute cheminée : la pompe à vapeur (4) vide l\'eau du fond et le treuil remonte le minerai. Rayon de 3 cases (jusqu\'à 12 veines), creuse toutes les veines connues plus vite. Se pose par-dessus une mine.', cost: { brique: 200, acier: 60, tole: 20, moellon: 60 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc'], dig: 5, steam: 4, period: 3, radius: 3, maxN: 12, family: 'mine', tier: 5, look: 5, build: 40, tech: 'minesvap' }),
+  mine5: B({ id: 'mine5', name: 'Mine à vapeur', desc: 'Une maison des machines de briques et sa haute cheminée : la pompe à vapeur (4) vide l\'eau du fond et le treuil remonte le minerai. Rayon de 3 cases (jusqu\'à 12 veines), creuse toutes les veines connues plus vite. Se pose par-dessus une mine.', cost: { brique: 200, acier: 60, tole: 20, moellon: 60 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite'], dig: 5, steam: 4, period: 3, radius: 3, maxN: 12, family: 'mine', tier: 5, look: 5, build: 40, tech: 'minesvap' }),
   immeuble: B({ id: 'immeuble', name: 'Immeuble ouvrier', desc: 'Quatre étages de briques, balcons de fonte et toits de tôle : abrite 120 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { brique: 400, tole: 40, acier: 60, verre: 60 }, cat: 'clan', kind: 'house', size: 3, housing: 120, family: 'maison', tier: 7, look: 7, build: 80, tech: 'immeubles' }),
   voieferree: B({ id: 'voieferree', name: 'Voie ferrée', desc: 'Des rails sur des traverses : les trains y roulent, tout droit ou en diagonale. Une voie se raccorde aux voies et aux gares qui la touchent, même par un coin. Sur l\'eau, pose d\'abord un Remblai ; dans la montagne, creuse d\'abord une Percée.', cost: { rail: 1, planche: 2 }, cat: 'transport', kind: 'rail', build: 2, tech: 'rails' }),
   remblai: B({ id: 'remblai', name: 'Remblai', desc: 'Des piles et un tablier de pierre sur l\'eau, même profonde : la case devient une terre ferme pour toujours. On y pose ensuite ce qu\'on veut (une voie ferrée, un sentier, un atelier…). Ton chef et les caravanes y passent.', cost: { moellon: 10, acier: 2 }, cat: 'transport', kind: 'terra', terrain: 'water', build: 8, tech: 'rails' }),
@@ -344,6 +391,46 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   remise: B({ id: 'remise', name: 'Remise à trains', desc: 'Un abri de briques au bout d\'une voie : il range UN train. Touche-la pour atteler une locomotive et des wagons (pris au camp), puis choisir sa ligne : la gare où il charge et la gare où il décharge. Autant de remises, autant de trains. (2 cases)', cost: { brique: 80, planche: 60, rail: 4 }, cat: 'transport', kind: 'remise', shape: ['XX'], build: 24, tech: 'trains' }),
   voieunique: B({ id: 'voieunique', name: 'Voie à sens unique', desc: 'Une voie ferrée où les trains ne roulent que dans le sens de la flèche (tracée dans le sens du geste ; l\'outil Tourner la fait pivoter). Avec deux voies à sens unique côte à côte, les trains se croisent sans s\'attendre.', cost: { rail: 1, planche: 2 }, cat: 'transport', kind: 'rail', oneway: true, build: 2, tech: 'trains' }),
   gare: B({ id: 'gare', name: 'Gare monumentale', desc: 'Le chantier du grand projet de l\'âge de la vapeur, sur 6 × 6 cases. Il se remplit seulement par des sentiers.', cost: {}, cat: 'clan', kind: 'site', size: 6, build: 0 }),
+  // ---- Pétrole : le raffinage (un brut donne plusieurs produits, il faut tous les écouler), moteurs, camions, avions ; la Raffinerie géante
+  derrick: B({ id: 'derrick', name: 'Derrick', desc: 'Une tour de bois et d\'acier au-dessus d\'une nappe : le pétrole jaillit. Rayon de 2 cases (jusqu\'à 8 cases de nappe). Le pétrole est un liquide : il voyage par oléoduc, mais aussi en barils sur n\'importe quel sentier.', cost: { planche: 80, acier: 60, tole: 20 }, cat: 'recolte', kind: 'extractor', nodes: ['nappe'], period: 9, radius: 2, maxN: 8, build: 26, tech: 'derricks' }),
+  derrick2: B({ id: 'derrick2', name: 'Pompe à balancier', desc: 'Un balancier entraîné par la force (4) hoche la tête jour et nuit. Rayon de 3 cases (jusqu\'à 14 cases de nappe), plus rapide. Se pose par-dessus un derrick.', cost: { acier: 100, tole: 40, moteur: 2 }, cat: 'recolte', kind: 'extractor', nodes: ['nappe'], period: 6, radius: 3, maxN: 14, power: 4, family: 'derrick', tier: 2, look: 2, build: 30, tech: 'foreuses' }),
+  oleoduc: B({ id: 'oleoduc', name: 'Oléoduc', desc: 'Un gros tuyau d\'acier : il porte seulement les liquides (pétrole brut, essence, naphte, bitume), mais à toute vitesse. Il se pose comme un sentier.', cost: { tole: 1, acier: 1 }, cat: 'transport', kind: 'path', speed: 12, liquid: true, look: 20, build: 1.4, tech: 'oleoducs' }),
+  citerne: B({ id: 'citerne', name: 'Citerne', desc: 'Une cuve de 240 places pour les liquides : elle absorbe les surplus d\'une raffinerie. Elle rend ce qu\'elle contient dans le sens de sa flèche.', cost: { tole: 20, acier: 10 }, cat: 'transport', kind: 'store', liquid: true, cap: 240, build: 14, tech: 'oleoducs' }),
+  raffinerie: B({ id: 'raffinerie', name: 'Raffinerie', desc: 'Des colonnes de distillation séparent le pétrole : 6 bruts → 3 essence + 2 naphte + 1 bitume. Les trois sortent par la même flèche (trie-les) : si un seul n\'est pas écoulé, TOUT s\'arrête. Fourneau, demande de la vapeur (6). (3 × 3 cases)', cost: { brique: 200, acier: 120, tole: 80, verre: 20 }, cat: 'ateliers', kind: 'machine', size: 3, heat: 30, steam: 6, recipe: { inputs: { brut: 6 }, output: 'essence', n: 3, seconds: 4, extra: { naphte: 2, goudron: 1 } }, build: 60, tech: 'raffinage' }),
+  craqueur: B({ id: 'craqueur', name: 'Craqueur', desc: 'Sous la chaleur et la pression (vapeur 3), les produits lourds se cassent en essence : de quoi écouler ce que tu as en trop. Touche-le pour choisir : bitume ou naphte. (2 × 2 cases)', cost: { brique: 100, acier: 80, tole: 40 }, cat: 'ateliers', kind: 'machine', size: 2, heat: 20, steam: 3, recipe: { inputs: { goudron: 2 }, output: 'essence', n: 2, seconds: 3 }, recipes: [{ inputs: { goudron: 2 }, output: 'essence', n: 2, seconds: 3 }, { inputs: { naphte: 3 }, output: 'essence', n: 2, seconds: 3 }], build: 36, tech: 'craquage' }),
+  petrochimie: B({ id: 'petrochimie', name: 'Usine pétrochimique', desc: 'Des cuves et des serpentins (vapeur 4). Touche-la pour choisir : 2 naphte + 1 charbon → 2 plastique, ou 2 naphte + 1 bitume → 2 caoutchouc. (2 × 2 cases)', cost: { brique: 120, acier: 80, tole: 40, verre: 20 }, cat: 'ateliers', kind: 'machine', size: 2, steam: 4, recipe: { inputs: { naphte: 2, charbon: 1 }, output: 'plastique', n: 2, seconds: 4 }, recipes: [{ inputs: { naphte: 2, charbon: 1 }, output: 'plastique', n: 2, seconds: 4 }, { inputs: { naphte: 2, goudron: 1 }, output: 'caoutchouc', n: 2, seconds: 4 }], build: 40, tech: 'petrochimie' }),
+  moteurfixe: B({ id: 'moteurfixe', name: 'Moteur fixe', desc: 'Un gros moteur à essence qui entraîne les arbres de transmission : 24 de force, sans vent ni rivière. Il brûle 1 essence toutes les 6 s. (2 × 2 cases)', cost: { acier: 80, tole: 40, moteur: 2, brique: 40 }, cat: 'energie', kind: 'mill', size: 2, powerOut: 24, fuel: { essence: 6 }, build: 30, tech: 'moteurs' }),
+  ateliermoteur: B({ id: 'ateliermoteur', name: 'Atelier des moteurs', desc: 'On assemble les moteurs à explosion (force 6), sur 3 cases en ligne : 2 pistons + 2 tôles + 2 rouages + 1 essence → 1 moteur.', cost: { brique: 120, acier: 80, tole: 40 }, cat: 'ateliers', kind: 'machine', shape: ['XXO'], power: 6, recipe: { inputs: { piston: 2, tole: 2, rouage: 2, essence: 1 }, output: 'moteur', n: 1, seconds: 7 }, build: 40, tech: 'moteurs' }),
+  chaineauto: B({ id: 'chaineauto', name: 'Chaîne de montage', desc: 'Cinq postes en ligne, un châssis qui avance de l\'un à l\'autre (force 10) : 1 moteur + 4 caoutchouc + 4 tôles + 1 verre → 1 camion.', cost: { brique: 250, acier: 160, tole: 80, moteur: 4 }, cat: 'ateliers', kind: 'machine', shape: ['XXXXO'], power: 10, recipe: { inputs: { moteur: 1, caoutchouc: 4, tole: 4, verre: 1 }, output: 'camion', n: 1, seconds: 14 }, build: 70, tech: 'automobile' }),
+  asphalte: B({ id: 'asphalte', name: 'Route goudronnée', desc: 'Du bitume lissé au rouleau : 10 cases par seconde. Se pose par-dessus un sentier.', cost: { goudron: 1, moellon: 1 }, cat: 'transport', kind: 'path', speed: 10, family: 'sentier', tier: 7, look: 7, build: 1.6, tech: 'asphaltes' }),
+  relais: B({ id: 'relais', name: 'Relais routier', desc: 'Des camions remplacent la charrette : 120 objets par voyage à 7 cases/s vers le camp. Chaque voyage brûle 1 essence des réserves (sans essence, le camion roule trois fois moins vite). Se pose par-dessus un comptoir. (2 × 2 cases)', cost: { brique: 120, tole: 40, camion: 2, goudron: 40 }, cat: 'transport', kind: 'depot', size: 2, haul: { load: 120, speed: 7, cap: 300, fuel: 1 }, family: 'comptoir', tier: 2, look: 2, build: 40, tech: 'automobile' }),
+  aerodrome: B({ id: 'aerodrome', name: 'Aérodrome', desc: 'Un avion-cargo relie l\'aérodrome au camp en ligne droite, par-dessus les montagnes et l\'eau : 160 objets par vol à 16 cases/s. Chaque vol brûle 4 essence des réserves. (3 × 3 cases)', cost: { goudron: 200, tole: 150, moteur: 12, plastique: 60 }, cat: 'transport', kind: 'depot', size: 3, haul: { load: 160, speed: 16, cap: 400, fuel: 4, fly: true }, build: 70, tech: 'aerodromes' }),
+  atelierloco3: B({ id: 'atelierloco3', name: 'Atelier ferroviaire diesel', desc: 'L\'atelier ferroviaire, outillé pour les moteurs (vapeur 8) : en plus des modèles d\'avant, il construit la locomotive diesel (11 cases/s, 8 wagons). Se pose par-dessus l\'atelier ferroviaire.', cost: { brique: 350, acier: 200, tole: 120, moteur: 8 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], steam: 8, recipe: { inputs: { moteur: 3, tole: 10, rivet: 20 }, output: 'loco3', n: 1, seconds: 24 }, recipes: [{ inputs: { machvap: 1, tole: 6, rail: 2, rivet: 10 }, output: 'loco1', n: 1, seconds: 20 }, { inputs: { machvap: 2, tole: 8, piston: 4, horloge: 1 }, output: 'loco2', n: 1, seconds: 24 }, { inputs: { moteur: 3, tole: 10, rivet: 20 }, output: 'loco3', n: 1, seconds: 24 }, { inputs: { planche: 6, tole: 2, rail: 1, rivet: 8 }, output: 'wagon', n: 1, seconds: 8 }], family: 'atelierloco', tier: 3, look: 3, build: 70, tech: 'diesel' }),
+  mine6: B({ id: 'mine6', name: 'Mine à marteaux-piqueurs', desc: 'Des marteaux-piqueurs et des tapis entraînés par la force (8). Rayon de 4 cases (jusqu\'à 18 veines). Creuse toutes les veines plus vite. Se pose par-dessus une mine.', cost: { acier: 120, tole: 60, moteur: 4, caoutchouc: 20 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite'], dig: 6, power: 8, period: 2.6, radius: 4, maxN: 18, family: 'mine', tier: 6, look: 6, build: 46, tech: 'foreuses' }),
+  tour: B({ id: 'tour', name: 'Tour d\'habitation', desc: 'Dix étages de béton et de baies vitrées, avec ascenseur : abrite 180 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { moellon: 400, acier: 160, verre: 120, plastique: 80 }, cat: 'clan', kind: 'house', size: 3, housing: 180, family: 'maison', tier: 8, look: 8, build: 100, tech: 'tours' }),
+  raffgeante: B({ id: 'raffgeante', name: 'Raffinerie géante', desc: 'Le chantier du grand projet de l\'âge du pétrole, sur 7 × 7 cases. Il se remplit seulement par des sentiers.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
+  // ---- Électricité : le réseau (poteaux, centrales, batteries, tension), aluminium, bobines, moteurs électriques ; la Tour Tesla
+  centrale: B({ id: 'centrale', name: 'Centrale thermique', desc: 'Une grande salle des machines : elle brûle du charbon, du coke ou de l\'essence, boit de l\'eau (4) et donne jusqu\'à 60 ⚡. Elle ne brûle que ce qu\'il faut pour la demande. (3 × 3 cases)', cost: { brique: 400, acier: 160, machvap: 4, bobine: 10 }, cat: 'energie', kind: 'gen', size: 3, elecOut: 60, water: 4, fuel: { charbon: 4, coke: 10, essence: 8 }, build: 80, tech: 'electricite' }),
+  eolienne: B({ id: 'eolienne', name: 'Éolienne', desc: 'Trois pales au bout d\'un mât : jusqu\'à 8 ⚡, selon le vent, sans rien brûler.', cost: { acier: 40, alu: 30, bobine: 4, moteurel: 1 }, cat: 'energie', kind: 'gen', elecOut: 8, wind: true, build: 24, tech: 'turbines' }),
+  turbine: B({ id: 'turbine', name: 'Turbine hydraulique', desc: 'L\'eau qui coule fait tourner la turbine : 20 ⚡ en continu, sans rien brûler. À poser contre l\'eau. (2 × 2 cases)', cost: { moellon: 200, acier: 80, bobine: 12, moteurel: 2 }, cat: 'energie', kind: 'gen', size: 2, elecOut: 20, nearWater: true, build: 50, tech: 'turbines' }),
+  poteau: B({ id: 'poteau', name: 'Poteau électrique', desc: 'Se relie tout seul aux poteaux à moins de 7 cases, et branche tout ce qui est à moins de 3 cases (centrales, machines, batteries).', cost: { planche: 4, fil: 2 }, cat: 'energie', kind: 'pole', wire: 7, reach: 3, build: 2, tech: 'electricite' }),
+  pylone: B({ id: 'pylone', name: 'Pylône', desc: 'Un treillis d\'acier pour les longues distances : se relie aux poteaux à moins de 18 cases, et branche ce qui est à moins de 3 cases.', cost: { acier: 12, fil: 8 }, cat: 'energie', kind: 'pole', wire: 18, reach: 3, build: 8, tech: 'turbines' }),
+  relaistesla: B({ id: 'relaistesla', name: 'Bobine Tesla', desc: 'L\'énergie sans fil : branche tout ce qui est à moins de 10 cases, sans un poteau, dans un crépitement d\'éclairs. Se relie aux poteaux à moins de 18 cases.', cost: { alu: 40, bobine: 20, accu: 4 }, cat: 'energie', kind: 'pole', wire: 18, reach: 10, build: 30, tech: 'tesla' }),
+  batterie: B({ id: 'batterie', name: 'Salle des batteries', desc: 'Garde l\'électricité en trop (2 400 ⚡ × s) et la rend quand les centrales faiblissent ou que la demande monte. (2 × 2 cases)', cost: { brique: 60, accu: 12, fil: 20 }, cat: 'energie', kind: 'accu', size: 2, store: 2400, build: 30, tech: 'accus' }),
+  cablerie: B({ id: 'cablerie', name: 'Câblerie', desc: 'On étire le cuivre et on le gaine de caoutchouc (force 4), sur 2 cases : 2 cuivre + 1 caoutchouc → 4 fils.', cost: { brique: 60, acier: 40 }, cat: 'ateliers', kind: 'machine', shape: ['XO'], power: 4, recipe: { inputs: { cuivre: 2, caoutchouc: 1 }, output: 'fil', n: 4, seconds: 3 }, build: 20, tech: 'cablage' }),
+  bobineuse: B({ id: 'bobineuse', name: 'Bobineuse', desc: 'Le fil s\'enroule autour d\'un noyau d\'acier (force 2) : 6 fils + 1 acier → 1 bobine.', cost: { acier: 30, brique: 20 }, cat: 'ateliers', kind: 'machine', power: 2, recipe: { inputs: { fil: 6, acier: 1 }, output: 'bobine', n: 1, seconds: 3 }, build: 16, tech: 'cablage' }),
+  electrolyse: B({ id: 'electrolyse', name: 'Cuves d\'électrolyse', desc: 'Le courant sépare l\'aluminium de la bauxite (⚡ 16) : 3 bauxites + 1 charbon → 2 aluminium. (2 × 2 cases)', cost: { brique: 120, acier: 80, bobine: 10 }, cat: 'ateliers', kind: 'machine', size: 2, elec: 16, recipe: { inputs: { bauxite: 3, charbon: 1 }, output: 'alu', n: 2, seconds: 3 }, build: 40, tech: 'bauxite' }),
+  ampoulerie: B({ id: 'ampoulerie', name: 'Atelier des ampoules', desc: 'Des souffleurs et un filament (⚡ 4), sur 2 cases : 1 verre + 1 fil → 2 ampoules.', cost: { brique: 60, acier: 20, verre: 20 }, cat: 'ateliers', kind: 'machine', shape: ['XO'], elec: 4, recipe: { inputs: { verre: 1, fil: 1 }, output: 'ampoule', n: 2, seconds: 3 }, build: 20, tech: 'ampoules' }),
+  usinemoteur: B({ id: 'usinemoteur', name: 'Usine de moteurs électriques', desc: 'Trois postes en ligne (⚡ 10) : 2 bobines + 1 acier + 1 rouage → 1 moteur électrique.', cost: { brique: 120, acier: 80, bobine: 6 }, cat: 'ateliers', kind: 'machine', shape: ['XXO'], elec: 10, recipe: { inputs: { bobine: 2, acier: 1, rouage: 1 }, output: 'moteurel', n: 1, seconds: 5 }, build: 40, tech: 'moteursel' }),
+  usineaccu: B({ id: 'usineaccu', name: 'Usine d\'accumulateurs', desc: 'Des plaques de zinc dans des bacs de plastique (⚡ 8) : 2 zinc + 1 plastique + 1 cuivre → 1 accumulateur. (2 × 2 cases)', cost: { brique: 120, acier: 60, alu: 20 }, cat: 'ateliers', kind: 'machine', size: 2, elec: 8, recipe: { inputs: { zinc: 2, plastique: 1, cuivre: 1 }, output: 'accu', n: 1, seconds: 4 }, build: 36, tech: 'accus' }),
+  fourarc: B({ id: 'fourarc', name: 'Four à arc', desc: 'Un éclair entre deux électrodes fond le fer (⚡ 24) : 4 fers → 4 acier, sans coke ni vapeur, et sans montée en chauffe. (2 × 2 cases)', cost: { brique: 200, acier: 100, bobine: 16 }, cat: 'ateliers', kind: 'machine', size: 2, elec: 24, recipe: { inputs: { fer: 4 }, output: 'acier', n: 4, seconds: 3 }, build: 44, tech: 'arcs' }),
+  usinelec: B({ id: 'usinelec', name: 'Usine automatisée', desc: 'Une grande halle de machines-outils électriques (⚡ 20) : touche-la pour choisir ce qu\'elle fabrique, bien plus vite que les anciens ateliers. (3 × 3 cases)', cost: { brique: 300, alu: 80, moteurel: 8, verre: 60 }, cat: 'ateliers', kind: 'machine', size: 3, elec: 20, recipe: { inputs: { laiton: 2 }, output: 'rouage', n: 8, seconds: 3 }, recipes: [{ inputs: { laiton: 2 }, output: 'rouage', n: 8, seconds: 3 }, { inputs: { tole: 2, rouage: 2, rivet: 4 }, output: 'piston', n: 3, seconds: 4 }, { inputs: { acier: 4 }, output: 'tole', n: 3, seconds: 3 }, { inputs: { barre: 2 }, output: 'rivet', n: 16, seconds: 3 }, { inputs: { piston: 2, tole: 2, rouage: 2, essence: 1 }, output: 'moteur', n: 2, seconds: 5 }], build: 70, tech: 'usines' }),
+  tapis: B({ id: 'tapis', name: 'Tapis roulant', desc: 'Une bande de caoutchouc sur des rouleaux d\'aluminium : 14 cases par seconde. Se pose par-dessus un sentier.', cost: { caoutchouc: 1, alu: 1 }, cat: 'transport', kind: 'path', speed: 14, family: 'sentier', tier: 8, look: 8, build: 1.6, tech: 'tapis' }),
+  lampadaire: B({ id: 'lampadaire', name: 'Lampadaire', desc: 'L\'éclairage public (⚡ 1) : branché, il attire du monde (+10 logements) et rend les naissances plus fréquentes.', cost: { acier: 6, ampoule: 2, fil: 4 }, cat: 'clan', kind: 'lamp', elec: 1, build: 6, tech: 'ampoules' }),
+  atelierloco4: B({ id: 'atelierloco4', name: 'Atelier ferroviaire électrique', desc: 'Le dernier cri (⚡ 16) : en plus de tous les modèles d\'avant, il construit la locomotive électrique (15 cases/s, 10 wagons). Se pose par-dessus l\'atelier ferroviaire.', cost: { brique: 400, alu: 120, moteurel: 10, verre: 60 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], elec: 16, recipe: { inputs: { moteurel: 4, alu: 10, fil: 20 }, output: 'loco4', n: 1, seconds: 24 }, recipes: [{ inputs: { machvap: 1, tole: 6, rail: 2, rivet: 10 }, output: 'loco1', n: 1, seconds: 20 }, { inputs: { machvap: 2, tole: 8, piston: 4, horloge: 1 }, output: 'loco2', n: 1, seconds: 24 }, { inputs: { moteur: 3, tole: 10, rivet: 20 }, output: 'loco3', n: 1, seconds: 24 }, { inputs: { moteurel: 4, alu: 10, fil: 20 }, output: 'loco4', n: 1, seconds: 24 }, { inputs: { planche: 6, tole: 2, rail: 1, rivet: 8 }, output: 'wagon', n: 1, seconds: 8 }], family: 'atelierloco', tier: 4, look: 4, build: 80, tech: 'tramways' }),
+  gratteciel: B({ id: 'gratteciel', name: 'Gratte-ciel', desc: 'Trente étages d\'acier et de verre, illuminés la nuit : abrite 300 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { acier: 400, alu: 120, verre: 200, ampoule: 60, moteurel: 4 }, cat: 'clan', kind: 'house', size: 3, housing: 300, family: 'maison', tier: 9, look: 9, build: 120, tech: 'gratteciels' }),
+  mine7: B({ id: 'mine7', name: 'Mine électrique', desc: 'Haveuses, wagonnets et ventilation électriques (⚡ 14). Rayon de 5 cases (jusqu\'à 26 veines) : la plus puissante des mines. Se pose par-dessus une mine.', cost: { acier: 160, alu: 60, moteurel: 6, ampoule: 20 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite'], dig: 7, elec: 14, period: 2.2, radius: 5, maxN: 26, family: 'mine', tier: 7, look: 7, build: 54, tech: 'usines' }),
+  tourtesla: B({ id: 'tourtesla', name: 'Tour Tesla', desc: 'Le chantier du grand projet de l\'âge de l\'électricité, sur 5 × 5 cases. Il se remplit seulement par des sentiers.', cost: {  }, cat: 'clan', kind: 'site', size: 5, build: 0 }),
   // ---- régions : tourbe des marais ; éboulis qui bouchent les cols
   tourbiere: B({ id: 'tourbiere', name: 'Tourbière', desc: 'Dans les Marais : on découpe la tourbe en briques et on la fait sécher. Elle brûle comme du charbon. Sur des taches de tourbe.', cost: { planche: 40, outilf: 4, corde: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['tourbe'], build: 14, tech: 'tourbe' }),
   comptoir: B({ id: 'comptoir', name: 'Comptoir', desc: 'Un avant-poste de commerce, loin du camp : ce qu\'on y apporte par sentier est chargé sur une caravane (40 objets) qui l\'emmène au camp, puis revient. Plus il est loin, plus le voyage est long. Pour les régions lointaines (le fer des Collines rouges…).', cost: { planche: 80, barre: 20, corde: 30, roue: 6 }, cat: 'transport', kind: 'depot', size: 2, build: 30, tech: 'caravanes' }),
@@ -356,7 +443,8 @@ export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', '
   'noria', 'puits', 'canal', 'aqueduc', 'champ', 'meule', 'boulangerie', 'chaufour', 'briqueterie', 'gacheuse', 'fontaine', 'voie', 'insula', 'grandaqueduc',
   'arbre', 'moulinvent', 'moulineau', 'minoterie', 'scierie2', 'martinet', 'verrerie', 'loge', 'vitraux', 'campanier', 'colombage', 'cathedrale', 'tourbiere', 'comptoir',
   'laitonnerie', 'moulinpapier', 'trefilerie', 'ressortier', 'tourneur', 'horlogerie', 'imprimerie', 'optique', 'lunetier', 'hotel', 'observatoire',
-  'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare', 'voieferree', 'remblai', 'percee', 'garemarch', 'atelierloco', 'atelierloco2', 'remise', 'voieunique'];
+  'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare', 'voieferree', 'remblai', 'percee', 'garemarch', 'atelierloco', 'atelierloco2', 'remise', 'voieunique',
+  'derrick', 'derrick2', 'oleoduc', 'citerne', 'raffinerie', 'craqueur', 'petrochimie', 'moteurfixe', 'ateliermoteur', 'chaineauto', 'asphalte', 'relais', 'aerodrome', 'atelierloco3', 'mine6', 'tour', 'raffgeante', 'centrale', 'eolienne', 'turbine', 'poteau', 'pylone', 'relaistesla', 'batterie', 'cablerie', 'bobineuse', 'electrolyse', 'ampoulerie', 'usinemoteur', 'usineaccu', 'fourarc', 'usinelec', 'tapis', 'lampadaire', 'atelierloco4', 'gratteciel', 'mine7', 'tourtesla'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
 export interface Foot { cells: [number, number][]; w: number; h: number; out: [number, number] }
@@ -405,6 +493,8 @@ export const CAMP_LEVELS: CampLevel[] = [
   { name: 'Cité épiscopale', radius: 120, base: 9000, housing: 32, project: 4, stage: 1, tech: ['moulins', 'acier'], cost: { acier: 200, planche: 1000, farine: 800, verre: 100 }, work: 400 },
   { name: 'Cité marchande', radius: 130, base: 14000, housing: 40, project: 5, stage: 1, tech: ['laiton', 'papier'], cost: { laiton: 300, papier: 800, taille: 400 }, work: 500 },
   { name: 'Ville industrielle', radius: 140, base: 20000, housing: 50, project: 6, stage: 1, tech: ['chaudieres', 'laminoir'], cost: { tole: 300, acier: 600, brique: 1500 }, work: 600 },
+  { name: 'Métropole', radius: 150, base: 28000, housing: 60, project: 7, stage: 1, tech: ['raffinage', 'petrochimie'], cost: { plastique: 300, acier: 1500, goudron: 400 }, work: 700 },
+  { name: 'Ville lumière', radius: 160, base: 40000, housing: 80, project: 8, stage: 1, tech: ['bauxite', 'ampoules'], cost: { alu: 400, ampoule: 400, moellon: 3000 }, work: 800 },
 ];
 
 /** Grand projet de l'âge : étapes de livraison au camp, ou chantier à remplir par des sentiers. */
@@ -504,9 +594,35 @@ export const PROJECTS: Project[] = [{
     { title: 'Bâtir la Gare monumentale', story: 'Une halle de fer et de verre, une horloge en façade, des quais pour les premiers trains : sur 6 × 6 cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
       site: { building: 'gare', need: { tole: 1500, rail: 800, piston: 200, brique: 4000, verre: 1000 } }, unlocks: 'Rang 45 du savoir (machines à vapeur)' },
     { title: 'La première locomotive', story: 'Sous la grande verrière, il ne manque que les locomotives. Le jour où la première siffle, toute la ville vient la voir partir.',
-      deliver: { machvap: 40, rail: 1500, pain: 8000 }, unlocks: 'L\'âge du pétrole (bientôt)' },
+      deliver: { machvap: 40, rail: 1500, pain: 8000 }, unlocks: 'L\'âge du pétrole' },
   ],
   done: 'La première locomotive quitte la Gare monumentale dans un nuage de vapeur. Déjà, des ingénieurs parlent d\'un liquide noir qui brûle mieux que le charbon.',
+}, {
+  id: 'raffinerie', age: 'Âge du pétrole', name: 'La Raffinerie géante',
+  stages: [
+    { title: 'L\'or noir', story: 'Les géologues cherchent des nappes de pétrole, loin du camp. Un derrick au-dessus, et le liquide noir jaillit. Il voyage en barils sur les sentiers et les trains, bientôt dans des oléoducs.',
+      deliver: { brut: 800, acier: 2500, tole: 800 }, unlocks: 'Rang 51 du savoir (oléoducs, pétrochimie, moteurs, routes goudronnées)' },
+    { title: 'Rien ne se perd', story: 'La raffinerie donne trois produits à la fois : essence, naphte et bitume. Si l\'un des trois s\'entasse, tout s\'arrête ! Trie-les, trouve un usage à chacun : l\'essence pour les moteurs, le naphte pour le plastique et le caoutchouc, le bitume pour les routes (ou craque-le en essence).',
+      deliver: { essence: 2000, naphte: 1200, goudron: 600 }, unlocks: 'Rang 52 du savoir (automobile, diesel, avion), chantier de la Raffinerie géante' },
+    { title: 'Bâtir la Raffinerie géante', story: 'Des colonnes hautes comme des cathédrales, des sphères d\'acier, des kilomètres de tuyaux et une torche qui brûle jour et nuit : sur 7 × 7 cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
+      site: { building: 'raffgeante', need: { acier: 3000, tole: 2000, brique: 4000, plastique: 1200, moteur: 120 } }, unlocks: 'Rang 53 du savoir (aérodromes, grands chantiers)' },
+    { title: 'Tout le monde sur la route', story: 'La torche est allumée, on la voit de toute la région. Il ne reste qu\'à remplir les réservoirs et à lancer les camions sur les routes.',
+      deliver: { camion: 40, essence: 6000, caoutchouc: 2000 }, unlocks: 'L\'âge de l\'électricité' },
+  ],
+  done: 'La torche de la Raffinerie géante brille dans la nuit, et les camions roulent sans fin. Dans un atelier, quelqu\'un vient de faire jaillir un éclair entre deux fils de cuivre.',
+}, {
+  id: 'tesla', age: 'Âge de l\'électricité', name: 'La Tour Tesla',
+  stages: [
+    { title: 'Les premiers fils', story: 'Une centrale brûle du charbon ou de l\'essence, des poteaux portent le courant : ils se relient tout seuls et branchent ce qui les entoure. Attention à la tension : si on demande plus que ce que donnent les centrales, tout ralentit fortement.',
+      deliver: { fil: 2500, bobine: 250, caoutchouc: 1000 }, unlocks: 'Rang 59 du savoir (bauxite, ampoules, moteurs électriques)' },
+    { title: 'La ville lumière', story: 'La bauxite, minerai rouge des montagnes, donne l\'aluminium grâce au courant. Les premières rues s\'éclairent : la nuit recule.',
+      deliver: { alu: 1500, ampoule: 2000, moteurel: 150 }, unlocks: 'Rang 60 du savoir (turbines, accumulateurs, fours à arc, usines automatisées), chantier de la Tour Tesla' },
+    { title: 'Bâtir la Tour Tesla', story: 'Un treillis d\'aluminium coiffé d\'un dôme de cuivre, pour envoyer l\'énergie à travers les airs : sur 5 × 5 cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
+      site: { building: 'tourtesla', need: { alu: 2500, bobine: 1200, moellon: 5000, accu: 200, moteurel: 200 } }, unlocks: 'Rang 61 du savoir (bobines Tesla)' },
+    { title: 'L\'énergie sans fil', story: 'Il ne manque que la charge. Quand le dôme s\'illuminera, toutes les ampoules de la région s\'allumeront d\'un coup, sans un seul fil.',
+      deliver: { accu: 500, ampoule: 5000, moteurel: 400 }, unlocks: 'L\'âge de l\'atome (bientôt)' },
+  ],
+  done: 'Un éclair immense monte du dôme, et toutes les lampes de la région s\'allument ensemble. Au fond d\'un laboratoire, une pierre qui brille toute seule intrigue les savants.',
 }];
 
 // ------------------------------------------------------------------------------------------------ savoir du clan
@@ -528,11 +644,13 @@ export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | '
   | 'moulins' | 'engrenages' | 'minoterie' | 'scieries' | 'acier' | 'verre' | 'sculpture' | 'vitraux' | 'cloches' | 'colombages' | 'chantier5' | 'assolement'
   | 'prospection' | 'tourbe' | 'caravanes'
   | 'chaudieres' | 'coke' | 'laminoir' | 'convertisseur' | 'minesvap' | 'pistons' | 'rails' | 'immeubles' | 'chantier7' | 'machines' | 'vapeurs2' | 'trains' | 'tunnels' | 'compound'
+  | 'geologues' | 'derricks' | 'raffinage' | 'oleoducs' | 'petrochimie' | 'moteurs' | 'asphaltes' | 'craquage' | 'automobile' | 'diesel' | 'foreuses' | 'tours' | 'aerodromes' | 'chantier8' | 'autocars'
+  | 'electricite' | 'cablage' | 'bauxite' | 'ampoules' | 'turbines' | 'moteursel' | 'accus' | 'arcs' | 'usines' | 'tapis' | 'tramways' | 'gratteciels' | 'tesla' | 'chantier9' | 'telegraphe'
   | 'galeries' | 'chevalements' | 'laiton' | 'papier' | 'ressorts' | 'horlogerie' | 'imprimerie' | 'optique' | 'lunettes' | 'hotels' | 'cartes2' | 'chantier6' | 'caravanes2'
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
 /** Ce qu'une découverte apporte au chef : vitesse (+%), vue (+cases), eau profonde, cheval. */
-export interface HeroBonus { speed?: number; sight?: number; deepWater?: number; horse?: boolean; balloon?: boolean }
+export interface HeroBonus { speed?: number; sight?: number; deepWater?: number; horse?: boolean; balloon?: boolean; plane?: boolean }
 export interface TechDef {
   id: TechId; name: string; desc: string; branch: Branch; rank: number; cost: Cost; req: TechId[]; hero?: HeroBonus; birth?: number; eat?: number;
   /** Bâtisseurs : travail plus rapide (+%), portée depuis le camp (+cases), marche plus rapide (+%). */
@@ -662,12 +780,45 @@ export const TECHS: TechDef[] = [
   { id: 'chantier7', name: 'Les grues à vapeur', desc: 'Les bâtisseurs travaillent encore 50 % plus vite et vont 30 cases plus loin.', branch: 'clan', rank: 44, cost: { tole: 800, rivet: 4000, brique: 6000 }, req: ['chantier6', 'laminoir'], build: 0.5, range: 30 },
   { id: 'machines', name: 'Les machines à vapeur', desc: 'Débloque l\'Atelier de montage : les machines à vapeur, cœur des locomotives.', branch: 'ateliers', rank: 45, cost: { piston: 400, tole: 1500, horloge: 200 }, req: ['pistons'] },
   { id: 'vapeurs2', name: 'Les cités ouvrières', desc: 'Écoles, bains et cantines : les naissances sont 50 % plus fréquentes et chacun mange 20 % de moins.', branch: 'clan', rank: 45, cost: { pain: 10000, brique: 8000, tole: 600 }, req: ['immeubles'], birth: 0.5, eat: 0.2 },
-  { id: 'avion', name: 'L\'avion', desc: 'Ton chef traverse le monde en avion.', branch: 'chef', rank: 50, cost: {}, req: ['ballon'] },
-  { id: 'vaisseau', name: 'Le vaisseau', desc: 'Ton chef quitte la planète.', branch: 'chef', rank: 90, cost: {}, req: ['avion'] },
+  // --- âge du pétrole (rangs 50 à 53)
+  { id: 'geologues', name: 'Les géologues', desc: 'Des géologues sondent le sol : les nappes de PÉTROLE apparaissent sur la carte (mares noires et irisées).', branch: 'recolte', rank: 50, cost: { livre: 1500, outilf: 1000, acier: 2000 }, req: ['prospection', 'minesvap'] },
+  { id: 'derricks', name: 'Les derricks', desc: 'Débloque le Derrick : le pétrole jaillit.', branch: 'recolte', rank: 50, cost: { acier: 3000, tole: 1200, planche: 5000 }, req: ['geologues'] },
+  { id: 'raffinage', name: 'Le raffinage', desc: 'Débloque la Raffinerie : un brut donne essence, naphte et bitume.', branch: 'ateliers', rank: 50, cost: { brique: 8000, acier: 4000, machvap: 20 }, req: ['chaudieres', 'laminoir'] },
+  { id: 'oleoducs', name: 'Les oléoducs', desc: 'Débloque l\'Oléoduc (12 cases/s, liquides seulement) et la Citerne.', branch: 'transport', rank: 51, cost: { tole: 2000, acier: 4000, rivet: 5000 }, req: ['derricks'] },
+  { id: 'petrochimie', name: 'La pétrochimie', desc: 'Débloque l\'Usine pétrochimique : plastique et caoutchouc.', branch: 'ateliers', rank: 51, cost: { naphte: 800, verre: 2000, acier: 3000 }, req: ['raffinage'] },
+  { id: 'moteurs', name: 'Le moteur à explosion', desc: 'Débloque l\'Atelier des moteurs et le Moteur fixe (24 de force).', branch: 'ateliers', rank: 51, cost: { essence: 1500, piston: 600, rouage: 2000 }, req: ['raffinage', 'pistons'] },
+  { id: 'asphaltes', name: 'Le bitume', desc: 'Débloque la Route goudronnée (10 cases/s).', branch: 'transport', rank: 51, cost: { goudron: 800, moellon: 6000 }, req: ['voies', 'raffinage'] },
+  { id: 'craquage', name: 'Le craquage', desc: 'Débloque le Craqueur : les surplus de bitume ou de naphte deviennent de l\'essence.', branch: 'ateliers', rank: 51, cost: { goudron: 500, acier: 3000, brique: 4000 }, req: ['raffinage'] },
+  { id: 'automobile', name: 'L\'automobile', desc: 'Débloque la Chaîne de montage (camions) et le Relais routier.', branch: 'transport', rank: 52, cost: { moteur: 120, caoutchouc: 1000, tole: 3000 }, req: ['moteurs', 'petrochimie', 'caravanes'] },
+  { id: 'diesel', name: 'Les locomotives diesel', desc: 'Débloque l\'Atelier ferroviaire diesel : 11 cases/s, 8 wagons.', branch: 'transport', rank: 52, cost: { moteur: 150, tole: 4000, rail: 2000 }, req: ['moteurs', 'compound'] },
+  { id: 'foreuses', name: 'Les marteaux-piqueurs', desc: 'Débloque la Mine à marteaux-piqueurs et la Pompe à balancier.', branch: 'recolte', rank: 52, cost: { moteur: 120, acier: 5000, caoutchouc: 600 }, req: ['moteurs', 'derricks'] },
+  { id: 'tours', name: 'Les tours d\'habitation', desc: 'Débloque la Tour d\'habitation (180 villageois).', branch: 'clan', rank: 52, cost: { plastique: 1200, acier: 5000, verre: 4000 }, req: ['immeubles', 'petrochimie'] },
+  { id: 'avion', name: 'L\'avion', desc: 'Un petit avion pour ton chef : presque deux fois plus rapide que le ballon, il survole tout sauf les cols fermés et voit 5 cases plus loin.', branch: 'chef', rank: 52, cost: { moteur: 60, plastique: 600, essence: 3000 }, req: ['ballon', 'moteurs'], hero: { sight: 5, plane: true } },
+  { id: 'aerodromes', name: 'Les aérodromes', desc: 'Débloque l\'Aérodrome : du fret par les airs, en ligne droite.', branch: 'transport', rank: 53, cost: { moteur: 300, goudron: 4000, plastique: 2000 }, req: ['avion', 'automobile'] },
+  { id: 'chantier8', name: 'Les bulldozers', desc: 'Les bâtisseurs travaillent encore 50 % plus vite et vont 40 cases plus loin.', branch: 'clan', rank: 53, cost: { camion: 30, acier: 6000, essence: 4000 }, req: ['chantier7', 'automobile'], build: 0.5, range: 40 },
+  { id: 'autocars', name: 'Les autocars', desc: 'Les villageois circulent : naissances 50 % plus fréquentes, et les bâtisseurs marchent 50 % plus vite.', branch: 'clan', rank: 53, cost: { camion: 20, essence: 4000, pain: 10000 }, req: ['tours', 'automobile'], birth: 0.5, walk: 0.5 },
+  // --- âge de l'électricité (rangs 58 à 61)
+  { id: 'electricite', name: 'L\'électricité', desc: 'Débloque la Centrale thermique et le Poteau électrique.', branch: 'ateliers', rank: 58, cost: { machvap: 40, cuivre: 8000, livre: 3000 }, req: ['machines', 'raffinage'] },
+  { id: 'cablage', name: 'Le câblage', desc: 'Débloque la Câblerie (fil) et la Bobineuse (bobines).', branch: 'ateliers', rank: 58, cost: { cuivre: 6000, caoutchouc: 2000, acier: 3000 }, req: ['petrochimie'] },
+  { id: 'bauxite', name: 'La bauxite', desc: 'Des veines rouges de BAUXITE apparaissent au pied des montagnes (très dures : Mine à vapeur ou mieux). Débloque les Cuves d\'électrolyse (aluminium).', branch: 'recolte', rank: 59, cost: { fil: 2000, livre: 2000, bobine: 100 }, req: ['geologues', 'electricite'] },
+  { id: 'ampoules', name: 'L\'ampoule', desc: 'Débloque l\'Atelier des ampoules et le Lampadaire.', branch: 'ateliers', rank: 59, cost: { verre: 5000, fil: 2000, livre: 2000 }, req: ['electricite', 'cablage'] },
+  { id: 'moteursel', name: 'Le moteur électrique', desc: 'Débloque l\'Usine de moteurs électriques.', branch: 'ateliers', rank: 59, cost: { bobine: 300, acier: 4000, rouage: 3000 }, req: ['cablage', 'electricite'] },
+  { id: 'turbines', name: 'Turbines et éoliennes', desc: 'Débloque la Turbine hydraulique, l\'Éolienne et le Pylône.', branch: 'recolte', rank: 60, cost: { moteurel: 60, alu: 800, moellon: 6000 }, req: ['moteursel', 'bauxite'] },
+  { id: 'accus', name: 'Les accumulateurs', desc: 'Débloque l\'Usine d\'accumulateurs et la Salle des batteries.', branch: 'ateliers', rank: 60, cost: { zinc: 6000, plastique: 2000, fil: 3000 }, req: ['moteursel'] },
+  { id: 'arcs', name: 'Le four à arc', desc: 'Débloque le Four à arc : l\'acier sans coke ni vapeur.', branch: 'ateliers', rank: 60, cost: { bobine: 400, alu: 600, acier: 8000 }, req: ['electricite', 'convertisseur'] },
+  { id: 'usines', name: 'L\'usine automatisée', desc: 'Débloque l\'Usine automatisée et la Mine électrique.', branch: 'ateliers', rank: 60, cost: { moteurel: 120, alu: 1500, verre: 4000 }, req: ['moteursel', 'bauxite'] },
+  { id: 'tapis', name: 'Les tapis roulants', desc: 'Débloque le Tapis roulant (14 cases/s).', branch: 'transport', rank: 60, cost: { moteurel: 60, caoutchouc: 4000, alu: 800 }, req: ['asphaltes', 'moteursel'] },
+  { id: 'tramways', name: 'La traction électrique', desc: 'Débloque l\'Atelier ferroviaire électrique : 15 cases/s, 10 wagons.', branch: 'transport', rank: 60, cost: { moteurel: 120, rail: 3000, alu: 1500 }, req: ['diesel', 'moteursel'] },
+  { id: 'gratteciels', name: 'Les gratte-ciel', desc: 'Débloque le Gratte-ciel (300 villageois).', branch: 'clan', rank: 60, cost: { acier: 12000, alu: 1500, ampoule: 2000 }, req: ['tours', 'ampoules'] },
+  { id: 'tesla', name: 'L\'énergie sans fil', desc: 'Débloque la Bobine Tesla : tout ce qui est à moins de 10 cases est branché, sans poteau.', branch: 'recolte', rank: 61, cost: { accu: 200, bobine: 1500, alu: 3000 }, req: ['turbines', 'accus'] },
+  { id: 'chantier9', name: 'Les grues électriques', desc: 'Les bâtisseurs travaillent encore 50 % plus vite et vont 60 cases plus loin.', branch: 'clan', rank: 61, cost: { moteurel: 200, acier: 8000, alu: 2000 }, req: ['chantier8', 'usines'], build: 0.5, range: 60 },
+  { id: 'telegraphe', name: 'Le téléphone', desc: 'Ton chef sait tout ce qui se passe au loin : il voit 6 cases plus loin et va 30 % plus vite.', branch: 'chef', rank: 61, cost: { fil: 8000, accu: 100, plastique: 2000 }, req: ['avion', 'accus'], hero: { sight: 6, speed: 0.3 } },
+  { id: 'vaisseau', name: 'Le vaisseau', desc: 'Ton chef quitte la planète.', branch: 'chef', rank: 90, cost: {}, req: ['telegraphe'] },
 ];
 export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [t.id, t])) as Record<TechId, TechDef>;
 /** Place de chaque découverte dans l'arbre affiché (son « parent » visuel) ; les autres prérequis sont en pointillés. */
 export const TECH_PARENT: Partial<Record<TechId, string>> = {
+  geologues: 'minesvap', derricks: 'geologues', raffinage: 'laminoir', oleoducs: 'rails', petrochimie: 'raffinage', moteurs: 'pistons', asphaltes: 'voies', craquage: 'raffinage', automobile: 'trains', diesel: 'compound', foreuses: 'derricks', tours: 'immeubles', avion: 'ballon', aerodromes: 'automobile', chantier8: 'chantier7', autocars: 'tours', electricite: 'machines', cablage: 'petrochimie', bauxite: 'geologues', ampoules: 'electricite', moteursel: 'moteurs', turbines: 'bauxite', accus: 'cablage', arcs: 'convertisseur', usines: 'moteursel', tapis: 'asphaltes', tramways: 'diesel', gratteciels: 'autocars', tesla: 'turbines', chantier9: 'chantier8', telegraphe: 'avion',
   galeries: 'etais', chevalements: 'galeries',
   chaudieres: 'acier', coke: 'prospection', laminoir: 'chaudieres', convertisseur: 'chaudieres', minesvap: 'chevalements', pistons: 'laminoir', rails: 'laminoir', immeubles: 'hotels', chantier7: 'chantier6', machines: 'pistons', trains: 'rails', tunnels: 'rails', compound: 'trains', vapeurs2: 'immeubles', ballon: 'voile',
   pas1: 'root', cheval: 'pas2', regard2: 'regard1', pirogue: 'radeau',

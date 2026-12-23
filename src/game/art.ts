@@ -4,6 +4,8 @@
  */
 import { BuildingId, ItemId, NodeId } from './data';
 import { hash2, vnoise } from './rng';
+import { ITEM_DRAW2, modernDeposit } from './art2';
+export * from './art2';
 
 export type C = [number, number, number];
 const HEX = new Map<string, C>();
@@ -120,6 +122,7 @@ export class Spr {
 
 // ---------------------------------------------------------------------------------------------- objets
 const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
+  ...ITEM_DRAW2,
   bois: g => { g.line(3, 17, 19, 11, 6, '#6a4a2c'); g.line(5, 12, 21, 6, 5, '#7a5634'); g.ell(20, 6, 2.5, 3, '#c8a070'); g.dot(20, 6, '#8a6a44'); g.ell(18, 11, 3, 3.5, '#b89060'); g.dot(18, 11, '#7a5a34'); },
   pierre: g => { g.ell(9, 14, 7, 5.5, '#76716a', true); g.ell(16.5, 16, 5, 4, '#88827a'); g.ell(13, 10, 4.5, 3.6, '#9a958c'); g.ell(7, 12, 2.4, 1.4, '#b0aba2'); g.ell(12, 8.6, 1.8, 1, '#bcb7ae'); g.dot(17, 17, '#5a564e'); g.dot(10, 16, '#5a564e'); },
   silex: g => { g.poly([5, 16, 10, 5, 17, 7, 20, 15, 13, 20], '#4a5460'); g.poly([10, 5, 17, 7, 14, 12], '#7a8490'); g.line(9, 15, 15, 9, 1, '#9aa4b0'); },
@@ -224,6 +227,7 @@ export function nodeSprite(n: NodeId, v: number): HTMLCanvasElement {
 export function depositStamp(n: NodeId, rich: number, v: number): Uint8ClampedArray<ArrayBuffer> {
   const g = new Spr(16, 16), r = (k: number) => hash(v, k, 77);
   const cnt = 1 + rich * 2;
+  if (modernDeposit(g, n, rich, r)) return g.pixels();
   if (n === 'rocher') {
     for (let k = 0; k < cnt; k++) { const x = 3 + r(k) * 10, y = 4 + r(k + 9) * 9, s = 1.8 + r(k + 3) * (1 + rich * 0.4); g.ell(x, y, s * 1.2, s, k % 2 ? '#7a766c' : '#8e8a80', true); }
   } else if (n === 'silex') {
@@ -707,7 +711,22 @@ export function campSprite(stage: number, frame = 0, lv0 = 1): HTMLCanvasElement
  * shape : 's' droit, 'l' arrive par la gauche (côté nord), 'r' arrive par la droite (côté sud).
  * frame : 0 à 3, les traces de pas avancent dans le sens du sentier (animation).
  */
+/** Route goudronnée (7), tapis roulant (8), oléoduc (20) : même tracé que les sentiers, vers l'est. */
+function modernPath(level: number, shape: 's' | 'l' | 'r', frame: number): HTMLCanvasElement {
+  const g = new Spr(16, 16), cy = shape === 'l' ? 0 : 16;
+  // position en travers (−1 à 1 sur la largeur) et le long de la voie (0 à 16)
+  const at = (x: number, y: number): [number, number] => { if (shape === 's') return [(y + 0.5 - 8) / 5, x]; const d = Math.hypot(x + 0.5 - 16, y + 0.5 - cy), a = Math.atan2(Math.abs(y + 0.5 - cy), 16 - x - 0.5); return [(shape === 'l' ? d - 8 : 8 - d) / 4.6, (1 - a / (Math.PI / 2)) * 12.6]; };
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const [v, u] = at(x, y), av = Math.abs(v), n = 0.94 + 0.12 * hash(x, y, 23);
+    if (level === 20) { if (av > 0.62) continue; const ring = Math.floor(u) % 8 === 0; g.set(x, y, hex(ring ? '#3a464e' : '#7e8e98'), (1.25 - 0.55 * (v + 0.62) / 1.24) * n); if (!ring && av < 0.14 && Math.floor(u + 16 - frame * 2) % 8 < 3) g.set(x, y, hex('#2a2434'), 1); continue; }
+    if (av > 1) continue;
+    if (level === 8) { const roll = av > 0.78; g.set(x, y, hex(roll ? '#b8c0c8' : '#2c2c32'), roll ? n * (Math.floor(u) % 3 ? 1 : 0.7) : n); if (!roll && ((Math.floor(u + 32 - frame * 2 + av * 3) % 8) + 8) % 8 < 1) g.set(x, y, hex('#e8b030'), 1); continue; }
+    g.set(x, y, hex(av > 0.84 ? '#a8a498' : '#3c3c42'), n); if (av < 0.13 && ((Math.floor(u + 32 - frame * 2) % 8) + 8) % 8 < 4) g.set(x, y, hex('#e8d468'), 1);
+  }
+  return g.canvas(false);
+}
 export function pathSprite(level: number, shape: 's' | 'l' | 'r' = 's', frame = 0): HTMLCanvasElement {
+  if (level >= 7) return modernPath(level, shape, frame);
   const g = new Spr(16, 16), base = level >= 4 ? '#9a968a' : level >= 3 ? '#8e8270' : level >= 2 ? '#86744e' : '#7a6444';
   const inside = (x: number, y: number) => {
     if (shape === 's') return y >= 3 && y <= 12;
@@ -753,7 +772,7 @@ const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1:
 const TUFT: Record<number, string> = { 0: '#66803a', 5: '#4e6a30', 8: '#7e7a3c', 9: '#5e7030', 13: '#40602c', 14: '#b8ae64' };
 /** Roche par palier (du pied au sommet) et neige. */
 const ROCK = ['#8d8473', '#9a907e', '#a69c89', '#b2a894', '#bdb39f'], SNOW = ['#dde3e8', '#e8edf1', '#f1f4f6'];
-const DEPOSIT_TINT: Record<Exclude<NodeId, 'arbre'>, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94', vfer: '#7a4a36', tourbe: '#3a2c1e', vhouille: '#2a2626', vzinc: '#7a8890' };
+const DEPOSIT_TINT: Record<Exclude<NodeId, 'arbre'>, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94', vfer: '#7a4a36', tourbe: '#3a2c1e', vhouille: '#2a2626', vzinc: '#7a8890', nappe: '#1e1a24', vbauxite: '#8a4a2c' };
 /**
  * Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux).
  * node(x, y) / rich(x, y) : gisements à peindre au sol.
@@ -1033,14 +1052,14 @@ export function placeSprite(id: string): HTMLCanvasElement {
  * f = 1 quand il travaille.
  */
 /** Teinte assombrie (k < 1) ou éclaircie (k > 1). */
-const shadeHex = (col: string, k: number) => '#' + hex(col).map(v => Math.round(Math.min(255, v * k)).toString(16).padStart(2, '0')).join('');
+export const shadeHex = (col: string, k: number) => '#' + hex(col).map(v => Math.round(Math.min(255, v * k)).toString(16).padStart(2, '0')).join('');
 /** Mur de côté en trois quarts (à droite de la façade, fuyant vers le haut-droite), dans l'ombre. */
-function sideWall(g: Spr, xr: number, by: number, top: number, d: number, col: string) {
+export function sideWall(g: Spr, xr: number, by: number, top: number, d: number, col: string) {
   g.poly([xr, by, xr + d, by - d * 0.55, xr + d, top - d * 0.55, xr, top], shadeHex(col, 0.72), false);
   for (let y = top + 4; y < by; y += 4) g.line(xr, y, xr + d, y - d * 0.55, 0.5, shadeHex(col, 0.58));
 }
 /** Toit à pignon vu de trois quarts : triangle sur la façade, pan de côté qui file vers l'arrière, rangs de tuiles. */
-function gableRoof(g: Spr, x0: number, xr: number, eave: number, apex: number, over: number, d: number, col: string) {
+export function gableRoof(g: Spr, x0: number, xr: number, eave: number, apex: number, over: number, d: number, col: string) {
   const cx = (x0 + xr) / 2;
   g.poly([xr + over, eave, cx, apex, cx + d, apex - d * 0.55, xr + over + d, eave - d * 0.55], shadeHex(col, 0.82), false);
   for (let t = 0.12; t < 1; t += 0.16) { const ax = xr + over + (cx - xr - over) * t, ay = eave + (apex - eave) * t; g.line(ax, ay, ax + d, ay - d * 0.55, 0.6, shadeHex(col, 0.62)); }
@@ -1272,6 +1291,14 @@ export function bigSprite(t: BuildingId, f: number): HTMLCanvasElement {
  * Bâtiment de forme spéciale (ligne, L…) : un dessin par orientation, qui suit ses cases. Image de (w × 16 + 16) sur
  * (h × 16 + 30) px ; la case (i, j) a son centre en (8 + i × 16 + 8, 28 + j × 16 + 8).
  */
+/** Toile et dallage communs aux ateliers en forme spéciale ; C(i, j) donne le centre d'une case. */
+export function shapeBase(cells: [number, number][], w: number, h: number) {
+  const g = new Spr(w * 16 + 16, h * 16 + 30), C = (i: number, j: number): [number, number] => [16 + i * 16, 36 + j * 16];
+  const has = (i: number, j: number) => cells.some(([a, b]) => a === i && b === j);
+  for (const [i, j] of cells) { const [x, y] = C(i, j); g.shadow(x + 3, y + 6, 10, 3.5, 0.3); }
+  for (const [i, j] of cells) { const [x, y] = C(i, j), x0 = x - 7 - (has(i - 1, j) ? 1 : 0), x1 = x + 7 + (has(i + 1, j) ? 1 : 0), y0 = y - 4 - (has(i, j - 1) ? 4 : 0), y1 = y + 6 + (has(i, j + 1) ? 2 : 0); g.box(x0, y0, x1 - x0, y1 - y0, '#8e8c86', 'flat'); }
+  return { g, C };
+}
 export function shapeSprite(t: BuildingId, cells: [number, number][], w: number, h: number, out: [number, number], dir: number, f: number): HTMLCanvasElement {
   const g = new Spr(w * 16 + 16, h * 16 + 30), C = (i: number, j: number): [number, number] => [16 + i * 16, 36 + j * 16];
   const has = (i: number, j: number) => cells.some(([a, b]) => a === i && b === j);
@@ -1580,6 +1607,15 @@ export function railCarSprite(kind: string, dir: number, loaded: boolean, frame:
     g.poly([...P(5, -2.6, 6), ...P(5, 2.6, 6), ...P(-5, 2.6, 6), ...P(-5, -2.6, 6)], loaded ? '#5a4a3a' : '#2a1e14', false);
     if (loaded) { const [x, y] = P(0, 0, 7); g.ell(x, y, 4.2, 2.6, '#7a7068', true); const [x2, y2] = P(-2, 1, 7.5); g.ell(x2, y2, 2, 1.2, '#a08a64'); }
     for (const l of [-3, 0, 3]) { const [x0, y0] = P(l, -3.6, 6), [x1, y1] = P(l, 3.6, 6); g.line(x0, y0, x1, y1, 0.5, '#4a3420'); }
+    return g.canvas();
+  }
+  if (kind === 'loco3' || kind === 'loco4') { // diesel (orange) et électrique (bleue, pantographe) : caisse longue, bande claire
+    const el = kind === 'loco4', col = el ? '#4a7ac0' : '#d08a34', sd = el ? '#2e5490' : '#a0621e';
+    block(-6.8, 6.8, 3.5, 2, 7.4, col, sd); block(1.5, 5.6, 3.1, 7.4, 9.6, shadeHex(col, 0.92), sd);
+    for (const w of [-3.5, 3.5]) { const [x0, y0] = P(-6.8, w, 4.2), [x1, y1] = P(6.8, w, 4.2); if (vy * w > 0 || Math.abs(vy) < 0.3) g.line(x0, y0, x1, y1, 1, '#f4ece0'); }
+    { const [x0, y0] = P(5.6, -2.4, 8.4), [x1, y1] = P(5.6, 2.4, 8.4); g.line(x0, y0, x1, y1, 1.3, uy < -0.3 ? shadeHex(col, 0.8) : '#bfe0f0'); }
+    if (el) { const [a0, b0] = P(-4.5, 0, 7.6), [a1, b1] = P(-2.5, 0, 12), [a2, b2] = P(-0.6, 0, 7.6), [c0, d0] = P(-2.5, -3, 12), [c1, d1] = P(-2.5, 3, 12); g.line(a0, b0, a1, b1, 0.7, '#3a424c'); g.line(a2, b2, a1, b1, 0.7, '#3a424c'); g.line(c0, d0, c1, d1, 0.9, '#8a949e'); if (frame) g.dot(a1, b1 - 1, '#e8f8ff', 1.5); }
+    else { for (const l of [-5, -3.2, -1.4]) { const [x0, y0] = P(l, -2, 7.6), [x1, y1] = P(l, 2, 7.6); g.line(x0, y0, x1, y1, 0.7, '#6a4018'); } if (frame) { const [x, y] = P(-0.4, 0, 9); g.ell(x, y - 1, 1.6, 1.1, '#7a766e', false, 0); g.ell(x - ux * 2, y - 3, 2, 1.4, '#9a968e', false, 0); } }
     return g.canvas();
   }
   const boiler = kind === 'loco2' ? '#2e6048' : '#2e3238', boilerSide = kind === 'loco2' ? '#1e4232' : '#1c1e22';

@@ -19,9 +19,9 @@ Trois façons d'avancer :
 | 4 | Empires | le Grand Aqueduc | **l'eau qui coule** : premiers fluides (canaux, aqueducs), irrigation des champs |
 | 5 | Moyen Âge | la Cathédrale | **la force mécanique** : moulins à vent et à eau, arbres de transmission qui entraînent les machines |
 | 6 | Renaissance (clockpunk) | le Grand Observatoire | **les ressorts** : automates à remonter (énergie stockée), engrenages de précision, imprimerie (livres = savoir) |
-| 7 | Vapeur (steampunk) ✅ (1.10 ; trains et dirigeables à venir) | la Gare monumentale | **la pression** : chaudières, tuyaux, trains sur rails, dirigeables de fret |
-| 8 | Pétrole (dieselpunk) | la Raffinerie géante | **le raffinage** : un brut donne plusieurs produits à écouler (essence, goudron, plastique) ; camions, oléoducs, premiers avions |
-| 9 | Électricité (teslapunk) | la Tour Tesla | **le réseau** : poteaux et pylônes, puissance à équilibrer, énergie sans fil autour des tours |
+| 7 | Vapeur (steampunk) ✅ (1.10 à 1.13) | la Gare monumentale | **la pression** : chaudières, tuyaux, trains sur rails, dirigeables de fret |
+| 8 | Pétrole (dieselpunk) ✅ (1.14) | la Raffinerie géante | **le raffinage** : un brut donne plusieurs produits à écouler (essence, goudron, plastique) ; camions, oléoducs, premiers avions |
+| 9 | Électricité (teslapunk) ✅ (1.14) | la Tour Tesla | **le réseau** : poteaux et pylônes, puissance à équilibrer, énergie sans fil autour des tours |
 | 10 | Atome (atompunk) | le Réacteur | **la réaction** : chaleur énorme à refroidir, déchets à confiner ; style rétro-futur années 50 |
 | 11 | Numérique | le Grand Calculateur | **la logique** : programmer les machines (si… alors…), robots logistiques qui volent entre les coffres |
 | 12 | Ère néo (cyberpunk) | l'Arcologie | **la verticalité** : bâtir en étages, mégastructures, nanomatériaux, drones |

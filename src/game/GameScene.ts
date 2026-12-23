@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
 import { setFire, sfx, startAmbience } from './sfx';
-import { Building, Dir, DX, DY, Job, PlanItem, Sim, CARAVAN_SPEED, G_GALERIE, G_REMBLAI } from './sim';
+import { Building, Dir, DX, DY, Job, PlanItem, Sim, haulOf, G_GALERIE, G_REMBLAI } from './sim';
 import { BiomeId, FlatGrid, H, isMountain, isWater, nodeAt, richAt, TILE, W, World } from './world';
 import type { ChunkSrc } from './procgen';
 import { drawFog as drawFogTo, FogCache } from './fogDraw';
@@ -386,6 +386,8 @@ export class GameScene extends Phaser.Scene {
       case 'cathedrale': { const p = Math.floor(this.sim.siteProgress('cathedrale') * 8); return this.tex(`cath:${p}`, () => cathedraleSprite(p)); }
       case 'observatoire': { const p = Math.floor(this.sim.siteProgress('observatoire') * 8); return this.tex(`obs:${p}`, () => observatoireSprite(p)); }
       case 'gare': { const p = Math.floor(this.sim.siteProgress('gare') * 8); return this.tex(`gare:${p}`, () => gareSprite(p)); }
+      case 'raffgeante': { const p = Math.floor(this.sim.siteProgress('raffgeante') * 8); return this.tex(`rafg:${p}`, () => raffgeanteSprite(p)); }
+      case 'tourtesla': { const p = Math.floor(this.sim.siteProgress('tourtesla') * 8), fr = p >= 8 ? Math.floor(this.time.now / 130) % 4 : 0; return this.tex(`tesla:${p}:${fr}`, () => teslaSprite(p, fr)); }
       case 'voieferree': case 'voieunique': { const m = this.railMask(b), g = this.sim.w.ground.get(b.y * W + b.x), v = g === G_REMBLAI ? 1 : g === G_GALERIE ? 2 : 0, o = b.type === 'voieunique' ? b.o8 ?? 0 : -1; return this.tex(`rl:${v}:${m}:${o}`, () => railSprite(m, v, o)); }
       case 'tuyau': { const m = this.pipeMask(b), on = this.sim.steamInfo(b).supply > 0, fr = on ? Math.floor(this.time.now / 300 + b.id) % 4 === 0 ? 1 : 0 : 0; return this.tex(`tu:${m}:${+on}:${fr}`, () => pipeSprite(m, on, fr)); }
       case 'arbre': { const m = this.axleMask(b), on = this.sim.powerInfo(b).supply > 0, fr = on ? this.pathFrame % 3 : 0; return this.tex(`ax:${m}:${+on}:${fr}`, () => axleSprite(m, on, fr)); }
@@ -412,6 +414,9 @@ export class GameScene extends Phaser.Scene {
     if (t === 'cathedrale') return this.tex('cath:0', () => cathedraleSprite(0));
     if (t === 'observatoire') return this.tex('obs:0', () => observatoireSprite(0));
     if (t === 'gare') return this.tex('gare:0', () => gareSprite(0));
+    if (t === 'raffgeante') return this.tex('rafg:0', () => raffgeanteSprite(0));
+    if (t === 'tourtesla') return this.tex('tesla:0:0', () => teslaSprite(0));
+    { const mk = `m:${t}:${f}:${d.shape ? dir : 0}`; if (this.textures.exists(mk)) return mk; const c = d.kind === 'path' ? null : modernSprite(t, f, d.shape ? dir : 0); if (c) return this.tex(mk, () => c); }
     if (t === 'tuyau') return this.tex('tu:5:0:0', () => pipeSprite(5, false, 0));
     if (d.kind === 'rail') return this.tex(`rl:0:17:${d.oneway ? 0 : -1}`, () => railSprite(17, 0, d.oneway ? 0 : -1));
     if (d.kind === 'terra') return this.tex(`terra:${t}`, () => terraSprite(t === 'remblai'));
@@ -464,6 +469,9 @@ export class GameScene extends Phaser.Scene {
     if (b.job?.k === 'build') return false;
     const k = BUILDINGS[b.type].kind;
     if (k === 'extractor') return !!b.res && !b.out;
+    if (k === 'gen') return this.sim.genOut(b) > 0.5;
+    if (k === 'accu') return (b.prog || 0) > 1;
+    if (k === 'pole' || k === 'lamp') return this.sim.elecInfo(b).sat >= 0.5 && this.sim.elecInfo(b).supply > 0;
     if (k === 'machine') return b.prog > 0 && b.why !== 'full' && b.why !== 'need';
     if (k === 'hub' || k === 'split' || k === 'sorter') return true;
     if (k === 'spring') return (b.prog || 0) > 1; // remonté
@@ -510,7 +518,7 @@ export class GameScene extends Phaser.Scene {
       else if (this.multi(b.type, b.dir)) this.placeBig(e.img, b.type, b.x, b.y, b.dir);
       else if (this.isPath(b)) e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(b.dir * 90).setDepth(2);
       else if (b.type === 'canal' || b.type === 'arbre' || b.type === 'tuyau' || BUILDINGS[b.type].kind === 'rail') e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(0).setDepth(2);
-      else e.img.setOrigin(0.5, B_FOOT / B_H).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
+      else e.img.setOrigin(0.5, 1 - (B_H - B_FOOT) / e.img.frame.height).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
       if (e.arrow) { const [ox, oy] = this.sim.outTile(b); e.arrow.setPosition(ox * TILE + 8 - DX[b.dir] * 7, oy * TILE + 8 - DY[b.dir] * 7).setAngle(b.dir * 90).setDepth(3); }
       this.styleJob(b, e);
       // ressource choisie (sortie du camp, trieur) : petite icône au-dessus
@@ -646,6 +654,35 @@ export class GameScene extends Phaser.Scene {
   /** Le chef du clan suit la caméra (lentement : à pied à la préhistoire) et découvre la carte autour de lui. */
   private hero?: Phaser.GameObjects.Image;
   private balloonImg?: Phaser.GameObjects.Image;
+  private planeImg?: Phaser.GameObjects.Image;
+  // ------------------------------------------------------------------------------------------ fils électriques
+  private wireG?: Phaser.GameObjects.Graphics; private wireKey = ''; private boltG?: Phaser.GameObjects.Graphics; private boltAt = 0;
+  /** Les fils tendus entre les poteaux (redessinés quand le réseau ou la vue change), et les éclairs des bobines Tesla. */
+  private drawWires() {
+    const sim = this.sim, v = this.cameras.main.worldView, w = sim.wires;
+    if (!w.length) { if (this.wireKey) { this.wireG?.clear(); this.wireKey = ''; } } else {
+      const key = `${sim.elecVer}:${Math.floor(v.x / 128)}:${Math.floor(v.y / 128)}:${Math.floor(v.width / 128)}`;
+      if (key !== this.wireKey) {
+        this.wireKey = key; const g = this.wireG || (this.wireG = this.add.graphics().setDepth(10.9)); g.clear();
+        const top = (x: number, y: number) => { const b = sim.at(x, y); return b?.type === 'pylone' ? 44 : b?.type === 'relaistesla' ? 36 : 28; };
+        for (let k = 0; k < w.length; k += 4) {
+          const x0 = w[k] * TILE + 8, y0 = w[k + 1] * TILE + 14 - top(w[k], w[k + 1]), x1 = w[k + 2] * TILE + 8, y1 = w[k + 3] * TILE + 14 - top(w[k + 2], w[k + 3]);
+          if (Math.max(x0, x1) < v.x - 160 || Math.min(x0, x1) > v.right + 160 || Math.max(y0, y1) < v.y - 160 || Math.min(y0, y1) > v.bottom + 160) continue;
+          const sag = 4 + Math.hypot(x1 - x0, y1 - y0) * 0.06, n = 8;
+          for (const o of [-6, 6]) { g.lineStyle(1, 0x1c1a20, 0.75).beginPath(); g.moveTo(x0 + o, y0); for (let i = 1; i <= n; i++) { const t = i / n; g.lineTo(x0 + o + (x1 - x0) * t, y0 + (y1 - y0) * t + sag * 4 * t * (1 - t)); } g.strokePath(); }
+        }
+      }
+    }
+    if (this.time.now - this.boltAt < 90) return; this.boltAt = this.time.now;
+    const g = this.boltG || (this.boltG = this.add.graphics().setDepth(8000)); g.clear();
+    for (const b of this.visB) {
+      if (b.type !== 'relaistesla' || !this.working(b) || Math.random() < 0.45) continue;
+      const near = this.visB.filter(o => BUILDINGS[o.type].elec && Math.max(Math.abs(o.x - b.x), Math.abs(o.y - b.y)) <= 10); if (!near.length) continue;
+      const o = near[Math.floor(Math.random() * near.length)]; let x = b.x * TILE + 8, y = b.y * TILE - 22; const tx = o.x * TILE + 8, ty = o.y * TILE;
+      g.lineStyle(1.2, 0xbfe4ff, 0.9).beginPath(); g.moveTo(x, y);
+      for (let i = 1; i <= 6; i++) { const t = i / 6; x = b.x * TILE + 8 + (tx - b.x * TILE - 8) * t + (i < 6 ? (Math.random() - 0.5) * 14 : 0); y = b.y * TILE - 22 + (ty - b.y * TILE + 22) * t + (i < 6 ? (Math.random() - 0.5) * 14 : 0); g.lineTo(x, y); } g.strokePath();
+    }
+  }
   private drawHero(dt: number) {
     const cam = this.cameras.main, h = this.sim.s.hero;
     const moving = this.sim.moveHero(cam.midPoint.x / TILE, cam.midPoint.y / TILE + 1.5, dt);
@@ -679,6 +716,11 @@ export class GameScene extends Phaser.Scene {
       this.hero.setCrop(0, 0, 22, 16).setRotation(0);
       this.balloonImg.setTexture(key).setVisible(true).setPosition(h.x * TILE, this.hero.y + 5).setDepth(this.hero.depth + 0.000002);
     } else this.balloonImg?.setVisible(false);
+    if (this.sim.heroStats().plane) { // en avion : le chef est aux commandes, on ne voit que l'appareil
+      const fr = Math.floor(this.time.now / 90) % 2, key = this.tex(`avion:${fr}`, () => planeSprite(fr, true));
+      if (!this.planeImg) this.planeImg = this.add.image(0, 0, key).setOrigin(0.5, 0.5);
+      this.planeImg.setTexture(key).setVisible(true).setFlipX(this.hero.flipX).setPosition(h.x * TILE, this.hero.y - 12).setRotation(this.hero.rotation).setDepth(this.hero.depth); this.hero.setVisible(false);
+    } else { this.planeImg?.setVisible(false); this.hero.setVisible(true); }
     if ((this.sim.heroWading || this.sim.heroBoat) && moving && Math.random() < dt * 6) {
       if (!this.textures.exists('ripple')) { const c = document.createElement('canvas'); c.width = 12; c.height = 6; const g = c.getContext('2d')!; g.strokeStyle = 'rgba(216,238,244,0.85)'; g.lineWidth = 1; g.beginPath(); g.ellipse(6, 3, 5.5, 2.5, 0, 0, 7); g.stroke(); this.textures.addCanvas('ripple', c); }
       const r = this.add.image(h.x * TILE, h.y * TILE - 4, 'ripple').setScale(0.5).setDepth(this.hero.depth - 0.000001);
@@ -747,7 +789,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
@@ -757,7 +799,7 @@ export class GameScene extends Phaser.Scene {
       for (const b of this.visB) if (this.isPath(b)) { const e = this.bImgs.get(b.id); if (e) { const k = this.keyOf(b, 0); if (k !== e.key) { e.img.setTexture(k); e.key = k; } } }
     }
     this.drawItems();
-    this.drawCaravans(); this.drawTrains();
+    this.drawCaravans(); this.drawTrains(); this.drawWires();
     this.drawPeople(dt);
     this.drawHero(dt);
     this.drawTerritory();
@@ -813,15 +855,21 @@ export class GameScene extends Phaser.Scene {
     for (const b of s.buildings) {
       if (BUILDINGS[b.type].kind !== 'depot' || !b.car || b.job?.k === 'build') continue;
       const car = b.car; if (car.ph === 'camp' || (car.ph === 'retour' && car.t <= 0)) continue;
-      const trip = this.sim.depotDist(b) / CARAVAN_SPEED, f = Math.max(0, Math.min(1, 1 - car.t / trip)), k = car.ph === 'aller' ? f : 1 - f;
+      const trip = this.sim.haulTrip(b), hl = haulOf(BUILDINGS[b.type]), f = Math.max(0, Math.min(1, 1 - car.t / trip)), k = car.ph === 'aller' ? f : 1 - f;
       if (!isFinite(trip)) continue;
       const [px, py] = this.sim.routeAt(b, k), [qx] = this.sim.routeAt(b, Math.min(1, k + 0.01));
       const x = px * TILE, y = py * TILE + TILE * 0.6, right = car.ph === 'aller' ? qx >= px : qx < px;
       if (x < v.x - 40 || x > v.right + 40 || y < v.y - 40 || y > v.bottom + 40) continue;
       used.add(b.id);
-      const key = this.tex(`car:${fr}`, () => caravanSprite(fr));
+      const veh = hl.fly ? 'avion' : b.type === 'relais' ? 'camion' : 'boeuf', key = this.tex(`car:${veh}:${fr}`, () => veh === 'avion' ? planeSprite(fr) : veh === 'camion' ? truckSprite(fr) : caravanSprite(fr));
       let img = this.carImgs.get(b.id); if (!img) { img = this.add.image(0, 0, key).setOrigin(0.5, 1); this.carImgs.set(b.id, img); }
       img.setTexture(key).setVisible(true).setPosition(x, y).setFlipX(!right); this.dep(img, 10 + y / 10000);
+      if (hl.fly) { // en vol : il monte au décollage, plane, redescend ; son ombre court au sol
+        const alt = 34 * Math.min(1, Math.min(k, 1 - k) * 8), [q0x, q0y] = this.sim.routeAt(b, 0), [q1x, q1y] = this.sim.routeAt(b, 1), a = Math.atan2(q1y - q0y, Math.abs(q1x - q0x)) * (car.ph === 'aller' ? 1 : -1) * 0.5;
+        img.setY(y - alt).setRotation(right ? a : -a); this.dep(img, 8990);
+        const sk = this.tex('pshadow', () => { const c = document.createElement('canvas'); c.width = 34; c.height = 10; const g = c.getContext('2d')!; g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(17, 5, 16, 4, 0, 0, 7); g.fill(); return c; });
+        let sh = this.carImgs.get(-b.id); if (!sh) { sh = this.add.image(0, 0, sk); this.carImgs.set(-b.id, sh); } used.add(-b.id); sh.setVisible(true).setPosition(x, y); this.dep(sh, 10 + y / 10000);
+      }
     }
     for (const [id, img] of this.carImgs) if (!used.has(id)) img.setVisible(false);
   }
@@ -953,7 +1001,7 @@ export class GameScene extends Phaser.Scene {
     const ok = mv ? this.sim.canMove(mv, x, y).ok : this.sim.canPlace(t, x, y, true, this.dir).ok;
     if (this.multi(t, this.dir)) { this.ghost.setTexture(this.spriteKey(t, 0, this.dir)).setAngle(0); this.placeBig(this.ghost, t, x, y, this.dir); }
     else if (d.kind === 'path' || t === 'canal' || t === 'arbre' || t === 'tuyau' || d.kind === 'rail') this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(d.kind === 'path' ? this.dir * 90 : 0);
-    else this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5, B_FOOT / B_H).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0);
+    else { this.ghost.setTexture(this.spriteKey(t)); this.ghost.setOrigin(0.5, 1 - (B_H - B_FOOT) / this.ghost.frame.height).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0); }
     this.ghost.setVisible(true).setTint(ok && !this.planAt(x, y) ? 0xb0ffb0 : 0xff7070);
     const hasOut = HAS_DIR(d.kind);
     const [gx, gy] = this.sim.outTile({ x, y } as Building, t, this.dir);
@@ -1079,7 +1127,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (this.multi(p.type, p.dir)) { img.setAngle(0); this.placeBig(img, p.type, p.x, p.y, p.dir); }
       else if (d.kind === 'path' || p.type === 'canal' || p.type === 'arbre' || p.type === 'tuyau' || d.kind === 'rail') img.setOrigin(0.5).setPosition(p.x * TILE + 8, p.y * TILE + 8).setAngle(d.kind === 'path' ? p.dir * 90 : 0).setDepth(2.5);
-      else img.setOrigin(0.5, B_FOOT / B_H).setPosition(p.x * TILE + 8, p.y * TILE + 16).setAngle(0).setDepth(10 + (p.y + 1) * TILE / 10000);
+      else img.setOrigin(0.5, 1 - (B_H - B_FOOT) / img.frame.height).setPosition(p.x * TILE + 8, p.y * TILE + 16).setAngle(0).setDepth(10 + (p.y + 1) * TILE / 10000);
       k++;
       if (HAS_DIR(d.kind)) {
         let a = this.planImgs[k]; if (!a) { a = this.add.image(0, 0, 'arrow'); this.planImgs.push(a); }

@@ -13,6 +13,7 @@
  */
 import { NodeId, PLACE_IDS, PlaceId } from './data';
 import { fbm, hash2, vnoise } from './rng';
+import { bauxiteAt, freeSpot, Nappes } from './deposits';
 
 import { generateProc } from './procgen';
 
@@ -43,7 +44,7 @@ export function setWorldSize(n: number) { W = H = n; VALLEY_OFF = (n - VW) / 2; 
 export type Ground = number;
 /** Rayon de la vallée de la préhistoire : au-delà, des montagnes qu'on ne franchira qu'aux âges suivants. */
 export const VALLEY_R = 84;
-export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille', 'vzinc'];
+export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille', 'vzinc', 'nappe', 'vbauxite'];
 /** Gisements posés au sol (tout sauf l'arbre). */
 export const isDeposit = (n: NodeId | null) => !!n && n !== 'arbre';
 
@@ -419,10 +420,26 @@ function generateCircle(seed: number): World {
       for (let i = from[hit]; i >= 0 && from[i] !== -1; i = from[i]) for (const o of [0, 1, W]) { const j = i + o; if (!inK(j) || pass[j]) continue; if (isMountain(ground[j])) { ground[j] = region[j] ? 1 : 1; if (node[j] !== 1) node[j] = 0; } else if (ground[j] === 4) ground[j] = 3; }
     }
   }
+  // 4 quater) gisements des âges modernes, seulement sur les cases restées vides (cachés jusqu'à leur découverte)
+  {
+    const inPlace = (x: number, y: number) => v.places.some(p => x >= p.x + VALLEY_OFF && x <= p.x + VALLEY_OFF + 2 && y >= p.y + VALLEY_OFF && y <= p.y + VALLEY_OFF + 2);
+    const at = (x: number, y: number) => x < 2 || y < 2 || x >= W - 2 || y >= H - 2 ? -1 : y * W + x, sure: { x: number; y: number; r: number }[] = [];
+    for (let k = 0; k < 2; k++) { const a = hash2(k, 71, seed + 700) * Math.PI * 2 + k * Math.PI, p = freeSpot(CX + Math.cos(a) * 60, CY + Math.sin(a) * 60, (x, y) => { const i = at(x, y); return i >= 0 && !region[i] && !isBlocked(ground[i]) && !node[i]; }, 40); if (p) sure.push(p); }
+    const nap = new Nappes(seed, CX, CY, 90, sure);
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      const i = y * W + x; if (node[i] || pass[i]) continue;
+      if (!isBlocked(ground[i])) { const n = nap.at(x, y); if (n && !inPlace(x, y)) { node[i] = NID('nappe'); rich[i] = n; } }
+      else if (ground[i] === 6 && Math.hypot(x - CX, y - CY) > 45) {
+        const b = bauxiteAt(x, y, seed); if (!b) continue;
+        let foot = false; for (let j = -2; j <= 2 && !foot; j++) for (let k = -2; k <= 2; k++) if (!isBlocked(ground[(y + j) * W + x + k])) { foot = true; break; }
+        if (foot) { node[i] = NID('vbauxite'); rich[i] = b; }
+      }
+    }
+  }
   // 5) les vestiges de la vallée, décalés au centre
   const places = v.places.map(p => ({ id: p.id, x: p.x + VALLEY_OFF, y: p.y + VALLEY_OFF }));
   return { seed, kind: 'cercle', infinite: false, ground: new FlatGrid(ground), node: new FlatGrid(node), rich: new FlatGrid(rich), region: new FlatGrid(region), pass: new FlatGrid(pass),
-    camp: { x: v.camp.x + VALLEY_OFF, y: v.camp.y + VALLEY_OFF }, places, cols, hidden: ['vhouille'], legacyIron };
+    camp: { x: v.camp.x + VALLEY_OFF, y: v.camp.y + VALLEY_OFF }, places, cols, hidden: ['vhouille', 'nappe', 'vbauxite'], legacyIron };
 }
 
 export const nodeAt = (w: World, x: number, y: number): NodeId | null => {

@@ -14,7 +14,7 @@ function grow(p: number, st: number) {
       if (!builds.has(b.id) && (!b.tech || techs.has(b.tech)) && b.cat && costOk(b.cost)) { builds.add(b.id); ch = true; }
       if (!builds.has(b.id)) continue;
       if (b.kind === 'extractor' && !b.nodes) continue;
-      if (b.kind === 'extractor') for (const n of b.nodes) if ((VA[n] === undefined || VA[n] <= p) && (n !== 'vhouille' || techs.has('prospection')) && (!b.dig || D.digK(b.dig, NODES[n].hard || 0) > 0) && !have.has(NODES[n].gives)) { have.add(NODES[n].gives); ch = true; }
+      if (b.kind === 'extractor') for (const n of b.nodes) if ((VA[n] === undefined || VA[n] <= p) && (!(D.HIDDEN_BY as any)[n] || techs.has((D.HIDDEN_BY as any)[n])) && (!b.dig || D.digK(b.dig, NODES[n].hard || 0) > 0) && !have.has(NODES[n].gives)) { have.add(NODES[n].gives); ch = true; }
       for (const r of (b.recipes || (b.recipe ? [b.recipe] : []))) { if (Object.keys(r.inputs).every(k => have.has(k))) for (const o of [r.output, ...Object.keys(r.extra || {})]) if (!have.has(o)) { have.add(o); ch = true; } }
     } }
 }

@@ -3,15 +3,15 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
-    ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, TECH, TECH_PARENT, TECHS, TechId,
+    ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, LIQUIDS, TECH, TECH_PARENT, TECHS, TechId,
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
 import { LOCOS, Recipe, WAGON_CAP } from '../game/data';
-import { Building, Dir, CARAVAN_SPEED, DEPOT_CAP, STATION_CAP, hasAll, Sim } from '../game/sim';
+import { Building, Dir, haulOf, outputsOf, STATION_CAP, hasAll, Sim } from '../game/sim';
 import { BIOMES, BIOME_ORDER, BiomeId, H as MH, W as MW } from '../game/world';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -50,10 +50,10 @@ export class Ui {
     $('bProd').onclick = () => this.openProd();
     $('bMap').onclick = () => this.openMap();
     $('bMount').onclick = () => {
-      const s = this.sim.s, st = this.sim.heroStats(), cur = st.balloon ? 'ballon' : st.horse ? 'cheval' : 'pied';
-      const order = (['pied', 'cheval', 'ballon'] as const).filter(m => m === 'pied' || (m === 'cheval' && st.hasHorse) || (m === 'ballon' && st.hasBalloon));
+      const s = this.sim.s, st = this.sim.heroStats(), cur = st.plane ? 'avion' : st.balloon ? 'ballon' : st.horse ? 'cheval' : 'pied';
+      const order = (['pied', 'cheval', 'ballon', 'avion'] as const).filter(m => m === 'pied' || (m === 'avion' && st.hasPlane) || (m === 'cheval' && st.hasHorse) || (m === 'ballon' && st.hasBalloon));
       s.mount = order[(order.indexOf(cur) + 1) % order.length]; sfx.click();
-      this.toast(s.mount === 'pied' ? 'Ton chef va à pied.' : s.mount === 'cheval' ? 'Ton chef monte à cheval.' : 'Ton chef s\'envole en ballon : il survole montagnes et eaux.'); this.renderMount();
+      this.toast(s.mount === 'pied' ? 'Ton chef va à pied.' : s.mount === 'cheval' ? 'Ton chef monte à cheval.' : s.mount === 'avion' ? 'Ton chef décolle en avion !' : 'Ton chef s\'envole en ballon : il survole montagnes et eaux.'); this.renderMount();
     };
     // remise : la ligne du train (gare de chargement, gare de déchargement)
     $('info').addEventListener('change', e => {
@@ -214,6 +214,9 @@ export class Ui {
       else if (t === 'cathedrale') c = cathedraleSprite(8);
       else if (t === 'observatoire') c = observatoireSprite(8);
       else if (t === 'gare') c = gareSprite(8);
+      else if (t === 'raffgeante') c = raffgeanteSprite(8);
+      else if (t === 'tourtesla') c = teslaSprite(8);
+      else if (modernSprite(t, 0)) c = modernSprite(t, 0)!;
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
       else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot' || d.kind === 'boiler' || d.kind === 'station')) c = bigSprite(t, 1);
       else c = buildingSprite(t === 'cercle' ? t : d.family as BuildingId, d.look, 0, 0);
@@ -373,6 +376,9 @@ export class Ui {
     else if (s.project >= 1 && !this.sim.has('mines') && !s.research) h = 'Âge du bronze : ouvre ✦ Savoir et découvre « Creuser la montagne » pour creuser le cuivre et l\'étain.';
     else if (s.project >= 4 && !s.tech.includes('prospection') && !s.dev && !s.research) h = 'Moyen Âge : la HOUILLE (charbon de terre) est cachée dans les montagnes. Ouvre ✦ Savoir → 🪓 Récolte et découvre « Les prospecteurs » pour la faire apparaître (veines noires), puis creuse-la avec une Mine à galeries.';
     else if (s.project >= 2 && !s.tech.includes('galeries') && placed('mine') && !placed('mine2') && !s.research) h = 'Le fer est dur : une simple Mine le creuse au compte-gouttes. Pose une Mine étayée par-dessus (ou mieux, une Mine à galeries).';
+    else if (s.project >= 8 && this.sim.has('electricite') && !placed('centrale') && !s.dev) h = 'Électricité : pose une Centrale thermique (💧 Eau, force → Électricité), donne-lui de l\'eau et du charbon (ou de l\'essence), puis des Poteaux : ils se relient tout seuls et branchent ce qui est à moins de 3 cases.';
+    else if (s.project >= 7 && !s.tech.includes('geologues') && !s.dev && !s.research) h = 'Âge du pétrole : le PÉTROLE est caché sous terre. Ouvre ✦ Savoir → 🪓 Récolte et découvre « Les géologues » pour voir les nappes (mares noires irisées), puis pose un Derrick dessus.';
+    else if (s.project >= 7 && s.buildings.some(b => b.type === 'raffinerie' && b.why === 'full' && (b.stall || 0) > 5)) h = 'Ta raffinerie est bloquée : un de ses trois produits n\'est pas écoulé. Mets un Trieur à la sortie, et trouve un usage à chacun (le Craqueur change le bitume ou le naphte en essence, la Citerne garde les surplus).';
     else if (s.project >= 6 && this.sim.has('chaudieres') && !placed('chaudiere')) h = 'Âge de la vapeur : pose une Chaudière (💧 Eau, force → Vapeur) contre un canal, nourris-la de charbon par un sentier, puis relie-la aux machines par des Tuyaux.';
     else if (s.project >= 6 && this.sim.has('trains') && (!placed('garemarch') || !placed('remise'))) h = 'Chemin de fer : pose deux Gares de marchandises et une Remise à trains, relie-les par une Voie ferrée (en diagonale si tu veux ; sur l\'eau, un Remblai d\'abord ; dans la montagne, une Percée). Touche la remise : attelle une locomotive et des wagons (faits à l\'Atelier ferroviaire), puis choisis la gare où le train charge et celle où il décharge.';
     else if (s.project >= 6 && !this.sim.has('chaudieres') && !s.research) h = 'Âge de la vapeur : ouvre ✦ Savoir et découvre « Les chaudières » (⚒ Ateliers).';
@@ -383,6 +389,12 @@ export class Ui {
     if (m.kind === 'build' && !s.hints.twoFingers && !this.twoTimer) this.twoTimer = setTimeout(() => { s.hints.twoFingers = true; }, 6000);
   }
 
+  /** Barre de tension d'une machine électrique (rien pour les autres). */
+  private elecHtml(b: Building) {
+    const d = BUILDINGS[b.type]; if (!d.elec) return '';
+    const e = this.sim.elecInfo(b), k = Math.round(e.sat * 100);
+    return `<div class="req heat elec"><span>⚡ Tension</span><div class="bar"><div style="width:${k}%"></div><span>${e.linked ? `${k} % · réseau ${dec(e.supply)} pour ${dec(e.demand)}` : 'pas branché'}</span></div></div>${k < 100 ? `<p class="muted tiny">${e.linked ? 'Pas assez de courant : ajoute une centrale (et nourris-la), une turbine ou des batteries.' : 'Pose un poteau à moins de 3 cases, relié à une centrale.'} À ${k} % de tension, elle tourne à ${Math.round(e.sat * e.sat * 100)} %.</p>` : ''}`;
+  }
   /** Barre de pression d'une machine à vapeur (rien pour les autres). */
   private steamHtml(b: Building) {
     const d = BUILDINGS[b.type]; if (!d.steam) return '';
@@ -483,9 +495,9 @@ export class Ui {
     else if (d.recipe) {
       const r = d.recipe, per = 60 / r.seconds;
       const ins = (Object.entries(r.inputs) as [ItemId, number][]);
-      rows.push(['Fabrique', `${r.n} ${ic(r.output)} ${ITEMS[r.output].name} en ${dec(r.seconds)} s`]);
+      rows.push(['Fabrique', outputsOf(r).map(([k, v]) => `${v} ${ic(k)} ${ITEMS[k].name}`).join(' + ') + ` en ${dec(r.seconds)} s${r.extra ? '<br><span class="muted tiny">Tout sort par la même flèche : trie les produits, et trouve un usage à chacun.</span>' : ''}`]);
       rows.push(['Consomme', ins.length ? ins.map(([k, v]) => `${v} ${ic(k)}`).join(' + ') : 'rien (pousse seul)']);
-      rows.push(['Rythme', `${dec(per * r.n)} ${ic(r.output)} / min${ins.length ? ` · demande ${ins.map(([k, v]) => `${dec(per * v)} ${ic(k)}`).join(' + ')} / min` : ''}`]);
+      rows.push(['Rythme', `${outputsOf(r).map(([k, v]) => `${dec(per * v)} ${ic(k)}`).join(' + ')} / min${ins.length ? ` · demande ${ins.map(([k, v]) => `${dec(per * v)} ${ic(k)}`).join(' + ')} / min` : ''}`]);
     }
     if (d.kind === 'extractor') {
       const gives = (d.nodes || []).map(n => `${ic(NODES[n].gives)} ${NODES[n].name.toLowerCase()}${this.sim.veinOk(n) ? '' : ' <span class="muted">(plus tard)</span>'}`).join(', ');
@@ -498,7 +510,14 @@ export class Ui {
     if (d.kind === 'remise') rows.push(['Train', `un train par remise : une locomotive et ses wagons (${WAGON_CAP} objets chacun) — ${Object.entries(LOCOS).map(([k, l]) => `${ITEMS[k as ItemId].name} ${l!.speed} cases/s, ${l!.wagons} wagons`).join(' ; ')}`], ['Ligne', 'une gare de chargement et une gare de déchargement, au choix']);
     if (d.kind === 'rail') rows.push(['Terrain', 'sur la terre, un remblai ou une percée ; droite ou en diagonale'], ...(d.oneway ? [['Sens', 'les trains ne roulent que dans le sens de la flèche (celui du geste ; Tourner la fait pivoter)'] as [string, string]] : []));
     if (d.kind === 'terra') rows.push(['Terrain', d.terrain === 'water' ? 'sur l\'eau (même profonde) : devient une terre ferme pour toujours' : 'dans la montagne : devient une galerie pour toujours'], ['Ensuite', 'on y pose une voie ferrée, un sentier ou un bâtiment ; le chef et les caravanes y passent']);
-    if (d.kind === 'depot') rows.push(['Caravane', `40 objets par voyage, ${dec(CARAVAN_SPEED)} cases/s ; à 100 cases du camp : ${dec(40 / (2 * 100 / CARAVAN_SPEED + 4) * 60)} objets / min`], ['Place', `${DEPOT_CAP} objets en attente`]);
+    if (d.kind === 'depot') { const h = haulOf(d); rows.push([h.fly ? 'Avion' : d.haul ? 'Camion' : 'Caravane', `${h.load} objets par voyage, ${dec(h.speed)} cases/s ; à 100 cases du camp : ${dec(h.load / (2 * 100 / h.speed + 4) * 60)} objets / min`], ['Place', `${h.cap} objets en attente`]); if (h.fuel) rows.push(['Carburant', `${h.fuel} ${ic('essence')} par voyage, pris dans les réserves du camp`]); }
+    if (d.liquid) rows.push(['Porte', `les liquides seulement : ${LIQUIDS.map(k => `${ic(k)} ${ITEMS[k].name}`).join(', ')}`]);
+    if (d.cap) rows.push(['Place', `${d.cap} objets`]);
+    if (d.fuel) rows.push(['Carburant', Object.entries(d.fuel).map(([k, v]) => `1 ${ic(k as ItemId)} = ${dec(v!)} s`).join(' ou ') + ' à pleine charge (moins si la demande est faible)']);
+    if (d.elec) rows.push(['Courant', `demande ${dec(d.elec)} ⚡ (à portée d'un poteau branché) ; si la tension baisse, elle ralentit fortement`]);
+    if (d.elecOut) rows.push(['Courant', `donne jusqu'à ${dec(d.elecOut)} ⚡${d.wind ? ', selon le vent' : ''}`]);
+    if (d.wire) rows.push(['Fils', `se relie aux poteaux à moins de ${d.wire} cases, branche tout ce qui est à moins de ${d.reach} cases`]);
+    if (d.store) rows.push(['Réserve', `${fmt(d.store)} ⚡ × seconde`]);
     if (d.speed) rows.push(['Vitesse', `${dec(d.speed)} case/s · ${dec(d.speed * 60)} objets / min au plus`]);
     if (d.range) rows.push(['Portée', `${d.range} cases`]);
     if (d.housing) rows.push(['Logement', `${d.housing} villageois`]);
@@ -524,8 +543,8 @@ export class Ui {
   private recipeHtml(t: BuildingId, rr?: Recipe) {
     const d = { ...BUILDINGS[t], recipe: rr || BUILDINGS[t].recipe };
     const st = this.sim.s.stock, dispo = (k: ItemId) => `<small class="hv pill" data-k="${k}" title="au camp">${fmt(st[k] || 0)}</small>`;
-    const wat = (d.water ? ` <span class="muted">+ 💧 ${dec(d.water)}/s</span>` : '') + (d.power ? ` <span class="muted">+ ⚙ ${dec(d.power)}</span>` : '');
-    if (d.recipe) return `<p class="rcp">${(Object.entries(d.recipe.inputs) as [ItemId, number][]).map(([k, v]) => `${v} <i data-ic="${k}"></i>${dispo(k)}`).join(' + ') || 'Pousse seul'}${wat} → ${d.recipe.n} <i data-ic="${d.recipe.output}"></i>${dispo(d.recipe.output)} en ${d.recipe.seconds} s</p>`;
+    const wat = (d.water ? ` <span class="muted">+ 💧 ${dec(d.water)}/s</span>` : '') + (d.power ? ` <span class="muted">+ ⚙ ${dec(d.power)}</span>` : '') + (d.elec ? ` <span class="muted">+ ⚡ ${dec(d.elec)}</span>` : '');
+    if (d.recipe) return `<p class="rcp">${(Object.entries(d.recipe.inputs) as [ItemId, number][]).map(([k, v]) => `${v} <i data-ic="${k}"></i>${dispo(k)}`).join(' + ') || 'Pousse seul'}${wat} → ${outputsOf(d.recipe).map(([k, v]) => `${v} <i data-ic="${k}"></i>${dispo(k)}`).join(' + ')} en ${d.recipe.seconds} s</p>`;
     if (d.kind === 'extractor') return `<p>Produit ${(d.nodes || []).filter(n => this.sim.veinOk(n)).map(n => `<i data-ic="${NODES[n].gives}"></i>`).join(' ou ')}</p>`;
     return '';
   }
@@ -563,6 +582,12 @@ export class Ui {
         <div class="filt"><span class="muted">⬇ Décharge à</span><select data-line="b">${opt(t.b)}</select></div>
         ${warn ? `<p class="warn">${warn}</p>` : ''}`;
     }
+    if (d.kind === 'pole' || d.kind === 'gen' || d.kind === 'accu' || d.kind === 'lamp') {
+      const e = this.sim.elecInfo(b), net = e.linked ? `Réseau : <b>${dec(e.supply)}</b> ⚡ disponibles pour <b>${dec(e.demand)}</b> ⚡ demandés${e.demand ? ` (tension ${Math.round(e.sat * 100)} %)` : ''}.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>';
+      const fuel = d.fuel ? `<p class="muted">Foyer : ${(Object.keys(d.fuel) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}${b.prog <= 0 && !Object.keys(b.buf).length ? ' — <b>amène-lui du carburant par sentier</b>' : ''}${d.water ? ` · eau ${Math.round(this.sim.waterSat(b) * 100)} %` : ''}</p>` : '';
+      const me = d.kind === 'gen' ? `<p>Donne <b>${dec(this.sim.genOut(b))}</b> / ${d.elecOut} ⚡${d.wind ? ` (vent : ${Math.round(this.sim.wind() * 100)} %)` : ''}</p>` : d.kind === 'accu' ? `<p>Chargée à <b>${Math.round((b.prog || 0) / d.store! * 100)} %</b> (${fmt(Math.round(b.prog || 0))} / ${fmt(d.store!)})</p>` : d.kind === 'lamp' ? `<p>${e.sat >= 0.5 ? '<span class="unl">Allumé : +10 logements, naissances +5 %.</span>' : '<span class="warn">Éteint : il manque du courant.</span>'}</p>` : '';
+      return `${me}${fuel}<p>${net}</p>`;
+    }
     if (d.kind === 'boiler') {
       const h = Math.round((b.h || 0) * 100), wi = this.sim.waterInfo(b), si = this.sim.steamInfo(b), fuel = (b.buf.charbon || 0) + (b.buf.coke || 0);
       return `<div class="req heat"><span>♨ Pression</span><div class="bar"><div style="width:${h}%"></div><span>${h} % · donne ${dec(this.sim.boilerOut(b))} ♨</span></div></div>
@@ -571,16 +596,17 @@ export class Ui {
     }
     if (d.kind === 'depot') {
       const c = b.car, n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0), load = c ? Object.values(c.load).reduce((a, v) => a + (v || 0), 0) : 0;
-      const st = !c || (c.ph === 'retour' && c.t <= 0) ? (n ? 'La caravane charge.' : 'La caravane attend qu\'on apporte quelque chose.') : c.ph === 'aller' ? `La caravane porte ${load} objets vers le camp (arrivée dans ${Math.ceil(c.t)} s).` : c.ph === 'camp' ? 'La caravane attend de la place au camp.' : `La caravane revient (dans ${Math.ceil(c.t)} s).`;
+      const who = haulOf(d).fly ? 'L\'avion' : d.haul ? 'Le camion' : 'La caravane';
+      const st = !c || (c.ph === 'retour' && c.t <= 0) ? (n ? `${who} charge.` : `${who} attend qu'on apporte quelque chose.`) : c.ph === 'aller' ? `${who} porte ${load} objets vers le camp (arrivée dans ${Math.ceil(c.t)} s).` : c.ph === 'camp' ? `${who} attend de la place au camp.` : `${who} revient (dans ${Math.ceil(c.t)} s).`;
       const dd = this.sim.depotDist(b);
-      if (!isFinite(dd)) return `<p class="warn">Pas de piste jusqu'au camp : la caravane ne passe ni les montagnes, ni l'eau profonde (pose un pont), ni les éboulis.</p><p class="muted">En attente : ${n} / ${DEPOT_CAP}</p>`;
-      return `<p>${st}</p><p class="muted">En attente : ${n} / ${DEPOT_CAP} · ${Math.round(dd)} cases de piste (elle contourne les montagnes ; les sentiers l'accélèrent) · au mieux <b>${dec(this.sim.depotRate(b))}</b> objets / min</p>${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ')}`;
+      if (!isFinite(dd)) return `<p class="warn">Pas de piste jusqu'au camp : la caravane ne passe ni les montagnes, ni l'eau profonde (pose un pont), ni les éboulis.</p><p class="muted">En attente : ${n} / ${haulOf(d).cap}</p>`;
+      return `<p>${st}</p><p class="muted">En attente : ${n} / ${haulOf(d).cap} · ${Math.round(dd)} cases ${haulOf(d).fly ? 'à vol d\'oiseau' : 'de piste (elle contourne les montagnes ; les sentiers l\'accélèrent)'}${c?.dry ? ' · <b class="warn">sans essence, trois fois plus lent</b>' : ''} · au mieux <b>${dec(this.sim.depotRate(b))}</b> objets / min</p>${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ')}`;
     }
     if (d.kind === 'extractor') {
       const dk = this.sim.digOf(b), pi = d.power ? this.sim.powerInfo(b) : null;
       const dig = d.dig && b.res ? `<p class="${dk < 1 ? 'warn' : 'muted'}">${dk < 1 ? `Veine trop dure pour cette mine : ×${dec(dk)}. Remplace-la par une mine plus forte (elle se pose par-dessus).` : `Vitesse selon la dureté : ×${dec(dk)}`}</p>` : '';
       const pw = pi ? `<p class="${pi.sat < 1 ? 'warn' : 'muted'}">Force : ${Math.round(pi.sat * 100)} %${pi.sat < 1 ? ' — relie-la à un moulin par des arbres de transmission' : ''}</p>` : '';
-      return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${dig}${pw}${this.steamHtml(b)}${why}`;
+      return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${dig}${pw}${this.steamHtml(b)}${this.elecHtml(b)}${why}`;
     }
     if (d.kind === 'machine') {
       const r = this.sim.rec(b), h = Math.round((b.h || 0) * 100);
@@ -590,7 +616,7 @@ export class Ui {
       const water = wi ? `<div class="req heat water"><span>💧 Eau</span><div class="bar"><div style="width:${ws}%"></div><span>${ws} %${wi.demand ? ` · réseau ${dec(wi.supply)}/s pour ${dec(wi.demand)}/s` : ' · pas relié'}</span></div></div>${ws < 100 ? `<p class="muted tiny">${wi.demand ? 'Pas assez d\'eau : ajoute une noria ou un puits sur ce réseau.' : 'Relie-le à une noria ou un puits par des canaux.'} Sans eau, il tourne à 10 %.</p>` : ''}` : '';
       const pi = d.power ? this.sim.powerInfo(b) : null, ps = pi ? Math.round(pi.sat * 100) : 0;
       const power = pi ? `<div class="req heat power"><span>⚙ Force</span><div class="bar"><div style="width:${ps}%"></div><span>${ps} %${pi.demand ? ` · réseau ${dec(pi.supply)} pour ${dec(pi.demand)}` : ' · pas relié'}</span></div></div>${ps < 100 ? `<p class="muted tiny">${pi.demand ? 'Pas assez de force : ajoute un moulin sur ce réseau.' : 'Relie-la à un moulin par des arbres de transmission.'} Sans force, elle s'arrête.</p>` : ''}` : '';
-      return `${pick}${this.recipeHtml(b.type, r)}${heat}${water}${power}${this.steamHtml(b)}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
+      return `${pick}${this.recipeHtml(b.type, r)}${heat}${water}${power}${this.steamHtml(b)}${this.elecHtml(b)}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
     }
     const lv = d.kind === 'split' || d.kind === 'sorter' || d.kind === 'junction' || d.kind === 'bridge'
       ? `<p class="muted">Va toujours au rythme du sentier qui l'alimente : ${dec(((d.kind === 'junction' ? (b.ja?.v || b.jb?.v) : b.v) || this.sim.outSpeed(b)) * this.sim.mult('path'))} case/s.</p>` : '';
@@ -601,8 +627,9 @@ export class Ui {
     if (d.kind === 'sorter') return `<p>${b.f ? `<i data-ic="${b.f}"></i> tout droit, le reste sur les côtés.` : '<span class="warn">Choisis la ressource qui va tout droit (sinon tout part sur les côtés).</span>'}</p>${lv}`;
     if (d.kind === 'bridge') { const o = this.sim.bridgeLink(b); return `<p>${o ? `Reliée à la passerelle ${Math.abs(o.x - b.x) + Math.abs(o.y - b.y)} cases plus loin.` : 'Sortie de passage (ou pose une autre passerelle dans le même sens, jusqu\'à 4 cases devant).'}${b.q?.length ? ` · ${b.q.length} en attente` : ''}</p>${lv}`; }
     if (d.kind === 'grenier') return `<p>${this.sim.linkedGreniers().has(b) ? `Relié au camp : +${d.room} de place.` : '<span class="warn">Pas relié au camp : colle-le au camp ou à un grenier relié.</span>'}</p>`;
-    if (d.kind === 'store') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${RESERVE_CAP} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${why}`; }
+    if (d.kind === 'store') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${d.cap || RESERVE_CAP} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${why}`; }
     if (d.kind === 'site') { const st = this.sim.stageDef; return st?.site ? `<p>${(Object.entries(st.site.need) as [ItemId, number][]).map(([k, v]) => `<i data-ic="${k}"></i> ${s.delivered[k] || 0}/${v}`).join(' · ')}</p>` : '<p class="unl">Achevé : le monument se dresse, pour toujours.</p>'; }
+    if (d.kind === 'mill' && d.fuel) { const pi = this.sim.powerInfo(b); return `<p>Fournit <b>${dec(this.sim.millOut(b))}</b> / ${d.powerOut} ⚙ · réservoir : ${b.buf.essence || 0} <i data-ic="essence"></i>${b.prog <= 0 && !b.buf.essence ? ' — <b>amène-lui de l\'essence</b>' : ''}</p><p class="muted">Réseau : ${dec(pi.supply)} ⚙ pour ${dec(pi.demand)} ⚙ demandés.</p>`; }
     if (d.kind === 'axle' || d.kind === 'mill') {
       const pi = this.sim.powerInfo(b), out = d.kind === 'mill' ? this.sim.millOut(b) : 0;
       const mill = d.kind === 'mill' ? `<p>Fournit <b>${dec(out)}</b> de force${d.wind ? ` (vent : ${Math.round(this.sim.wind() * 100)} %)` : d.water ? ` (eau : ${Math.round(this.sim.waterSat(b) * 100)} %${this.sim.waterSat(b) < 1 ? ' — relie-le à une noria par des canaux' : ''})` : ''}.</p>` : '';
@@ -674,7 +701,7 @@ export class Ui {
     const b = $('bMount'), st = this.sim.heroStats();
     b.style.display = st.hasHorse || st.hasBalloon ? '' : 'none';
     // le bouton montre la monture actuelle ; le toucher passe à la suivante
-    const t = st.balloon ? '🎈' : st.horse ? '🐎' : '🚶'; if (b.textContent !== t) { b.textContent = t; b.title = 'Monture : à pied, à cheval' + (st.hasBalloon ? ' ou en ballon' : '') + ' (touche pour changer)'; }
+    const t = st.plane ? '✈️' : st.balloon ? '🎈' : st.horse ? '🐎' : '🚶'; if (b.textContent !== t) { b.textContent = t; b.title = 'Monture : à pied, à cheval' + (st.hasBalloon ? ', en ballon' : '') + (st.hasPlane ? ', en avion' : '') + ' (touche pour changer)'; }
   }
   /** Un éboulis bouche le col d'une région : le dégager quand l'âge est venu. */
   col(id: BiomeId) {

@@ -162,6 +162,13 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] Grand ressort : se remonte avec le surplus des moulins et rend la force quand ils faiblissent (`spring`, calcul toutes les 2 s même sans machine qui tourne)
   - [x] laiton (cuivre + zinc) : le zinc vient des **steppes** (veines au pied des rochers, `vzinc`, VEIN_AGE 5 ; massif garanti ; dans la vallée fermée, le col de la Steppe s'ouvre à la Renaissance)
   - [x] papier (eau + force), imprimerie (livres), ressorts, rouages, horloges, lentilles, lunettes ; Hôtel particulier (80 villageois) ; camp « Cité marchande » ; 11 découvertes (rangs 34 à 37)
+- [x] Âge de l'électricité (1.14), grand projet la Tour Tesla (5 × 5), mécanique du **réseau** :
+  - [x] poteaux (7 cases), pylônes (18), bobines Tesla (sans fil, 10 cases) : se relient seuls (arbre des fils les plus courts, `elecTopo`), branchent ce qui est à portée (`reach`) ; `computeElec` toutes les 0,5 s ; tension = offre / demande, vitesse au carré (`elecK`) ; batteries (`store`) ; une machine à l'arrêt ne demande que 10 %
+  - [x] centrale thermique (brûle selon la charge), turbine, éolienne ; bauxite (cachée, dureté 5) → aluminium, fil, bobines, ampoules, moteurs électriques, accumulateurs, four à arc, usine automatisée (5 modèles), tapis roulant, lampadaires, mine électrique, gratte-ciel, locomotive électrique
+- [x] Âge du pétrole (1.14), grand projet la Raffinerie géante (7 × 7), mécanique du **raffinage** :
+  - [x] recettes à plusieurs produits (`Recipe.extra`, file de sortie `b.ox`) : tout sort par la même flèche, si un produit n'est pas écoulé tout s'arrête ; craqueur pour les surplus ; oléoduc et citerne (liquides seulement)
+  - [x] nappes de pétrole et bauxite dans `deposits.ts` (sur les cases laissées vides, cachées : `HIDDEN_BY`) ; moteurs, camions, moteur fixe (carburant `fuel`), relais routier et aérodrome (`haul`), diesel, chef en avion
+- [x] `npm run progression` : vérifie que chaque étape, découverte et bâtiment est atteignable (a trouvé le blocage des vitraux, 1.13.1)
 - [x] Âge de la vapeur (1.10), grand projet la Gare monumentale (chantier 6 × 6), mécanique de la **pression** :
   - [x] Chaudière (2 × 2, `kind: 'boiler'`) : brûle charbon ou coke (2,5 × plus durable) apporté par sentier, boit de l'eau, monte en pression en 30 s (`b.h`), donne 8 ♨ ; Tuyau (`kind: 'pipe'`) ; réseaux dans `computeSteam` (recalcul chaque seconde)
   - [x] surpression : si les chaudières donnent plus que la demande, les machines à vapeur vont jusqu'à +25 % (`steamK`) — mais les chaudières brûlent toujours à plein
@@ -173,7 +180,7 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
   - [x] réseau de trains (1.13) : un seul Atelier ferroviaire à plusieurs modèles (`recipes`, `b.ri`, `setRecipe`), amélioré en Atelier ferroviaire compound ; Remise à trains (un train par remise, `s.trains`, `Train`) ; ligne gare A (chargement) → gare B (déchargement) choisie dans la remise ; chaque gare charge ce qu'on lui apporte (`buf`) et vide ce qu'on y décharge (`ob`)
   - [x] circulation (1.13) : Voie à sens unique (`oneway`, flèche `b.o8` en 8 directions, posée dans le sens du geste) ; les trains réservent leur longueur + 1 case et s'attendent ; un train ne part pas s'il devrait prendre un tronçon à contresens d'un train en route (`edges`) ; bloqué 12 s, il cherche un autre chemin
   - [ ] signaux et aiguillages manuels, plusieurs arrêts par ligne, horaires
-  - [ ] locomotives des âges suivants (diesel, électrique…), à ajouter dans `LOCOS` et dans les `recipes` des ateliers ferroviaires améliorés
+  - [x] locomotives diesel et électrique (1.14)
   - [x] Gare de marchandises (2 × 2) : chargement (reçoit par sentier, envoie son train vers la gare de DÉCHARGEMENT la plus proche, Dijkstra sur les voies `trainRoute`) ou déchargement (contre le camp : dans les réserves ; sinon sortie par la flèche) ; trains dessinés sur la voie
   - [ ] aiguillages et horaires (choisir la gare d'arrivée, plusieurs trains par ligne), dirigeables de fret
 - [x] Comptoirs et caravanes (1.9, âge du fer) : un avant-poste loin du camp, dont la caravane (40 objets, 2,5 cases/s) ramène au camp ce qu'on y apporte ; rien n'est perdu si le camp est plein
