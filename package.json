@@ -1,12 +1,13 @@
 {
   "name": "forge-des-ages",
   "private": true,
-  "version": "1.13.0",
+  "version": "1.13.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "progression": "esbuild tests/progression.ts --bundle --platform=node --outfile=/tmp/progression.js --log-level=error && node /tmp/progression.js"
   },
   "dependencies": {
     "phaser": "3.90.0"

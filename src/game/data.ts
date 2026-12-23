@@ -355,7 +355,7 @@ export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', '
   'noria', 'puits', 'canal', 'aqueduc', 'champ', 'meule', 'boulangerie', 'chaufour', 'briqueterie', 'gacheuse', 'fontaine', 'voie', 'insula', 'grandaqueduc',
   'arbre', 'moulinvent', 'moulineau', 'minoterie', 'scierie2', 'martinet', 'verrerie', 'loge', 'vitraux', 'campanier', 'colombage', 'cathedrale', 'tourbiere', 'comptoir',
   'laitonnerie', 'moulinpapier', 'trefilerie', 'ressortier', 'tourneur', 'horlogerie', 'imprimerie', 'optique', 'lunetier', 'hotel', 'observatoire',
-  'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare', 'voieferree', 'remblai', 'percee', 'garemarch', 'atelierloco', 'atelierloco2', 'atelierwagon', 'remise', 'voieunique'];
+  'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare', 'voieferree', 'remblai', 'percee', 'garemarch', 'atelierloco', 'atelierloco2', 'remise', 'voieunique'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
 export interface Foot { cells: [number, number][]; w: number; h: number; out: [number, number] }
@@ -471,7 +471,7 @@ export const PROJECTS: Project[] = [{
   id: 'cathedrale', age: 'Moyen Âge', name: 'La Cathédrale',
   stages: [
     { title: 'La force du vent et de l\'eau', story: 'Les moulins tournent sur les collines et au bord des rivières. Leur force court le long des arbres de transmission jusqu\'aux meules et aux scies.',
-      deliver: { farine: 1500, planche: 2000, verre: 150 }, unlocks: 'Rang 27 du savoir (acier, sculpture, cloches)' },
+      deliver: { farine: 1500, planche: 2000, verre: 150 }, unlocks: 'Rang 27 du savoir (acier, sculpture, vitraux)' },
     { title: 'L\'acier et la pierre sculptée', story: 'Le martinet bat le fer jusqu\'à l\'acier, les tailleurs sculptent la pierre. Les compagnons arrivent de partout pour le grand chantier.',
       deliver: { acier: 300, taille: 400, vitrail: 60 }, unlocks: 'Rang 28 du savoir, chantier de la Cathédrale' },
     { title: 'Bâtir la Cathédrale', story: 'Des générations y travailleront : piliers de pierre sculptée, voûtes, rosaces de vitraux. Pose le chantier (catégorie Clan, 4 × 4 cases) et remplis-le PAR DES SENTIERS.',
@@ -637,7 +637,7 @@ export const TECHS: TechDef[] = [
   { id: 'acier', name: 'L\'acier', desc: 'Débloque le Martinet : le fer devient acier.', branch: 'ateliers', rank: 27, cost: { barre: 3000, charbon: 6000 }, req: ['affinage', 'engrenages'] },
   { id: 'sculpture', name: 'Les tailleurs de pierre', desc: 'Débloque la Loge des tailleurs, en U.', branch: 'ateliers', rank: 27, cost: { moellon: 6000, outilf: 800 }, req: ['moellons', 'engrenages'] },
   { id: 'voile', name: 'La voile', desc: 'Un bateau à voile pour ton chef : bien plus rapide sur l\'eau, et plus vite partout (+20 %).', branch: 'chef', rank: 27, cost: { planche: 2500, corde: 3000, verre: 100 }, req: ['pirogue', 'char'], hero: { deepWater: 0.35, speed: 0.2 } },
-  { id: 'vitraux', name: 'Les vitraux', desc: 'Débloque l\'Atelier des vitraux.', branch: 'ateliers', rank: 28, cost: { verre: 1200, barre: 800 }, req: ['verre'] },
+  { id: 'vitraux', name: 'Les vitraux', desc: 'Débloque l\'Atelier des vitraux.', branch: 'ateliers', rank: 27, cost: { verre: 1200, barre: 800 }, req: ['verre'] },
   { id: 'cloches', name: 'Les fondeurs de cloches', desc: 'Débloque la Fonderie de cloches.', branch: 'ateliers', rank: 28, cost: { bronze: 3000, acier: 300, brique: 2000 }, req: ['acier'] },
   { id: 'colombages', name: 'Les colombages', desc: 'Débloque la Maison à colombages (60 villageois).', branch: 'clan', rank: 28, cost: { planche: 6000, clous: 3000, pain: 3000 }, req: ['insulae'] },
   { id: 'chantier5', name: 'Les compagnons', desc: 'Les bâtisseurs travaillent encore 50 % plus vite.', branch: 'clan', rank: 28, cost: { acier: 400, planche: 4000, pain: 2000 }, req: ['chantier4'], build: 0.5 },
