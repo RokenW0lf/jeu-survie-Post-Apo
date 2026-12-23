@@ -5,7 +5,7 @@
  */
 import {
   BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
-  RESERVE_CAP, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP,
+  RESERVE_CAP, Recipe, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP,
 } from './data';
 import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, INFINITE, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World, WorldKind } from './world';
 const AW = 256; // fenêtre de recherche du chemin du chef
@@ -31,6 +31,7 @@ export interface Building {
   v?: number;                         // carrefour, trieur, passerelle : vitesse du sentier qui les alimente
   q?: ItemId[];                       // passerelle : objets en attente
   ruin?: PlaceId;                     // ruine : quel lieu des anciens
+  ox?: Cost;                          // atelier : ce qu'il a fini et qui attend de sortir, en plus de `out` (recettes à plusieurs objets ou produits)
   h?: number;                         // fourneau : chaleur (0 froid à 1 brûlant)
   /** Comptoir : la caravane (en route vers le camp, au camp, ou de retour), sa charge et le temps qui reste. */
   car?: { ph: 'aller' | 'camp' | 'retour'; t: number; load: Cost; wait?: number; to?: number }; // comptoir : caravane ; gare : train (to = gare d'arrivée)
@@ -113,7 +114,7 @@ export function applyWorldChanges(s: GameState, w: World) {
 export function newState(seed: number, w: World): GameState {
   const s: GameState = {
     version: SAVE_VERSION, seed, created: Date.now(), lastSeen: Date.now(), playTime: 0,
-    stock: {}, produced: {}, made: {}, used: {}, buildings: [], nextId: 1, project: 0, stage: 0, delivered: {}, hints: {},
+    stock: { baies: 20 }, produced: {}, made: {}, used: {}, buildings: [], nextId: 1, project: 0, stage: 0, delivered: {}, hints: {},
     felled: [], cut: [], tech: [], research: null, rpaid: {}, units: [], hero: { x: w.camp.x + 1.5, y: w.camp.y + 3.5 }, reveal: [w.camp.x + 1.5, w.camp.y + 1.5, 22], found: [], restored: [], ruins: {}, pop: { n: POP.start, eat: 0, hunger: 0, birth: 0 },
   };
   s.buildings.push({ id: s.nextId++, type: 'camp', x: w.camp.x, y: w.camp.y, dir: 1, level: 1, prog: 0, out: null, buf: {} });
@@ -123,6 +124,9 @@ export function newState(seed: number, w: World): GameState {
 export const add = (c: Cost, id: ItemId, n: number) => { c[id] = (c[id] || 0) + n; };
 export const hasAll = (stock: Cost, cost: Cost) => (Object.entries(cost) as [ItemId, number][]).every(([k, v]) => (stock[k] || 0) >= v);
 export const pay = (stock: Cost, cost: Cost) => { for (const [k, v] of Object.entries(cost) as [ItemId, number][]) stock[k] = (stock[k] || 0) - v; };
+/** Tout ce que donne une fournée : le produit principal et les sous-produits (raffinage). */
+export const outputsOf = (r: Recipe): [ItemId, number][] => [[r.output, r.n], ...(Object.entries(r.extra || {}) as [ItemId, number][])];
+export const batchOf = (r: Recipe) => { let n = r.n; for (const k in r.extra) n += r.extra[k as ItemId] || 0; return n; };
 const entries = (c: Cost) => Object.entries(c) as [ItemId, number][];
 
 /**
@@ -177,6 +181,8 @@ export class Sim {
     this.reindex();
     for (let k = 0; k < s.reveal.length; k += 3) this.paintSeen(s.reveal[k], s.reveal[k + 1], s.reveal[k + 2]);
     for (const b of s.buildings) if (BUILDINGS[b.type].kind === 'extractor') this.recount(b);
+    // 1.9 à 1.13 : un grenier relié gardait pour lui ce qu'on y apportait ; on le rend aux réserves
+    for (const b of s.buildings) if (BUILDINGS[b.type].kind === 'grenier' && Object.keys(b.buf).length) { for (const [k, v] of entries(b.buf)) if (v > 0) add(s.stock, k, v); b.buf = {}; }
     for (const u of s.units) if (u.job !== null) this.claimed.add(u.job);
     for (const id of s.found) this.addRuin(id); // les ruines découvertes sont sur la carte
     if (s.dev) this.devTop();
@@ -381,7 +387,8 @@ export class Sim {
   setRecipe(b: Building, ri: number) {
     const d = BUILDINGS[b.type]; if (!d.recipes || !d.recipes[ri] || (b.ri ?? 0) === ri) return false;
     for (const [k, v] of entries(b.buf)) if (v > 0) add(this.s.stock, k, v);
-    b.buf = {}; b.prog = 0; b.ri = ri; return true;
+    if (b.out) add(this.s.stock, b.out, 1); for (const [k, v] of entries(b.ox || {})) if (v > 0) add(this.s.stock, k, v);
+    b.out = null; delete b.ox; b.buf = {}; b.prog = 0; b.ri = ri; return true;
   }
   /** Repas par villageois et par minute, naissances : selon le savoir du clan. */
   eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; return Math.max(0.3, k) / POP.eatEvery; }
@@ -704,6 +711,7 @@ export class Sim {
     for (const [k, v] of entries(d.cost)) add(out, k, v);
     if (b.job?.to) for (const [k, v] of entries(BUILDINGS[b.job.to].cost)) add(out, k, v);
     if (b.out) add(out, b.out, 1);
+    if (b.ox) for (const [k, v] of entries(b.ox)) if (v > 0) add(out, k, v);
     if (b.item) add(out, b.item, 1);
     for (const sl of [b.ja, b.jb]) if (sl) add(out, sl.i, 1);
     for (const it of b.q || []) add(out, it, 1);
@@ -865,15 +873,15 @@ export class Sim {
     const d = BUILDINGS[t.type];
     if (!v && (d.kind === 'split' || d.kind === 'sorter' || d.kind === 'junction' || d.kind === 'bridge')) v = this.outSpeed(t);
     switch (d.kind) {
-      case 'grenier':
-        if (!this.linkedGreniers().has(t)) return false;
-      // un grenier relié au camp reçoit comme le camp
-      // falls through
       case 'depot': { // comptoir : il garde jusqu'à 80 objets en attendant la caravane
         let n = 0; for (const k in t.buf) n += t.buf[k as ItemId] || 0;
         if (n >= DEPOT_CAP) return false;
         add(t.buf, item, 1); return true;
       }
+      case 'grenier':
+        if (!this.linkedGreniers().has(t)) return false;
+      // un grenier relié au camp reçoit comme le camp
+      // falls through
       case 'hub':
         if (this.meter) add(this.meter.offered, item, 1);
         if ((this.s.stock[item] || 0) >= this.cap()) return this.overflow(item); // réserves pleines : au savoir, sinon le sentier attend
@@ -931,11 +939,21 @@ export class Sim {
     return false;
   }
   private push(b: Building): boolean {
+    this.nextOut(b);
     if (!b.out) return false;
     const [ox, oy] = this.outTile(b);
-    if (this.accept(ox, oy, b.out, b.dir)) { b.out = null; return true; }
+    if (this.accept(ox, oy, b.out, b.dir)) { b.out = null; this.nextOut(b); return true; }
     return false;
   }
+  /** Fait passer à la sortie le prochain objet fini (à tour de rôle entre les produits). */
+  private nextOut(b: Building) {
+    if (b.out || !b.ox) return;
+    const ks = Object.keys(b.ox) as ItemId[]; if (!ks.length) { delete b.ox; return; }
+    const k = ks[(b.rr = ((b.rr || 0) + 1) % ks.length)];
+    b.ox[k]! -= 1; if (!(b.ox[k]! > 0)) delete b.ox[k]; b.out = k;
+  }
+  /** Objets finis qui attendent de sortir d'un atelier. */
+  waiting(b: Building) { let n = b.out ? 1 : 0; for (const k in b.ox) n += b.ox![k as ItemId] || 0; return n; }
   /** Passerelle de sortie reliée à celle-ci (même sens, jusqu'à 4 cases devant), s'il y en a une. */
   bridgeLink(b: Building): Building | null {
     const r = BUILDINGS[b.type].range || 4;
@@ -981,17 +999,19 @@ export class Sim {
       } else if (d.kind === 'machine') {
         const r = this.rec(b);
         let ready = true;
-        if (!b.out) {
+        // il attaque la fournée suivante tant qu'il reste moins d'une fournée à sortir
+        const batch = batchOf(r), free = this.waiting(b) < batch;
+        if (free) {
           for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
           if (ready) {
             b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b);
-            if (b.prog >= 1) { b.prog = 0; for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); } b.out = r.output; add(s.made, r.output, r.n); }
+            if (b.prog >= 1) { b.prog = 0; for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); } const ox = b.ox ||= {}; for (const [k, v] of outputsOf(r)) { add(ox, k, v); add(s.made, k, v); } this.nextOut(b); }
           }
         }
         this.push(b);
         // fourneau : il chauffe en travaillant, refroidit à l'arrêt (deux fois plus vite qu'il ne chauffe)
-        if (d.heat) { const on = !b.out && ready; b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / d.heat : -dt * 2 / d.heat))); }
-        this.stall(b, dt, b.out ? 'full' : !ready ? 'need' : '');
+        if (d.heat) { const on = free && ready; b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / d.heat : -dt * 2 / d.heat))); }
+        this.stall(b, dt, !free ? 'full' : !ready ? 'need' : '');
       } else if (d.kind === 'depot') {
         this.caravan(b, dt);
       } else if (d.kind === 'store') {

@@ -105,7 +105,8 @@ export const digK = (dig: number, hard: number) => { const d = dig - hard; retur
 export const VEIN_AGE: Partial<Record<NodeId, number>> = { vcuivre: 1, vetain: 1, vfer: 2, vhouille: 4, vzinc: 5 };
 
 export type Cost = Partial<Record<ItemId, number>>;
-export interface Recipe { inputs: Cost; output: ItemId; n: number; seconds: number }
+/** `extra` : sous-produits qui sortent avec le produit principal (raffinage) ; si l'un n'est pas écoulé, tout s'arrête. */
+export interface Recipe { inputs: Cost; output: ItemId; n: number; seconds: number; extra?: Cost }
 
 export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefour' | 'croisement' | 'pont' | 'trieur' | 'porte' | 'reserve' | 'grenier' | 'grenier2'
   | 'bucheron' | 'bucheron2' | 'carriere' | 'carriere2' | 'cueilleur' | 'cueilleur2' | 'glaisiere'

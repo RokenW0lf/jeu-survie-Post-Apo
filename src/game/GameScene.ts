@@ -464,7 +464,7 @@ export class GameScene extends Phaser.Scene {
     if (b.job?.k === 'build') return false;
     const k = BUILDINGS[b.type].kind;
     if (k === 'extractor') return !!b.res && !b.out;
-    if (k === 'machine') return b.prog > 0 && !b.out;
+    if (k === 'machine') return b.prog > 0 && b.why !== 'full' && b.why !== 'need';
     if (k === 'hub' || k === 'split' || k === 'sorter') return true;
     if (k === 'spring') return (b.prog || 0) > 1; // remonté
     if (k === 'boiler') return (b.h || 0) > 0.15; // sous pression : elle fume
