@@ -147,7 +147,8 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'laitonnerie' | 'moulinpapier' | 'trefilerie' | 'ressortier' | 'tourneur' | 'horlogerie' | 'imprimerie' | 'optique' | 'lunetier' | 'hotel' | 'observatoire'
   | 'chaudiere' | 'tuyau' | 'cokerie' | 'laminoir' | 'riveterie' | 'convertisseur' | 'mecanique' | 'lamrails' | 'montage' | 'mine5' | 'immeuble' | 'gare'
   | 'voieferree' | 'remblai' | 'percee' | 'garemarch' | 'atelierloco' | 'atelierloco2' | 'atelierwagon' | 'remise' | 'voieunique'
-  | 'derrick' | 'derrick2' | 'oleoduc' | 'citerne' | 'raffinerie' | 'craqueur' | 'petrochimie' | 'moteurfixe' | 'ateliermoteur' | 'chaineauto' | 'asphalte' | 'relais' | 'aerodrome' | 'atelierloco3' | 'mine6' | 'tour' | 'raffgeante' | 'centrale' | 'eolienne' | 'turbine' | 'poteau' | 'pylone' | 'relaistesla' | 'batterie' | 'cablerie' | 'bobineuse' | 'electrolyse' | 'ampoulerie' | 'usinemoteur' | 'usineaccu' | 'fourarc' | 'usinelec' | 'tapis' | 'lampadaire' | 'atelierloco4' | 'gratteciel' | 'mine7' | 'tourtesla';
+  | 'derrick' | 'derrick2' | 'oleoduc' | 'citerne' | 'raffinerie' | 'craqueur' | 'petrochimie' | 'moteurfixe' | 'ateliermoteur' | 'chaineauto' | 'asphalte' | 'relais' | 'aerodrome' | 'atelierloco3' | 'mine6' | 'tour' | 'raffgeante' | 'centrale' | 'eolienne' | 'turbine' | 'poteau' | 'pylone' | 'relaistesla' | 'batterie' | 'cablerie' | 'bobineuse' | 'electrolyse' | 'ampoulerie' | 'usinemoteur' | 'usineaccu' | 'fourarc' | 'usinelec' | 'tapis' | 'lampadaire' | 'atelierloco4' | 'gratteciel' | 'mine7' | 'tourtesla'
+  | 'parterre' | 'haie' | 'banc' | 'sapin' | 'statue' | 'obelisque' | 'phare' | 'globe' | 'arctriomphe';
 export type Category = 'recolte' | 'transport' | 'energie' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -190,12 +191,13 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble', 'tour', 'gratteciel'] },
   { id: 'greniers', cat: 'clan', name: 'Réserves du camp', list: ['grenier', 'grenier2', 'entrepot'] },
   { id: 'village', cat: 'clan', name: 'Village', list: ['fontaine', 'lampadaire'] },
+  { id: 'embellir', cat: 'clan', name: 'Embellir', list: ['parterre', 'haie', 'sapin', 'banc', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'] },
   { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare', 'raffgeante', 'tourtesla'] },
 ];
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
   kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site' | 'house' | 'ruin'
-    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station' | 'terra' | 'remise' | 'pole' | 'gen' | 'accu' | 'lamp';
+    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station' | 'terra' | 'remise' | 'pole' | 'gen' | 'accu' | 'lamp' | 'decor';
   /** Logement : nombre de villageois qu'il abrite. */
   housing?: number;
   /** Se règle sur une ressource (sortie du camp, trieur). */
@@ -255,6 +257,8 @@ export interface BuildingDef {
   steamOut?: number; steam?: number; burn?: number;
   /** Carburants d'un moteur ou d'une centrale : secondes de marche à plein régime par unité. */
   fuel?: Cost;
+  /** Monument débloqué par ce nombre de grands défis accomplis. */
+  chal?: number;
   /** N'accepte que les liquides (oléoduc, citerne). */
   liquid?: boolean;
   /** Réserve, citerne : place. */
@@ -431,6 +435,16 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   gratteciel: B({ id: 'gratteciel', name: 'Gratte-ciel', desc: 'Trente étages d\'acier et de verre, illuminés la nuit : abrite 300 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { acier: 400, alu: 120, verre: 200, ampoule: 60, moteurel: 4 }, cat: 'clan', kind: 'house', size: 3, housing: 300, family: 'maison', tier: 9, look: 9, build: 120, tech: 'gratteciels' }),
   mine7: B({ id: 'mine7', name: 'Mine électrique', desc: 'Haveuses, wagonnets et ventilation électriques (⚡ 14). Rayon de 5 cases (jusqu\'à 26 veines) : la plus puissante des mines. Se pose par-dessus une mine.', cost: { acier: 160, alu: 60, moteurel: 6, ampoule: 20 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite'], dig: 7, elec: 14, period: 2.2, radius: 5, maxN: 26, family: 'mine', tier: 7, look: 7, build: 54, tech: 'usines' }),
   tourtesla: B({ id: 'tourtesla', name: 'Tour Tesla', desc: 'Le chantier du grand projet de l\'âge de l\'électricité, sur 5 × 5 cases. Il se remplit seulement par des sentiers.', cost: {  }, cat: 'clan', kind: 'site', size: 5, build: 0 }),
+  // ---- embellir : décor sans effet, et monuments débloqués par les grands défis (ils attirent des familles)
+  parterre: B({ id: 'parterre', name: 'Parterre fleuri', desc: 'Des fleurs des champs, juste pour le plaisir des yeux.', cost: { fibres: 10 }, cat: 'clan', kind: 'decor', build: 2 }),
+  haie: B({ id: 'haie', name: 'Haie', desc: 'Une haie bien taillée.', cost: { bois: 6, fibres: 4 }, cat: 'clan', kind: 'decor', build: 2 }),
+  sapin: B({ id: 'sapin', name: 'Jeune arbre', desc: 'Un arbre planté par le clan. Il ne se récolte pas : il est là pour faire joli.', cost: { bois: 10 }, cat: 'clan', kind: 'decor', build: 3 }),
+  banc: B({ id: 'banc', name: 'Banc', desc: 'Un banc de bois, pour regarder passer les objets sur les sentiers.', cost: { bois: 12 }, cat: 'clan', kind: 'decor', build: 2 }),
+  statue: B({ id: 'statue', name: 'Statue du chef', desc: 'Ton chef, taillé dans la pierre. Attire 15 villageois de plus.', cost: { pierre: 400, outil: 40 }, cat: 'clan', kind: 'decor', housing: 15, chal: 1, build: 20 }),
+  obelisque: B({ id: 'obelisque', name: 'Obélisque', desc: 'Une aiguille de pierre qui touche le ciel. Attire 25 villageois de plus.', cost: { moellon: 300 }, cat: 'clan', kind: 'decor', housing: 25, chal: 3, build: 30 }),
+  phare: B({ id: 'phare', name: 'Grand phare', desc: 'Sa lumière tourne toute la nuit. Attire 40 villageois de plus. (2 × 2 cases)', cost: { moellon: 600, verre: 80 }, cat: 'clan', kind: 'decor', size: 2, housing: 40, chal: 5, build: 50 }),
+  globe: B({ id: 'globe', name: 'Globe des explorateurs', desc: 'Le monde entier, en laiton, qui tourne sur son axe. Attire 60 villageois de plus. (2 × 2 cases)', cost: { laiton: 300, moellon: 200 }, cat: 'clan', kind: 'decor', size: 2, housing: 60, chal: 8, build: 60 }),
+  arctriomphe: B({ id: 'arctriomphe', name: 'Arc de triomphe', desc: 'La gloire de tout un peuple, gravée dans la pierre. Attire 100 villageois de plus. (3 × 3 cases)', cost: { moellon: 2000, taille: 400 }, cat: 'clan', kind: 'decor', size: 3, housing: 100, chal: 11, build: 90 }),
   // ---- régions : tourbe des marais ; éboulis qui bouchent les cols
   tourbiere: B({ id: 'tourbiere', name: 'Tourbière', desc: 'Dans les Marais : on découpe la tourbe en briques et on la fait sécher. Elle brûle comme du charbon. Sur des taches de tourbe.', cost: { planche: 40, outilf: 4, corde: 10 }, cat: 'recolte', kind: 'extractor', nodes: ['tourbe'], build: 14, tech: 'tourbe' }),
   comptoir: B({ id: 'comptoir', name: 'Comptoir', desc: 'Un avant-poste de commerce, loin du camp : ce qu\'on y apporte par sentier est chargé sur une caravane (40 objets) qui l\'emmène au camp, puis revient. Plus il est loin, plus le voyage est long. Pour les régions lointaines (le fer des Collines rouges…).', cost: { planche: 80, barre: 20, corde: 30, roue: 6 }, cat: 'transport', kind: 'depot', size: 2, build: 30, tech: 'caravanes' }),
@@ -444,7 +458,8 @@ export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', '
   'arbre', 'moulinvent', 'moulineau', 'minoterie', 'scierie2', 'martinet', 'verrerie', 'loge', 'vitraux', 'campanier', 'colombage', 'cathedrale', 'tourbiere', 'comptoir',
   'laitonnerie', 'moulinpapier', 'trefilerie', 'ressortier', 'tourneur', 'horlogerie', 'imprimerie', 'optique', 'lunetier', 'hotel', 'observatoire',
   'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare', 'voieferree', 'remblai', 'percee', 'garemarch', 'atelierloco', 'atelierloco2', 'remise', 'voieunique',
-  'derrick', 'derrick2', 'oleoduc', 'citerne', 'raffinerie', 'craqueur', 'petrochimie', 'moteurfixe', 'ateliermoteur', 'chaineauto', 'asphalte', 'relais', 'aerodrome', 'atelierloco3', 'mine6', 'tour', 'raffgeante', 'centrale', 'eolienne', 'turbine', 'poteau', 'pylone', 'relaistesla', 'batterie', 'cablerie', 'bobineuse', 'electrolyse', 'ampoulerie', 'usinemoteur', 'usineaccu', 'fourarc', 'usinelec', 'tapis', 'lampadaire', 'atelierloco4', 'gratteciel', 'mine7', 'tourtesla'];
+  'derrick', 'derrick2', 'oleoduc', 'citerne', 'raffinerie', 'craqueur', 'petrochimie', 'moteurfixe', 'ateliermoteur', 'chaineauto', 'asphalte', 'relais', 'aerodrome', 'atelierloco3', 'mine6', 'tour', 'raffgeante', 'centrale', 'eolienne', 'turbine', 'poteau', 'pylone', 'relaistesla', 'batterie', 'cablerie', 'bobineuse', 'electrolyse', 'ampoulerie', 'usinemoteur', 'usineaccu', 'fourarc', 'usinelec', 'tapis', 'lampadaire', 'atelierloco4', 'gratteciel', 'mine7', 'tourtesla',
+  'parterre', 'haie', 'sapin', 'banc', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
 export interface Foot { cells: [number, number][]; w: number; h: number; out: [number, number] }

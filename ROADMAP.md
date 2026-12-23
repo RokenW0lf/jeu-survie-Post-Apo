@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.1.1 — Montagnes en terrasses**
+Version en ligne : **1.15.0 — Nuit, musique et grands défis**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -203,6 +203,14 @@ Version en ligne : **1.1.1 — Montagnes en terrasses**
 - [ ] Autres mécaniques de découverte : creuser la montagne (âge de la vapeur) et y trouver des filons de temps en temps, sourciers, géologues, épaves après les tempêtes
 - [ ] Ouvrir Steppe, Toundra et Terres de feu avec leurs âges (ressources propres : salpêtre, fourrures/gaz, soufre/obsidienne)
 - [x] Comptoirs : un dépôt dans une région qui envoie au camp (caravanes) — 1.9 ; plus tard trains
-- [ ] Grands défis facultatifs (relier deux régions, produire 1 000 lingots/heure, explorer tous les biomes)
+- [x] Grands défis facultatifs (1.15) : 15 défis sans limite de temps, +2 % de vitesse d'atelier chacun, monuments débloqués
 - [ ] Monuments décoratifs et embellissement du camp
 - [ ] Synchronisation entre appareils
+
+## 1.15 — Nuit, musique et grands défis
+- [x] Jour et nuit (15 min de jeu, visuel seulement) : feu du camp, maisons, fourneaux, centrales, lampadaires, trains et phare éclairent ; se coupe dans le menu
+- [x] Musique générée, une couleur par âge ; se coupe à part du son
+- [x] 15 grands défis (bouton 🏆), 5 monuments et 4 décors (Clan → Embellir)
+- [x] Encyclopédie des ressources (depuis Production) ; toucher « À l'arrêt » mène aux bâtiments bloqués un par un
+- [x] Écran titre illustré avec les dessins du jeu
+- [ ] Équilibrer les cibles des défis après de vraies parties

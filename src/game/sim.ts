@@ -7,6 +7,7 @@ import {
   BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
   RESERVE_CAP, Recipe, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP, HIDDEN_BY, LIQUIDS, BuildingDef,
 } from './data';
+import { CHALLENGES } from './challenges';
 import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, INFINITE, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World, WorldKind } from './world';
 const AW = 256; // fenêtre de recherche du chemin du chef
 
@@ -55,6 +56,8 @@ export interface GameState {
   project: number; stage: number; delivered: Cost;
   hints: Record<string, boolean>;
   felled: number[];                          // arbres abattus (index de tuile)
+  chal?: string[];                           // grands défis accomplis
+  far?: number;                              // plus grande distance du chef au camp
   trains?: Train[];                          // les trains (un par remise)
   dug?: number[];                            // terrassement : paires [index de tuile, nouveau sol] (percées, remblais)
   cut: { i: number; w: number }[];           // arbres marqués pour être abattus
@@ -216,6 +219,7 @@ export class Sim {
   unlocked(t: BuildingId) {
     const d = BUILDINGS[t];
     if (d.kind === 'site') { const st = this.stageDef; return !!st?.site && st.site.building === t; }
+    if (d.chal) return !!this.s.dev || (this.s.chal || []).length >= d.chal;
     return !d.tech || this.has(d.tech);
   }
   /** Pourquoi un bâtiment n'est pas encore disponible. */
@@ -226,6 +230,7 @@ export class Sim {
       if (pi < this.s.project || (pi === this.s.project && this.s.stage > i)) return 'Achevé';
       return pi > this.s.project ? PROJECTS[pi].age : `Étape ${i + 1}`;
     }
+    if (d.chal && (this.s.chal || []).length < d.chal) return `${d.chal} grand${d.chal > 1 ? 's' : ''} défi${d.chal > 1 ? 's' : ''} 🏆`;
     if (d.tech && !this.has(d.tech)) return `Savoir rang ${TECH[d.tech].rank}`;
     if (d.nodes?.length && d.nodes.every(n => !this.veinOk(n))) return PROJECTS[Math.min(...d.nodes.map(n => VEIN_AGE[n] ?? 0))]?.age || 'Plus tard';
     return '';
@@ -237,6 +242,7 @@ export class Sim {
   mult(m: Mult) {
     let v = 1;
     for (const p of this.s.restored) { const x = PLACES[p].mult; if (x && x[0] === m) v += x[1]; }
+    if (m === 'craft') v += 0.02 * (this.s.chal || []).length; // grands défis accomplis
     return v;
   }
   /** Savoir des bâtisseurs : vitesse de travail, portée depuis le camp, vitesse de marche. */
@@ -255,11 +261,24 @@ export class Sim {
   housing() {
     let n = CAMP_LEVELS[this.campLevel() - 1].housing;
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'house' && !(b.job?.k === 'build' && !b.job.to)) n += BUILDINGS[b.type].housing || 0;
+    for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'decor' && this.active(b)) n += BUILDINGS[b.type].housing || 0;
     for (const p of this.s.restored) n += PLACES[p].housing || 0;
     n += this.fountains() * 8 + this.lamps() * 10;
     if (this.s.dev) n += 200; // mode développeur : de la place pour un grand clan
     return n;
   }
+  // ------------------------------------------------------------------------------------------ grands défis
+  onChal: ((id: string) => void) | null = null;
+  private chalT = 0;
+  private tickChal(dt: number) {
+    // un seul à la fois, et jamais pendant le rattrapage hors ligne (personne ne regarde : il est fêté au retour)
+    this.chalT += dt; if (this.chalT < 3 || this.s.dev || !this.onChal) return; this.chalT = 0;
+    const s = this.s, c = this.camp, done = s.chal ||= [];
+    s.far = Math.max(s.far || 0, Math.hypot(s.hero.x - c.x - 1.5, s.hero.y - c.y - 1.5));
+    for (const x of CHALLENGES) if (!done.includes(x.id) && x.val(this) >= x.target) { done.push(x.id); this.onChal(x.id); return; }
+  }
+  /** Le plus grand courant donné dans un réseau. */
+  bestNet() { let m = 0; for (const n of this.elecNets) m = Math.max(m, n.supply); return m; }
   /** Lampadaires allumés : ils attirent des familles. */
   lamps() { let k = 0; for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'lamp' && this.active(b) && this.elecInfo(b).sat >= 0.5) k++; return k; }
   /** Fontaines arrosées (au moins à moitié) : elles attirent des familles. */
@@ -1147,7 +1166,7 @@ export class Sim {
         }
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
     }
-    this.tickTrains(dt);
+    this.tickTrains(dt); this.tickChal(dt);
     this.elecT += dt; if (this.elecT >= 0.5) { this.computeElec(this.elecT); this.elecT = 0; }
     this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; } // la pression des chaudières change
     this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne

@@ -9,6 +9,7 @@ import { sfx } from './game/sfx';
 import { applyWorldChanges, Building, GameState, newState, Sim } from './game/sim';
 import { catchUpAsync, Report } from './game/offline';
 import { BiomeId, generate, setWorldSize, WORLD_SIZES, WorldKind, WorldSize } from './game/world';
+import { titleBanner } from './ui/title';
 import { Ui } from './ui/ui';
 
 /** Nouvelle partie : sorte de monde et taille (chaque monde est tiré au hasard). */
@@ -27,11 +28,13 @@ function pickWorld(): Promise<{ kind: WorldKind; size: number }> {
       ['grand', 'Grand', 'Des distances immenses : pour bâtir en grand.'],
       ['infini', 'Infini', 'Le monde s\'étend sans fin, généré au fil de l\'exploration.'],
     ];
+    let ban: HTMLCanvasElement | null = null;
     const render = () => {
-      el.innerHTML = `<div class="ngbox"><h1>FORGE DES ÂGES</h1><p>Nouvelle partie : chaque monde est tiré au hasard.</p>
+      el.innerHTML = `<div class="ngbox"><div class="ngban"></div><h1>FORGE DES ÂGES</h1><p>Du premier feu à l'électricité : bâtis une usine qui traverse le temps. Chaque monde est tiré au hasard.</p>
         <div class="ngkinds">${kinds.map(([k, n, d]) => `<button data-k="${k}" class="${k === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>
         <p class="ngq">Quelle taille ?</p>
         <div class="ngopts">${sizes.map(([k, n, d]) => { const off = k === 'infini' && kind === 'cercle'; return `<button data-s="${k}" ${off ? 'disabled' : ''}><b>${n}</b><small>${k === 'infini' ? (off ? 'monde procédural seulement' : 'sans bord') : `${WORLD_SIZES[k]} × ${WORLD_SIZES[k]} cases`}</small><span>${d}</span></button>`; }).join('')}</div></div>`;
+      ban ||= titleBanner(); el.querySelector('.ngban')!.appendChild(ban);
       el.querySelectorAll<HTMLButtonElement>('button[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k as WorldKind; render(); });
       el.querySelectorAll<HTMLButtonElement>('button[data-s]').forEach(b => b.onclick = () => {
         el.remove(); if (ld) { ld.style.display = ''; const e = document.getElementById('lerr'); if (e) e.textContent = ''; const r = document.getElementById('lreset'); if (r) r.style.display = 'none'; }

@@ -10,6 +10,9 @@ import {
 } from '../game/data';
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
+import { CHALLENGES } from '../game/challenges';
+import { musicOn, setMusic } from '../game/music';
+import { nightOn, setNight } from '../game/night';
 import { LOCOS, Recipe, WAGON_CAP } from '../game/data';
 import { Building, Dir, haulOf, outputsOf, STATION_CAP, hasAll, Sim } from '../game/sim';
 import { BIOMES, BIOME_ORDER, BiomeId, H as MH, W as MW } from '../game/world';
@@ -36,7 +39,7 @@ export class Ui {
   private cat: Category | null = null;
   constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset' | 'dev' | 'devinf' | 'undev') => void) {
     $('hud').innerHTML = `
-      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
+      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bChal" title="Grands défis">🏆</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
       <div id="proj"></div>
       <div id="hint"></div>
       <div id="toasts"></div>
@@ -72,6 +75,8 @@ export class Ui {
       if (sto) { if (this.sim.storeTrain(b)) { sfx.click(); this.toast('Le train est rangé : sa locomotive et ses wagons retournent au camp.'); } else sfx.deny(); this.renderInfo(true); return; }
       if (ri) { if (this.sim.setRecipe(b, +ri.dataset.ri!)) { sfx.click(); this.toast('Nouveau modèle : ce qui attendait pour l\'ancien retourne au camp.'); } this.renderInfo(true); return; }
     });
+    $('bChal').onclick = () => this.openChal();
+    this.sim.onChal = id => { const c = CHALLENGES.find(x => x.id === id)!; sfx.stage(); const n = (this.sim.s.chal || []).length, mon = BUILD_ORDER.filter(t => BUILDINGS[t].chal === n); if ($('modal').style.display === 'flex') { this.toast(`${c.icon} Grand défi accompli : ${c.name} !`); return; } this.modal(`<h2>${c.icon} Grand défi accompli !</h2><p><b>${c.name}</b> — ${c.desc}</p><p class="unl">Tous tes ateliers vont 2 % plus vite, pour toujours (${n} défi${n > 1 ? 's' : ''} : +${n * 2} %).</p>${mon.map(t => `<p class="unl">Nouveau monument à poser : <b>${BUILDINGS[t].name}</b> (Clan → Embellir).</p>`).join('')}`, [['Continuer', () => {}, true]]); };
     $('bStock').onclick = () => { this.stockOpen = !this.stockOpen; try { localStorage.setItem('ages-stock', this.stockOpen ? '1' : '0'); } catch { /* rien */ } this.renderStock(); };
     this.renderTools(); this.renderCats(); this.renderBuilds(); this.refresh();
     setInterval(() => this.refresh(), 250);
@@ -932,12 +937,15 @@ export class Ui {
   private openProd() {
     const m = $('modal'), s = this.sim.s;
     m.innerHTML = `<div class="mbox wide"><h2>Production <span class="x" id="uClose">✕</span></h2>
-      <p class="muted">Sur la dernière minute. « Fabriqué » compte tout ce que produisent huttes, carrières et ateliers ; « utilisé », ce que les ateliers consomment.</p>
+      <p class="muted">Touche une ressource pour savoir d'où elle vient et à quoi elle sert. Sur la dernière minute. « Fabriqué » compte tout ce que produisent huttes, carrières et ateliers ; « utilisé », ce que les ateliers consomment.</p>
       <table class="prod"><thead><tr><th></th><th>Fabriqué</th><th>Utilisé</th><th>Arrivé au camp</th><th>Réserve</th></tr></thead><tbody>${ITEM_ORDER.map(k => `<tr data-k="${k}"><td><i data-ic="${k}"></i> ${ITEMS[k].name}</td><td class="a"></td><td class="b"></td><td class="c"></td><td class="d"><span></span><em><u></u></em></td></tr>`).join('')}</tbody></table>
       <p class="muted" id="pStall"></p></div>`;
     fillIcons(m); m.style.display = 'flex';
     $('uClose').onclick = () => this.closeModal();
     m.onclick = e => { if (e.target === m) this.closeModal(); };
+    m.querySelectorAll<HTMLElement>('tr[data-k] td:first-child').forEach(td => { td.title = 'D\'où ça vient, à quoi ça sert'; td.onclick = () => this.openItem(td.parentElement!.dataset.k as ItemId); });
+    // toucher la ligne « À l'arrêt » mène d'un bâtiment bloqué au suivant
+    $('pStall').onclick = () => { const st = s.buildings.filter(b => !b.job && b.why && (b.stall || 0) > 2.5); if (!st.length) return; const b = st[this.stallAt++ % st.length]; this.closeModal(); this.scene.cameras.main.centerOn(b.x * 16 + 8, b.y * 16 + 8); this.select(b); };
     const tick = () => {
       const r = this.rates(), cap = this.sim.cap();
       m.querySelectorAll<HTMLElement>('tr[data-k]').forEach(tr => {
@@ -951,13 +959,47 @@ export class Ui {
         tr.classList.toggle('full', v >= cap);
       });
       const st = s.buildings.filter(b => !b.job && b.why && (b.stall || 0) > 2.5);
-      $('pStall').textContent = st.length ? `À l'arrêt : ${st.filter(b => b.why === 'need').length} en manque de matières, ${st.filter(b => b.why === 'full').length} avec la sortie pleine.` : 'Aucun bâtiment à l\'arrêt.';
+      $('pStall').textContent = st.length ? `À l'arrêt : ${st.filter(b => b.why === 'need').length} en manque de matières, ${st.filter(b => b.why === 'full').length} avec la sortie pleine. ➜ Touche ici pour aller les voir un par un.` : 'Aucun bâtiment à l\'arrêt.'; $('pStall').classList.toggle('go', !!st.length);
     };
     this.modalTick = tick; tick();
   }
+  /** Grands défis facultatifs : où on en est de chacun. */
+  private openChal() {
+    const s = this.sim.s, done = s.chal || [], n = done.length, m = $('modal'), next = BUILD_ORDER.filter(t => BUILDINGS[t].chal && BUILDINGS[t].chal! > n)[0];
+    m.innerHTML = `<div class="mbox wide"><h2>🏆 Grands défis <span class="x" id="uClose">✕</span></h2>
+      <p class="chalp">Facultatifs, sans limite de temps. Chaque défi accompli rend tous tes ateliers <b>2 % plus rapides</b> pour toujours (${n} / ${CHALLENGES.length} : +${n * 2} %).${next ? ` Prochain monument, <b>${BUILDINGS[next].name}</b>, à ${BUILDINGS[next].chal} défi${BUILDINGS[next].chal! > 1 ? 's' : ''}.` : ''}${s.dev ? ' <b>En mode développeur, ils ne comptent pas.</b>' : ''}</p>
+      <div class="chals">${CHALLENGES.map(c => { const ok = done.includes(c.id), v = Math.min(c.target, c.val(this.sim)); return `<div class="chal ${ok ? 'done' : ''}"><span class="ci">${c.icon}</span><b>${c.name}</b><span class="muted">${c.desc}</span><div class="bar"><div style="width:${ok ? 100 : v / c.target * 100}%"></div><span>${ok ? 'Accompli' : `${fmt(v)} / ${fmt(c.target)}`}</span></div></div>`; }).join('')}</div></div>`;
+    m.style.display = 'flex'; $('uClose').onclick = () => this.closeModal(); m.onclick = e => { if (e.target === m) this.closeModal(); }; sfx.click();
+  }
+  /** Encyclopédie : d'où vient une ressource, et à quoi elle sert. */
+  openItem(k: ItemId) {
+    const m = $('modal'), s = this.sim.s, ic = (q: ItemId, n: number | string = '') => `<span data-item="${q}" title="${ITEMS[q].name}">${n} <i data-ic="${q}"></i></span>`;
+    const row = (t: BuildingId, txt: string) => `<div class="er ${this.sim.unlocked(t) ? '' : 'lock'}"><b>${BUILDINGS[t].name}</b>${this.sim.unlocked(t) ? '' : ` <small>🔒 ${this.sim.lockReason(t)}</small>`}<br>${txt}</div>`;
+    const from: string[] = [], use: string[] = [];
+    for (const t of BUILD_ORDER) {
+      const d = BUILDINGS[t]; if (this.future(t)) continue;
+      const g = (d.nodes || []).filter(n => NODES[n].gives === k); if (g.length) from.push(row(t, `récolte : ${g.map(n => NODES[n].name.toLowerCase()).join(', ')}`));
+      for (const r of d.recipes || (d.recipe ? [d.recipe] : [])) {
+        const outs = outputsOf(r), txt = `${(Object.entries(r.inputs) as [ItemId, number][]).map(([q, v]) => ic(q, v)).join(' + ') || 'rien'} → ${outs.map(([q, v]) => ic(q, v)).join(' + ')} · ${dec(r.seconds)} s`;
+        if (outs.some(([q]) => q === k)) from.push(row(t, txt)); if (r.inputs[k]) use.push(row(t, txt));
+      }
+      if (d.fuel?.[k]) use.push(row(t, `carburant : ${dec(d.fuel[k]!)} s par unité`));
+      if (d.kind !== 'site' && d.cost[k]) use.push(row(t, `construction : ${ic(k, d.cost[k]!)}`));
+    }
+    m.innerHTML = `<div class="mbox wide"><h2><i data-ic="${k}"></i> ${ITEMS[k].name} <span class="x" id="uClose">✕</span></h2>
+      <p class="muted">Au camp : ${fmt(s.stock[k] || 0)} · fabriqué depuis le début : ${fmt(s.made[k] || 0)}. Touche une ressource pour ouvrir sa page.</p>
+      <div class="enc"><div><h3>D'où ça vient</h3>${from.join('') || '<p class="muted">Ramassé à la main.</p>'}</div><div><h3>À quoi ça sert</h3>${use.join('') || '<p class="muted">Pour les grands projets et le savoir.</p>'}</div></div>
+      <div class="row"><button id="uBack">← Production</button></div></div>`;
+    fillIcons(m); this.modalTick = null; m.style.display = 'flex'; sfx.click();
+    m.querySelectorAll<HTMLElement>('[data-item]').forEach(e => e.onclick = () => this.openItem(e.dataset.item as ItemId));
+    $('uClose').onclick = () => this.closeModal(); $('uBack').onclick = () => this.openProd(); m.onclick = e => { if (e.target === m) this.closeModal(); };
+  }
+  private stallAt = 0;
   private openMenu() {
     this.modal(`<h2>Menu</h2><p class="muted">La partie se sauvegarde toute seule sur cet appareil. Ton usine continue de produire quand tu ne joues pas (jusqu'à 12 h rattrapées), dans la limite de la place des réserves.</p><p class="muted">Version ${__APP_VERSION__}</p>`, [
       [muted ? 'Activer le son' : 'Couper le son', () => { setMuted(!muted); }],
+      [musicOn ? 'Couper la musique' : 'Mettre la musique', () => setMusic(!musicOn)],
+      [nightOn ? 'Toujours le jour' : 'Jour et nuit', () => setNight(!nightOn)],
       ['Exporter la sauvegarde', () => this.menu('export')],
       ['Importer une sauvegarde', () => this.menu('import')],
       ['Mode développeur…', () => setTimeout(() => this.openDev(), 0)],

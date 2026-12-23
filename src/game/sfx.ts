@@ -17,6 +17,8 @@ function ac() {
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
+/** Pour la musique : le contexte et la sortie générale. */
+export const audio = () => ({ a: ac(), out: master });
 function tone(f0: number, f1: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
   if (muted) return; const a = ac(); if (!a) return;
   const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();

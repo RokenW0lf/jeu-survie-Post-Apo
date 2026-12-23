@@ -6,6 +6,8 @@ import {
 import { BUILDINGS, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
 import { setFire, sfx, startAmbience } from './sfx';
+import { setMood, startMusic } from './music';
+import { Light, NightLayer, nightAt } from './night';
 import { Building, Dir, DX, DY, Job, PlanItem, Sim, haulOf, G_GALERIE, G_REMBLAI } from './sim';
 import { BiomeId, FlatGrid, H, isMountain, isWater, nodeAt, richAt, TILE, W, World } from './world';
 import type { ChunkSrc } from './procgen';
@@ -655,6 +657,30 @@ export class GameScene extends Phaser.Scene {
   private hero?: Phaser.GameObjects.Image;
   private balloonImg?: Phaser.GameObjects.Image;
   private planeImg?: Phaser.GameObjects.Image;
+  // ------------------------------------------------------------------------------------------ la nuit
+  private night?: NightLayer;
+  private drawNight() {
+    const n = nightAt(this.sim.s.playTime); setMood(this.sim.s.project, n);
+    this.night ||= new NightLayer(this);
+    this.night.draw(n, () => {
+      const out: Light[] = [], t = this.time.now, T = TILE, fl = (id: number) => 1 + 0.06 * Math.sin(t / 110 + id * 1.7) + 0.04 * Math.sin(t / 47 + id);
+      for (const b of this.visB) {
+        if (out.length > 220) break;
+        const d = BUILDINGS[b.type], k = d.kind, fp = d.size || 1, x = (b.x + fp / 2) * T, y = (b.y + fp / 2) * T; if (b.job?.k === 'build') continue;
+        if (k === 'hub') out.push({ x, y, r: 130 * fl(1), warm: 1 });
+        else if (k === 'lamp') { if (this.working(b)) out.push({ x: x + 5, y: y + 2, r: 74, warm: 0.7 }); }
+        else if (k === 'house') out.push({ x, y: y - 4, r: 22 + fp * 15, warm: 0.5 });
+        else if (d.heat || k === 'boiler' || k === 'gen') { if (this.working(b)) out.push({ x, y, r: (30 + fp * 16) * fl(b.id), warm: 1 }); }
+        else if (k === 'machine') { if (this.working(b)) out.push({ x, y, r: 26 + fp * 9, warm: 0.35 }); }
+        else if (k === 'site') { const p = this.sim.siteProgress(b.type); if (p >= 1) out.push({ x, y: y - 10, r: (60 + fp * 14) * (b.type === 'cercle' || b.type === 'raffgeante' ? fl(b.id) : 1), warm: 0.8 }); }
+        else if (b.type === 'phare') { const a = t / 1400 + b.id; out.push({ x, y: y - 26, r: 60, warm: 0.8 }); for (let q = 1; q < 6; q++) out.push({ x: x + Math.cos(a) * q * 34, y: y - 26 + Math.sin(a) * q * 22, r: 20 + q * 10 }); }
+        else if (b.type === 'relaistesla' && this.working(b)) out.push({ x, y: y - 26, r: 70 * fl(b.id * 3) });
+      }
+      const h = this.sim.s.hero; out.push({ x: h.x * T, y: h.y * T - 8, r: 58, warm: 0.4 });
+      for (const tr of this.sim.s.trains || []) { const c = this.sim.trainCar(tr, 0); if (c) out.push({ x: (c[0] + Math.cos(c[2]) * 1.6) * T, y: (c[1] + Math.sin(c[2]) * 1.6) * T, r: 44, warm: 0.5 }); }
+      return out;
+    });
+  }
   // ------------------------------------------------------------------------------------------ fils électriques
   private wireG?: Phaser.GameObjects.Graphics; private wireKey = ''; private boltG?: Phaser.GameObjects.Graphics; private boltAt = 0;
   /** Les fils tendus entre les poteaux (redessinés quand le réseau ou la vue change), et les éclairs des bobines Tesla. */
@@ -799,7 +825,7 @@ export class GameScene extends Phaser.Scene {
       for (const b of this.visB) if (this.isPath(b)) { const e = this.bImgs.get(b.id); if (e) { const k = this.keyOf(b, 0); if (k !== e.key) { e.img.setTexture(k); e.key = k; } } }
     }
     this.drawItems();
-    this.drawCaravans(); this.drawTrains(); this.drawWires();
+    this.drawCaravans(); this.drawTrains(); this.drawWires(); this.drawNight();
     this.drawPeople(dt);
     this.drawHero(dt);
     this.drawTerritory();
@@ -1179,7 +1205,7 @@ export class GameScene extends Phaser.Scene {
     this.input.addPointer(2);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       this.railO8 = undefined; // un nouveau geste : la flèche d'une voie à sens unique suivra ce geste-ci
-      startAmbience();
+      startAmbience(); startMusic();
       const ps = touches();
       if (ps.length >= 2) { // deux doigts : on annule le geste en cours et on passe en déplacement + zoom
         const mx = (ps[0].x + ps[1].x) / 2, my = (ps[0].y + ps[1].y) / 2, wp = cam.getWorldPoint(mx, my);
