@@ -3,7 +3,7 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, dysonSprite, forgetempsSprite, porteSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, dysonSprite, forgetempsSprite, nouveaufeuSprite, porteSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
     ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, LIQUIDS, TECH, TECH_PARENT, TECHS, TechId,
@@ -16,6 +16,8 @@ import { openColonies } from './colonies';
 import { openDyson } from './dyson';
 import { openGalaxy } from './galaxy';
 import { openTime } from './time';
+import { openUniverses } from './universe';
+import { curKey, MY, registry } from '../game/universe';
 import { RINGS } from '../game/dyson';
 import { orbOrder } from '../game/orbit';
 import { RUNES, RUNE_IDS, RUNE_MANA, RuneId, SPELLS } from '../game/arcane';
@@ -46,7 +48,7 @@ export class Ui {
   private sel: Building | null = null;
   private projOpen = window.innerWidth > 900;
   private cat: Category | null = null;
-  constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset' | 'dev' | 'devinf' | 'undev') => void) {
+  constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset' | 'dev' | 'devinf' | 'undev' | `uni:${string}`) => void) {
     $('hud').innerHTML = `
       <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bChal" title="Grands défis">🏆</button><button class="mb" id="bMana" title="Mana et sorts" style="display:none">✨</button><button class="mb" id="bOrb" title="La station en orbite" style="display:none">🛰</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
       <div id="proj"></div>
@@ -276,6 +278,7 @@ export class Ui {
       else if (t === 'terraformeur') c = terraSiteSprite(8);
       else if (t === 'dyson') c = dysonSprite(8);
       else if (t === 'porteetoiles') c = porteSprite(8);
+      else if (t === 'nouveaufeu') c = nouveaufeuSprite(8);
       else if (t === 'forgetemps') c = forgetempsSprite(8);
       else if (modernSprite(t, 0)) c = modernSprite(t, 0)!;
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
@@ -386,7 +389,7 @@ export class Ui {
   /** Mana : la réserve sur le bouton ✨. */
   private renderMana() {
     { const T = this.skyTabs(); const k = this.sim.s.tm?.k || 1; if (T.length) $('bOrb').textContent = T[T.length - 1][1] + (k > 1 ? ` ×${Math.min(k, this.sim.tkMax)}` : ''); }
-    $('bOrb').style.display = this.sim.has('fusees') ? '' : 'none';
+    $('bOrb').style.display = this.skyTabs().length ? '' : 'none';
     const el = $('bMana'), on = this.sim.arcane; el.style.display = on ? '' : 'none'; if (!on) return;
     const m = this.sim.s.mana || 0, fx = Object.keys(this.sim.s.fx || {}).length; setHtml(el, `✨<span class="mv">${fmt(Math.floor(m))}</span>`); el.classList.toggle('low', this.sim.manaK < 1); el.classList.toggle('on', fx > 0);
   }
@@ -394,7 +397,9 @@ export class Ui {
   private openOrb() { this.openSky('orb'); }
   /** Tout ce qui se passe au-delà du ciel, sous un seul bouton : station, colonies, essaim, galaxie (onglets). */
   private sky = '';
-  private skyTabs(): [string, string, string, (h: OrbitHost) => void][] { const s = this.sim, T: [string, string, string, (h: OrbitHost) => void, TechId][] = [['orb', '🛰', 'Station', openOrbit, 'fusees'], ['col', '🪐', 'Colonies', openColonies, 'navires'], ['dys', '☀', 'Essaim', openDyson, 'canons'], ['gal', '🌌', 'Galaxie', openGalaxy, 'clefs'], ['tm', '⏳', 'Temps', openTime, 'sabliers']]; return T.filter(t => s.has(t[4])).map(t => [t[0], t[1], t[2], t[3]]); }
+  private skyTabs(): [string, string, string, (h: OrbitHost) => void][] { const s = this.sim, T: [string, string, string, (h: OrbitHost) => void, TechId][] = [['orb', '🛰', 'Station', openOrbit, 'fusees'], ['col', '🪐', 'Colonies', openColonies, 'navires'], ['dys', '☀', 'Essaim', openDyson, 'canons'], ['gal', '🌌', 'Galaxie', openGalaxy, 'clefs'], ['tm', '⏳', 'Temps', openTime, 'sabliers']]; const R = T.filter(t => s.has(t[4])).map(t => [t[0], t[1], t[2], t[3]] as [string, string, string, (h: OrbitHost) => void]); if (this.uniOpen()) R.push(['uni', '🔥', 'Univers', h => openUniverses(h, this.menu)]); return R; }
+  /** Les autres univers : après la Genèse, et partout dès qu'il y en a deux. */
+  private uniOpen() { return (this.sim.s.project >= 18 && (this.sim.projectDone || !!this.sim.s.dev)) || registry().list.length > 1; }
   openSky(k?: string) {
     const T = this.skyTabs(); if (!T.length) return; const t = T.find(x => x[0] === (k || this.sky)) || T[T.length - 1]; this.sky = t[0]; sfx.click(); t[3](this.orbHost());
     const h2 = $('modal').querySelector('h2'); if (!h2 || T.length < 2) return; const n = h2.firstChild; if (n?.nodeType === 3) n.remove();
@@ -472,7 +477,7 @@ export class Ui {
       this.projSig = sig;
       let body = '';
       const reqs = (c: Cost) => (Object.entries(c) as [ItemId, number][]).map(([k, v]) => `<div class="req" data-k="${k}" data-v="${v}"><i data-ic="${k}"></i><div class="bar"><div></div><span></span></div><span class="muted have"></span></div>`).join('');
-      if (done) body = `<p>${p.done}</p>${this.sim.canNextAge() ? `<button id="pAge" class="main">Entrer dans : ${PROJECTS[s.project + 1].age}</button>` : '<p class="muted">L\'âge suivant arrive dans une prochaine version : continue d\'agrandir ton usine et d\'explorer.</p>'}`;
+      if (done) body = `<p>${p.done}</p>${this.sim.canNextAge() ? `<button id="pAge" class="main">Entrer dans : ${PROJECTS[s.project + 1].age}</button>` : '<button id="pUni" class="main">🔥 Allumer un autre univers</button><p class="muted">C\'était le dernier âge. Cette vallée reste ouverte aussi longtemps que tu veux.</p>'}`;
       else if (st.deliver) body = `<p class="story">${st.story}</p>${reqs(st.deliver)}<button id="pDeliver" class="main">Livrer depuis le camp</button>`;
       else if (st.site) body = `<p class="story">${st.story}</p>${reqs(st.site.need)}${siteB ? '<button id="pSee">Voir le chantier</button>' : '<button id="pPlace" class="main">Poser le chantier</button>'}`;
       const dots = p.stages.map((_, i) => `<i class="${i < s.stage || done ? 'd' : i === s.stage ? 'c' : ''}"></i>`).join('');
@@ -487,6 +492,7 @@ export class Ui {
         if (n) { sfx.deliver(); this.toast(`Livré : ${(Object.entries(got) as [ItemId, number][]).map(([k, v]) => `${v} ${ITEMS[k].name.toLowerCase()}`).join(', ')}`); } else { sfx.deny(); this.toast('Rien à livrer : le camp n\'a pas encore ce qu\'il faut.'); }
         this.refresh();
       };
+      const pu = document.getElementById('pUni'); if (pu) pu.onclick = () => this.openSky('uni');
       const pa = document.getElementById('pAge'); if (pa) pa.onclick = () => { if (this.sim.nextAge()) { this.projSig = ''; this.changed(); } };
       const pp = document.getElementById('pPlace'); if (pp) pp.onclick = () => { this.cat = 'clan'; this.setMode({ kind: 'build', type: st.site!.building }); this.toast('Choisis un endroit dégagé près du camp (3 × 3 cases).'); };
       const ps = document.getElementById('pSee'); if (ps && siteB) ps.onclick = () => this.scene.centerOn(siteB.x + 1, siteB.y + 1);
@@ -1262,12 +1268,12 @@ export class Ui {
       ['Exporter la sauvegarde', () => this.menu('export')],
       ['Importer une sauvegarde', () => this.menu('import')],
       ['Mode développeur…', () => setTimeout(() => this.openDev(), 0)],
-      ['Nouvelle partie', () => { if (confirm('Effacer cette partie et recommencer ?')) this.menu('reset'); }],
+      ['Nouvelle partie', () => { if (confirm(registry().list.length > 1 ? `Effacer « ${registry().list.find(u => u.id === MY)!.name} » ? Tes autres univers restent.` : 'Effacer cette partie et recommencer ?')) this.menu('reset'); }],
       ['Fermer', () => {}, true],
     ]);
   }
   private openDev() {
-    const s = this.sim.s, saved = (() => { try { return !!localStorage.getItem('ages-save-avant-dev'); } catch { return false; } })();
+    const s = this.sim.s, saved = (() => { try { return !!localStorage.getItem(curKey() + '-avant-dev'); } catch { return false; } })();
     const btns: [string, () => void, boolean?][] = [];
     if (!s.dev) btns.push(['Tout débloquer', () => this.menu('dev'), true]);
     btns.push([s.devInf ? 'Ressources normales' : 'Ressources infinies', () => this.menu('devinf')]);

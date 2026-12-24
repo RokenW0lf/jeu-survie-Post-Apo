@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_W, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, dysonSprite, forgetempsSprite, porteSprite, starshipSprite, rocketSprite, shuttleSprite, stackSprite, droneSprite, progMark, beamSprite, citySprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, dysonSprite, forgetempsSprite, nouveaufeuSprite, porteSprite, starshipSprite, rocketSprite, shuttleSprite, stackSprite, droneSprite, progMark, beamSprite, citySprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, canRise, PLACES, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
@@ -398,6 +398,7 @@ export class GameScene extends Phaser.Scene {
       case 'raffgeante': { const p = Math.floor(this.sim.siteProgress('raffgeante') * 8); return this.tex(`rafg:${p}`, () => raffgeanteSprite(p)); }
       case 'tourtesla': { const p = Math.floor(this.sim.siteProgress('tourtesla') * 8), fr = p >= 8 ? Math.floor(this.time.now / 130) % 4 : 0; return this.tex(`tesla:${p}:${fr}`, () => teslaSprite(p, fr)); }
       case 'arbremonde': { const p = Math.floor(this.sim.siteProgress('arbremonde') * 8), fr = p >= 8 ? Math.floor(this.time.now / 420) % 4 : 0; return this.tex(`arbm:${p}:${fr}`, () => arbreSprite(p, fr)); }
+      case 'nouveaufeu': { const p = Math.floor(this.sim.siteProgress('nouveaufeu') * 8), fr = p >= 8 ? Math.floor(this.time.now / 130) % 24 : 0; return this.tex(`nvf:${p}:${fr}`, () => nouveaufeuSprite(p, fr)); }
       case 'forgetemps': { const p = Math.floor(this.sim.siteProgress('forgetemps') * 8), fr = p >= 8 ? Math.floor(this.time.now / 160) % 24 : 0; return this.tex(`ftp:${p}:${fr}`, () => forgetempsSprite(p, fr)); }
       case 'porteetoiles': { const p = Math.floor(this.sim.siteProgress('porteetoiles') * 8), fr = p >= 8 ? Math.floor(this.time.now / 130) % 24 : 0; return this.tex(`pte:${p}:${fr}`, () => porteSprite(p, fr)); }
       case 'dyson': { const p = Math.floor(this.sim.siteProgress('dyson') * 8), fr = p >= 8 ? Math.floor(this.time.now / 160) % 24 : 0; return this.tex(`dys:${p}:${fr}`, () => dysonSprite(p, fr)); }
@@ -436,6 +437,7 @@ export class GameScene extends Phaser.Scene {
     if (t === 'gare') return this.tex('gare:0', () => gareSprite(0));
     if (t === 'raffgeante') return this.tex('rafg:0', () => raffgeanteSprite(0));
     if (t === 'arbremonde') return this.tex('arbm:0:0', () => arbreSprite(0));
+    if (t === 'nouveaufeu') return this.tex('nvf:0:0', () => nouveaufeuSprite(0));
     if (t === 'forgetemps') return this.tex('ftp:0:0', () => forgetempsSprite(0));
     if (t === 'porteetoiles') return this.tex('pte:0:0', () => porteSprite(0));
     if (t === 'dyson') return this.tex('dys:0:0', () => dysonSprite(0));
@@ -715,7 +717,7 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------------------------------ la nuit
   private night?: NightLayer; private life?: Life; private leys?: LeyLayer;
   private drawNight() {
-    const n0 = nightAt(this.sim.s.playTime), rain = lifeOn ? rainAt(this.sim.s.playTime) : 0, n = Math.max(n0, rain * 0.34); setMood(this.sim.s.project, n0); sfxRain(rain);
+    const n0 = this.sim.law('night') ? 0.86 : nightAt(this.sim.s.playTime), rain = lifeOn ? rainAt(this.sim.s.playTime) : 0, n = Math.max(n0, rain * 0.34); setMood(this.sim.s.project, n0); sfxRain(rain);
     { const L = this.life ||= new Life(this), cam = this.cameras.main.midPoint, w = this.world; L.draw(this.game.loop.delta, n0, this.sim.wind(), rain, BIOME_ORDER[w.region.get(Math.floor(cam.y / TILE) * W + Math.floor(cam.x / TILE)) - 1] === 'toundra', (x, y) => { const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), g = w.ground.get(ty * W + tx); return this.sim.isSeen(tx, ty) && (g === 0 || g === 5 || g === 9 || g === 13) && !this.sim.at(tx, ty); }); }
     this.night ||= new NightLayer(this);
     this.night.draw(n, () => {
@@ -888,7 +890,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'coeuratome' || b.type === 'arbremonde' || b.type === 'calculateur' || b.type === 'arcologie' || b.type === 'ascenseur' || b.type === 'terraformeur' || b.type === 'dyson' || b.type === 'porteetoiles' || b.type === 'forgetemps' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'coeuratome' || b.type === 'arbremonde' || b.type === 'calculateur' || b.type === 'arcologie' || b.type === 'ascenseur' || b.type === 'terraformeur' || b.type === 'dyson' || b.type === 'porteetoiles' || b.type === 'forgetemps' || b.type === 'nouveaufeu' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent

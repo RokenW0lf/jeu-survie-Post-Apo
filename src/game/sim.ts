@@ -10,6 +10,7 @@ import {
 import { canRise, FLOOR_NANO } from './data';
 import { CHALLENGES } from './challenges';
 import { nightAt } from './night';
+import { Law, LawId, LAWS } from './universe';
 import { betterThan, jokerOk, newTime, SPEEDS, timeCost, TimeS } from './time';
 import { boostCost, Flow, flows, Galaxy, openCost, PeopleId, PEOPLES, starMap } from './galaxy';
 import { ardor, Dyson, lightOf, newDyson, RINGS, sails } from './dyson';
@@ -60,6 +61,7 @@ export interface Building {
   dr?: boolean;                        // servi par les drones d'une ruche
   au?: boolean;                        // choisit seul son modèle (servi par drones)
   off?: boolean;                       // mis en veille par son programme
+  jo?: ItemId;
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
 }
 /** Programme d'une machine : elle travaille seulement si le camp a moins (ou plus) de `p` % de sa place en `i`. */
@@ -90,6 +92,7 @@ export interface GameState {
   fx?: Partial<Record<SpellId, number>>;     // sorts en cours : secondes restantes
   cols2?: Partial<Record<PlanetId, Colony>>; // les colonies sur d'autres mondes
   dy?: Dyson;                                // l'essaim de voiles autour du soleil
+  laws?: LawId[]; echo?: number;            // lois de cet univers, résonance des autres univers
   tm?: TimeS;                               // vitesse du temps, matière programmable, germes
   gal?: Galaxy;                              // trous de ver ouverts, peuples rencontrés
   orb?: Orbit;                               // la station en orbite
@@ -279,8 +282,13 @@ export class Sim {
   // ------------------------------------------------------------------------------------------ bonus
   /** Multiplicateur (découvertes du savoir + lieux trouvés). */
   /** Multiplicateur venu des lieux des anciens découverts. */
+  /** Lois de cet univers : somme d'un effet (0 sans loi) ou produit (1 sans loi). */
+  lawSum(k: 'extract' | 'craft' | 'path' | 'research' | 'build') { let v = 0; for (const l of this.s.laws || []) v += LAWS[l][k] || 0; return v; }
+  lawMul(k: 'cap' | 'birth' | 'eat' | 'house' | 'hero' | 'mana') { let v = 1; for (const l of this.s.laws || []) v *= LAWS[l][k] || 1; return v; }
+  law(k: keyof Law) { return (this.s.laws || []).some(l => LAWS[l][k]); }
   mult(m: Mult) {
-    let v = 1;
+    let v = 1 + (m === 'extract' || m === 'craft' || m === 'path' || m === 'research' ? this.lawSum(m) : 0) + (m === 'extract' || m === 'craft' ? this.s.echo || 0 : 0);
+    if (m === 'extract' && this.has('veines19')) v += 1;
     for (const p of this.s.restored) { const x = PLACES[p].mult; if (x && x[0] === m) v += x[1]; }
     if (m === 'extract' && (this.s.project > 14 || (this.s.project === 14 && this.siteProgress('terraformeur') >= 1))) v += 0.3; // le Terraformeur réveille la terre
     if ((m === 'extract' || m === 'craft') && this.s.dy) v += ardor(this.lumUse(2));
@@ -290,7 +298,7 @@ export class Sim {
     return v;
   }
   /** Savoir des bâtisseurs : vitesse de travail, portée depuis le camp, vitesse de marche. */
-  builderStats() { let build = 1, range = BUILDER_RANGE, walk = 1; for (const t of this.s.tech) { const d = TECH[t]; build += d.build || 0; range += d.range || 0; walk += d.walk || 0; } if (this.s.dev) { build *= 4; range = 9999; walk *= 3; } return { build, range, walk }; }
+  builderStats() { let build = 1 + this.lawSum('build'), range = BUILDER_RANGE, walk = 1; for (const t of this.s.tech) { const d = TECH[t]; build += d.build || 0; range += d.range || 0; walk += d.walk || 0; } if (this.s.dev) { build *= 4; range = 9999; walk *= 3; } return { build, range, walk }; }
   /** Un chantier est-il à portée des bâtisseurs ? */
   inBuilderRange(x: number, y: number) {
     // on compte depuis là où vivent les villageois : le camp, ou une hutte/maison (un avant-poste au loin étend la portée)
@@ -311,7 +319,7 @@ export class Sim {
     const t = this.tally; if (t.ver === this.routeVer && this.s.playTime - t.at < 0.5 && this.s.playTime >= t.at) return t;
     t.ver = this.routeVer; t.at = this.s.playTime; t.lamps = this.countLamps(); t.fountains = this.countFountains(); t.house = this.countHousing(t.lamps, t.fountains); return t;
   }
-  housing() { return this.count().house; }
+  housing() { return Math.round(this.count().house * this.lawMul('house')); }
   lamps() { return this.count().lamps; }
   fountains() { return this.count().fountains; }
   private countHousing(lamps: number, fountains: number) {
@@ -466,7 +474,7 @@ export class Sim {
   genOut(b: Building) { const d = BUILDINGS[b.type]; if (!d.elecOut) return 0; const sun = 1 + this.cityBonus('elec'); if (d.kind === 'reactor') return this.active(b) ? d.elecOut * (b.pw || 0) * sun : 0; return d.elecOut && this.active(b) ? sun * d.elecOut * (d.wind ? this.wind() : 1) * (d.sun ? this.sunK() : 1) * (d.lum ? Math.min(1, this.lumUse(0) * 200 / Math.max(1, this.lumN.phare) / d.elecOut) : 1) * (d.beam ? Math.min(1, beamOut(this.s.orb) / Math.max(1, this.beams()) / d.elecOut) : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
   /** Soleil : 1 en plein jour, 5 % la nuit ; sa moyenne pendant un long rattrapage. */
   sunAvg = false;
-  sunK() { return this.sunAvg ? 0.7 : 1 - 0.95 * nightAt(this.s.playTime); }
+  sunK() { return this.law('night') ? 0.05 : this.sunAvg ? 0.7 : 1 - 0.95 * nightAt(this.s.playTime); }
   private computeElec(dt: number) {
     if (this.elecTopoVer !== this.routeVer) this.elecTopo();
     for (const n of this.elecNets) {
@@ -506,7 +514,7 @@ export class Sim {
     if (!this.arcane) return;
     this.manaT += dt; if (this.manaT < 0.5) return; const t = this.manaT; this.manaT = 0;
     let inn = 0, out = 0; for (const b of s.buildings) { const d = BUILDINGS[b.type]; if (d.manaOut) inn += this.harpOut(b); else if (d.mana || b.ru) out += this.manaUse(b); }
-    this.manaIn = inn; this.manaOut = out; const cap = this.manaCap();
+    inn *= this.lawMul('mana'); this.manaIn = inn; this.manaOut = out; const cap = this.manaCap();
     s.mana = Math.min(cap, (s.mana || 0) + (inn - out) * t);
     if (s.mana <= 0) { s.mana = 0; this.manaK = out > 0 ? Math.min(1, inn / out) : 1; } else this.manaK = 1;
   }
@@ -663,7 +671,7 @@ export class Sim {
         const b = J[(start + q) % J.length], d = BUILDINGS[b.type]; net.rr = (start + q + 1) % J.length;
         if (d.kind === 'ask') { if (b.f) bring(b, b.f, d.cap! - (b.buf[b.f] || 0), LOAD); continue; }
         if (d.kind === 'offer') { for (const [k, v] of entries(b.buf)) take(b, b.buf, k, Math.floor(v)); continue; }
-        if (d.kind === 'machine' && !b.off) { const m = 2 + 2 * floors(b); for (const [k, v] of entries(this.rec(b).inputs)) bring(b, k, v * m + LOAD - (b.buf[k] || 0), Math.min(LOAD, v)); }
+        if (d.kind === 'machine' && !b.off) { const m = 2 + 2 * floors(b) * Math.max(1, this.mult('craft')); for (const [k, v] of entries(this.rec(b).inputs)) bring(b, k, v * m + LOAD - (b.buf[k] || 0), Math.min(LOAD, v)); }
         else if (d.fuel && !b.off) { for (const k of Object.keys(d.fuel) as ItemId[]) { if (!(b.buf[k]! >= 1) && !((st[k] || 0) >= 1)) continue; bring(b, k, 16 - (b.buf[k] || 0), LOAD); break; } }
         else if (d.kind === 'launcher') { if (this.sailRing() >= 0) bring(b, 'voile', d.cap! - (b.buf.voile || 0), LOAD); }
         else if (d.kind === 'pad') { bring(b, 'ergol', 48 - (b.buf.ergol || 0), LOAD); for (const k of this.s.orb ? orbOrder(this.s.orb) : []) { let coming = 0; for (const f of fl) if (f.to === b.id && !f.ok && f.it !== 'ergol') coming += f.n; const room = this.rocketCap() - this.padLoad(b) - coming, need = this.orbNeed(k); if (room < 1) break; if (need > 0) bring(b, k, Math.min(room, need) + (inc.get(`${b.id}:${k}`) || 0), 1); } }
@@ -911,7 +919,7 @@ export class Sim {
     b.out = null; delete b.ox; b.buf = {}; b.prog = 0; b.ri = ri; return true;
   }
   /** Repas par villageois et par minute, naissances : selon le savoir du clan. */
-  eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; k -= this.cityBonus('eat'); return Math.max(0.2, k) / POP.eatEvery; }
+  eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; k -= this.cityBonus('eat'); return Math.max(0.2, k) * this.lawMul('eat') / POP.eatEvery; }
   birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += this.cityBonus('birth'); for (const p of this.s.gal?.met || []) k *= 1 + (PEOPLES[p].birth || 0); k += Math.min(3, this.fountains()) * 0.3 + Math.min(10, this.lamps()) * 0.05; return k / POP.birthEvery; }
   /** Vivres du clan, comptés en repas : une baie = un repas, un pain = trois. */
   meals() { return (this.s.stock[POP.food] || 0) + (this.s.stock[POP.bread] || 0) * POP.breadMeals + (this.s.pop.bread || 0); }
@@ -934,7 +942,7 @@ export class Sim {
     // naissances : un logement libre et de quoi nourrir l'enfant. Passé 120 villageois, plus on est nombreux, plus il en
     // naît ; mais un grand clan garde dix minutes de vivres d'avance avant de grandir encore : il ne se met pas en famine
     if (p.n < this.housing() && this.meals() >= POP.birthCost + 5 && (p.n <= 120 || this.meals() >= p.n * this.eatRate() * 600)) {
-      p.birth += dt * this.birthRate() * Math.max(1, p.n / 120);
+      p.birth += dt * this.birthRate() * this.lawMul('birth') * Math.max(1, p.n / 120);
       if (p.birth >= 1) { const n = Math.min(Math.floor(p.birth), this.housing() - p.n, 200, Math.max(1, Math.floor(this.meals() / POP.birthCost / 4))); p.birth = Math.min(1, p.birth - n); for (let k = 0; k < POP.birthCost * n; k++) this.eatOne(); p.n += n; this.onPop?.('naissance'); }
     }
   }
@@ -1017,7 +1025,7 @@ export class Sim {
   }
   /** Place dans les réserves du camp, pour chaque ressource. */
   cap() {
-    if (this.capCache < 0) { let v = CAMP_LEVELS[this.campLevel() - 1].base; for (const g of this.linkedGreniers()) v += BUILDINGS[g.type].room || 0; for (const p of this.s.gal?.met || []) v = Math.round(v * (1 + (PEOPLES[p].cap || 0))); this.capCache = v; }
+    if (this.capCache < 0) { let v = CAMP_LEVELS[this.campLevel() - 1].base; const ck = this.lawMul('cap'); for (const g of this.linkedGreniers()) v += (BUILDINGS[g.type].room || 0) * Math.min(1, ck); for (const p of this.s.gal?.met || []) v = Math.round(v * (1 + (PEOPLES[p].cap || 0))); this.capCache = Math.round(v * Math.max(1, ck)); } // (une loi ne touche jamais la place du camp lui-même : il doit pouvoir s'agrandir)
     return this.capCache;
   }
   /** Ajoute au camp dans la limite de la place ; renvoie ce qui est entré. */
@@ -1571,7 +1579,7 @@ export class Sim {
   }
   /** Cadence qu'il faut pour que rien ne soit bridé : le sentier (ou la machine) le plus rapide de la partie. */
   private fastV = 1; private fastVer = -1;
-  fastest() { if (this.fastVer !== this.routeVer) { this.fastVer = this.routeVer; let v = 1; for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (d.kind === 'path') v = Math.max(v, d.speed || 1); else if (d.kind === 'extractor' && !b.dr) v = Math.max(v, Math.min(30, floors(b) * (b.n || 0) / d.period! * 1.2)); else if (d.kind === 'machine') v = Math.max(v, Math.min(30, floors(b) * this.rec(b).n / this.rec(b).seconds * 1.2)); } this.fastV = v * this.mult('path'); } return this.fastV; }
+  fastest() { if (this.fastVer !== this.routeVer) { this.fastVer = this.routeVer; let v = 1; const ck = this.mult('craft'), ek = this.mult('extract'); for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (d.kind === 'path') v = Math.max(v, d.speed || 1); else if (d.kind === 'extractor' && !b.dr) v = Math.max(v, Math.min(30, floors(b) * (b.n || 0) * ek / d.period! * 1.2)); else if (d.kind === 'machine') v = Math.max(v, Math.min(30, floors(b) * this.rec(b).n * ck / this.rec(b).seconds * 1.2)); } this.fastV = v * this.mult('path'); } return this.fastV; }
   /** Avance d'une image : en plusieurs pas si l'image est trop longue pour les sentiers rapides. */
   step(dt: number) { const n = Math.min(4, Math.max(1, Math.ceil(dt * this.fastest() * 1.05))); for (let k = 0; k < n; k++) this.tick(dt / n); }
   // ------------------------------------------------------------------------------------------ le temps (âge de l'Impossible)
@@ -1590,7 +1598,10 @@ export class Sim {
   }
   onTimeOut?: () => void;
   /** Un ingrédient manque : la matière programmable prend sa place, si le clan le veut bien. */
-  private joker(b: Building, k: ItemId, n: number) { const t = this.s.tm; if (!t || !t.jk || !jokerOk(k) || !this.has('matiere') || (this.s.stock.matprog || 0) < n) return false; this.s.stock.matprog! -= n; add(this.s.used, 'matprog', n); add(b.buf, k, n); t.jn = (t.jn || 0) + n; return true; }
+  private joker(b: Building, k: ItemId, n: number) { const t = this.s.tm; if (!t || !t.jk || !jokerOk(k) || !this.has('matiere') || (this.s.stock.matprog || 0) < n) return false;
+    if (b.dr) { if ((this.s.stock[k] || 0) >= n) return false; } // les drones arrivent avec le vrai
+    else if (b.jo !== k) { if ((b.stall || 0) < 3) return false; b.jo = k; } // sur un sentier : trois secondes de retard, et jusqu'à ce que le vrai revienne
+    this.s.stock.matprog! -= n; add(this.s.used, 'matprog', n); add(b.buf, k, n); t.jn = (t.jn || 0) + n; return true; }
   private germI = 0;
   /** Germe d'usine : une machine remplacée par la meilleure connue, ou un étage de plus. Il laisse la moitié des réserves. */
   private germGrow(): boolean {
@@ -1691,7 +1702,7 @@ export class Sim {
         const r = this.rec(b);
         let ready = true;
         // il attaque la fournée suivante tant qu'il reste moins d'une fournée à sortir
-        const batch = batchOf(r), free = this.waiting(b) < batch * floors(b);
+        const batch = batchOf(r), free = this.waiting(b) < batch * floors(b) * (b.dr ? 2 : 1) + (b.dr ? 8 : 0); // (les drones passent prendre : on n'attend pas après eux)
         if (free) {
           for (const k in r.inputs) { const lack = r.inputs[k as ItemId]! - (b.buf[k as ItemId] || 0); if (lack > 0 && !this.joker(b, k as ItemId, lack)) { ready = false; break; } }
           if (ready) {
@@ -2120,7 +2131,7 @@ export class Sim {
     // mode développeur : le chef vole, passe partout, très vite, et voit très loin
     if (this.s.dev) return { speed: HERO.speed * speed * 7, sight: 36, deep: 1.25, horse: false, hasHorse: false, hasBalloon: false, balloon: false, hasPlane: false, plane: false, hasDragon: false, dragon: false, hasShuttle: false, shuttle: false, fly: true };
     // en ballon : il survole montagnes et eaux, un peu plus vite qu'à cheval, mais les cols fermés l'arrêtent toujours
-    return { speed: HERO.speed * speed * (shuttle ? HERO.horse * 4.2 : dragon ? HERO.horse * 3.2 : plane ? HERO.horse * 2.2 : balloon ? HERO.horse * 1.2 : horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, hasBalloon, balloon, hasPlane, plane, hasDragon, dragon, hasShuttle, shuttle, fly: balloon || plane || dragon || shuttle };
+    return { speed: HERO.speed * speed * this.lawMul('hero') * (shuttle ? HERO.horse * 4.2 : dragon ? HERO.horse * 3.2 : plane ? HERO.horse * 2.2 : balloon ? HERO.horse * 1.2 : horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, hasBalloon, balloon, hasPlane, plane, hasDragon, dragon, hasShuttle, shuttle, fly: balloon || plane || dragon || shuttle };
   }
   heroBoat = false;
   private heroOk(x: number, y: number) {

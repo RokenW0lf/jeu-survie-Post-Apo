@@ -22,6 +22,7 @@ export type ItemId = 'bois' | 'pierre' | 'silex' | 'baies' | 'fibres' | 'argile'
   | 'voile' | 'antimatiere' | 'neutronium' | 'coeuretoile'
   | 'cle' | 'matnoire' | 'filespace' | 'pacte'
   | 'instant' | 'matprog' | 'paradoxe' | 'eternite'
+  | 'loi' | 'etincelle' | 'braise'
   | 'gaz' | 'soufre' | 'obsidienne';
 export interface ItemDef { id: ItemId; name: string; color: string }
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -150,11 +151,14 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   matprog: { id: 'matprog', name: 'Matière programmable', color: '#ff90d0' },
   paradoxe: { id: 'paradoxe', name: 'Paradoxe', color: '#90ffe0' },
   eternite: { id: 'eternite', name: 'Éclat d\'éternité', color: '#ffffff' },
+  loi: { id: 'loi', name: 'Loi', color: '#ffd9a0' },
+  etincelle: { id: 'etincelle', name: 'Étincelle', color: '#ffb040' },
+  braise: { id: 'braise', name: 'Braise', color: '#ff6a30' },
   gaz: { id: 'gaz', name: 'Gaz naturel', color: '#70c8e8' },
   soufre: { id: 'soufre', name: 'Soufre', color: '#f0e040' },
   obsidienne: { id: 'obsidienne', name: 'Obsidienne', color: '#3a2e4a' },
 };
-export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche', 'zinc', 'laiton', 'papier', 'livre', 'lentille', 'rouage', 'ressort', 'horloge', 'lunette', 'coke', 'tole', 'rivet', 'piston', 'rail', 'machvap', 'loco1', 'loco2', 'wagon', 'brut', 'essence', 'naphte', 'goudron', 'plastique', 'caoutchouc', 'moteur', 'camion', 'loco3', 'bauxite', 'alu', 'fil', 'bobine', 'ampoule', 'moteurel', 'accu', 'loco4', 'uranium', 'concentre', 'enrichi', 'graphite', 'beton', 'combustible', 'dechet', 'plutonium', 'silicium', 'transistor', 'robot', 'loco5', 'cristal', 'poussiere', 'orichalque', 'runev', 'runehate', 'runeabond', 'runesobre', 'elixir', 'golem', 'plaquette', 'fibreo', 'puce', 'carte', 'ecran', 'ordi', 'drone', 'noyau', 'nanotube', 'deuterium', 'supra', 'holo', 'androide', 'ergol', 'fusee', 'donnee', 'alliagez', 'cristalpur', 'iridium', 'helium3', 'eclair', 'biogel', 'cargo', 'graine', 'voile', 'antimatiere', 'neutronium', 'coeuretoile', 'cle', 'matnoire', 'filespace', 'pacte', 'instant', 'matprog', 'paradoxe', 'eternite', 'gaz', 'soufre', 'obsidienne'];
+export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche', 'zinc', 'laiton', 'papier', 'livre', 'lentille', 'rouage', 'ressort', 'horloge', 'lunette', 'coke', 'tole', 'rivet', 'piston', 'rail', 'machvap', 'loco1', 'loco2', 'wagon', 'brut', 'essence', 'naphte', 'goudron', 'plastique', 'caoutchouc', 'moteur', 'camion', 'loco3', 'bauxite', 'alu', 'fil', 'bobine', 'ampoule', 'moteurel', 'accu', 'loco4', 'uranium', 'concentre', 'enrichi', 'graphite', 'beton', 'combustible', 'dechet', 'plutonium', 'silicium', 'transistor', 'robot', 'loco5', 'cristal', 'poussiere', 'orichalque', 'runev', 'runehate', 'runeabond', 'runesobre', 'elixir', 'golem', 'plaquette', 'fibreo', 'puce', 'carte', 'ecran', 'ordi', 'drone', 'noyau', 'nanotube', 'deuterium', 'supra', 'holo', 'androide', 'ergol', 'fusee', 'donnee', 'alliagez', 'cristalpur', 'iridium', 'helium3', 'eclair', 'biogel', 'cargo', 'graine', 'voile', 'antimatiere', 'neutronium', 'coeuretoile', 'cle', 'matnoire', 'filespace', 'pacte', 'instant', 'matprog', 'paradoxe', 'eternite', 'loi', 'etincelle', 'braise', 'gaz', 'soufre', 'obsidienne'];
 /** Ressources des terres lointaines (toundra, terres de feu) : utiles, jamais obligatoires. */
 export const FAR_ITEMS: ItemId[] = ['gaz', 'soufre', 'obsidienne'];
 /** Les liquides : seuls ils passent dans un oléoduc. */
@@ -237,7 +241,8 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'chantiernaval' | 'semoir' | 'biodome' | 'tokamak2' | 'batterie2' | 'jardinmonde' | 'terraformeur'
   | 'voilerie' | 'canonvoile' | 'heliophare' | 'collisionneur' | 'pressestellaire' | 'forgeetoile' | 'tourastre' | 'petitsoleil' | 'dyson'
   | 'clefferie' | 'filature' | 'trounoir' | 'devoreuse' | 'citemonde' | 'orrery' | 'porteetoiles'
-  | 'sablier' | 'matricier' | 'boucle' | 'perpetuel' | 'coeurfixe' | 'germe' | 'maisontoujours' | 'cadran' | 'forgetemps';
+  | 'sablier' | 'matricier' | 'boucle' | 'perpetuel' | 'coeurfixe' | 'germe' | 'maisontoujours' | 'cadran' | 'forgetemps'
+  | 'tablelois' | 'couveuse' | 'soufflet' | 'aurore' | 'foyer19' | 'galets' | 'nouveaufeu';
 export type Category = 'recolte' | 'transport' | 'energie' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -268,7 +273,7 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'eau', cat: 'energie', name: 'Eau', list: ['noria', 'puits', 'canal', 'aqueduc'] },
   { id: 'force', cat: 'energie', name: 'Force', list: ['moulinvent', 'moulineau', 'arbre', 'ressortier', 'moteurfixe'] },
   { id: 'vapeur', cat: 'energie', name: 'Vapeur', list: ['chaudiere', 'tuyau'] },
-  { id: 'elec', cat: 'energie', name: 'Électricité', list: ['centrale', 'turbine', 'eolienne', 'geothermie', 'panneau', 'tokamak', 'tokamak2', 'rectenna', 'heliophare', 'trounoir', 'coeurfixe', 'poteau', 'pylone', 'relaistesla', 'batterie', 'batterie2'] },
+  { id: 'elec', cat: 'energie', name: 'Électricité', list: ['centrale', 'turbine', 'eolienne', 'geothermie', 'panneau', 'tokamak', 'tokamak2', 'rectenna', 'heliophare', 'trounoir', 'coeurfixe', 'aurore', 'poteau', 'pylone', 'relaistesla', 'batterie', 'batterie2'] },
   { id: 'atome', cat: 'energie', name: 'Atome', list: ['reacteur', 'surgenerateur', 'refroid', 'silodechet'] },
   { id: 'mana', cat: 'energie', name: 'Mana', list: ['harpe', 'harpe2', 'resonateur', 'bassin'] },
   { id: 'calcul', cat: 'energie', name: 'Calcul', list: ['serveur', 'serveur2'] },
@@ -289,14 +294,15 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'etoiles', cat: 'ateliers', name: 'Étoiles', list: ['voilerie', 'collisionneur', 'pressestellaire', 'forgeetoile'] },
   { id: 'galaxie', cat: 'ateliers', name: 'Galaxie', list: ['clefferie', 'filature'] },
   { id: 'temps', cat: 'ateliers', name: 'Temps', list: ['sablier', 'matricier', 'boucle', 'perpetuel'] },
+  { id: 'genese', cat: 'ateliers', name: 'Genèse', list: ['tablelois', 'couveuse', 'soufflet'] },
   { id: 'savoir', cat: 'ateliers', name: 'Papier, livres', list: ['moulinpapier', 'moulinpapier2', 'imprimerie', 'imprimerie2', 'optique', 'lunetier'] },
   { id: 'argile', cat: 'ateliers', name: 'Argile, verre', list: ['four', 'chaufour', 'chaufour2', 'briqueterie', 'briqueterie2', 'gacheuse', 'verrerie', 'verrerie2', 'vitraux'] },
   { id: 'cuisine', cat: 'ateliers', name: 'Vivres', list: ['meule', 'minoterie', 'boulangerie', 'boulangerie2'] },
-  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble', 'tour', 'gratteciel', 'citeatome', 'tourmage', 'tourconnect', 'megabloc', 'tournuage', 'biodome', 'tourastre', 'citemonde', 'maisontoujours'] },
+  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble', 'tour', 'gratteciel', 'citeatome', 'tourmage', 'tourconnect', 'megabloc', 'tournuage', 'biodome', 'tourastre', 'citemonde', 'maisontoujours', 'foyer19'] },
   { id: 'greniers', cat: 'clan', name: 'Réserves', list: ['grenier', 'grenier2', 'entrepot'] },
   { id: 'village', cat: 'clan', name: 'Village', list: ['fontaine', 'lampadaire', 'cairn', 'cairn2'] },
-  { id: 'embellir', cat: 'clan', name: 'Embellir', list: ['parterre', 'haie', 'sapin', 'banc', 'follets', 'ecrangeant', 'neon', 'jardinmonde', 'petitsoleil', 'orrery', 'cadran', 'germe', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'] },
-  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare', 'raffgeante', 'tourtesla', 'coeuratome', 'arbremonde', 'calculateur', 'arcologie', 'ascenseur', 'terraformeur', 'dyson', 'porteetoiles', 'forgetemps'] },
+  { id: 'embellir', cat: 'clan', name: 'Embellir', list: ['parterre', 'haie', 'sapin', 'banc', 'follets', 'ecrangeant', 'neon', 'jardinmonde', 'petitsoleil', 'orrery', 'cadran', 'galets', 'germe', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'] },
+  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare', 'raffgeante', 'tourtesla', 'coeuratome', 'arbremonde', 'calculateur', 'arcologie', 'ascenseur', 'terraformeur', 'dyson', 'porteetoiles', 'forgetemps', 'nouveaufeu'] },
 ];
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
@@ -697,6 +703,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   maisontoujours: B({ id: 'maisontoujours', name: 'Maison de toujours', desc: 'Par la porte d\'entrée, c\'est aujourd\'hui. Par celle du fond, c\'était hier : il reste toujours une chambre. Abrite 400 000 villageois par niveau. Se pose par-dessus une maison. (3 × 3 cases)', cost: { paradoxe: 30, matprog: 3000, filespace: 500 }, cat: 'clan', kind: 'house', size: 3, housing: 400000, family: 'maison', tier: 18, look: 18, build: 420, tech: 'toujours' }),
   cadran: B({ id: 'cadran', name: 'Cadran sans aiguilles', desc: 'Il est l\'heure. Attire 6 000 villageois. (2 × 2 cases)', cost: { instant: 40, matprog: 200, laiton: 500 }, cat: 'clan', kind: 'decor', size: 2, housing: 6000, build: 90, tech: 'sabliers' }),
   forgetemps: B({ id: 'forgetemps', name: 'La Forge du temps', desc: 'Le chantier du grand projet de l\'âge de l\'Impossible, sur 7 × 7 cases. Il se remplit seulement par des sentiers. Achevée, elle ouvre la vitesse × 10, et chaque instant dure deux fois plus.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
+  // ---- Genèse : les lois, les étincelles, les autres univers (universe.ts)
+  tablelois: B({ id: 'tablelois', name: 'Table des lois', desc: 'On écrit ce qui sera vrai. On rature beaucoup (⚡ 30 000) : 1 éclat d\'éternité + 40 fils d\'espace + 20 livres → 1 loi. (3 × 3 cases)', cost: { eternite: 20, filespace: 1000, moellon: 5000 }, cat: 'ateliers', kind: 'machine', size: 3, elec: 30000, recipe: { inputs: { eternite: 1, filespace: 40, livre: 20 }, output: 'loi', n: 1, seconds: 12 }, build: 360, tech: 'lois' }),
+  couveuse: B({ id: 'couveuse', name: 'Couveuse', desc: 'Elle garde au chaud ce qui n\'a pas encore commencé (⚡ 40 000, ✨ 30) : 1 cœur d\'étoile + 1 instant + 200 bois → 2 étincelles. (3 × 3 cases)', cost: { eternite: 20, coeuretoile: 100, matprog: 3000 }, cat: 'ateliers', kind: 'machine', size: 3, elec: 40000, mana: 30, recipe: { inputs: { coeuretoile: 1, instant: 1, bois: 200 }, output: 'etincelle', n: 2, seconds: 8 }, build: 360, tech: 'etincelles' }),
+  soufflet: B({ id: 'soufflet', name: 'Soufflet', desc: 'Il faut souffler doucement, et longtemps (⚡ 20 000) : 6 étincelles + 1 loi + 1 paradoxe → 1 braise. (3 × 3 cases)', cost: { etincelle: 60, loi: 10, eternite: 20 }, cat: 'ateliers', kind: 'machine', size: 3, elec: 20000, recipe: { inputs: { etincelle: 6, loi: 1, paradoxe: 1 }, output: 'braise', n: 1, seconds: 15 }, build: 380, tech: 'souffle' }),
+  aurore: B({ id: 'aurore', name: 'Première aurore', desc: 'Un soleil qui se lève pour la première fois, tous les matins : 12 000 000 ⚡ avec une étincelle toutes les 30 s. (4 × 4 cases)', cost: { etincelle: 80, supra: 40000, neutronium: 3000 }, cat: 'energie', kind: 'gen', size: 4, elecOut: 12000000, fuel: { etincelle: 30 }, slow: 60, build: 400, tech: 'souffle' }),
+  foyer19: B({ id: 'foyer19', name: 'Le Foyer', desc: 'Une porte, une table, un feu. Il y a de la place pour tout le monde, il y en a toujours eu : abrite 2 000 000 villageois par niveau. Se pose par-dessus une maison. (3 × 3 cases)', cost: { braise: 6, matprog: 8000, bois: 50000 }, cat: 'clan', kind: 'house', size: 3, housing: 2000000, family: 'maison', tier: 19, look: 19, build: 440, tech: 'foyers' }),
+  galets: B({ id: 'galets', name: 'Les dix-neuf galets', desc: 'Un galet par âge, posés en rond. Le premier est tout usé. Attire 20 000 villageois. (2 × 2 cases)', cost: { loi: 4, pierre: 1900 }, cat: 'clan', kind: 'decor', size: 2, housing: 20000, build: 100, tech: 'lois' }),
+  nouveaufeu: B({ id: 'nouveaufeu', name: 'Le Nouveau Feu', desc: 'Le chantier du dernier grand projet, sur 7 × 7 cases. Il se remplit seulement par des sentiers. Achevé, il ouvre la porte d\'autres univers.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
   arbremonde: B({ id: 'arbremonde', name: 'L\'Arbre-Monde', desc: 'Le chantier du grand projet de l\'âge des arcanes, sur 7 × 7 cases. Il se remplit seulement par des sentiers.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
   // ---- embellir : décor sans effet, et monuments débloqués par les grands défis (ils attirent des familles)
   parterre: B({ id: 'parterre', name: 'Parterre fleuri', desc: 'Des fleurs des champs, juste pour le plaisir des yeux.', cost: { fibres: 10 }, cat: 'clan', kind: 'decor', build: 2 }),
@@ -734,6 +748,7 @@ export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', '
   'voilerie', 'canonvoile', 'heliophare', 'collisionneur', 'pressestellaire', 'forgeetoile', 'tourastre', 'petitsoleil', 'dyson',
   'clefferie', 'filature', 'trounoir', 'devoreuse', 'citemonde', 'orrery', 'porteetoiles',
   'sablier', 'matricier', 'boucle', 'perpetuel', 'coeurfixe', 'germe', 'maisontoujours', 'cadran', 'forgetemps',
+  'tablelois', 'couveuse', 'soufflet', 'aurore', 'foyer19', 'galets', 'nouveaufeu',
 ];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
@@ -794,6 +809,7 @@ export const CAMP_LEVELS: CampLevel[] = [
   { name: 'Cité du soleil', radius: 310, base: 900000, housing: 1400, project: 15, stage: 1, tech: ['voiles', 'canons'], cost: { voile: 1000, iridium: 2000, graine: 60 }, work: 1500 },
   { name: 'Carrefour des étoiles', radius: 340, base: 1600000, housing: 2200, project: 16, stage: 1, tech: ['clefs'], cost: { cle: 6, neutronium: 1500, antimatiere: 1500 }, work: 1600 },
   { name: 'Camp de tous les jours', radius: 380, base: 4000000, housing: 4000, project: 17, stage: 1, tech: ['sabliers'], cost: { instant: 60, matnoire: 3000, filespace: 1500 }, work: 1800 },
+  { name: 'Le camp', radius: 420, base: 10000000, housing: 8000, project: 18, stage: 1, tech: ['lois'], cost: { loi: 12, eternite: 30, bois: 50000 }, work: 2000 },
 ];
 
 /** Grand projet de l'âge : étapes de livraison au camp, ou chantier à remplir par des sentiers. */
@@ -1036,9 +1052,22 @@ export const PROJECTS: Project[] = [{
     { title: 'Bâtir la Forge du temps', story: 'La Grande Forge battait le bronze. Celle-ci bat les heures, avec le même marteau : on l\'a retrouvé dans la cendre, exactement où il sera posé demain. Sur 7 × 7 cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
       site: { building: 'forgetemps', need: { beton: 50000, neutronium: 2500, matprog: 16000, instant: 300, paradoxe: 120 } }, unlocks: 'Rang 133 du savoir (hier, aujourd\'hui), la vitesse × 10, et des instants deux fois plus longs' },
     { title: 'Garder une braise', story: 'Les Premiers l\'avaient dit : tout feu s\'éteint. Mais le clan a maintenant une forge qui bat les heures. Il prélève sur le foyer sacré la plus petite des braises, et l\'enferme dans de l\'éternité, pour plus tard. Pour ailleurs.',
-      deliver: { eternite: 60, instant: 300, pacte: 1 }, unlocks: 'La Genèse (bientôt)' },
+      deliver: { eternite: 60, instant: 300, pacte: 1 }, unlocks: 'La Genèse' },
   ],
   done: 'Dans la main de l\'enfant, une braise qui ne refroidit pas. « On en fait quoi ? » Personne ne répond. Tout le monde regarde le ciel, à l\'endroit où il n\'y a rien.',
+}, {
+  id: 'genese', age: 'La Genèse', name: 'Le Nouveau Feu',
+  stages: [
+    { title: 'Écrire les lois', story: 'Avant d\'allumer, il faut décider : est-ce que les choses tombent ? Est-ce que le matin revient ? Le clan en parle pendant trois jours. L\'enfant propose que les baies repoussent. Adopté à l\'unanimité.',
+      deliver: { loi: 20, livre: 3000 }, unlocks: 'Rang 139 du savoir (les étincelles)' },
+    { title: 'Souffler sur une étincelle', story: 'Tout le monde sait faire du feu : du bois sec, de la patience, et quelqu\'un à côté. Pour celui-ci, le bois est le même.',
+      deliver: { etincelle: 200, bois: 50000 }, unlocks: 'Rang 140 du savoir (les braises, la première aurore), chantier du Nouveau Feu' },
+    { title: 'Bâtir le Nouveau Feu', story: 'Dix-neuf pierres en rond, une par âge, et au milieu une place vide. C\'est le premier plan du clan, celui du premier soir. On n\'a rien trouvé de mieux depuis. Sur 7 × 7 cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
+      site: { building: 'nouveaufeu', need: { pierre: 100000, bois: 80000, loi: 30, etincelle: 200, braise: 12 } }, unlocks: 'Rang 141 du savoir (le Foyer, les échos)' },
+    { title: 'Laisser partir', story: 'Il reste à poser la braise, et à reculer d\'un pas. Quelqu\'un doit rester pour garder le feu ici ; quelqu\'un doit partir pour l\'allumer là-bas. Vous faites les deux.',
+      deliver: { braise: 19 }, unlocks: 'D\'autres univers (bouton 🔥) : un monde neuf, des lois choisies, et tout ce que tu as bâti ici reste ici' },
+  ],
+  done: 'Quelque part où il n\'y avait rien, il fait un peu moins noir. Un clan vient de s\'installer. Il y a des baies, du bois, des pierres. Quelqu\'un ramasse deux silex.',
 }];
 
 // ------------------------------------------------------------------------------------------------ savoir du clan
@@ -1074,7 +1103,8 @@ export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | '
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau'
   | 'voiles' | 'canons' | 'phares' | 'collision' | 'neutron' | 'astres' | 'grandvaisseau' | 'coeurs' | 'salve' | 'chantier16' | 'aurore'
   | 'clefs' | 'filaments' | 'puitsnuit' | 'citesmonde' | 'devoreuses' | 'comete' | 'granderoute' | 'chantier17' | 'concorde'
-  | 'sabliers' | 'matiere' | 'immobile' | 'boucles' | 'germes' | 'eternels' | 'hier' | 'toujours' | 'chantier18' | 'memoiredusable';
+  | 'sabliers' | 'matiere' | 'immobile' | 'boucles' | 'germes' | 'eternels' | 'hier' | 'toujours' | 'chantier18' | 'memoiredusable'
+  | 'lois' | 'etincelles' | 'trace' | 'souffle' | 'veines19' | 'foyers' | 'echos';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
 /** Ce qu'une découverte apporte au chef : vitesse (+%), vue (+cases), eau profonde, cheval. */
 export interface HeroBonus { speed?: number; sight?: number; deepWater?: number; horse?: boolean; balloon?: boolean; plane?: boolean; dragon?: boolean; shuttle?: boolean }
@@ -1366,6 +1396,14 @@ export const TECHS: TechDef[] = [
   { id: 'toujours', name: 'La maison de toujours', desc: 'Débloque la Maison de toujours (400 000 villageois par niveau).', branch: 'clan', rank: 133, cost: { paradoxe: 80, eternite: 10 }, req: ['citesmonde', 'eternels'] },
   { id: 'chantier18', name: 'Déjà bâti', desc: 'Les bâtisseurs se souviennent d\'avoir fini : cinq fois plus vite.', branch: 'clan', rank: 133, cost: { instant: 400, paradoxe: 60 }, req: ['chantier17', 'germes'], build: 800, walk: 6 },
   { id: 'memoiredusable', name: 'La mémoire du sable', desc: 'Tous les ateliers vont moitié plus vite.', branch: 'ateliers', rank: 133, cost: { eternite: 30, instant: 400 }, req: ['eternels', 'matiere'] },
+  // --- la Genèse (rangs 138 à 141)
+  { id: 'lois', name: 'Les lois', desc: 'Débloque la Table des lois et les Dix-neuf galets.', branch: 'clan', rank: 138, cost: { eternite: 25, instant: 300, livre: 3000 }, req: ['memoiredusable', 'chantier18'] },
+  { id: 'etincelles', name: 'Les étincelles', desc: 'Débloque la Couveuse.', branch: 'ateliers', rank: 139, cost: { loi: 12, eternite: 25 }, req: ['lois'] },
+  { id: 'trace', name: 'Suivre la fumée', desc: 'Ton chef sait toujours où est le feu : 3 fois plus vite, et il voit 18 cases plus loin.', branch: 'chef', rank: 139, cost: { loi: 8, instant: 300 }, req: ['hier', 'lois'], hero: { speed: 3, sight: 18 } },
+  { id: 'souffle', name: 'Le souffle', desc: 'Débloque le Soufflet et la Première aurore (12 000 000 ⚡).', branch: 'ateliers', rank: 140, cost: { etincelle: 80, loi: 15 }, req: ['etincelles'] },
+  { id: 'veines19', name: 'Rien ne s\'épuise', desc: 'Tous les récolteurs vont deux fois plus vite.', branch: 'recolte', rank: 140, cost: { loi: 20, etincelle: 60 }, req: ['etincelles', 'lois'] },
+  { id: 'foyers', name: 'Le Foyer', desc: 'Débloque le Foyer (2 000 000 villageois par niveau).', branch: 'clan', rank: 141, cost: { braise: 4, loi: 15 }, req: ['toujours', 'souffle'] },
+  { id: 'echos', name: 'Les échos', desc: 'Chaque grand projet achevé ici résonne deux fois plus fort dans tes autres univers (+ 10 % au lieu de + 5 %).', branch: 'clan', rank: 141, cost: { braise: 5, etincelle: 120 }, req: ['souffle'] },
   // --- anciens métiers, terres lointaines
   { id: 'dragues', name: 'Les dragues', desc: 'Débloque la Drague : l\'argile par la force des moulins.', branch: 'recolte', rank: 27, cost: { planche: 1500, corde: 800, barre: 400 }, req: ['engrenages'] },
   { id: 'souterrains', name: 'Les souterrains', desc: 'Débloque le Souterrain : 12 cases sous terre, même sous une rivière ou une montagne.', branch: 'transport', rank: 35, cost: { moellon: 6000, planche: 3000, laiton: 200 }, req: ['pontspierre', 'laiton'] },
@@ -1381,6 +1419,7 @@ export const TECHS: TechDef[] = [
 export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [t.id, t])) as Record<TechId, TechDef>;
 /** Place de chaque découverte dans l'arbre affiché (son « parent » visuel) ; les autres prérequis sont en pointillés. */
 export const TECH_PARENT: Partial<Record<TechId, string>> = {
+  lois: 'chantier18', etincelles: 'lois', trace: 'hier', souffle: 'etincelles', veines19: 'immobile', foyers: 'toujours', echos: 'souffle',
   sabliers: 'granderoute', matiere: 'sabliers', immobile: 'puitsnuit', boucles: 'sabliers', germes: 'matiere', eternels: 'boucles', hier: 'comete', toujours: 'citesmonde', chantier18: 'chantier17', memoiredusable: 'eternels',
   clefs: 'salve', filaments: 'coeurs', puitsnuit: 'phares', citesmonde: 'astres', devoreuses: 'lasers', comete: 'grandvaisseau', granderoute: 'clefs', chantier17: 'chantier16', concorde: 'aurore',
   voiles: 'semences', canons: 'flotte', phares: 'miroirs', collision: 'voiles', neutron: 'collision', astres: 'biodomes', grandvaisseau: 'boussole', coeurs: 'neutron', salve: 'canons', chantier16: 'chantier15', aurore: 'exil',
@@ -1432,6 +1471,7 @@ export const AGE_INTRO: string[] = [
   'Le soleil. Range tes voiles autour de lui, puis décide où va chaque rayon.',
   'Les routes. Ouvre des trous de ver, mais compte : chacun ne laisse passer qu\'un certain débit.',
   'Le temps. Fais des instants, puis dépense-les : toute la vallée vit plus vite. Au clan de choisir quand.',
+  'Allumer. Il faut des lois, une étincelle, et du bois. Surtout du bois.',
 ];
 /** Étages : nanotubes par case et par niveau ajouté, et ce qui peut monter. */
 export const FLOOR_NANO = 8;

@@ -11,6 +11,7 @@ import { catchUpAsync, Report } from './game/offline';
 import { BiomeId, generate, setWorldSize, WORLD_SIZES, WorldKind, WorldSize } from './game/world';
 import { titleBanner } from './ui/title';
 import { Ui } from './ui/ui';
+import { curKey, MY, echoOf, forget, goTo, LAWS, lightUniverse, LawId, registry } from './game/universe';
 
 /** Graine du monde : un nombre, ou n'importe quel mot (le même mot donne le même monde) ; vide = au hasard. */
 function seedOf(t: string): number {
@@ -34,13 +35,14 @@ function pickWorld(): Promise<{ kind: WorldKind; size: number; seed?: string }> 
       ['infini', 'Infini', 'Le monde s\'étend sans fin, généré au fil de l\'exploration.'],
     ];
     let seed = '';
-    let ban: HTMLCanvasElement | null = null;
+    let ban: HTMLCanvasElement | null = null; const reg = registry(), me = reg.list.find(u => u.id === MY)!;
     const render = () => {
-      el.innerHTML = `<div class="ngbox"><div class="ngban"></div><h1>FORGE DES ÂGES</h1><p>Du premier feu aux autres mondes : bâtis une usine qui traverse le temps. Chaque monde est tiré au hasard.</p>
+      el.innerHTML = `<div class="ngbox"><div class="ngban"></div><h1>${me.id ? me.name.toUpperCase() : 'FORGE DES ÂGES'}</h1><p>${me.id ? `Un univers neuf${me.laws.length ? `, sous ${me.laws.length > 1 ? 'les lois' : 'la loi'} ${me.laws.map(l => `<b>${LAWS[l].icon} ${LAWS[l].name}</b>`).join(' et ')}` : ''}. Tes autres univers t'attendent, intacts. <button id="ngback" class="nglink">Revenir au Premier Feu</button>` : 'Du premier feu aux autres mondes : bâtis une usine qui traverse le temps. Chaque monde est tiré au hasard.'}</p>
         <div class="ngkinds">${kinds.map(([k, n, d]) => `<button data-k="${k}" class="${k === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>
         <p class="ngq">Quelle taille ? <label class="ngseed">Graine (facultatif) <input id="ngseed" maxlength="24" placeholder="au hasard" value="${seed}"></label></p>
         <div class="ngopts">${sizes.map(([k, n, d]) => { const off = k === 'infini' && kind === 'cercle'; return `<button data-s="${k}" ${off ? 'disabled' : ''}><b>${n}</b><small>${k === 'infini' ? (off ? 'monde procédural seulement' : 'sans bord') : `${WORLD_SIZES[k]} × ${WORLD_SIZES[k]} cases`}</small><span>${d}</span></button>`; }).join('')}</div></div>`;
       const si = el.querySelector<HTMLInputElement>('#ngseed')!; si.oninput = () => { seed = si.value.replace(/["<>&]/g, ''); };
+      const bk = el.querySelector<HTMLButtonElement>('#ngback'); if (bk) bk.onclick = () => { goTo(0); location.reload(); };
       ban ||= titleBanner(); el.querySelector('.ngban')!.appendChild(ban);
       el.querySelectorAll<HTMLButtonElement>('button[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k as WorldKind; render(); });
       el.querySelectorAll<HTMLButtonElement>('button[data-s]').forEach(b => b.onclick = () => {
@@ -60,6 +62,7 @@ if (!state) {
   setWorldSize(pick.size);
   const seed = seedOf(q.get('graine') || pick.seed || ''), w0 = generate(seed, pick.kind);
   state = newState(seed, w0); state.size = pick.size; state.worldKind = pick.kind;
+  { const r = registry(), u = r.list.find(x => x.id === MY)!; state.laws = u.laws; state.echo = echoOf(r, MY); if (u.id) Object.assign(state.stock, { baies: 200, bois: 150, pierre: 150, silex: 40 }); } // la braise n'arrive pas les mains vides
 } else setWorldSize(state.size || 576);
 const T0 = performance.now();
 const world = generate(state.seed, state.worldKind || 'cercle');
@@ -93,13 +96,21 @@ let ui: Ui;
 function onReady() {
   ui = new Ui(sim, scene, cmd => {
     if (cmd === 'export') { navigator.clipboard?.writeText(exportSave(sim.s)).then(() => ui.toast('Sauvegarde copiée dans le presse-papiers.'), () => prompt('Copie ce texte :', exportSave(sim.s))); }
-    if (cmd === 'import') { const t = prompt('Colle ta sauvegarde :'); const s = t && importSave(t); if (s) { resetting = true; localStorage.setItem('ages-save', JSON.stringify(s)); location.reload(); } else if (t) ui.toast('Sauvegarde illisible.'); }
-    if (cmd === 'reset') { resetting = true; wipe(); clearGroundCache().finally(() => location.reload()); }
+    if (cmd === 'import') { const t = prompt('Colle ta sauvegarde :'); const s = t && importSave(t); if (s) { resetting = true; localStorage.setItem(curKey(), JSON.stringify(s)); location.reload(); } else if (t) ui.toast('Sauvegarde illisible.'); }
+    if (cmd.startsWith('uni:')) { // allumer un univers (lois séparées par des virgules), ou aller dans un autre
+      if (!save(sim.s)) { ui.toast('Plus de place sur cet appareil : exporte une sauvegarde d\'abord, rien n\'a été changé.', 6000); return; }
+      const [, what, arg] = cmd.split(':'); const before = MY;
+      if (what === 'new') { const cost = 1; if ((sim.s.stock.braise || 0) < cost && !sim.s.dev) { ui.toast('Il faut une braise.'); return; } sim.s.stock.braise = Math.max(0, (sim.s.stock.braise || 0) - cost); save(sim.s); if (!lightUniverse((arg ? arg.split(',') : []) as LawId[])) { sim.s.stock.braise += cost; save(sim.s); ui.toast('Impossible d\'allumer un univers de plus.'); return; } }
+      else if (what === 'go') { if (+arg === before || !goTo(+arg)) return; }
+      else if (what === 'off') { forget(+arg); return; }
+      resetting = true; location.reload(); return;
+    }
+    if (cmd === 'reset') { resetting = true; const cu = MY; if (cu) { forget(cu); location.reload(); return; } wipe(); clearGroundCache().finally(() => location.reload()); }
     // mode développeur : la partie d'avant est mise de côté (une seule fois), puis on recharge pour tout remettre à plat
-    const keep = () => { try { if (!localStorage.getItem('ages-save-avant-dev')) localStorage.setItem('ages-save-avant-dev', JSON.stringify(sim.s)); } catch { /* stockage plein */ } };
+    const keep = () => { try { if (!localStorage.getItem(curKey() + '-avant-dev')) localStorage.setItem(curKey() + '-avant-dev', JSON.stringify(sim.s)); } catch { /* stockage plein */ } };
     if (cmd === 'dev') { keep(); sim.devUnlock(true); save(sim.s); resetting = true; location.reload(); }
     if (cmd === 'devinf') { if (!sim.s.dev) keep(); sim.s.dev = true; sim.s.devInf = !sim.s.devInf; if (sim.s.devInf) sim.devFill(); save(sim.s); ui.changed(); ui.toast(sim.s.devInf ? 'Ressources infinies : les réserves restent pleines.' : 'Ressources normales.'); }
-    if (cmd === 'undev') { const t = localStorage.getItem('ages-save-avant-dev'); if (t) { resetting = true; localStorage.setItem('ages-save', t); localStorage.removeItem('ages-save-avant-dev'); location.reload(); } }
+    if (cmd === 'undev') { const t = localStorage.getItem(curKey() + '-avant-dev'); if (t) { resetting = true; localStorage.setItem(curKey(), t); localStorage.removeItem(curKey() + '-avant-dev'); location.reload(); } }
   });
   sim.onStage = () => {
     sfx.stage(); scene.syncBuildings(); ui.changed();
@@ -125,6 +136,7 @@ function onReady() {
     const r = refund ? Object.entries(JSON.parse(refund) as Record<string, number>).filter(([, v]) => v > 0) : [];
     ui.modal(`<h2>Forge des Âges 0.7</h2><p>Plus d'améliorations par niveau : le savoir débloque maintenant des <b>machines plus performantes</b> (sentier battu, grande carrière…) qu'on pose par-dessus les anciennes. L'arbre du savoir avance <b>par rangs</b>. On construit d'abord un <b>schéma</b>, puis on lance les travaux. Et ton <b>chef</b> suit la caméra pour découvrir la carte.</p>${r.length ? `<p>Ce que tu avais payé pour les anciennes améliorations t'est rendu :</p><div class="gain">${r.map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${Math.round(v)}</span>`).join('')}</div>` : ''}<p class="muted">Ce que tu avais déjà débloqué reste disponible.</p>`, [['Découvrir', () => {}, true]]);
   } else if (report) ui.offlineReport(report.seconds, report.gained);
+  else if (fresh && MY) ui.modal(`<h2>${registry().list.find(u => u.id === MY)!.name}</h2><p>Ton clan vient de s'installer. Ici, personne n'a jamais vu de feu ; mais dans la poche de l'enfant, il y a une braise.</p>${sim.s.echo ? `<p class="unl">Tes autres univers résonnent : récolteurs et ateliers vont ${Math.round(sim.s.echo * 100)} % plus vite.</p>` : ''}${(sim.s.laws || []).map(l => `<p>${LAWS[l].icon} <b>${LAWS[l].name}</b> : ${LAWS[l].plus} ${LAWS[l].minus}</p>`).join('')}<p class="muted">Pour changer d'univers : bouton 🔥, en haut.</p>`, [['Commencer', () => {}, true]]);
   else if (fresh) ui.modal(`<h2>Forge des Âges</h2><p>Ton clan vient de s'installer. Ramasse à la main, puis fais construire des huttes qui travaillent pour toi, relie-les au camp par des sentiers, découvre le savoir et explore la carte.</p><p><b>Premier grand projet : le Feu sacré.</b></p><p class="muted">Ton usine continue de produire quand tu ne joues pas.</p>`, [['Commencer', () => {}, true]]);
 }
 // le sol déjà peint autour du camp est relu avant d'ouvrir la scène (instantané) ; le reste se lit en jouant
@@ -149,7 +161,7 @@ preloadGround(state.seed, around).finally(() => {
   });
 });
 // sauvegarde régulière, et en quittant
-setInterval(() => { if (!resetting && !catching) save(sim.s); }, 10000);
+let full = false; setInterval(() => { if (!resetting && !catching && !save(sim.s) && !full) { full = true; ui?.toast('Plus de place sur cet appareil : la partie ne s\'enregistre plus. Exporte-la (☰), ou laisse s\'éteindre un univers.', 12000); } }, 10000);
 addEventListener('pagehide', () => { if (!resetting && !catching) save(sim.s); });
 addEventListener('visibilitychange', () => {
   if (document.hidden) { if (!resetting && !catching) save(sim.s); return; }

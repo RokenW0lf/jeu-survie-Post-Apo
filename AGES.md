@@ -31,7 +31,7 @@ Trois façons d'avancer :
 | 16 | Étoiles | la Sphère de Dyson | *(fait en 1.25)* **l'énergie d'un soleil** (type II de Kardashev) : panneaux lancés en essaim autour de l'étoile, antimatière |
 | 17 | Galaxie | la Porte des étoiles | *(fait en 1.26)* **les portails** : relier les mondes par des trous de ver, ressources d'autres systèmes |
 | 18 | L'Impossible | la Forge du temps | *(fait en 1.27)* **le temps** : machines qui produisent « dans le passé » (le rattrapage hors ligne devient une arme), matière programmable, l'usine qui se construit seule |
-| 19 | Genèse | le Nouveau Feu | **allumer un nouvel univers** : on ouvre un second monde vierge, sans rien perdre de l'ancien, et la boucle recommence autrement. Le jeu reste ouvert ensuite. |
+| 19 | Genèse | le Nouveau Feu | *(fait en 2.0)* **allumer un nouvel univers** : on ouvre un second monde vierge, sans rien perdre de l'ancien, et la boucle recommence autrement. Le jeu reste ouvert ensuite. |
 
 Le chef change de véhicule au fil du tronc : à pied → radeau → cheval → voile (Moyen Âge) → ballon (vapeur) → avion (pétrole) → dragon (arcanes) → navette (espace) → vaisseau (étoiles) → il passe les portails (galaxie).
 
@@ -88,4 +88,4 @@ Chaque civilisation perdue a sa ruine. La restaurer ouvre son **petit arbre** (3
 ## 4. À trancher plus tard
 - Combien de temps de jeu par âge (viser des jours ou des semaines pour les grands projets).
 - Les planètes de l'âge 14 : combien, et laquelle en premier.
-- La Genèse : à quel point le second monde reprend les règles du premier.
+- La Genèse (tranché en 2.0) : le second monde reprend toutes les règles, avec une ou deux lois choisies (un avantage, un prix), et la résonance des autres univers.

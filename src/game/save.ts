@@ -2,7 +2,9 @@
 import { BUILDINGS, BuildingId, Cost, ItemId, TECH, TechId } from './data';
 import { GameState, SAVE_VERSION } from './sim';
 
-const KEY = 'ages-save';
+import { curKey, MY, echoOf, projectsDone, putRegistry, registry } from './universe';
+import { PROJECTS } from './data';
+
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const addTo = (to: Cost, c: Cost) => { for (const [k, v] of Object.entries(c) as [ItemId, number][]) to[k] = (to[k] || 0) + (v || 0); };
 
@@ -144,13 +146,18 @@ export function migrate(s: Any): GameState {
 }
 export function load(): GameState | null {
   try {
-    const raw = localStorage.getItem(KEY); if (!raw) return null;
+    const raw = localStorage.getItem(curKey()); if (!raw) return null;
     const s = JSON.parse(raw);
     if (!s || typeof s.seed !== 'number') return null;
-    return migrate(s);
+    const g = migrate(s), r = registry(), u = r.list.find(x => x.id === MY); g.laws = u?.laws || g.laws || []; g.echo = echoOf(r, MY); return g;
   } catch { return null; }
 }
-export function save(s: GameState) { s.lastSeen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* stockage plein */ } }
-export function wipe() { localStorage.removeItem(KEY); }
+/** Écrit la partie de l'univers courant. Faux si l'appareil n'a plus de place (à dire au joueur). */
+export function save(s: GameState): boolean {
+  s.lastSeen = Date.now(); let ok = true; try { localStorage.setItem(curKey(), JSON.stringify(s)); } catch { ok = false; }
+  const r = registry(), u = r.list.find(x => x.id === MY); if (u && (r.list.length > 1 || s.project >= 18)) { u.done = projectsDone(s, PROJECTS[s.project]?.stages.length || 0); u.pop = s.pop.n; u.t = s.playTime; u.seen = s.lastSeen; u.seed = s.seed; u.echo2 = s.tech.includes('echos'); putRegistry(r); }
+  return ok;
+}
+export function wipe() { localStorage.removeItem(curKey()); }
 export function exportSave(s: GameState) { return btoa(unescape(encodeURIComponent(JSON.stringify(s)))); }
 export function importSave(txt: string): GameState | null { try { const s = JSON.parse(decodeURIComponent(escape(atob(txt.trim())))); return typeof s?.seed === 'number' ? migrate(s) : null; } catch { return null; } }

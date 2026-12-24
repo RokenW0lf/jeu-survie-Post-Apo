@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.27.0 — L'âge de l'Impossible**
+Version en ligne : **2.0.0 — La Genèse**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -301,3 +301,11 @@ Version en ligne : **1.27.0 — L'âge de l'Impossible**
 - [x] Si l'appareil ne suit pas, la vitesse baisse toute seule et seul le temps passé est payé.
 - [x] Matière programmable : elle remplace un ingrédient qui manque. Germe d'usine : il remplace les vieilles machines et ajoute des étages, en laissant la moitié des réserves.
 - [x] Grand projet : la Forge du temps.
+
+## 2.0 — La Genèse
+- [x] Dernier âge du tronc : lois, étincelles, braises ; grand projet le Nouveau Feu (dix-neuf pierres, une par âge).
+- [x] Autres univers (bouton 🔥, 5 au plus) : un monde neuf sous une ou deux lois parmi huit, chacun dans sa sauvegarde ; celui qu'on quitte continue au ralenti (15 %), rien n'est perdu.
+- [x] Résonance : chaque grand projet achevé donne + 5 % (+ 10 % avec « Les échos ») aux récolteurs et ateliers de tous les autres univers.
+- [x] Le jeu prévient si l'appareil n'a plus de place pour enregistrer.
+- [ ] À voir en jouant : rythme des âges 12 à 19 (calculé, jamais joué), force de la résonance dans un second univers.
+- [ ] Signaux et lignes à plusieurs arrêts pour les trains ; petits décors des cités perdues.
