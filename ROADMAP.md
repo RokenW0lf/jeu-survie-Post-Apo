@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **3.1.0 — À chacun son monde**
+Version en ligne : **3.2.0 — Des âges plus pleins**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -333,3 +333,14 @@ Demande du joueur (24/12/2026) : des technologies et des bâtiments différents 
 - [x] Cinq grands défis de plus, une musique par monde et une pour les attaques.
 - [ ] À voir en jouant : difficulté de Selve (rythme des attaques, prix des munitions), prix des arbres.
 - [ ] Petits décors des cités perdues ; se poser sur quelques systèmes de la galaxie.
+
+## 3.2 — Des âges plus pleins
+Demande du joueur (24/12/2026) : améliorer tous les âges auxquels il manque quelque chose.
+- [x] Audit âge par âge : le bronze était maigre, les réserves s'arrêtaient au fer, le bois, la pierre, le pétrole, le béton, le coke, le silicium et l'éther n'avaient plus de meilleure machine après l'électricité, et les âges 14 à 19 demandaient trois à cinq fois moins de travail que l'ère néo.
+- [x] Cadence (bronze → Impossible) : totem, beffroi, horloge d'usine, salle de contrôle, esprit d'usine, diapason, moment parfait. Ateliers et récolteurs autour vont 10 à 100 % plus vite (le meilleur seul compte).
+- [x] Réserves du Moyen Âge à la galaxie : halle, dock, hangar, entrepôt volant, coffre replié, poche d'espace.
+- [x] 16 machines qui prennent la relève, le radiotélescope, et un décor pour chaque âge qui n'en avait pas.
+- [x] Rythme des âges 14 à 19 relevé (`LATE` dans data.ts).
+- [x] Selve : un mur passe les munitions à toutes les tourelles collées à lui ; force de la forêt au choix (paisible, normale, enragée), en touchant l'avant-poste.
+- [x] Sauvegardes deux fois plus légères.
+- [ ] Encore lents d'après l'outil d'équilibre : pétrochimie, verrerie, laitonnerie après le numérique.

@@ -6,6 +6,7 @@ import { swirl } from './art12';
 import { hash2 } from './rng';
 import { draw15 } from './art15';
 import { draw16 } from './art16';
+import { draw17 } from './art17';
 
 type Draw = (g: Spr) => void;
 const BO = '#8a5a34', BC = '#b07a48', PI = '#a89e8c', PD = '#6e665a', FE = '#ff7a28', FJ = '#ffc850', NU = '#14122a';
@@ -29,7 +30,7 @@ export function draw14(t: BuildingId, f: number, dir: number): HTMLCanvasElement
     case 'foyer19': { const g = three(112), by = 108; hut(g, 4, 51, by, 30, 10); g.poly([1, by - 29, 28, by - 66, 56, by - 29], '#c8a050'); g.poly([28, by - 66, 38, by - 71, 66, by - 34, 56, by - 29], '#9a7636'); for (let k = 0; k < 7; k++) g.line(4 + k * 3.7, by - 31 - k * 5, 53 - k * 3.7, by - 31 - k * 5, 0.8, '#a88238'); g.box(41, by - 82, 8, 24, PI, 'cyl'); g.ell(45, by - 82, 5, 2, PD); for (let k = 0; k < 9; k++) { const y = by - 86 - k * 2.3; g.ell(45 + Math.sin(k * 0.8 + f) * 2.6, y, 2 + k * 0.45, 1.8 + k * 0.4, NU, false, 0.5); if (k % 2) g.dot(45 + Math.sin(k * 0.8 + f) * 3, y, '#ffffff', 1.1); } door(g, 23, by, 10, 16); for (const x of [8, 39]) { g.box(x, by - 20, 9, 9, BO); g.box(x + 1, by - 19, 7, 7, f ? '#ffd870' : '#ffb850'); g.line(x + 4.5, by - 19, x + 4.5, by - 12, 0.8, BO); } g.ell(28, by - 44, 6, 6, BO, true); g.ell(28, by - 44, 4.4, 4.4, FJ); g.box(4, by - 4, 6, 4, BC, 'h'); g.ell(58, by - 3, 4, 3, '#5a8a3a', false, 0.5); g.dot(58, by - 4, '#d04060', 1.4); return g.canvas(); }
     case 'galets': { const g = new Spr(48, 52), by = 49; g.shadow(26, by - 2, 21, 6, 0.3); g.ell(22, by - 13, 20, 12, '#a08a62'); g.ell(22, by - 13, 15, 8.4, '#b89e72'); for (let k = 0; k < 19; k++) { const a = -1.57 + k / 19 * 6.283, x = 22 + Math.cos(a) * 18.4, y = by - 13 + Math.sin(a) * 10.6; g.ell(x, y - 1, 3, 2.5, GAL[k], true); if (k === (f ? 0 : 18)) g.dot(x - 0.6, y - 2, '#ffffff', 1.2); } g.ell(22, by - 12, 4, 2.4, '#5a4a3c'); g.dot(22, by - 13, f ? FE : '#c84a20', 2); return g.canvas(); }
   }
-  return draw15(t, f, dir) || draw16(t, f);
+  return draw15(t, f, dir) || draw16(t, f) || draw17(t, f);
 }
 /** Le Nouveau Feu (7 × 7 cases) : dix-neuf pierres, une par âge, et un feu de camp ; achevé, sa fumée est une galaxie. */
 export function nouveaufeuSprite(p: number, fr = 0): HTMLCanvasElement {

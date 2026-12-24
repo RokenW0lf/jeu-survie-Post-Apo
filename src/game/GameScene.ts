@@ -1024,6 +1024,7 @@ export class GameScene extends Phaser.Scene {
     if (d.away) box(d.away, 0xe07050);
     if (d.radius && (d.kind === 'aura' || t === 'paratonnerre' || t === 'grandmat')) box(this.sim.auraR(t), 0xffc060);
     if (d.gun) { const c = [(x + fp.w / 2) * TILE, (y + fp.h / 2) * TILE] as const, r = (this.sim.flora?.rangeOf(d) || d.gun.range) * TILE; g.fillStyle(0xff7050, 0.07).fillCircle(c[0], c[1], r).lineStyle(1, 0xff7050, 0.6).strokeCircle(c[0], c[1], r); if (d.gun.min) g.lineStyle(1, 0xff7050, 0.35).strokeCircle(c[0], c[1], d.gun.min * TILE); }
+    if (d.kind === 'totem') box(d.radius!, 0xf0d060);
     if (d.kind === 'hive') box(d.reach!, 0x60f0d0);
     if (d.kind === 'bridge' && d.range) { g.lineStyle(1, 0xc8b890, 0.7).lineBetween(x * TILE + 8, y * TILE + 8, (x + DX[dir] * d.range) * TILE + 8, (y + DY[dir] * d.range) * TILE + 8); }
   }

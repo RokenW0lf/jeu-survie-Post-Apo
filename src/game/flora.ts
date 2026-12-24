@@ -12,7 +12,7 @@ export interface Nest { k: string; x: number; y: number; hp: number; lv: number;
 /** Bête : espèce, place, vie, attente avant de frapper, ralentie, garde d'un nid. */
 export interface Foe { t: number; x: number; y: number; hp: number; cd: number; sl?: number; gd?: string; tg?: number }
 export interface Frelon { h: number; x: number; y: number; hp: number; st: 0 | 1 | 2; cd: number }
-export interface FloraS { nests: Nest[]; dead: Record<string, number>; foes: Foe[]; evo: number; sp: Record<string, number>; fr: Frelon[]; tgt?: string; kills: number; felled: number; t: number; next: number; tir: number; heroHp: number; heroCd: number }
+export interface FloraS { diff?: number; nests: Nest[]; dead: Record<string, number>; foes: Foe[]; evo: number; sp: Record<string, number>; fr: Frelon[]; tgt?: string; kills: number; felled: number; t: number; next: number; tir: number; heroHp: number; heroCd: number }
 export const FOES = [
   { name: 'Épineux', hp: 30, dmg: 7, v: 2.6, r: 1.2, cd: 0.8, fly: false },
   { name: 'Cracheur', hp: 48, dmg: 10, v: 1.9, r: 5, cd: 1.5, fly: false },
@@ -38,6 +38,8 @@ export class Flora {
   constructor(private sim: Sim) { sim.s.sv ||= newFlora(); }
   get s() { return this.sim.s.sv!; }
   get calm() { return this.sim.tamed; }
+  /** Force de la forêt, au choix du joueur : 0,6 paisible, 1 normale, 1,6 enragée. */
+  get diff() { return this.s.diff || 1; }
   gunK() { return 1 + this.sim.lfx('gun'); }
   // ------------------------------------------------------------------------------------------ solidité
   maxHp(b: Building) { const d = BUILDINGS[b.type], n = d.size || 1; return Math.round((d.kind === 'hub' ? 4000 * Math.max(1, b.level || 1) : d.hp || 120 + 130 * n * n) * (1 + this.sim.lfx('hp'))); }
@@ -52,6 +54,20 @@ export class Flora {
     if (this.midVer === this.sim.routeVer) return; this.midVer = this.sim.routeVer; this.mid.clear(); this.turrets = []; this.bases = []; this.targets = [];
     for (const b of this.sim.s.buildings) { const d = BUILDINGS[b.type]; this.mid.set(b.id, this.center(b)); if (b.job?.k === 'build' && !b.job.to) continue; if (d.gun) this.turrets.push(b); if (d.kind === 'barracks') this.bases.push(b); if (canBite(d) && !b.br) this.targets.push(b); }
   }
+  // ------------------------------------------------------------------------------------------ munitions : un mur les passe
+  private grp = new Map<number, Building[]>(); private grpVer = -1;
+  private eats(b: Building, k: ItemId) { const d = BUILDINGS[b.type]; return d.kind === 'barracks' ? k === 'obus' : !!d.gun?.ammo?.[k]; }
+  private held(b: Building) { let n = 0; for (const k in b.buf) n += b.buf[k as ItemId] || 0; return n; }
+  private max(b: Building) { return BUILDINGS[b.type].kind === 'barracks' ? 40 : 20; }
+  /** Tourelles et bases reliées à ce bâtiment par des murs ou côte à côte (lui compris). */
+  group(b: Building): Building[] {
+    if (this.grpVer !== this.sim.routeVer) { this.grpVer = this.sim.routeVer; this.grp.clear(); } const g = this.grp.get(b.id); if (g) return g;
+    const link = (q: Building) => { const k = BUILDINGS[q.type].kind; return (k === 'wall' || k === 'turret' || k === 'barracks') && this.sim.on(q); }, seen = new Set([b]), todo = [b], out: Building[] = [];
+    while (todo.length) { const q = todo.pop()!; if (BUILDINGS[q.type].kind !== 'wall') out.push(q); this.grp.set(q.id, out); for (const [x, y] of this.sim.tiles(q.type, q.x, q.y, q.dir)) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const o = this.sim.at(x + i, y + j); if (o && !seen.has(o) && link(o)) { seen.add(o); todo.push(o); } } }
+    return out;
+  }
+  /** Un sentier apporte une munition : elle va à la tourelle du groupe la moins pourvue. */
+  feed(b: Building, k: ItemId): boolean { let best: Building | null = null, bn = 1; for (const q of this.group(b)) { if (!this.eats(q, k)) continue; const n = this.held(q) / this.max(q); if (n < bn) { bn = n; best = q; } } if (!best) return false; best.buf[k] = (best.buf[k] || 0) + 1; return true; }
   // ------------------------------------------------------------------------------------------ nids
   /** Le nid qui pousse dans ce carré (toujours le même pour une graine donnée). */
   nestIn(gx: number, gy: number): Nest | null {
@@ -85,7 +101,7 @@ export class Flora {
   emitted = 0;
   private drift(dt: number) {
     const sp = this.s.sp, put = (k: string, v: number) => { sp[k] = (sp[k] || 0) + v; }; let tot = 0;
-    for (const b of this.sim.s.buildings) { const e = this.sporeOf(b); if (e > 0) { tot += e; put(`${Math.floor(b.x / SP)},${Math.floor(b.y / SP)}`, e * dt); } } this.emitted = tot; this.s.evo = Math.min(1, this.s.evo + (tot * 3.2e-6 + 4e-6) * dt * (1 - this.s.evo));
+    for (const b of this.sim.s.buildings) { const e = this.sporeOf(b); if (e > 0) { tot += e; put(`${Math.floor(b.x / SP)},${Math.floor(b.y / SP)}`, e * dt); } } this.emitted = tot; this.s.evo = Math.min(1, this.s.evo + (tot * 3.2e-6 + 4e-6) * this.diff * dt * (1 - this.s.evo));
     for (const b of this.sim.s.buildings) if (b.type === 'filtre' && this.sim.auraOn(b)) { let q = 6 * dt; const cx = Math.floor(b.x / SP), cy = Math.floor(b.y / SP); for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const k = `${cx + i},${cy + j}`, v = Math.min(q, sp[k] || 0); if (v > 0) { sp[k] -= v; q -= v; } if (q <= 0) break; } }
     const mv = Math.min(0.12, 0.02 * dt), old = Object.entries(sp);
     for (const [k, v] of old) { if (v > 3) { const [x, y] = k.split(',').map(Number), o = v * mv; sp[k] -= 4 * o; put(`${x + 1},${y}`, o); put(`${x - 1},${y}`, o); put(`${x},${y + 1}`, o); put(`${x},${y - 1}`, o); } }
@@ -97,7 +113,7 @@ export class Flora {
   foeHp(t: number) { return FOES[t].hp * (1 + 2.5 * this.s.evo); }
   private spawn(n: Nest, count: number, guard = false, only = -1) { for (let i = 0; i < count && this.s.foes.length < FOE_MAX; i++) { const t = only >= 0 ? only : this.kind(), a = Math.random() * 6.283, r = 1.5 + Math.random() * 1.6; this.s.foes.push({ t, x: n.x + 0.5 + Math.cos(a) * r, y: n.y + 0.5 + Math.sin(a) * r, hp: this.foeHp(t), cd: Math.random(), ...(guard ? { gd: n.k } : {}) }); } }
   private sentAt = -999;
-  private send(n: Nest, k = 1) { const e = this.s.evo, land = this.reach(n), c = Math.min(40, Math.max(2, Math.round((3 + n.lv * 0.8 + e * 16) * k * (land ? 1 : 0.5)))); this.spawn(n, c, false, land ? -1 : 3); // coupé de nous par la montagne : des graines volantes seulement
+  private send(n: Nest, k = 1) { const e = this.s.evo, land = this.reach(n), c = Math.min(40, Math.max(2, Math.round((3 + n.lv * 0.8 + e * 16) * k * this.diff * (land ? 1 : 0.5)))); this.spawn(n, c, false, land ? -1 : 3); // coupé de nous par la montagne : des graines volantes seulement
     this.on?.('attaque', n.x, n.y, c); }
   /** Une bête peut-elle marcher de ce nid jusqu'à nous ? */
   private reach(n: Nest) { if (this.fieldVer !== this.sim.routeVer || !this.pass) { this.fieldVer = this.sim.routeVer; this.fieldT = this.s.t; this.field(); } const i = n.x - this.ox, j = n.y - this.oy; if (i < 3 || j < 3 || i >= F - 3 || j >= F - 3) return false; for (let v = -2; v < 3; v++) for (let u = -2; u < 3; u++) if (this.dist[(j + v) * F + i + u] < 65535) return true; return false; }
@@ -105,7 +121,7 @@ export class Flora {
   raid() { const c = this.sim.w.camp, n = [...this.s.nests].filter(q => q.lv < 6).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0]; if (n) this.send(n); return !!n; }
   private mood() {
     const s = this.s; if (s.t < GRACE || this.sim.s.buildings.length < 6) return;
-    for (const n of s.nests) { const need = 60 + 25 * n.lv; if (n.lv < 6 && n.a >= need && s.foes.length < FOE_MAX * 0.6 && s.t - this.sentAt > 90 - 30 * s.evo) { const k = Math.min(2, n.a / need); n.a = 0; this.sentAt = s.t; this.send(n, k); s.next = Math.max(s.next, s.t + 240); } }
+    for (const n of s.nests) { const need = (60 + 25 * n.lv) / this.diff; if (n.lv < 6 && n.a >= need && s.foes.length < FOE_MAX * 0.6 && s.t - this.sentAt > 90 - 30 * s.evo) { const k = Math.min(2, n.a / need); n.a = 0; this.sentAt = s.t; this.send(n, k); s.next = Math.max(s.next, s.t + 240); } }
     if (s.t >= s.next) { s.next = s.t + 420 + Math.random() * 240; const c = this.sim.w.camp, l = s.nests.filter(n => n.lv < 6 && Math.hypot(n.x - c.x, n.y - c.y) < 120); if (l.length) this.send(l[Math.floor(Math.random() * l.length)], 0.5); } // même sans spores, elles viennent voir
   }
   // ------------------------------------------------------------------------------------------ chemins (du plus proche bâtiment vers les nids)

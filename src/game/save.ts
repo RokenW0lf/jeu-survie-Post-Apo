@@ -27,7 +27,15 @@ const OLD_TECH: Record<string, TechId | Cost> = {
   eclaireurs: { bois: 20, baies: 30 }, marche: { baies: 120, corde: 10 }, eclaireur2: { baies: 300, corde: 40, poterie: 20 },
 };
 
+/** Transport : ces bâtiments-là ont toujours un objet porté et son avance (vides par défaut). */
+const CARRY = new Set(['path', 'split', 'junction', 'sorter', 'bridge']);
+const slim = (b: Any) => { const o: Any = {}; for (const k in b) { const v = b[k]; if (v === undefined || k === 'stall' || k === 'why' || (k === 'level' && v === 1) || ((k === 'prog' || k === 'dir') && v === 0) || (k === 'out' && v === null)) continue; if (k === 'buf') { let any = false; for (const q in v) { any = true; void q; break; } if (!any) continue; } if (k === 'item' && v === null) continue; if (k === 't' && !b.item) continue; o[k] = (k === 't' || k === 'prog' || k === 'h') && typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v; } return o; };
+/** Écriture serrée : ce qui vaut sa valeur par défaut n'est pas écrit (deux à trois fois moins de place). */
+export function pack(s: Any): string { const w: Any = {}; for (const [k, v] of Object.entries(s.worlds || {})) w[k] = { ...(v as Any), buildings: (v as Any).buildings.map(slim), tech: [] }; return JSON.stringify({ ...s, slim: 1, buildings: s.buildings.map(slim), ...(s.worlds ? { worlds: w } : {}) }); }
+/** Remet les valeurs par défaut (sans effet sur une partie déjà complète). */
+function fill(s: Any) { for (const b of s.buildings || []) { b.level ??= 1; b.prog ??= 0; b.dir ??= 0; if (b.out === undefined) b.out = null; b.buf ??= {}; if (CARRY.has(BUILDINGS[b.type as BuildingId]?.kind)) { if (b.item === undefined) b.item = null; b.t ??= 0; } } for (const w of Object.values(s.worlds || {})) fill(w as Any); }
 export function migrate(s: Any): GameState {
+  if (s.slim) { fill(s); delete s.slim; }
   if (s.version < 2) {
     // 0.1 → 0.2 : la carte a changé (gisements au sol). On rend tout ce qui avait été construit, on garde tout le reste.
     for (const b of s.buildings) if (b.type !== 'camp') {
@@ -154,10 +162,10 @@ export function load(): GameState | null {
 }
 /** Écrit la partie de l'univers courant. Faux si l'appareil n'a plus de place (à dire au joueur). */
 export function save(s: GameState): boolean {
-  s.lastSeen = Date.now(); let ok = true; try { localStorage.setItem(curKey(), JSON.stringify(s)); } catch { ok = false; }
+  s.lastSeen = Date.now(); let ok = true; try { localStorage.setItem(curKey(), pack(s)); } catch { ok = false; }
   const r = registry(), u = r.list.find(x => x.id === MY); if (u && (r.list.length > 1 || s.project >= 18)) { u.done = projectsDone(s, PROJECTS[s.project]?.stages.length || 0); u.pop = s.pop.n; u.t = s.playTime; u.seen = s.lastSeen; u.seed = s.seed; u.echo2 = s.tech.includes('echos'); putRegistry(r); }
   return ok;
 }
 export function wipe() { localStorage.removeItem(curKey()); }
-export function exportSave(s: GameState) { return btoa(unescape(encodeURIComponent(JSON.stringify(s)))); }
+export function exportSave(s: GameState) { return btoa(unescape(encodeURIComponent(pack(s)))); }
 export function importSave(txt: string): GameState | null { try { const s = JSON.parse(decodeURIComponent(escape(atob(txt.trim())))); return typeof s?.seed === 'number' ? migrate(s) : null; } catch { return null; } }

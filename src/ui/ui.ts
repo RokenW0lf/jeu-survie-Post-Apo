@@ -94,6 +94,7 @@ export class Ui {
       const b = this.sel; if (!b) return;
       const el = e.target as HTMLElement, q = (sel: string) => el.closest<HTMLButtonElement>(sel);
       const lo = q('button[data-loco]'), wg = q('button[data-wag]'), ri = q('button[data-ri]'), sto = q('button[data-store]');
+      { const sd = q('button[data-sdiff]'); if (sd && this.sim.flora) { this.sim.flora.s.diff = +sd.dataset.sdiff!; sfx.click(); this.renderInfo(true); return; } }
       if (q('button[data-full]')) { const t = this.sim.remiseTrain(b); if (t) { if (t.full) delete t.full; else t.full = true; sfx.click(); this.renderInfo(true); } return; }
       if (lo) { if (this.sim.attachLoco(b, lo.dataset.loco as ItemId)) sfx.place(); else { sfx.deny(); this.toast('On change de locomotive quand le train est dans sa remise'); } this.renderInfo(true); return; }
       if (wg) { if (this.sim.addWagon(b, +wg.dataset.wag!)) sfx.click(); else { sfx.deny(); this.toast(+wg.dataset.wag! > 0 ? 'Plus de wagon au camp, train hors de sa remise, ou la locomotive n\'en tire pas plus' : 'Aucun wagon à rendre (ou le train roule)'); } this.renderInfo(true); return; }
@@ -624,6 +625,7 @@ export class Ui {
 
   /** Ce que la règle du monde fait à ce bâtiment. */
   private hpHtml(b: Building) { const F = this.sim.flora; if (!F) return ''; const h = Math.ceil(F.hpOf(b)), m = F.maxHp(b); return `<p class="${b.br ? 'warn' : 'muted'}">${b.br ? 'Hors service, on le répare. ' : ''}Solidité ${fmt(h)} / ${fmt(m)}</p>`; }
+  private boostHtml(b: Building) { const k = this.sim.boostK(b); return k > 1.01 ? `<p class="unl">🔔 + ${Math.round((k - 1) * 100)} % de cadence</p>` : ''; }
   private envHtml(b: Building) { const k = BUILDINGS[b.type].kind; if (!this.sim.s.wid || (k !== 'machine' && k !== 'extractor') || b.job?.k === 'build') return ''; const e = this.sim.env(b); return e.why ? `<p class="${e.k < 0.35 ? 'warn' : 'warn2'}">${e.why}</p>` : Math.abs(e.k - 1) > 0.04 ? `<p class="${e.k > 1 ? 'unl' : 'warn2'}">Ce monde : vitesse × ${dec(e.k)}</p>` : ''; }
   /** Barre de tension d'une machine électrique (rien pour les autres). */
   private elecHtml(b: Building) {
@@ -675,6 +677,7 @@ export class Ui {
         up = nx ? `<div class="campup"><b>Agrandir en ${nx.name}</b><span class="muted"> : ${this.sim.s.wid ? '' : `territoire ${nx.radius} cases, `}réserves ${fmt(nx.base)} de base, ${nx.housing} logements au camp</span>
           <ul class="treq2">${cn.lines.map(l => `<li class="${l.ok ? 'ok' : 'no'}">${l.ok ? '✓' : '✗'} ${l.text}</li>`).join('')}</ul>
           <div class="uprow"><button id="iCamp" class="main">Agrandir le camp</button>${costHtml(nx.cost, s.stock)}</div></div>` : '<p class="muted">Le camp est au plus grand pour cet âge.</p>';
+        if (this.sim.flora && !this.sim.tamed) { const q = this.sim.flora.diff; up += `<div class="filt"><span class="muted">La forêt est</span>${([[0.6, 'paisible'], [1, 'normale'], [1.6, 'enragée']] as const).map(([v, n]) => `<button data-sdiff="${v}" class="${q === v ? 'on' : ''}">${n}</button>`).join('')}</div>`; }
         up += `<p class="muted">${this.sim.has('grenier') ? 'Des Greniers collés au camp (⛺ Clan) donnent encore plus de place.' : 'Plus tard : des greniers pour agrandir les réserves.'}</p>`;
       }
       // étages (ère néo)
@@ -724,7 +727,7 @@ export class Ui {
     }
     setHtml(document.getElementById('iJob'), job);
     const icr = document.getElementById('iCancelRep'); if (icr) icr.onclick = () => { this.sim.cancelReplace(b!); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
-    setHtml(document.getElementById('iDetail'), this.envHtml(b) + this.detailHtml(b) + (['gen', 'mill', 'reactor', 'boiler', 'harp'].includes(d.kind) ? this.logicHtml(b) : ''));
+    setHtml(document.getElementById('iDetail'), this.boostHtml(b) + this.envHtml(b) + this.detailHtml(b) + (['gen', 'mill', 'reactor', 'boiler', 'harp'].includes(d.kind) ? this.logicHtml(b) : ''));
     markCosts(el, s.stock);
   }
   /**
@@ -853,7 +856,8 @@ export class Ui {
     if (d.kind === 'gen' && d.lum) return `<p>Donne <b>${fmt(Math.round(this.sim.genOut(b)))}</b> / ${fmt(d.elecOut!)} ⚡</p><p class="${this.sim.lumUse(0) ? 'muted' : 'warn'}">${this.sim.lumUse(0) ? 'Selon la lumière envoyée vers le sol.' : 'Aucune lumière vers le sol : lance des voiles et partage-la.'}</p><button data-dys="1">☀ Partager la lumière</button><p class="muted">${this.sim.elecInfo(b).linked ? `Réseau : ${dec(this.sim.elecInfo(b).supply)} ⚡ pour ${dec(this.sim.elecInfo(b).demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>`;
     if (d.kind === 'pad') { const p = this.sim.s.wid || 'terre'; return `<p>Quais de ce monde : <b>${this.cosmos.usedDocks(p)}</b> vaisseaux pour ${this.cosmos.docks(p)} places.</p><p class="muted">Ergol en réserve ici : ${fmt(Math.floor(this.sim.s.stock.ergol || 0))} <i data-ic="ergol"></i>. Les vaisseaux prennent leur chargement droit dans les réserves.</p><button data-orb="1">🌍 Régler les routes</button>`; }
     if (d.kind === 'turret') { const F = this.sim.flora!, g = d.gun!, dmg = g.dmg * F.gunK() * (g.ammo ? b.lv || 1 : 1), n = g.ammo ? (Object.keys(g.ammo) as ItemId[]) : []; return `${this.hpHtml(b)}<p><b>${dec(dmg * g.rate)}</b> dégâts par seconde · portée ${F.rangeOf(d)} cases${g.min ? ` (pas à moins de ${g.min})` : ''}</p>${n.length ? `<p class="${n.some(k => (b.buf[k] || 0) > 0) || b.prog >= 1 ? 'muted' : 'warn'}">${n.some(k => (b.buf[k] || 0) > 0) || b.prog >= 1 ? '' : 'Plus de munitions ! '}Munitions : ${n.map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>${g.ammo![k]! > 1 ? ` (× ${g.ammo![k]})` : ''}`).join(' ')}</p>` : this.elecHtml(b)}${this.logicHtml(b)}`; }
-    if (d.kind === 'wall') return this.hpHtml(b);
+    if (d.kind === 'wall') { const n = this.sim.flora!.group(b).length; return `${this.hpHtml(b)}<p class="muted">${n ? `Passe les munitions à ${n} tourelle${n > 1 ? 's' : ''}.` : 'Colle-lui des tourelles : un sentier de munitions qui touche le mur les nourrira toutes.'}</p>`; }
+    if (d.kind === 'totem') { const w = this.sim.s.buildings.filter(o => (BUILDINGS[o.type].kind === 'machine' || BUILDINGS[o.type].kind === 'extractor') && Math.max(Math.abs(o.x - b.x), Math.abs(o.y - b.y)) <= d.radius! + 1 && this.sim.boostK(o) > 1).length; return `<p class="unl">+ ${Math.round(d.boost! * 100 * (d.elec ? Math.min(1, this.sim.elecK(b)) : 1))} % de vitesse, à ${d.radius} cases.</p><p class="muted">${w} machine${w > 1 ? 's' : ''} l'entend${w > 1 ? 'ent' : ''}.</p>${d.elec ? this.elecHtml(b) : ''}`; }
     if (d.kind === 'barracks') { const F = this.sim.flora!, mine = F.s.fr.filter(f => f.h === b.id), t = F.s.nests.find(q => q.k === F.s.tgt); return `${this.hpHtml(b)}<p><b>${mine.filter(f => f.st !== 2).length}</b> frelons prêts${mine.some(f => f.st === 2) ? ` · ${mine.filter(f => f.st === 2).length} en réparation` : ''}</p><p class="${(b.buf.obus || 0) > 0 || F.s.tir > 0 ? 'muted' : 'warn'}">${(b.buf.obus || 0) > 0 ? '' : 'Il leur faut des obus. '}${b.buf.obus || 0} <i data-ic="obus"></i></p><p class="muted">${t ? `En chasse : ${NEST_NAME[t.lv]}.` : 'Ils défendent à 20 cases. Pour attaquer, touche un nid sur la carte.'}</p>${this.elecHtml(b)}${this.logicHtml(b)}`; }
     if (d.kind === 'aura') { const on = this.sim.auraOn(b); return `<p class="${on ? 'unl' : 'warn'}">${on ? `En marche : ${this.sim.auraR(b.type)} cases tout autour.` : d.fuel ? 'Éteint : apporte-lui son carburant (sentier ou drones).' : 'Arrêté : il lui faut du courant.'}</p>${d.fuel ? `<p class="muted">Réserve : ${(Object.keys(d.fuel) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}</p>` : ''}${d.elec ? this.elecHtml(b) : ''}`; }
     if (d.kind === 'sat') { const n = this.sim.s.buildings.filter(o => o.type === b.type).length; return `<p class="${!d.elec || this.sim.elecK(b) > 0.5 ? 'unl' : 'warn'}">${!d.elec || this.sim.elecK(b) > 0.5 ? 'Il veille, pour tous tes mondes.' : 'Il lui faut du courant.'}</p>${d.sat === 'beam' ? `<p>Envoie 4 000 ⚡ aux Rectennas de la Terre.</p>` : d.sat === 'eye' ? '' : `<p class="muted">${n} en orbite ; trois au plus comptent.</p>`}${d.elec ? this.elecHtml(b) : ''}`; }

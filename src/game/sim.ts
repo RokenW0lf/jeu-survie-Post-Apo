@@ -565,7 +565,16 @@ export class Sim {
   }
   fxOn(k: SpellId) { return (this.s.fx?.[k] || 0) > 0; }
   /** Vitesse donnée par la magie : le mana qu'elle demande, sa rune de hâte. */
-  magicK(b: Building) { const m = (BUILDINGS[b.type].mana ? this.manaK : 1) * this.envK(b); return b.ru === 'hate' ? m * (1 + 0.5 * this.manaK) : m; }
+  /** Totem, beffroi, horloge… : ce qui travaille autour va plus vite. Le meilleur en marche compte seul. */
+  boostK(b: Building) { this.boostScan(); if (!this.totems.length) return 1; let v = this.boostC.get(b.id); if (v === undefined) { const f = footprint(b.type, b.dir); v = 1; for (const t of this.totems) if (t.k > v && t.x0 < b.x + f.w && t.x1 > b.x && t.y0 < b.y + f.h && t.y1 > b.y) v = t.k; this.boostC.set(b.id, v); } return v; }
+  private totems: { k: number; x0: number; x1: number; y0: number; y1: number }[] = []; private boostC = new Map<number, number>(); private boostVer = -1; private boostAt = -9;
+  private boostScan() {
+    if (this.boostVer === this.routeVer && Math.abs(this.s.playTime - this.boostAt) < 2) return; const same = this.boostVer === this.routeVer; if (same && !this.totemN) { this.boostAt = this.s.playTime; return; }
+    this.boostVer = this.routeVer; this.boostAt = this.s.playTime; this.boostC.clear(); this.totems = []; this.totemN = 0;
+    for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (!d.boost || !this.active(b)) continue; this.totemN++; const n = d.size || 1, k = 1 + d.boost * (d.elec ? Math.min(1, this.elecK(b)) : 1); if (k > 1.01) this.totems.push({ k, x0: b.x - d.radius!, x1: b.x + n + d.radius!, y0: b.y - d.radius!, y1: b.y + n + d.radius! }); }
+  }
+  private totemN = 0;
+  magicK(b: Building) { const m = this.boostK(b) * (BUILDINGS[b.type].mana ? this.manaK : 1) * this.envK(b); return b.ru === 'hate' ? m * (1 + 0.5 * this.manaK) : m; }
   /** Peut-on graver cette rune ? (les ateliers et les récolteurs ; la sobriété n'a pas de sens pour qui ne consomme rien) */
   canRune(b: Building, r: RuneId) { const d = BUILDINGS[b.type]; return this.has('runes') && this.active(b) && b.ru !== r && (d.kind === 'extractor' ? r !== 'sobre' : d.kind === 'machine' && (r !== 'sobre' || Object.keys(this.rec(b).inputs).length > 0)); }
   /** Grave une rune prise au camp ; celle qu'elle remplace est rendue. `null` : l'enlever. */
@@ -1515,9 +1524,10 @@ export class Sim {
         if (t.pl === undefined || (t.dir + 2) % 4 === from) return false; t.q ||= []; if (t.q.length >= 6) return false;
         t.q.push(item); return true;
       case 'launcher': if (item !== 'voile' || (t.buf.voile || 0) >= d.cap!) return false; add(t.buf, item, 1); return true;
-      case 'pad': case 'wall': return false;
-      case 'barracks': if (item !== 'obus' || (t.buf.obus || 0) >= 40) return false; add(t.buf, item, 1); return true;
-      case 'turret': { if (!d.gun?.ammo?.[item]) return false; let n = 0; for (const k in t.buf) n += t.buf[k as ItemId] || 0; if (n >= 20) return false; add(t.buf, item, 1); return true; }
+      case 'pad': return false;
+      case 'wall': return !!this.flora?.feed(t, item);
+      case 'barracks': return item === 'obus' && !!this.flora?.feed(t, item);
+      case 'turret': { return !!d.gun?.ammo?.[item] && !!this.flora?.feed(t, item); }
       case 'silo': if (item !== 'dechet' || (t.buf.dechet || 0) >= d.cap!) return false; add(t.buf, item, 1); return true;
       case 'mill': case 'gen': case 'reactor': case 'aura': { // moteur fixe, centrale : leur carburant, jusqu'à 20 en réserve
         if (!d.fuel || !d.fuel[item]) return false;
@@ -1594,7 +1604,7 @@ export class Sim {
   }
   /** Cadence qu'il faut pour que rien ne soit bridé : le sentier (ou la machine) le plus rapide de la partie. */
   private fastV = 1; private fastVer = -1;
-  fastest() { if (this.fastVer !== this.routeVer) { this.fastVer = this.routeVer; let v = 1; const ck = this.mult('craft'), ek = this.mult('extract'); for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (d.kind === 'path') v = Math.max(v, d.speed || 1); else if (d.kind === 'extractor' && !b.dr) v = Math.max(v, Math.min(30, floors(b) * (b.n || 0) * ek / d.period! * 1.2)); else if (d.kind === 'machine') v = Math.max(v, Math.min(30, floors(b) * this.rec(b).n * ck / this.rec(b).seconds * 1.2)); } this.fastV = v * this.mult('path'); } return this.fastV; }
+  fastest() { if (this.fastVer !== this.routeVer) { this.fastVer = this.routeVer; let v = 1; this.boostScan(); let tk = 1; for (const t of this.totems) tk = Math.max(tk, t.k); const ck = this.mult('craft') * tk, ek = this.mult('extract') * tk; for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (d.kind === 'path') v = Math.max(v, d.speed || 1); else if (d.kind === 'extractor' && !b.dr) v = Math.max(v, Math.min(30, floors(b) * (b.n || 0) * ek / d.period! * 1.2)); else if (d.kind === 'machine') v = Math.max(v, Math.min(30, floors(b) * this.rec(b).n * ck / this.rec(b).seconds * 1.2)); } this.fastV = v * this.mult('path'); } return this.fastV; }
   /** Avance d'une image : en plusieurs pas si l'image est trop longue pour les sentiers rapides. */
   step(dt: number) { const n = Math.min(4, Math.max(1, Math.ceil(dt * this.fastest() * 1.05))); for (let k = 0; k < n; k++) this.tick(dt / n); }
   // ------------------------------------------------------------------------------------------ le temps (âge de l'Impossible)
