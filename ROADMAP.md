@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.23.0 — L'âge de l'espace**
+Version en ligne : **1.24.0 — L'âge des planètes**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -274,3 +274,11 @@ Version en ligne : **1.23.0 — L'âge de l'espace**
 - [x] Pas de tir (4 × 4) : fusées réutilisables qui montent ce que la station demande et redescendent ses produits ; servis par sentiers ou par drones ; l'Ascenseur achevé fait le trajet sans ergol (40 objets/s)
 - [x] Ergol, fusées, données stellaires, alliage d'apesanteur, cristaux parfaits ; rectennas, tour des nuages (5 000 par niveau), navette du chef, camp « Spatioport »
 - [x] CORRIGÉ : le Champ solaire donnait autant la nuit que le jour
+
+## 1.24 — L'âge des planètes (le Terraformeur, 7 × 7)
+- [x] Quatre colonies (bouton 🪐), chacune sur sa grille 10 × 7 tirée de la graine, avec sa règle : Cendre (la lave nourrit et fait fondre), Givre (tout gèle loin d'un foyer), Foudre (les paratonnerres se volent les éclairs), Verdance (tout grandit et tout pourrit)
+- [x] Convois de cargos (300 puis 600 objets) qui portent ce que la colonie demande et rapportent sa ressource ; dômes habités (4 000)
+- [x] Iridium, hélium 3, éclairs en bouteille, biogel, graines de monde ; biodôme (12 000 par niveau), tokamak à hélium 3 (30 000 ⚡), bouteille à foudre, camp « Port des mondes »
+- [x] Un camp plein ne bloque ni les convois ni les fusées qui apportent quelque chose de demandé
+- [ ] Âge des étoiles (la Sphère de Dyson), galaxie, impossible, Genèse
+- [ ] Vérifier l'équilibre des âges 11 à 15 avec de vraies parties

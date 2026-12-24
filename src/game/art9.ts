@@ -2,6 +2,7 @@
 import { BuildingId } from './data';
 import { shadeHex, sideWall, Spr } from './art';
 import { door, tank } from './art2';
+import { draw10 } from './art10';
 import type { ModId } from './orbit';
 
 type Draw = (g: Spr) => void;
@@ -30,7 +31,7 @@ export function draw9(t: BuildingId, f: number, _dir: number): HTMLCanvasElement
     case 'rectenna': { const g = three(66), by = 62; g.ell(32, by - 9, 27, 11, '#7a7e6a', false, 0.2); g.ell(30, by - 22, 26, 13, '#8a94a4', true); g.ell(30, by - 24, 24, 11.4, '#c8d0dc'); for (let k = -5; k <= 5; k++) { g.line(30 + k * 4.4, by - 24 - Math.sqrt(Math.max(0, 1 - (k / 5.4) ** 2)) * 11, 30 + k * 4.4, by - 24 + Math.sqrt(Math.max(0, 1 - (k / 5.4) ** 2)) * 11, 0.6, f ? '#fff4c0' : '#8a94a4'); } for (let k = -2; k <= 2; k++) { const w = Math.sqrt(1 - (k / 2.7) ** 2) * 24; g.line(30 - w, by - 24 + k * 4.4, 30 + w, by - 24 + k * 4.4, 0.6, f ? '#fff4c0' : '#8a94a4'); } for (const [x, y] of [[8, 18], [52, 18], [30, 8]] as const) g.line(x, by - y, 30, by - 47, 1.2, GR); g.ell(30, by - 48, 3.4, 2.6, f ? GO : DK, true); if (f) { g.dot(30, by - 48, '#ffffff', 2); for (const [x, y] of [[24, 30], [38, 27], [31, 22]] as const) g.dot(x, by - y, '#ffffff', 1.6); } return g.canvas(); }
     case 'tournuage': { const g = new Spr(66, 206), by = 202, cx = 27; g.shadow(42, by, 28, 7, 0.4); g.ell(cx + 3, by - 7, 28, 9, '#c0c6d0', true); for (let y = 0; y < 158; y++) { const w = 9 + 15 * Math.pow(Math.abs(y - 78) / 78, 2.2), tw = Math.sin(y * 0.05) * 1.6, band = y % 11 < 2; g.box(cx + 2 + tw - w, by - 10 - y, w * 2, 1.4, band ? '#90e8d0' : y % 11 < 7 ? '#cfe4f2' : '#eef4f8', 'cyl'); if (y % 11 === 5) for (let x = -w + 2; x < w - 2; x += 3.4) g.box(cx + 2 + tw + x, by - 11 - y, 2, 2.6, (y * 3 + Math.round(x) + f + 60) % 4 ? '#f8dc88' : '#5a7a98'); } g.ell(cx + 3, by - 168, 25, 7, '#dfe8f0', true); g.ell(cx + 3, by - 171, 23, 6, '#6ab860'); for (let k = 0; k < 9; k++) g.ell(cx - 15 + k * 4.6, by - 174 - (k % 3), 3.4, 3, k % 2 ? '#4a9a44' : '#7ac85a', false, 0.4); g.box(cx + 1, by - 192, 4, 18, WH, 'cyl'); g.dot(cx + 3, by - 194, f ? '#ff5040' : '#ffffff', 1.9); const q = f * 1.6; for (const [x, y, r] of [[8 - q, 118, 8], [18 - q, 121, 7], [46 + q, 104, 8], [54 + q, 108, 6]] as const) g.ell(x, by - y, r, r * 0.42, '#ffffff', false, 0.2); door(g, 24, by - 1, 8, 10); return g.canvas(); }
   }
-  return null;
+  return draw10(t, f, _dir);
 }
 /** Fusée seule (posée sur le pas de tir, ou en vol) : feu 0 éteint, 1 et 2 allumé. */
 export function rocketSprite(fire: number): HTMLCanvasElement { const g = new Spr(40, 110); rocket(g, 20, 70, 62, fire); return g.canvas(); }

@@ -24,10 +24,10 @@ Trois façons d'avancer :
 | 9 | Électricité (teslapunk) ✅ (1.14) | la Tour Tesla | **le réseau** : poteaux et pylônes, puissance à équilibrer, énergie sans fil autour des tours |
 | 10 | Atome (atompunk) ✅ (1.16) | le Cœur de l'atome | **la réaction** : chaleur énorme à refroidir, déchets à confiner ; style rétro-futur années 50 |
 | 11 | Arcanes (technologie magique) ✅ (1.17) | l'Arbre-Monde | **le mana et les runes** : en ouvrant l'atome, on découvre les lignes telluriques ; réserve commune sans tuyau, runes à graver sur les machines de tous les âges, sorts, portails, golems |
-| 12 | Numérique | le Grand Calculateur | **la logique** : programmer les machines (si… alors…), robots logistiques qui volent entre les coffres |
-| 13 | Ère néo (cyberpunk) | l'Arcologie | **la verticalité** : bâtir en étages, mégastructures, nanomatériaux, drones |
-| 14 | Espace | l'Ascenseur spatial | **l'orbite** : une plateforme en orbite, avec sa propre petite carte, et des lancements de fret |
-| 15 | Planètes | la Terraformation | **les mondes** : de nouvelles planètes, chacune avec sa règle (volcanique : tout chauffe ; glacée : tout gèle ; orageuse : énergie des éclairs ; organique : ce qu'on produit pourrit) |
+| 12 | Numérique | le Grand Calculateur | *(fait en 1.21)* **la logique** : programmer les machines (si… alors…), robots logistiques qui volent entre les coffres |
+| 13 | Ère néo (cyberpunk) | l'Arcologie | *(fait en 1.22)* **la verticalité** : bâtir en étages, mégastructures, nanomatériaux, drones |
+| 14 | Espace | l'Ascenseur spatial | *(fait en 1.23)* **l'orbite** : une plateforme en orbite, avec sa propre petite carte, et des lancements de fret |
+| 15 | Planètes | la Terraformation | *(fait en 1.24)* **les mondes** : de nouvelles planètes, chacune avec sa règle (volcanique : tout chauffe ; glacée : tout gèle ; orageuse : énergie des éclairs ; organique : ce qu'on produit pourrit) |
 | 16 | Étoiles | la Sphère de Dyson | **l'énergie d'un soleil** (type II de Kardashev) : panneaux lancés en essaim autour de l'étoile, antimatière |
 | 17 | Galaxie | la Porte des étoiles | **les portails** : relier les mondes par des trous de ver, ressources d'autres systèmes |
 | 18 | L'Impossible | la Forge du temps | **le temps** : machines qui produisent « dans le passé » (le rattrapage hors ligne devient une arme), matière programmable, l'usine qui se construit seule |

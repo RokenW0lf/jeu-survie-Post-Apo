@@ -10,6 +10,7 @@ import {
 import { canRise, FLOOR_NANO } from './data';
 import { CHALLENGES } from './challenges';
 import { nightAt } from './night';
+import { canSettle, Colony, pAt, pCell, PLANET_IDS, PlanetId, PLANETS, PMId, PMod, PMODS, pRoom, pWants, tickCol } from './planets';
 import { beamOut, canDock, MODS, ModId, OCX, OCY, OMod, ORB_OUT, Orbit, orbOrder, orbRoom, orbWants, tickOrb } from './orbit';
 import { leyAround, leyAt, RUNE_MANA, RuneId, RUNES, SpellId, SPELLS } from './arcane';
 import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, INFINITE, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World, WorldKind } from './world';
@@ -84,6 +85,7 @@ export interface GameState {
   felled: number[];                          // arbres abattus (index de tuile)
   mana?: number;                             // réserve commune de mana (arcanes)
   fx?: Partial<Record<SpellId, number>>;     // sorts en cours : secondes restantes
+  cols2?: Partial<Record<PlanetId, Colony>>; // les colonies sur d'autres mondes
   orb?: Orbit;                               // la station en orbite
   fl?: Flight[];                             // drones en vol
   chal?: string[];                           // grands défis accomplis
@@ -274,6 +276,7 @@ export class Sim {
   mult(m: Mult) {
     let v = 1;
     for (const p of this.s.restored) { const x = PLACES[p].mult; if (x && x[0] === m) v += x[1]; }
+    if (m === 'extract' && (this.s.project > 14 || (this.s.project === 14 && this.siteProgress('terraformeur') >= 1))) v += 0.3; // le Terraformeur réveille la terre
     if (m === 'craft') v += 0.02 * (this.s.chal || []).length; // grands défis accomplis
     return v;
   }
@@ -308,6 +311,7 @@ export class Sim {
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'decor' && this.active(b)) n += BUILDINGS[b.type].housing || 0;
     for (const p of this.s.restored) n += PLACES[p].housing || 0;
     if (this.s.project > 12 || this.siteProgress('arcologie') >= 1) n += 10000;
+    for (const p of PLANET_IDS) for (const q of this.s.cols2?.[p]?.m || []) if (q.t === 'dome' && q.w <= 0) n += 4000;
     n += fountains * 8 + lamps * 10;
     if (this.s.dev) n += 200; // mode développeur : de la place pour un grand clan
     return n;
@@ -690,7 +694,7 @@ export class Sim {
   private tickPad(b: Building, dt: number) {
     const o = this.orbit(), r = b.rk ||= { ph: 'sol', t: 0, load: {}, w: 0 }; if (!o) return;
     if (r.ph === 'sol') {
-      if (b.ob) { let left = 0; for (const [k, v] of entries(b.ob)) { const got = this.store(k, v); if (got < v) left += b.ob[k] = v - got; else delete b.ob[k]; } if (!left) delete b.ob; else { this.stall(b, dt, 'full'); return; } } // camp plein : la soute attend
+      if (b.ob) { let left = 0; for (const [k, v] of entries(b.ob)) { const got = this.store(k, v); if (got < v) left += b.ob[k] = v - got; else delete b.ob[k]; } if (!left) delete b.ob; else { this.stall(b, dt, 'full'); if (!this.padLoad(b)) return; } } // camp plein : la soute attend, mais la fusée monte encore ce que la station demande
       const E = this.rocketFuel(), L = this.rocketCap(), n = this.padLoad(b); let down = 0; if (!this.elevator) for (const k of ORB_OUT) down += this.orbDown(k);
       r.w += dt; const go = (b.buf.ergol || 0) >= E && (n >= L || (r.w > 15 && (n > 0 || down >= 40)));
       this.stall(b, dt, go || (n === 0 && down < 40) ? '' : (b.buf.ergol || 0) < E ? 'need' : '');
@@ -700,7 +704,7 @@ export class Sim {
     }
     r.t += dt; if (r.t < 12) return; r.t = 0;
     if (r.ph === 'monte') {
-      for (const [k, v] of entries(r.load)) add(o.st, k, v); r.load = {}; let room = this.rocketCap();
+      for (const [k, v] of entries(r.load)) add(o.st, k, v); r.load = {}; let room = this.rocketCap(); for (const [, v] of entries(b.ob || {})) room = Math.max(0, room - v);
       for (const k of ORB_OUT) { const n = Math.min(room, this.orbDown(k)); if (n > 0) { o.st[k]! -= n; r.load[k] = n; room -= n; } }
       r.ph = 'descend'; this.onRocket?.(b, false);
     } else { r.ph = 'sol'; for (const [k, v] of entries(r.load)) { const got = this.store(k, v); if (got < v) add(b.ob ||= {}, k, v - got); } r.load = {}; }
@@ -732,6 +736,51 @@ export class Sim {
     if (m.paid) for (const [k, v] of entries(MODS[m.t].cost)) add(o.st, k, v); o.m = rest; return '';
   }
   orbRoom() { return this.s.orb ? orbRoom(this.s.orb) : 0; }
+
+  // ------------------------------------------------------------------------------------------ les planètes (colonies et convois)
+  onColony: ((p: PlanetId, m: PMod) => void) | null = null;
+  convoyCap() { return this.has('flotte') ? 600 : 300; }
+  convoyTrip(p: PlanetId) { return PLANETS[p].trip / (this.has('flotte') ? 2 : 1); }
+  /** Fonder une colonie : un cargo part avec l'avant-poste. */
+  settle(p: PlanetId): string {
+    if (!this.has(PLANETS[p].tech)) return `Découverte nécessaire : ${TECH[PLANETS[p].tech].name}`; const cs = this.s.cols2 ||= {}; if (cs[p]) return 'Déjà colonisée.';
+    if ((this.s.stock.cargo || 0) < 1) return 'Il faut un cargo (Chantier astral).'; this.s.stock.cargo! -= 1;
+    cs[p] = { m: [{ t: 'base', x: 4, y: 3, w: PMODS.base.work }], st: {}, cv: [], ships: 1 }; return '';
+  }
+  /** Ajouter ou reprendre un cargo sur une ligne. */
+  setShips(p: PlanetId, d: 1 | -1): string {
+    const c = this.s.cols2?.[p]; if (!c) return ''; if (d > 0) { if ((this.s.stock.cargo || 0) < 1) return 'Plus de cargo au camp (Chantier astral).'; if (c.ships >= 12) return 'La ligne est pleine : 12 cargos.'; this.s.stock.cargo! -= 1; c.ships++; }
+    else { if (c.ships <= 1) return 'Il faut au moins un cargo sur la ligne.'; if (c.cv.length >= c.ships) return 'Tous les cargos sont en route : attends que l\'un d\'eux rentre.'; c.ships--; add(this.s.stock, 'cargo', 1); } return '';
+  }
+  addPMod(p: PlanetId, t: PMId, x: number, y: number): string {
+    const c = this.s.cols2?.[p]; if (!c) return 'Fonde d\'abord la colonie.'; if (t === 'base') return 'Un seul avant-poste par monde.';
+    if (pAt(c, x, y)) return 'Case occupée.'; const g = pCell(p, x, y, this.s.seed); if (g === 2) return 'On ne bâtit pas là.'; if (t === 'foreuse' && g !== 1) return 'Une foreuse se pose sur un gisement.'; if (t !== 'foreuse' && g === 1) return 'Garde ce gisement pour une foreuse.';
+    if (!canSettle(p, c, t, x, y, this.s.seed)) return 'Trop loin : à 2 cases au plus d\'un autre module.'; c.m.push({ t, x, y, w: PMODS[t].work }); return '';
+  }
+  delPMod(p: PlanetId, x: number, y: number): string { const c = this.s.cols2?.[p], m = c && pAt(c, x, y); if (!c || !m) return ''; if (m.t === 'base') return 'L\'avant-poste reste : tout s\'y raccroche.'; if (m.paid) for (const [k, v] of entries(PMODS[m.t].cost)) add(c.st, k, v); c.m = c.m.filter(q => q !== m); return ''; }
+  private colT = 0;
+  private tickCols(dt: number) {
+    const cs = this.s.cols2; if (!cs) return; this.colT += dt; if (this.colT < 0.5) return; const t = this.colT; this.colT = 0;
+    for (const p of PLANET_IDS) {
+      const c = cs[p]; if (!c) continue; const out = PLANETS[p].gives, L = this.convoyCap(), T = this.convoyTrip(p);
+      for (const m of tickCol(p, c, t, this.s.seed, (k, n) => add(this.s.made, k, n), (k, n) => add(this.s.used, k, n))) this.onColony?.(p, m);
+      for (const v of c.cv) {
+        v.t += t; if (v.t < T) continue;
+        if (!v.back) { for (const [k, n] of entries(v.load)) add(c.st, k, n); const n = Math.min(L - 60, Math.floor(c.st[out] || 0)); v.load = n > 0 ? { [out]: n } : {}; if (n > 0) c.st[out]! -= n; v.back = 1; v.t = 0; }
+        else { let left = 0; for (const [k, n] of entries(v.load)) { const got = this.store(k, n); if (got < n) left += v.load[k] = n - got; else delete v.load[k]; } v.t = left ? T : -1;
+          // camp plein : il attend au quai, sauf si la colonie a besoin de lui ; il repart alors avec ce qu'il n'a pas pu vendre
+          if (left && (this.s.stock.ergol || 0) >= 40) { const w = pWants(p, c); let room = L - left, n = 0; for (const [k, q0] of entries(w)) { const q = Math.min(q0, room, Math.floor(this.s.stock[k] || 0)); if (q > 0) { add(v.load, k, q); this.s.stock[k]! -= q; room -= q; n += q; } } if (n > 0) { this.s.stock.ergol! -= 40; add(this.s.used, 'ergol', 40); delete v.back; v.t = 0; } }
+        }
+      }
+      if (c.cv.some(v => v.t < 0)) c.cv = c.cv.filter(v => v.t >= 0);
+      if (c.cv.length >= c.ships || (this.s.stock.ergol || 0) < 40) continue;
+      // un départ : ce que la colonie attend et que le camp a, ou à vide s'il y a de quoi remplir le retour
+      const w = pWants(p, c), load: Cost = {}; let n = 0, want = 0; for (const [k, v] of entries(w)) { want += v; const q = Math.min(v, L - n, Math.floor(this.s.stock[k] || 0)); if (q > 0) { load[k] = q; n += q; } }
+      const fetch = (c.st[out] || 0) - c.cv.length * L >= Math.min(L, pRoom(c) * (p === 'verdance' ? 0.12 : 0.4));
+      if (!(n > 0 && (n >= Math.min(L, want) || n >= 60)) && !fetch) continue;
+      for (const [k, v] of entries(load)) this.s.stock[k]! -= v; this.s.stock.ergol! -= 40; add(this.s.used, 'ergol', 40); c.cv.push({ t: 0, load });
+    }
+  }
 
   // ------------------------------------------------------------------------------------------ l'atome (réacteurs)
   private reacVer = -1;
@@ -1618,7 +1667,7 @@ export class Sim {
         else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.q[0], b.dir, bv)) { b.q.shift(); b.prog = 0; }
       }
     }
-    this.carry = 0; this.tickTrains(dt); this.tickChal(dt); this.tickMana(dt); this.tickLogic(dt); this.tickDrones(dt); this.tickOrbit(dt);
+    this.carry = 0; this.tickTrains(dt); this.tickChal(dt); this.tickMana(dt); this.tickLogic(dt); this.tickDrones(dt); this.tickOrbit(dt); this.tickCols(dt);
     this.elecT += dt; if (this.elecT >= 0.5) { this.computeElec(this.elecT); this.elecT = 0; }
     this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; } // la pression des chaudières change
     this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne

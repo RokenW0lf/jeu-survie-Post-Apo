@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_W, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, rocketSprite, shuttleSprite, stackSprite, droneSprite, progMark, beamSprite, citySprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, rocketSprite, shuttleSprite, stackSprite, droneSprite, progMark, beamSprite, citySprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, canRise, PLACES, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
@@ -398,6 +398,7 @@ export class GameScene extends Phaser.Scene {
       case 'raffgeante': { const p = Math.floor(this.sim.siteProgress('raffgeante') * 8); return this.tex(`rafg:${p}`, () => raffgeanteSprite(p)); }
       case 'tourtesla': { const p = Math.floor(this.sim.siteProgress('tourtesla') * 8), fr = p >= 8 ? Math.floor(this.time.now / 130) % 4 : 0; return this.tex(`tesla:${p}:${fr}`, () => teslaSprite(p, fr)); }
       case 'arbremonde': { const p = Math.floor(this.sim.siteProgress('arbremonde') * 8), fr = p >= 8 ? Math.floor(this.time.now / 420) % 4 : 0; return this.tex(`arbm:${p}:${fr}`, () => arbreSprite(p, fr)); }
+      case 'terraformeur': { const p = Math.floor(this.sim.siteProgress('terraformeur') * 8), fr = p >= 8 ? Math.floor(this.time.now / 300) % 4 : 0; return this.tex(`terra7:${p}:${fr}`, () => terraSiteSprite(p, fr)); }
       case 'ascenseur': { const p = Math.floor(this.sim.siteProgress('ascenseur') * 8), fr = p >= 8 ? Math.floor(this.time.now / 200) % 4 : 0; return this.tex(`asc:${p}:${fr}`, () => ascenseurSprite(p, fr)); }
       case 'arcologie': { const p = Math.floor(this.sim.siteProgress('arcologie') * 8), fr = p >= 8 ? Math.floor(this.time.now / 350) % 8 : 0; return this.tex(`arco:${p}:${fr}`, () => arcologieSprite(p, fr)); }
       case 'calculateur': { const p = Math.floor(this.sim.siteProgress('calculateur') * 8), fr = p >= 8 ? Math.floor(this.time.now / 260) % 4 : 0; return this.tex(`calc:${p}:${fr}`, () => calculateurSprite(p, fr)); }
@@ -432,6 +433,7 @@ export class GameScene extends Phaser.Scene {
     if (t === 'gare') return this.tex('gare:0', () => gareSprite(0));
     if (t === 'raffgeante') return this.tex('rafg:0', () => raffgeanteSprite(0));
     if (t === 'arbremonde') return this.tex('arbm:0:0', () => arbreSprite(0));
+    if (t === 'terraformeur') return this.tex('terra7:0:0', () => terraSiteSprite(0));
     if (t === 'ascenseur') return this.tex('asc:0:0', () => ascenseurSprite(0));
     if (t === 'arcologie') return this.tex('arco:0:0', () => arcologieSprite(0));
     if (t === 'calculateur') return this.tex('calc:0:0', () => calculateurSprite(0));
@@ -880,7 +882,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'coeuratome' || b.type === 'arbremonde' || b.type === 'calculateur' || b.type === 'arcologie' || b.type === 'ascenseur' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'coeuratome' || b.type === 'arbremonde' || b.type === 'calculateur' || b.type === 'arcologie' || b.type === 'ascenseur' || b.type === 'terraformeur' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent

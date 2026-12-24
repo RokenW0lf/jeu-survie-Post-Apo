@@ -2,6 +2,7 @@
 // découvertes, niveaux de camp et bâtiments est-il fabricable au moment où on le demande ?
 import * as D from '../src/game/data';
 import { MODS } from '../src/game/orbit';
+import { PLANETS, PMODS } from '../src/game/planets';
 const B = D.BUILDINGS as any, NODES = D.NODES as any, VA = D.VEIN_AGE as any;
 const have = new Set<string>(), techs = new Set<string>(), builds = new Set<string>();
 const log: string[] = []; let bad = 0;
@@ -12,6 +13,7 @@ function grow(p: number, st: number) {
   let ch = true; while (ch) { ch = false;
     for (const t of D.TECHS as any[]) if (!techs.has(t.id) && D.rankOpen(t.rank, st, p) && (t.req || []).every((r: string) => techs.has(r)) && costOk(t.cost)) { techs.add(t.id); ch = true; }
     if (builds.has('pasdetir')) for (const m of Object.values(MODS) as any[]) if (techs.has(m.tech) && costOk(m.cost) && m.recipe && Object.keys(m.recipe.inputs).every((k: string) => have.has(k)) && !have.has(m.recipe.output)) { have.add(m.recipe.output); ch = true; } // station en orbite
+    if (builds.has('chantiernaval') && have.has('cargo') && ['base', 'foreuse', 'source', 'garde'].every(t => costOk((PMODS as any)[t].cost))) for (const p of Object.values(PLANETS) as any[]) if (techs.has(p.tech) && !have.has(p.gives)) { have.add(p.gives); ch = true; } // colonies
     for (const b of Object.values(B) as any[]) {
       if (!builds.has(b.id) && (!b.tech || techs.has(b.tech)) && b.cat && costOk(b.cost)) { builds.add(b.id); ch = true; }
       if (!builds.has(b.id)) continue;

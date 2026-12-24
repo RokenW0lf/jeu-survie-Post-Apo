@@ -18,6 +18,7 @@ export type ItemId = 'bois' | 'pierre' | 'silex' | 'baies' | 'fibres' | 'argile'
   | 'plaquette' | 'fibreo' | 'puce' | 'carte' | 'ecran' | 'ordi' | 'drone' | 'noyau'
   | 'nanotube' | 'deuterium' | 'supra' | 'holo' | 'androide'
   | 'ergol' | 'fusee' | 'donnee' | 'alliagez' | 'cristalpur'
+  | 'iridium' | 'helium3' | 'eclair' | 'biogel' | 'cargo' | 'graine'
   | 'gaz' | 'soufre' | 'obsidienne';
 export interface ItemDef { id: ItemId; name: string; color: string }
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -128,11 +129,17 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   donnee: { id: 'donnee', name: 'Donnée stellaire', color: '#a0a8ff' },
   alliagez: { id: 'alliagez', name: 'Alliage d\'apesanteur', color: '#90e8d0' },
   cristalpur: { id: 'cristalpur', name: 'Cristal parfait', color: '#f0f8ff' },
+  iridium: { id: 'iridium', name: 'Iridium', color: '#c8d0e0' },
+  helium3: { id: 'helium3', name: 'Hélium 3', color: '#80f0ff' },
+  eclair: { id: 'eclair', name: 'Éclair en bouteille', color: '#fff080' },
+  biogel: { id: 'biogel', name: 'Biogel', color: '#ff90d0' },
+  cargo: { id: 'cargo', name: 'Cargo', color: '#c0a070' },
+  graine: { id: 'graine', name: 'Graine de monde', color: '#90ff90' },
   gaz: { id: 'gaz', name: 'Gaz naturel', color: '#70c8e8' },
   soufre: { id: 'soufre', name: 'Soufre', color: '#f0e040' },
   obsidienne: { id: 'obsidienne', name: 'Obsidienne', color: '#3a2e4a' },
 };
-export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche', 'zinc', 'laiton', 'papier', 'livre', 'lentille', 'rouage', 'ressort', 'horloge', 'lunette', 'coke', 'tole', 'rivet', 'piston', 'rail', 'machvap', 'loco1', 'loco2', 'wagon', 'brut', 'essence', 'naphte', 'goudron', 'plastique', 'caoutchouc', 'moteur', 'camion', 'loco3', 'bauxite', 'alu', 'fil', 'bobine', 'ampoule', 'moteurel', 'accu', 'loco4', 'uranium', 'concentre', 'enrichi', 'graphite', 'beton', 'combustible', 'dechet', 'plutonium', 'silicium', 'transistor', 'robot', 'loco5', 'cristal', 'poussiere', 'orichalque', 'runev', 'runehate', 'runeabond', 'runesobre', 'elixir', 'golem', 'plaquette', 'fibreo', 'puce', 'carte', 'ecran', 'ordi', 'drone', 'noyau', 'nanotube', 'deuterium', 'supra', 'holo', 'androide', 'ergol', 'fusee', 'donnee', 'alliagez', 'cristalpur', 'gaz', 'soufre', 'obsidienne'];
+export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche', 'zinc', 'laiton', 'papier', 'livre', 'lentille', 'rouage', 'ressort', 'horloge', 'lunette', 'coke', 'tole', 'rivet', 'piston', 'rail', 'machvap', 'loco1', 'loco2', 'wagon', 'brut', 'essence', 'naphte', 'goudron', 'plastique', 'caoutchouc', 'moteur', 'camion', 'loco3', 'bauxite', 'alu', 'fil', 'bobine', 'ampoule', 'moteurel', 'accu', 'loco4', 'uranium', 'concentre', 'enrichi', 'graphite', 'beton', 'combustible', 'dechet', 'plutonium', 'silicium', 'transistor', 'robot', 'loco5', 'cristal', 'poussiere', 'orichalque', 'runev', 'runehate', 'runeabond', 'runesobre', 'elixir', 'golem', 'plaquette', 'fibreo', 'puce', 'carte', 'ecran', 'ordi', 'drone', 'noyau', 'nanotube', 'deuterium', 'supra', 'holo', 'androide', 'ergol', 'fusee', 'donnee', 'alliagez', 'cristalpur', 'iridium', 'helium3', 'eclair', 'biogel', 'cargo', 'graine', 'gaz', 'soufre', 'obsidienne'];
 /** Ressources des terres lointaines (toundra, terres de feu) : utiles, jamais obligatoires. */
 export const FAR_ITEMS: ItemId[] = ['gaz', 'soufre', 'obsidienne'];
 /** Les liquides : seuls ils passent dans un oléoduc. */
@@ -211,7 +218,8 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'harpe' | 'harpe2' | 'resonateur' | 'bassin' | 'cristalliere' | 'athanor' | 'forgeor' | 'graveur' | 'scriptorium' | 'alambic' | 'golemerie' | 'cairn' | 'portail' | 'riviere' | 'tourmage' | 'follets' | 'arbremonde'
   | 'salleblanche' | 'etireuse' | 'graveuse' | 'usinecarte' | 'ecranerie' | 'montageordi' | 'usinedrone' | 'noyauterie' | 'fabnum' | 'serveur' | 'serveur2' | 'panneau' | 'ruche' | 'ruche2' | 'coffreoffre' | 'coffredemande' | 'tourconnect' | 'ecrangeant' | 'calculateur'
   | 'nanoforge' | 'distillateur' | 'cryoforge' | 'holographe' | 'bioforge' | 'tokamak' | 'vactube' | 'megabloc' | 'mine9' | 'ferme' | 'cairn2' | 'neon' | 'arcologie'
-  | 'ergolerie' | 'fuseerie' | 'pasdetir' | 'rectenna' | 'tournuage' | 'ascenseur';
+  | 'ergolerie' | 'fuseerie' | 'pasdetir' | 'rectenna' | 'tournuage' | 'ascenseur'
+  | 'chantiernaval' | 'semoir' | 'biodome' | 'tokamak2' | 'batterie2' | 'jardinmonde' | 'terraformeur';
 export type Category = 'recolte' | 'transport' | 'energie' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -242,7 +250,7 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'eau', cat: 'energie', name: 'Eau', list: ['noria', 'puits', 'canal', 'aqueduc'] },
   { id: 'force', cat: 'energie', name: 'Force', list: ['moulinvent', 'moulineau', 'arbre', 'ressortier', 'moteurfixe'] },
   { id: 'vapeur', cat: 'energie', name: 'Vapeur', list: ['chaudiere', 'tuyau'] },
-  { id: 'elec', cat: 'energie', name: 'Électricité', list: ['centrale', 'turbine', 'eolienne', 'geothermie', 'panneau', 'tokamak', 'rectenna', 'poteau', 'pylone', 'relaistesla', 'batterie'] },
+  { id: 'elec', cat: 'energie', name: 'Électricité', list: ['centrale', 'turbine', 'eolienne', 'geothermie', 'panneau', 'tokamak', 'tokamak2', 'rectenna', 'poteau', 'pylone', 'relaistesla', 'batterie', 'batterie2'] },
   { id: 'atome', cat: 'energie', name: 'Atome', list: ['reacteur', 'surgenerateur', 'refroid', 'silodechet'] },
   { id: 'mana', cat: 'energie', name: 'Mana', list: ['harpe', 'harpe2', 'resonateur', 'bassin'] },
   { id: 'calcul', cat: 'energie', name: 'Calcul', list: ['serveur', 'serveur2'] },
@@ -259,15 +267,15 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'arcanes', cat: 'ateliers', name: 'Arcanes', list: ['cristalliere', 'athanor', 'forgeor', 'graveur', 'scriptorium', 'alambic', 'golemerie'] },
   { id: 'numerique', cat: 'ateliers', name: 'Numérique', list: ['salleblanche', 'etireuse', 'graveuse', 'usinecarte', 'ecranerie', 'montageordi', 'usinedrone', 'noyauterie'] },
   { id: 'neo', cat: 'ateliers', name: 'Ère néo', list: ['nanoforge', 'distillateur', 'cryoforge', 'holographe', 'bioforge'] },
-  { id: 'espace', cat: 'ateliers', name: 'Espace', list: ['ergolerie', 'fuseerie'] },
+  { id: 'espace', cat: 'ateliers', name: 'Espace', list: ['ergolerie', 'fuseerie', 'chantiernaval', 'semoir'] },
   { id: 'savoir', cat: 'ateliers', name: 'Papier, livres', list: ['moulinpapier', 'moulinpapier2', 'imprimerie', 'imprimerie2', 'optique', 'lunetier'] },
   { id: 'argile', cat: 'ateliers', name: 'Argile, verre', list: ['four', 'chaufour', 'chaufour2', 'briqueterie', 'briqueterie2', 'gacheuse', 'verrerie', 'verrerie2', 'vitraux'] },
   { id: 'cuisine', cat: 'ateliers', name: 'Vivres', list: ['meule', 'minoterie', 'boulangerie', 'boulangerie2'] },
-  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble', 'tour', 'gratteciel', 'citeatome', 'tourmage', 'tourconnect', 'megabloc', 'tournuage'] },
+  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble', 'tour', 'gratteciel', 'citeatome', 'tourmage', 'tourconnect', 'megabloc', 'tournuage', 'biodome'] },
   { id: 'greniers', cat: 'clan', name: 'Réserves', list: ['grenier', 'grenier2', 'entrepot'] },
   { id: 'village', cat: 'clan', name: 'Village', list: ['fontaine', 'lampadaire', 'cairn', 'cairn2'] },
-  { id: 'embellir', cat: 'clan', name: 'Embellir', list: ['parterre', 'haie', 'sapin', 'banc', 'follets', 'ecrangeant', 'neon', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'] },
-  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare', 'raffgeante', 'tourtesla', 'coeuratome', 'arbremonde', 'calculateur', 'arcologie', 'ascenseur'] },
+  { id: 'embellir', cat: 'clan', name: 'Embellir', list: ['parterre', 'haie', 'sapin', 'banc', 'follets', 'ecrangeant', 'neon', 'jardinmonde', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'] },
+  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare', 'raffgeante', 'tourtesla', 'coeuratome', 'arbremonde', 'calculateur', 'arcologie', 'ascenseur', 'terraformeur'] },
 ];
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
@@ -628,6 +636,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   rectenna: B({ id: 'rectenna', name: 'Rectenna', desc: 'Un champ de fils tendus vers le ciel : il reçoit ce que lui envoient les miroirs de la station, jusqu\'à 12 000 ⚡, jour et nuit. (3 × 3 cases)', cost: { alu: 800, supra: 200, alliagez: 60 }, cat: 'energie', kind: 'gen', size: 3, elecOut: 12000, beam: true, build: 90, tech: 'miroirs' }),
   tournuage: B({ id: 'tournuage', name: 'Tour des nuages', desc: 'Son sommet dort au-dessus de la pluie : abrite 5 000 villageois par niveau. Se pose par-dessus une maison. (3 × 3 cases)', cost: { alliagez: 200, beton: 6000, nanotube: 1500, holo: 300 }, cat: 'clan', kind: 'house', size: 3, housing: 5000, family: 'maison', tier: 14, look: 14, build: 260, tech: 'tournuages' }),
   ascenseur: B({ id: 'ascenseur', name: 'L\'Ascenseur spatial', desc: 'Le chantier du grand projet de l\'âge de l\'espace, sur 7 × 7 cases. Il se remplit seulement par des sentiers. Achevé, il relie le camp à la station : 40 objets par seconde dans chaque sens, sans une goutte d\'ergol.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
+  // ---- Planètes : les colonies (planets.ts) et leurs convois, l'hélium 3, les graines de monde ; le Terraformeur
+  chantiernaval: B({ id: 'chantiernaval', name: 'Chantier astral', desc: 'On y construit des navires qui ne toucheront jamais l\'eau (⚡ 300) : 12 alliages d\'apesanteur + 10 supraconducteurs + 40 nanotubes + 4 ordinateurs → 1 cargo. Chaque colonie (bouton 🪐) en demande au moins un. (3 × 3 cases)', cost: { beton: 3000, alliagez: 200, androide: 20, robot: 100 }, cat: 'ateliers', kind: 'machine', size: 3, elec: 300, recipe: { inputs: { alliagez: 12, supra: 10, nanotube: 40, ordi: 4 }, output: 'cargo', n: 1, seconds: 12 }, build: 160, tech: 'navires' }),
+  semoir: B({ id: 'semoir', name: 'Semoir des mondes', desc: 'Un peu de chaque monde dans une coque pas plus grosse qu\'une noix (⚡ 400, ✨ 4) : 2 iridiums + 2 héliums 3 + 2 éclairs + 2 biogels + 1 élixir → 1 graine de monde. (3 × 3 cases)', cost: { iridium: 200, helium3: 200, biogel: 100, cristalpur: 200 }, cat: 'ateliers', kind: 'machine', size: 3, elec: 400, mana: 4, recipe: { inputs: { iridium: 2, helium3: 2, eclair: 2, biogel: 2, elixir: 1 }, output: 'graine', n: 1, seconds: 6 }, build: 160, tech: 'semences' }),
+  biodome: B({ id: 'biodome', name: 'Biodôme', desc: 'Une forêt sous cloche, et des maisons dans les branches : abrite 12 000 villageois par niveau. Se pose par-dessus une maison. (3 × 3 cases)', cost: { iridium: 300, biogel: 200, verre: 4000, alliagez: 300 }, cat: 'clan', kind: 'house', size: 3, housing: 12000, family: 'maison', tier: 15, look: 15, build: 300, tech: 'biodomes' }),
+  tokamak2: B({ id: 'tokamak2', name: 'Tokamak à hélium 3', desc: 'La réaction la plus propre qui soit : 30 000 ⚡ avec un hélium 3 toutes les 15 s (eau 8). Se pose par-dessus un tokamak. (4 × 4 cases)', cost: { iridium: 400, helium3: 200, supra: 2000, alliagez: 400 }, cat: 'energie', kind: 'gen', size: 4, elecOut: 30000, water: 8, fuel: { helium3: 15 }, slow: 30, family: 'tokamak', tier: 2, look: 2, build: 280, tech: 'helium' }),
+  batterie2: B({ id: 'batterie2', name: 'Bouteille à foudre', desc: 'Un orage entier, tenu en cage : garde 600 000 ⚡ × s. De quoi passer toutes les nuits. Se pose par-dessus une salle des batteries. (2 × 2 cases)', cost: { eclair: 120, iridium: 80, orichalque: 400 }, cat: 'energie', kind: 'accu', size: 2, store: 600000, family: 'batterie', tier: 2, look: 2, build: 120, tech: 'foudrecage' }),
+  jardinmonde: B({ id: 'jardinmonde', name: 'Jardin des quatre mondes', desc: 'Une fleur de lave, une fougère de givre, un lierre d\'orage et un arbre qui respire. Attire 200 villageois. (2 × 2 cases)', cost: { iridium: 20, helium3: 20, eclair: 20, biogel: 20 }, cat: 'clan', kind: 'decor', size: 2, housing: 200, build: 60, tech: 'biodomes' }),
+  terraformeur: B({ id: 'terraformeur', name: 'Le Terraformeur', desc: 'Le chantier du grand projet de l\'âge des planètes, sur 7 × 7 cases. Il se remplit seulement par des sentiers. Achevé, il réveille aussi ta propre terre : toutes les récoltes donnent 30 % de plus.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
   arbremonde: B({ id: 'arbremonde', name: 'L\'Arbre-Monde', desc: 'Le chantier du grand projet de l\'âge des arcanes, sur 7 × 7 cases. Il se remplit seulement par des sentiers.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
   // ---- embellir : décor sans effet, et monuments débloqués par les grands défis (ils attirent des familles)
   parterre: B({ id: 'parterre', name: 'Parterre fleuri', desc: 'Des fleurs des champs, juste pour le plaisir des yeux.', cost: { fibres: 10 }, cat: 'clan', kind: 'decor', build: 2 }),
@@ -660,6 +676,7 @@ export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', '
   'salleblanche', 'etireuse', 'graveuse', 'usinecarte', 'ecranerie', 'montageordi', 'usinedrone', 'noyauterie', 'fabnum', 'serveur', 'serveur2', 'panneau', 'ruche', 'ruche2', 'coffreoffre', 'coffredemande', 'tourconnect', 'ecrangeant', 'calculateur',
   'nanoforge', 'distillateur', 'cryoforge', 'holographe', 'bioforge', 'tokamak', 'vactube', 'megabloc', 'mine9', 'ferme', 'cairn2', 'neon', 'arcologie',
   'ergolerie', 'fuseerie', 'pasdetir', 'rectenna', 'tournuage', 'ascenseur',
+  'chantiernaval', 'semoir', 'biodome', 'tokamak2', 'batterie2', 'jardinmonde', 'terraformeur',
   'parterre', 'haie', 'sapin', 'banc', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
@@ -716,6 +733,7 @@ export const CAMP_LEVELS: CampLevel[] = [
   { name: 'Cité numérique', radius: 205, base: 130000, housing: 260, project: 11, stage: 1, tech: ['puces', 'logique'], cost: { puce: 1500, fibreo: 3000, beton: 10000 }, work: 1100 },
   { name: 'Mégapole', radius: 225, base: 200000, housing: 400, project: 12, stage: 1, tech: ['nanotubes', 'holos'], cost: { nanotube: 4000, holo: 800, beton: 20000 }, work: 1200 },
   { name: 'Spatioport', radius: 250, base: 300000, housing: 600, project: 13, stage: 1, tech: ['fusees'], cost: { fusee: 6, ergol: 2000, supra: 3000 }, work: 1300 },
+  { name: 'Port des mondes', radius: 280, base: 500000, housing: 900, project: 14, stage: 1, tech: ['navires', 'cendre'], cost: { iridium: 600, alliagez: 3000, cristalpur: 1000 }, work: 1400 },
 ];
 
 /** Grand projet de l'âge : étapes de livraison au camp, ou chantier à remplir par des sentiers. */
@@ -906,9 +924,22 @@ export const PROJECTS: Project[] = [{
     { title: 'Tendre le fil', story: 'Trente-six mille kilomètres de nanotubes, ancrés ici, tenus là-haut par la seule envie de la Terre de tourner. Une corde, comme celle des premiers jours. Juste un peu plus longue. Sur 7 × 7 cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
       site: { building: 'ascenseur', need: { nanotube: 15000, beton: 20000, alliagez: 1500, supra: 3000, cristalpur: 500 } }, unlocks: 'Rang 101 du savoir (œil du ciel, grands cargos), et l\'Ascenseur se met en marche' },
     { title: 'Le port entre deux mondes', story: 'Ce qui montait en flammes monte maintenant en silence. Les télescopes de la station ont trouvé quelque chose : d\'autres terres, très loin, chacune avec son caractère. Il faut tout savoir d\'elles avant de partir.',
-      deliver: { donnee: 4000, cristalpur: 2500, alliagez: 2500 }, unlocks: 'L\'âge des planètes (bientôt)' },
+      deliver: { donnee: 4000, cristalpur: 2500, alliagez: 2500 }, unlocks: 'L\'âge des planètes' },
   ],
   done: 'La cabine monte sans bruit. À mi-chemin, un vieil homme demande qu\'on s\'arrête, et cherche du doigt, tout en bas, un point minuscule qui brille : le feu sacré n\'a jamais cessé de brûler.',
+}, {
+  id: 'terraforme', age: 'Âge des planètes', name: 'Le Terraformeur',
+  stages: [
+    { title: 'La première terre étrangère', story: 'Elle s\'appelle Cendre, et elle brûle. Construis des cargos, ouvre 🪐 et pose un avant-poste. Là-bas les règles changent : la lave nourrit tes foreuses, mais trop de lave les fait fondre.',
+      deliver: { cargo: 8, donnee: 3000, iridium: 500 }, unlocks: 'Rang 107 du savoir (Givre et Foudre)' },
+    { title: 'Le froid et l\'orage', story: 'Givre gèle tout ce qui n\'a pas de foyer. Foudre donne tout le courant qu\'on veut, à qui sait espacer ses paratonnerres. Aucun de ces mondes ne pardonne la même erreur.',
+      deliver: { iridium: 1500, helium3: 1200, eclair: 1200 }, unlocks: 'Rang 108 du savoir (Verdance, biodômes, hélium 3), chantier du Terraformeur' },
+    { title: 'Bâtir le Terraformeur', story: 'Au premier jour, on prenait à la terre ce qu\'elle voulait bien donner. Cette machine fait l\'inverse : elle rend. Un ciel, une pluie, une première mousse. Sur 7 × 7 cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
+      site: { building: 'terraformeur', need: { beton: 30000, iridium: 2500, helium3: 1800, eclair: 1800, alliagez: 3000 } }, unlocks: 'Rang 109 du savoir (graines de monde, la flotte), et 30 % de récolte en plus' },
+    { title: 'Semer', story: 'Une graine par monde mort. Elles partiront dans toutes les directions, et la plupart se perdront. Le clan le sait. Il a commencé comme ça, lui aussi.',
+      deliver: { graine: 150, biogel: 1500, cargo: 12 }, unlocks: 'L\'âge des étoiles (bientôt)' },
+  ],
+  done: 'Trois semaines plus tard, une image arrive de Cendre. Elle est floue. Entre deux rochers noirs, il y a une tache verte, large comme la main. Dans toute la vallée, personne ne dort cette nuit-là.',
 }];
 
 // ------------------------------------------------------------------------------------------------ savoir du clan
@@ -939,6 +970,7 @@ export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | '
   | 'optronique' | 'puces' | 'logique' | 'informatique' | 'solaire' | 'drones' | 'realite' | 'ordinateurs' | 'fabnums' | 'volrapide' | 'connectees' | 'reseau' | 'ia' | 'autochoix' | 'grappes' | 'essaim' | 'chantier12'
   | 'nanotubes' | 'ossature' | 'cryogenie' | 'holos' | 'lasers' | 'fusion' | 'vactubes' | 'megablocs' | 'fermes' | 'hauteur' | 'exosquelette' | 'androides' | 'sansfin' | 'immersion' | 'chantier13'
   | 'ergols' | 'fusees' | 'apesanteur' | 'cristauxp' | 'miroirs' | 'tournuages' | 'satellites' | 'cargos' | 'chantier14' | 'vuedenhaut'
+  | 'navires' | 'cendre' | 'givre' | 'foudremonde' | 'foudrecage' | 'helium' | 'verdance' | 'biodomes' | 'semences' | 'flotte' | 'chantier15' | 'exil' | 'boussole'
   | 'galeries' | 'chevalements' | 'laiton' | 'papier' | 'ressorts' | 'horlogerie' | 'imprimerie' | 'optique' | 'lunettes' | 'hotels' | 'cartes2' | 'chantier6' | 'caravanes2'
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
@@ -1185,6 +1217,20 @@ export const TECHS: TechDef[] = [
   { id: 'cargos', name: 'Les grands cargos', desc: 'Chaque fusée emporte deux fois plus (400 objets) et brûle deux fois moins d\'ergol.', branch: 'transport', rank: 101, cost: { alliagez: 800, donnee: 1000, fusee: 20 }, req: ['fusees', 'cristauxp'] },
   { id: 'chantier14', name: 'Bâtir sans poids', desc: 'Les bâtisseurs travaillent encore quatre fois plus vite.', branch: 'clan', rank: 101, cost: { alliagez: 600, androide: 150, donnee: 1200 }, req: ['chantier13', 'apesanteur'], build: 12, walk: 3 },
   { id: 'vuedenhaut', name: 'La vue d\'en haut', desc: 'Voir la Terre entière d\'un seul regard change les gens : naissances deux fois plus fréquentes, 10 % de repas en moins.', branch: 'clan', rank: 101, cost: { donnee: 1500, holo: 4000 }, req: ['immersion', 'fusees'], birth: 1.2, eat: 0.1 },
+  // --- âge des planètes (rangs 106 à 109)
+  { id: 'navires', name: 'Les cargos', desc: 'Débloque le Chantier astral. Les COLONIES s\'ouvrent (bouton 🪐) : des mondes entiers, chacun avec sa règle.', branch: 'transport', rank: 106, cost: { alliagez: 1500, donnee: 2000, cristalpur: 800 }, req: ['cargos', 'satellites'] },
+  { id: 'cendre', name: 'Cendre, le monde de lave', desc: 'Une première planète à coloniser : l\'iridium.', branch: 'recolte', rank: 106, cost: { cargo: 2, donnee: 1200 }, req: ['navires'] },
+  { id: 'givre', name: 'Givre, le monde de glace', desc: 'L\'hélium 3 dort sous sa glace.', branch: 'recolte', rank: 107, cost: { cargo: 3, iridium: 200, deuterium: 3000 }, req: ['cendre'] },
+  { id: 'foudremonde', name: 'Foudre, le monde d\'orage', desc: 'On y met les éclairs en bouteille.', branch: 'recolte', rank: 107, cost: { cargo: 3, iridium: 300, orichalque: 6000 }, req: ['cendre'] },
+  { id: 'foudrecage', name: 'La foudre en cage', desc: 'Débloque la Bouteille à foudre : 600 000 ⚡ × s de réserve.', branch: 'recolte', rank: 108, cost: { eclair: 400, iridium: 400 }, req: ['foudremonde'] },
+  { id: 'helium', name: 'L\'hélium 3', desc: 'Débloque le Tokamak à hélium 3 : 30 000 ⚡.', branch: 'recolte', rank: 108, cost: { helium3: 500, supra: 8000 }, req: ['givre', 'fusion'] },
+  { id: 'verdance', name: 'Verdance, le monde vivant', desc: 'Tout y pousse, tout y pourrit : le biogel.', branch: 'recolte', rank: 108, cost: { cargo: 5, helium3: 300, elixir: 3000 }, req: ['givre', 'foudremonde'] },
+  { id: 'biodomes', name: 'Les biodômes', desc: 'Débloque le Biodôme (12 000 villageois par niveau) et le Jardin des quatre mondes.', branch: 'clan', rank: 108, cost: { biogel: 300, iridium: 600, alliagez: 2000 }, req: ['tournuages', 'verdance'] },
+  { id: 'semences', name: 'Les graines de monde', desc: 'Débloque le Semoir des mondes.', branch: 'ateliers', rank: 109, cost: { biogel: 600, eclair: 600, helium3: 600, iridium: 600 }, req: ['verdance', 'cristauxp'] },
+  { id: 'flotte', name: 'La grande flotte', desc: 'Les convois portent deux fois plus (600 objets) et vont deux fois plus vite.', branch: 'transport', rank: 109, cost: { cargo: 20, eclair: 800 }, req: ['navires', 'foudremonde'] },
+  { id: 'chantier15', name: 'Les bâtisseurs de mondes', desc: 'Les bâtisseurs travaillent encore cinq fois plus vite.', branch: 'clan', rank: 109, cost: { iridium: 1000, androide: 300 }, req: ['chantier14', 'cendre'], build: 25, walk: 4 },
+  { id: 'exil', name: 'Ceux de là-bas', desc: 'Des enfants naissent sous quatre ciels : naissances deux fois et demie plus fréquentes.', branch: 'clan', rank: 109, cost: { biogel: 500, holo: 6000, cargo: 6 }, req: ['vuedenhaut', 'biodomes'], birth: 1.5 },
+  { id: 'boussole', name: 'La boussole des étoiles', desc: 'Ton chef va deux fois plus vite, et voit 10 cases plus loin.', branch: 'chef', rank: 109, cost: { eclair: 500, cristalpur: 1000 }, req: ['vaisseau', 'foudremonde'], hero: { speed: 1, sight: 10 } },
   // --- anciens métiers, terres lointaines
   { id: 'dragues', name: 'Les dragues', desc: 'Débloque la Drague : l\'argile par la force des moulins.', branch: 'recolte', rank: 27, cost: { planche: 1500, corde: 800, barre: 400 }, req: ['engrenages'] },
   { id: 'souterrains', name: 'Les souterrains', desc: 'Débloque le Souterrain : 12 cases sous terre, même sous une rivière ou une montagne.', branch: 'transport', rank: 35, cost: { moellon: 6000, planche: 3000, laiton: 200 }, req: ['pontspierre', 'laiton'] },
@@ -1203,6 +1249,7 @@ export const TECH_PARENT: Partial<Record<TechId, string>> = {
   optronique: 'cristaux', puces: 'orichalques', logique: 'resonance', informatique: 'puces', solaire: 'logique', drones: 'rivieres', realite: 'dragon', ordinateurs: 'informatique', fabnums: 'ordinateurs', volrapide: 'drones', connectees: 'mages', reseau: 'benediction', ia: 'fabnums', autochoix: 'logique', grappes: 'solaire', essaim: 'volrapide', chantier12: 'chantier11',
   nanotubes: 'ia', ossature: 'autochoix', cryogenie: 'nanotubes', holos: 'nanotubes', lasers: 'grappes', fusion: 'grappes', vactubes: 'essaim', megablocs: 'connectees', fermes: 'serres', hauteur: 'ossature', exosquelette: 'realite', androides: 'holos', sansfin: 'hauteur', immersion: 'reseau', chantier13: 'chantier12',
   ergols: 'androides', fusees: 'vactubes', apesanteur: 'ergols', cristauxp: 'apesanteur', miroirs: 'fusion', tournuages: 'megablocs', satellites: 'vaisseau', cargos: 'fusees', chantier14: 'chantier13', vuedenhaut: 'immersion', vaisseau: 'exosquelette',
+  navires: 'cargos', cendre: 'miroirs', givre: 'cendre', foudremonde: 'cendre', foudrecage: 'foudremonde', helium: 'givre', verdance: 'givre', biodomes: 'tournuages', semences: 'cristauxp', flotte: 'navires', chantier15: 'chantier14', exil: 'vuedenhaut', boussole: 'satellites',
   fourstunnel: 'chaudieres', rotatives: 'laminoir', fourselec: 'electricite', dragues: 'glaise', souterrains: 'pontspierre', scievap: 'chaudieres', expeditions: 'derricks', excavatrices: 'scievap', metros: 'souterrains',
   telluriques: 'fission', cristaux: 'semicond', alchimie: 'cristaux', orichalques: 'cristaux', runes: 'alchimie', elixirs: 'cites', magie1: 'jetpack', portails: 'magnetique', rivieres: 'magnetique', golems: 'cites', mages: 'cites', resonance: 'telluriques', magie2: 'magie1', magie3: 'magie2', dragon: 'magie1', chantier11: 'chantier10', benediction: 'television',
   radio: 'bauxite', betons: 'usines', enrichissement: 'radio', semicond: 'arcs', fission: 'turbines', retraitement: 'enrichissement', robots: 'semicond', magnetique: 'tapis', trainatome: 'tramways', cites: 'gratteciels', serres: 'assolement', surgen: 'fission', chantier10: 'chantier9', television: 'cites', jetpack: 'telegraphe',
@@ -1243,6 +1290,7 @@ export const AGE_INTRO: string[] = [
   'La logique. Donne des règles à tes machines, et laisse les drones porter le reste : les sentiers s\'envolent.',
   'La hauteur. Ajoute des étages à tes ateliers et à tes maisons : la ville monte, et le sol respire.',
   'L\'orbite. Assemble une station module par module, là où ni le poids ni la nuit n\'existent.',
+  'Les mondes. Quatre planètes, quatre règles : ce qui marche sur l\'une tue sur l\'autre.',
 ];
 /** Étages : nanotubes par case et par niveau ajouté, et ce qui peut monter. */
 export const FLOOR_NANO = 8;

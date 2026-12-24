@@ -3,7 +3,7 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
     ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, LIQUIDS, TECH, TECH_PARENT, TECHS, TechId,
@@ -11,7 +11,8 @@ import {
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
 import { CHALLENGES } from '../game/challenges';
-import { openOrbit } from './orbit';
+import { openOrbit, OrbitHost } from './orbit';
+import { openColonies } from './colonies';
 import { orbOrder } from '../game/orbit';
 import { RUNES, RUNE_IDS, RUNE_MANA, RuneId, SPELLS } from '../game/arcane';
 import { musicOn, setMusic } from '../game/music';
@@ -43,7 +44,7 @@ export class Ui {
   private cat: Category | null = null;
   constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset' | 'dev' | 'devinf' | 'undev') => void) {
     $('hud').innerHTML = `
-      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bChal" title="Grands défis">🏆</button><button class="mb" id="bMana" title="Mana et sorts" style="display:none">✨</button><button class="mb" id="bOrb" title="La station en orbite" style="display:none">🛰</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
+      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bChal" title="Grands défis">🏆</button><button class="mb" id="bMana" title="Mana et sorts" style="display:none">✨</button><button class="mb" id="bOrb" title="La station en orbite" style="display:none">🛰</button><button class="mb" id="bCol" title="Les colonies" style="display:none">🪐</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
       <div id="proj"></div>
       <div id="hint"></div>
       <div id="toasts"></div>
@@ -102,7 +103,7 @@ export class Ui {
       const lv = q('button[data-lv]'); if (lv) { b.lv = +lv.dataset.lv!; sfx.click(); this.renderInfo(true); return; }
       if (ri) { if (this.sim.setRecipe(b, +ri.dataset.ri!)) { sfx.click(); this.toast('Nouveau modèle : ce qui attendait pour l\'ancien retourne au camp.'); } this.renderInfo(true); return; }
     });
-    $('bChal').onclick = () => this.openChal(); $('bMana').onclick = () => this.openMana(); $('bOrb').onclick = () => this.openOrb();
+    $('bChal').onclick = () => this.openChal(); $('bMana').onclick = () => this.openMana(); $('bOrb').onclick = () => this.openOrb(); $('bCol').onclick = () => { sfx.click(); openColonies(this.orbHost()); };
     this.sim.onChal = id => { const c = CHALLENGES.find(x => x.id === id)!; sfx.stage(); const n = (this.sim.s.chal || []).length, mon = BUILD_ORDER.filter(t => BUILDINGS[t].chal === n); if ($('modal').style.display === 'flex') { this.toast(`${c.icon} Grand défi accompli : ${c.name} !`); return; } this.modal(`<h2>${c.icon} Grand défi accompli !</h2><p><b>${c.name}</b> — ${c.desc}</p><p class="unl">Tous tes ateliers vont 2 % plus vite, pour toujours (${n} défi${n > 1 ? 's' : ''} : +${n * 2} %).</p>${mon.map(t => `<p class="unl">Nouveau monument à poser : <b>${BUILDINGS[t].name}</b> (Clan → Embellir).</p>`).join('')}`, [['Continuer', () => {}, true]]); };
     $('bStock').onclick = () => { this.stockOpen = !this.stockOpen; try { localStorage.setItem('ages-stock', this.stockOpen ? '1' : '0'); } catch { /* rien */ } this.renderStock(); };
     this.renderTools(); this.renderCats(); this.renderBuilds(); this.refresh();
@@ -265,6 +266,7 @@ export class Ui {
       else if (t === 'calculateur') c = calculateurSprite(8);
       else if (t === 'arcologie') c = arcologieSprite(8);
       else if (t === 'ascenseur') c = ascenseurSprite(8);
+      else if (t === 'terraformeur') c = terraSiteSprite(8);
       else if (modernSprite(t, 0)) c = modernSprite(t, 0)!;
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
       else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot' || d.kind === 'boiler' || d.kind === 'station')) c = bigSprite(t, 1);
@@ -373,12 +375,13 @@ export class Ui {
   }
   /** Mana : la réserve sur le bouton ✨. */
   private renderMana() {
-    $('bOrb').style.display = this.sim.has('fusees') ? '' : 'none';
+    $('bCol').style.display = this.sim.has('navires') ? '' : 'none'; $('bOrb').style.display = this.sim.has('fusees') ? '' : 'none';
     const el = $('bMana'), on = this.sim.arcane; el.style.display = on ? '' : 'none'; if (!on) return;
     const m = this.sim.s.mana || 0, fx = Object.keys(this.sim.s.fx || {}).length; setHtml(el, `✨<span class="mv">${fmt(Math.floor(m))}</span>`); el.classList.toggle('low', this.sim.manaK < 1); el.classList.toggle('on', fx > 0);
   }
   /** La station en orbite. */
-  private openOrb() { sfx.click(); openOrbit({ sim: this.sim, toast: t => this.toast(t), close: () => this.closeModal(), icons: el => fillIcons(el), fmt, tick: fn => { this.modalTick = fn; const iv = setInterval(() => { if (this.modalTick !== fn) { clearInterval(iv); return; } fn(); }, 400); } }); }
+  private openOrb() { sfx.click(); openOrbit(this.orbHost()); }
+  private orbHost() { return { sim: this.sim, toast: t => this.toast(t), close: () => this.closeModal(), icons: el => fillIcons(el), fmt, tick: fn => { this.modalTick = fn; const iv = setInterval(() => { if (this.modalTick !== fn) { clearInterval(iv); return; } fn(); }, 400); } } as OrbitHost; }
   /** Le mana de la vallée et les sorts du chef. */
   private openMana() {
     const m = $('modal'), sim = this.sim; sfx.click();
@@ -515,6 +518,7 @@ export class Ui {
     else if (s.project === 10 && !this.sim.arcane && !s.dev && !s.research) h = 'Âge des arcanes : ouvre ✦ Savoir → 🪓 Récolte et découvre « Les lignes telluriques » : des lignes de lumière apparaîtront au sol.';
     else if (this.sim.arcane && !placed('harpe') && !s.dev) h = 'Suis les lignes de lumière au sol : pose une Harpe tellurique (💧 Eau, force → Mana) dessus. Là où deux lignes se croisent, elle donne bien plus.';
     else if (this.sim.has('runes') && !s.hints.rune && RUNE_IDS.some(r => (s.stock[RUNES[r].item] || 0) >= 1)) h = 'Tu as des runes ! Touche n\'importe quel atelier ou récolteur et grave-lui une rune : hâte, abondance ou sobriété.';
+    else if (this.sim.has('cendre') && !s.cols2 && (s.stock.cargo || 0) >= 1 && !s.dev) h = 'Tu as un cargo : ouvre 🪐 et fonde ta première colonie, sur Cendre. Lis bien la règle de ce monde avant de poser tes modules.';
     else if (this.sim.has('fusees') && !placed('pasdetir') && !s.dev) h = 'Pose un Pas de tir (👣 Transport → Orbite) : amène-lui de l\'ergol et ce que demande la station, puis ouvre 🛰 pour choisir les modules.';
     else if (this.sim.has('fusees') && s.orb && !s.orb.seen && s.orb.m[0].w <= 0 && !s.dev) h = 'Le cœur de la station est en place ! Ouvre 🛰 et accroche-lui des panneaux solaires : ils donnent plus quand le vide les entoure.';
     else if (this.sim.has('ossature') && !s.hints.floor && (s.stock.nanotube || 0) >= 100 && !s.dev) h = 'La ville peut monter : touche un atelier, une maison ou une salle des serveurs, puis « ＋ Un étage ». Il fera deux fois plus, sur les mêmes cases.';
