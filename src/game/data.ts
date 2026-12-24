@@ -831,7 +831,7 @@ export const PROJECTS: Project[] = [{
     { title: 'Lever le cercle de pierres', story: 'Autour du feu, le clan veut un cercle de pierres levées. Pose le chantier (catégorie Clan), puis amène-lui les matériaux PAR DES SENTIERS : on ne remplit pas un tel chantier depuis les réserves.',
       site: { building: 'cercle', need: { pierre: 240, bois: 120, outil: 40, corde: 20 } }, unlocks: 'Rang 4 du savoir, les offrandes' },
     { title: 'Les offrandes', story: 'Pour honorer le feu, le clan prépare des offrandes : poteries, cordes tressées et baies.',
-      deliver: { poterie: 40, corde: 40, baies: 200 }, unlocks: 'Rang 5 du savoir, l\'âge du bronze (bientôt)' },
+      deliver: { poterie: 40, corde: 40, baies: 200 }, unlocks: 'Rang 5 du savoir, l\'âge du bronze' },
   ],
   done: 'Le Feu sacré brûle au cœur du cercle de pierres. Le clan est prêt pour l\'âge du bronze.',
 }, {
