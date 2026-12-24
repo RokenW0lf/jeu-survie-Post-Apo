@@ -7,9 +7,11 @@ import { hash2, vnoise } from './rng';
 import { ITEM_DRAW2, modernDeposit } from './art2';
 import { ITEM_DRAW3 } from './art3';
 import { ITEM_DRAW4 } from './art4';
+import { campModern } from './art5';
 export * from './art2';
 export * from './art3';
 export * from './art4';
+export * from './art5';
 
 export type C = [number, number, number];
 const HEX = new Map<string, C>();
@@ -649,6 +651,7 @@ export const CAMP_W = 72, CAMP_OX = 12, CAMP_OY = 20;
  * maisons à colombages et clocher. `lv` = niveau du camp (1 à 7).
  */
 export function campSprite(stage: number, frame = 0, lv0 = 1): HTMLCanvasElement {
+  if (lv0 >= 9) return campModern(lv0, frame);
   const lv = [1, 3, 5, 5, 5, 5, 5, 5][lv0 - 1] || 5, era = lv0 >= 8 ? 5 : lv0 >= 7 ? 4 : lv0 >= 6 ? 3 : lv0 >= 5 ? 2 : lv0 >= 4 ? 1 : 0;
   const g = new Spr(CAMP_W, CAMP_W), cx = 36, fy = 46;
   g.shadow(cx + 4, fy + 14, 32, 9, 0.3);
@@ -974,7 +977,7 @@ export function personSprite(kind: Folk, frame: number, v = 0): HTMLCanvasElemen
   if (kind === 'cavalier') return riderSprite(frame);
   const g = new Spr(12, 16), cx = 6, by = 15;
   g.shadow(cx + 1, by, 3.5, 1.3, 0.35);
-  const tunic = kind === 'chef' ? '#6a4a2e' : kind === 'batisseur' ? '#8a6a3e' : kind === 'eclaireur' ? '#5a6a3a' : ['#a0704a', '#8a5a3a', '#b08a5a', '#7a6a4a'][v % 4];
+  const tunic = kind === 'chef' ? '#6a4a2e' : kind === 'batisseur' ? '#8a6a3e' : kind === 'eclaireur' ? '#5a6a3a' : v >= 16 ? ['#c8503e', '#3e6ea0', '#e8e0cc', '#4a8a5a', '#d8a040', '#6a5a9a', '#34424e'][v % 7] : v >= 8 ? ['#8a3a34', '#3e5a7a', '#6a7a3e', '#8a6a3a'][v % 4] : ['#a0704a', '#8a5a3a', '#b08a5a', '#7a6a4a'][v % 4]; // du cuir aux couleurs de la ville
   const skin = ['#d8a878', '#c08a60', '#a87450'][v % 3], hair = ['#3a2416', '#5a3a20', '#2a1a10', '#7a5030'][(v + 1) % 4];
   // jambes
   const s = frame ? 1 : 0;

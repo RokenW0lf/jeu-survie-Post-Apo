@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.17.0 — L'âge des arcanes**
+Version en ligne : **1.18.0 — Un monde vivant, une interface neuve**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -228,3 +228,13 @@ Version en ligne : **1.17.0 — L'âge des arcanes**
 - [x] 8 sorts (bouton ✨), dragon pour le chef
 - [x] Graine du monde au choix à la nouvelle partie, affichée dans le menu (`?graine=` dans l'adresse)
 - [ ] Équilibrer mana et coûts après de vraies parties
+
+## 1.18 — Un monde vivant, une interface neuve
+- [x] Savoir : onglets par âge, colonnes par étape, noms sous les cases, liens allumés autour de la case choisie
+- [x] Carte du monde plein écran : glisser, zoomer, trois vues (terrain, gisements avec légende, mon usine)
+- [x] Construction : recherche (nom ou produit), noms de familles lisibles, machines dépassées rangées à la fin, « ＋ Un autre » (touche E)
+- [x] Mes plans : groupes copiés gardés d'une partie à l'autre, avec leur dessin et leurs réglages
+- [x] Grand projet : temps restant estimé au rythme actuel ; toucher une ressource ouvre sa fiche, avec sa courbe de production
+- [x] Écrans d'entrée dans un âge et d'achèvement d'un grand projet
+- [x] Camp dessiné pour chaque âge moderne (vapeur, pétrole, électricité, atome, arcanes), feu sacré toujours au centre
+- [x] Nuages, averses (neige dans la toundra), oiseaux, papillons, lucioles, habitants autour des maisons (coupable dans le menu)

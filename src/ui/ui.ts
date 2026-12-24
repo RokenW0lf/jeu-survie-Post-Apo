@@ -14,9 +14,10 @@ import { CHALLENGES } from '../game/challenges';
 import { RUNES, RUNE_IDS, RUNE_MANA, RuneId, SPELLS } from '../game/arcane';
 import { musicOn, setMusic } from '../game/music';
 import { nightOn, setNight } from '../game/night';
-import { LOCOS, Recipe, WAGON_CAP } from '../game/data';
+import { lifeOn, setLife } from '../game/life';
+import { AGE_INTRO, AGE_RANKS, BRANCHES, HIDDEN_BY, NodeId, LOCOS, Recipe, WAGON_CAP } from '../game/data';
 import { Building, Dir, haulOf, outputsOf, STATION_CAP, hasAll, Sim } from '../game/sim';
-import { BIOMES, BIOME_ORDER, BiomeId, H as MH, W as MW } from '../game/world';
+import { BIOMES, BIOME_ORDER, BiomeId, H as MH, NODE_IDS, W as MW } from '../game/world';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => n >= 10000 ? `${(n / 1000).toFixed(1).replace('.', ',')} k` : String(Math.floor(n));
@@ -46,11 +47,12 @@ export class Ui {
       <div id="toasts"></div>
       <div id="info"></div>
       <div id="ctx"></div>
-      <div id="bpanel"><div class="bsubs" id="bsubs"></div><div class="bgrid" id="builds"></div><div class="bdesc" id="bdesc"></div></div>
+      <div id="bpanel"><div class="bsubs"><input id="bfind" placeholder="🔍 Chercher" autocomplete="off"><div id="bsubs"></div></div><div class="bgrid" id="builds"></div><div class="bdesc" id="bdesc"></div></div>
       <div id="bar"><div id="tools"></div><div id="cats"></div></div>
       <div id="modal"></div>`;
     $('bMenu').onclick = () => this.openMenu();
     $('bTech').onclick = () => this.openTech();
+    { const f = $('bfind') as HTMLInputElement; f.oninput = () => { this.find = f.value.trim(); this.renderBuilds(); }; f.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { f.value = ''; this.find = ''; f.blur(); this.renderBuilds(); } }; }
     $('bProd').onclick = () => this.openProd();
     $('bMap').onclick = () => this.openMap();
     $('bMount').onclick = () => {
@@ -125,6 +127,17 @@ export class Ui {
   /** Sous-catégorie choisie dans chaque catégorie (retenue pendant la partie). */
   private sub: Partial<Record<Category, string>> = {};
   private hover: BuildingId | null = null;
+  private find = '';
+  /** Recherche dans toutes les catégories : nom, ce que le bâtiment fabrique ou récolte. */
+  private findList(q: string): BuildingId[] {
+    const n = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), k = n(q), score = (t: BuildingId) => {
+      const d = BUILDINGS[t], outs = (d.recipes || (d.recipe ? [d.recipe] : [])).flatMap(r => outputsOf(r).map(o => ITEMS[o[0]].name)).concat((d.nodes || []).map(x => ITEMS[NODES[x].gives].name));
+      return n(d.name).startsWith(k) ? 3 : n(d.name).includes(k) ? 2 : outs.some(o => n(o).includes(k)) ? 1 : 0;
+    };
+    return BUILD_ORDER.filter(t => !this.future(t) && BUILDINGS[t].cat && !(BUILDINGS[t].kind === 'site' && this.sim.lockReason(t) === 'Achevé')).map(t => [t, score(t)] as const).filter(x => x[1]).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 40);
+  }
+  /** Une machine plus performante de la même famille est déjà connue. */
+  private outdated(t: BuildingId) { const d = BUILDINGS[t]; return BUILD_ORDER.some(o => o !== t && BUILDINGS[o].family === d.family && BUILDINGS[o].tier > d.tier && this.sim.unlocked(o)); }
   /** Bâtiment pas encore de cet âge : on ne le montre pas (le menu reste lisible). */
   private future(t: BuildingId) {
     const d = BUILDINGS[t], s = this.sim.s;
@@ -147,8 +160,9 @@ export class Ui {
     if (!this.cat) { this.buildsSig = ''; return; }
     const subs = this.subsOf(this.cat);
     let cur = subs.find(x => x.id === this.sub[this.cat!]) || subs[0];
-    const list = cur ? cur.list : [];
-    const sig = `${this.cat}|${cur?.id}|${subs.map(x => x.id + x.list.length).join()}|${list.map(t => `${t}${this.sim.unlocked(t) ? 1 : 0}${this.sim.lockReason(t)}`).join(',')}|${m.kind === 'build' ? m.type : ''}`;
+    if (this.find) cur = undefined as unknown as typeof cur;
+    const base = this.find ? this.findList(this.find) : cur ? cur.list : [], old = new Set(base.filter(t => this.outdated(t))), list = this.find ? base : [...base.filter(t => !old.has(t)), ...base.filter(t => old.has(t))]; // les machines dépassées passent à la fin
+    const sig = `${this.cat}|${this.find}|${cur?.id}|${subs.map(x => x.id + x.list.length).join()}|${list.map(t => `${t}${this.sim.unlocked(t) ? 1 : 0}${this.sim.lockReason(t)}`).join(',')}|${m.kind === 'build' ? m.type : ''}`;
     if (sig !== this.buildsSig) {
       this.buildsSig = sig;
       // sous-catégories
@@ -157,7 +171,7 @@ export class Ui {
         const b = document.createElement('button'); b.className = `bsub ${x.id === cur?.id ? 'on' : ''}`; b.dataset.s = x.id;
         const fresh = x.list.some(t => this.sim.unlocked(t) && !s.hints['vu:' + t]);
         b.innerHTML = `<span>${x.name}</span><em>${x.list.length}</em>${fresh ? '<i class="new show"></i>' : ''}`;
-        b.onclick = () => { this.sub[this.cat!] = x.id; sfx.click(); this.renderBuilds(); };
+        b.onclick = () => { this.find = ''; ($('bfind') as HTMLInputElement).value = ''; this.sub[this.cat!] = x.id; sfx.click(); this.renderBuilds(); };
         sb.appendChild(b);
       }
       // cartes des bâtiments
@@ -165,7 +179,7 @@ export class Ui {
       for (const t of list) {
         const d = BUILDINGS[t], unlocked = this.sim.unlocked(t);
         const b = document.createElement('button');
-        b.className = `bld ${m.kind === 'build' && m.type === t ? 'on' : ''} ${unlocked ? '' : 'locked'}`;
+        b.className = `bld ${m.kind === 'build' && m.type === t ? 'on' : ''} ${unlocked ? '' : 'locked'} ${old.has(t) ? 'old' : ''}`;
         b.dataset.t = t;
         const fp = footprint(t, 0), size = fp.w > 1 || fp.h > 1 ? `<span class="bsz">${fp.w}×${fp.h}</span>` : '';
         b.innerHTML = `<div class="bic"></div>${size}<span class="binfo" title="Fiche">ⓘ</span><div class="bn">${d.name}</div><div class="bc">${unlocked ? costHtml(d.cost, s.stock, true) || '<span class="muted">gratuit</span>' : `<span class="muted">🔒 ${this.sim.lockReason(t)}</span>`}</div>${unlocked && !s.hints['vu:' + t] ? '<i class="new show"></i>' : ''}`;
@@ -260,6 +274,8 @@ export class Ui {
       } else if (m.kind === 'remove') html = n ? `<span class="cl">${n} sélectionné${n > 1 ? 's' : ''}</span><button id="cOk" class="danger">✓ Démolir</button><button id="cKeep">↺ Garder</button><button id="cClr">✕</button>`
         : `<span class="cl">Glisse pour choisir une zone, ou touche un à un</span>`;
       else if (m.kind === 'rotate') html = `<span class="cl">Touche un bâtiment pour le tourner</span>`;
+      else if (m.kind === 'copy') html = `<span class="cl">Glisse sur des bâtiments pour les copier</span><button id="cPlans">📐 Mes plans (${this.plans().length})</button>`;
+      else if (m.kind === 'paste') html = `<span class="cl">Touche où poser la copie</span><button id="cTurn">↻ Tourner</button><button id="cKeepPlan">💾 Garder</button><button id="cPlans">📐 Plans</button>`;
       else if (m.kind === 'move') html = `<span class="cl">Déplacer : ${BUILDINGS[this.sim.byId.get(m.id)?.type || 'cercle'].name}</span><span class="muted">Touche le nouvel emplacement</span>`;
       if (plan.length) html += `<span class="sep"></span><span class="cl">Schéma : ${plan.length}</span><span class="pcost">${costHtml(pc, s.stock) || '<span class="muted">gratuit</span>'}</span><button id="cBuild" class="main">▶ Construire</button><button id="cPlanClr" title="Effacer le schéma">🗑</button>`;
       else if (m.kind === 'build') html += `<span class="muted">${BUILDINGS[m.type].kind === 'path' ? 'Glisse le doigt pour tracer le schéma' : 'Touche pour placer dans le schéma'}</span>`;
@@ -268,6 +284,7 @@ export class Ui {
       fillIcons(el);
       const on = (id: string, fn: () => void) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
       on('cRot', () => { this.scene.rotateDir(); sfx.click(); this.renderCtx(); });
+      on('cPlans', () => this.openPlans()); on('cKeepPlan', () => this.savePlan()); on('cTurn', () => this.scene.rotateClip());
       on('cEnd', () => this.setMode({ kind: 'harvest' }));
       on('cOk', () => { const k = this.scene.confirmRemove(); this.toast(`${k} élément${k > 1 ? 's' : ''} à démolir : les bâtisseurs s'en occupent, tout sera rendu.`); this.renderCtx(); });
       on('cKeep', () => { this.scene.keepRemove(); this.toast('Gardé : les démolitions prévues sont annulées.'); this.renderCtx(); });
@@ -282,6 +299,37 @@ export class Ui {
     }
     markCosts(el, s.stock);
     document.getElementById('cBuild')?.classList.toggle('dim', !hasAll(s.stock, pc));
+  }
+  // -------------------------------------------------------------------------------------- mes plans (groupes copiés, gardés d'une partie à l'autre)
+  private plans(): { name: string; clip: NonNullable<GameScene['clip']> }[] { try { return JSON.parse(localStorage.getItem('ages-plans') || '[]'); } catch { return []; } }
+  private putPlans(l: ReturnType<Ui['plans']>) { try { localStorage.setItem('ages-plans', JSON.stringify(l)); return true; } catch { return false; } }
+  private savePlan() {
+    const c = this.scene.clip; if (!c) return; const main = [...c.items].sort((a, b) => footprint(b.type, 0).cells.length - footprint(a.type, 0).cells.length)[0];
+    this.modal(`<h2>Garder ce plan</h2><p>${c.items.length} bâtiment${c.items.length > 1 ? 's' : ''}, ${c.w} × ${c.h} cases. Tu le retrouveras dans « Mes plans », même dans une autre partie.</p><p><input id="planName" maxlength="40" value="${BUILDINGS[main.type].name}"></p>`,
+      [['Annuler', () => {}], ['Garder', () => { const n = (($('planName') as HTMLInputElement).value.trim() || 'Plan').replace(/[<>&"]/g, ''), l = this.plans(); l.unshift({ name: n, clip: c }); const ok = this.putPlans(l.slice(0, 60)); this.toast(ok ? `Plan gardé : ${n}` : 'Plus de place sur cet appareil pour garder ce plan.'); this.ctxKey = ''; this.renderCtx(); }, true]]);
+    const i = $('planName') as HTMLInputElement; i.onkeydown = e => e.stopPropagation(); i.select();
+  }
+  /** Petit dessin d'un plan : ses bâtiments vus de haut. */
+  private planThumb(c: NonNullable<GameScene['clip']>) {
+    const k = Math.min(2, 150 / (c.w * 16 + 16), 84 / (c.h * 16 + 24)), o = document.createElement('canvas'); o.width = Math.ceil((c.w * 16 + 16) * k); o.height = Math.ceil((c.h * 16 + 24) * k); const g = o.getContext('2d')!; g.imageSmoothingEnabled = k < 0.6; g.scale(k, k);
+    for (const it of [...c.items].sort((a, b) => a.dy - b.dy)) { if (!BUILDINGS[it.type]) continue; const f = footprint(it.type, it.dir), d = BUILDINGS[it.type]; if (d.kind === 'path') { g.fillStyle = '#a08a60'; g.fillRect(8 + it.dx * 16 + 1, 20 + it.dy * 16 + 1, 14, 14); continue; } const s = this.spriteOf(it.type), w = f.w * 16, h = s.height * w / Math.max(w, s.width * w / (w + 14)); g.drawImage(s, 8 + it.dx * 16 - 6, 20 + (it.dy + f.h) * 16 - Math.min(h, s.height), w + 14, Math.min(h, s.height)); }
+    return o;
+  }
+  private openPlans() {
+    const l = this.plans(), m = $('modal'); sfx.click();
+    m.innerHTML = `<div class="mbox wide"><h2>📐 Mes plans <span class="x" id="uClose">✕</span></h2><p class="chalp">Copie un groupe de bâtiments (⧉ Copier), puis « Garder ce plan ». Touche un plan pour le poser : il entre dans le schéma, réglages compris.</p>
+      <div class="plans">${l.map((p, k) => `<div class="planc" data-k="${k}"><span class="pth"></span><b>${p.name}</b><small class="muted">${p.clip.items.length} bâtiments · ${p.clip.w} × ${p.clip.h}</small><button data-rm="${k}" title="Effacer ce plan">🗑</button></div>`).join('') || '<p class="muted">Aucun plan gardé pour l\'instant.</p>'}</div></div>`;
+    m.style.display = 'flex'; $('uClose').onclick = () => this.closeModal(); m.onclick = e => { if (e.target === m) this.closeModal(); };
+    m.querySelectorAll<HTMLElement>('.planc').forEach(e => { const p = l[+e.dataset.k!]; e.querySelector('.pth')!.appendChild(this.planThumb(p.clip)); e.onclick = ev => {
+      if ((ev.target as HTMLElement).dataset.rm) { l.splice(+e.dataset.k!, 1); this.putPlans(l); this.openPlans(); return; }
+      this.closeModal(); this.scene.clip = { ...p.clip, items: p.clip.items.filter(i => BUILDINGS[i.type]) }; this.setMode({ kind: 'paste' }); this.toast(`${p.name} : touche où le poser.`); }; });
+  }
+  /** Entrer dans un âge, ou achever son grand projet : un grand écran illustré. */
+  ageScreen(p: number, done: boolean, btn: () => void) {
+    const pr = PROJECTS[p], m = $('modal'), site = pr.stages.find(x => x.site)?.site?.building, own = BUILD_ORDER.filter(t => BUILDINGS[t].tech && ageOfRank(TECH[BUILDINGS[t].tech!].rank) === p && !['path', 'decor', 'rail', 'terra', 'pipe', 'canal', 'axle'].includes(BUILDINGS[t].kind)), show = done && site ? [site] : own.filter((_, i) => i % Math.max(1, Math.floor(own.length / 6)) === 0).slice(0, 6);
+    m.onclick = null; m.innerHTML = `<div class="agev a${p}"><div class="agein"><div class="agek">${done ? 'Grand projet achevé' : 'Un nouvel âge commence'}</div><h1>${done ? pr.name : pr.age}</h1><div class="agesp ${done ? 'one' : ''}"></div><p>${done ? pr.done : AGE_INTRO[p] || ''}</p>${done ? '' : `<p class="muted">Grand projet : <b>${pr.name}</b>. ${pr.stages[0].story}</p>`}<button class="main" id="ageGo">${done ? 'Magnifique' : 'En avant'}</button></div></div>`;
+    const box = m.querySelector('.agesp')!; for (const t of show) box.appendChild(this.spriteOf(t)); m.style.display = 'flex'; this.modalTick = null;
+    $('ageGo').onclick = () => { this.closeModal(); btn(); };
   }
   plan(_n: number) { this.renderCtx(); }
   removeSel(_n: number) { this.renderCtx(); }
@@ -368,7 +416,7 @@ export class Ui {
       else if (st.site) body = `<p class="story">${st.story}</p>${reqs(st.site.need)}${siteB ? '<button id="pSee">Voir le chantier</button>' : '<button id="pPlace" class="main">Poser le chantier</button>'}`;
       const dots = p.stages.map((_, i) => `<i class="${i < s.stage || done ? 'd' : i === s.stage ? 'c' : ''}"></i>`).join('');
       el.innerHTML = `<div class="ph" id="pHead"><span class="age">${p.age} · grand projet</span><b>${p.name}</b><span class="dots">${dots}</span><span class="tog">${this.projOpen ? '▾' : '▸'}</span></div>
-        ${this.projOpen ? `<div class="pb">${done ? '' : `<div class="stt">${st.title}</div>`}${body}${done ? '' : `<div class="unl">Débloque : ${st.unlocks}</div>`}</div>` : (done ? '' : `<div class="pmini">${st.title}</div>`)}`;
+        ${this.projOpen ? `<div class="pb">${done ? '' : `<div class="stt">${st.title}</div>`}${body}${done ? '' : `<div class="muted tiny" id="pEta"></div><div class="unl">Débloque : ${st.unlocks}</div>`}</div>` : (done ? '' : `<div class="pmini">${st.title}</div>`)}`;
       $('pHead').onclick = () => { this.projOpen = !this.projOpen; this.projSig = ''; this.renderProject(); };
       const btn = document.getElementById('pDeliver');
       if (btn) btn.onclick = () => {
@@ -383,6 +431,14 @@ export class Ui {
       const ps = document.getElementById('pSee'); if (ps && siteB) ps.onclick = () => this.scene.centerOn(siteB.x + 1, siteB.y + 1);
       fillIcons(el);
     }
+    el.querySelectorAll<HTMLElement>('.req[data-k]').forEach(r => { r.onclick = () => this.openItem(r.dataset.k as ItemId); r.title = `${ITEMS[r.dataset.k as ItemId].name} : d'où ça vient, à quoi ça sert`; });
+    const eta = document.getElementById('pEta');
+    if (eta && st && this.projOpen && Date.now() - this.etaAt > 2000) {
+      this.etaAt = Date.now(); const need = st.deliver || st.site!.need, rt = this.rates(); let worst = 0, who: ItemId | null = null, none: ItemId | null = null;
+      for (const [k, v] of Object.entries(need) as [ItemId, number][]) { const miss = v - (s.delivered[k] || 0) - (st.deliver ? s.stock[k] || 0 : 0); if (miss <= 0) continue; const per = st.deliver ? rt[k][2] : this.siteRate(k); if (per < 0.05) { none ||= k; continue; } const t = miss / per * 60; if (t > worst) { worst = t; who = k; } }
+      const txt = none ? `Rien n'arrive encore : ${ITEMS[none].name.toLowerCase()}` : who ? `À ce rythme : encore ${dur(worst)} (le plus long : ${ITEMS[who].name.toLowerCase()})` : st.deliver ? 'Tout est prêt : livre !' : '';
+      if (eta.textContent !== txt) eta.textContent = txt;
+    }
     // valeurs qui bougent
     el.querySelectorAll<HTMLElement>('.req').forEach(r => {
       const k = r.dataset.k as ItemId, v = +r.dataset.v!, got = s.delivered[k] || 0, have = Math.floor(s.stock[k] || 0);
@@ -391,6 +447,9 @@ export class Ui {
       const h = st?.deliver && have && got < v ? '+' + fmt(have) : '', hv = r.querySelector('.have')!; if (hv.textContent !== h) hv.textContent = h;
     });
   }
+  private etaAt = 0; private siteHist: { t: number; d: Cost }[] = [];
+  /** Ce qui arrive au chantier, par minute (sur la dernière minute). */
+  private siteRate(k: ItemId) { const a = this.siteHist[0], b = this.siteHist[this.siteHist.length - 1]; return a && b.t > a.t ? Math.max(0, ((b.d[k] || 0) - (a.d[k] || 0)) / (b.t - a.t) * 60) : 0; }
   private twoTimer = 0;
   private renderHint() {
     const s = this.sim.s, fam = (b: Building, t: BuildingId) => BUILDINGS[b.type].family === BUILDINGS[t].family, has = (t: BuildingId) => s.buildings.some(b => fam(b, t) && !(b.job?.k === 'build' && !b.job.to)), placed = (t: BuildingId) => s.buildings.some(b => fam(b, t));
@@ -447,6 +506,8 @@ export class Ui {
   }
   // -------------------------------------------------------------------------------------- fiche
   select(b: Building | null) { this.sel = b; this.renderInfo(true); }
+  /** Pipette : reprendre le bâtiment choisi pour en poser un autre pareil (touche E). */
+  pick() { const b = this.sel; if (!b || !this.sim.unlocked(b.type) || !BUILDINGS[b.type].cat || BUILDINGS[b.type].kind === 'site') return; const t = b.type, dir = b.dir; this.scene.select(null); this.scene.dir = dir; this.setMode({ kind: 'build', type: t }); }
   private infoKey = '';
   /** Carrefour : la sortie qu'on règle dans la fiche. */
   private crossDir: Dir = 0;
@@ -492,7 +553,7 @@ export class Ui {
           <div class="filt"><span class="muted">${ARW[sd]} reçoit :</span><button data-cf="" class="${!ff[sd] ? 'on' : ''}">le reste</button>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || ff.includes(k)).map(k => `<button data-cf="${k}" class="${ff[sd] === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>`;
       }
       el.innerHTML = `<div class="ih"><b>${b.ruin ? `Ruine : ${PLACES[b.ruin].name}` : d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}${cross}<div id="iJob"></div><div id="iDetail"></div>${up}
-        ${canDel ? `<div class="row">${b.job?.k === 'del' ? '<button id="iKeep">↺ Garder</button>' : '<button id="iDel">✖ Démolir</button>'}</div>` : ''}${d.kind === 'site' ? (this.sim.s.tech.includes('rouleaux') ? '<div class="row"><button id="iMove">✥ Déplacer</button><span class="muted">rien n\'est perdu</span></div>' : '<p class="muted">Pour le déplacer : découverte « Rondins et leviers » (✦ Savoir, Clan).</p>') : ''}`;
+        ${canDel ? `<div class="row">${b.job?.k === 'del' ? '<button id="iKeep">↺ Garder</button>' : '<button id="iDel">✖ Démolir</button>'}${this.sim.unlocked(b.type) && d.kind !== 'site' ? '<button id="iAgain">＋ Un autre</button>' : ''}</div>` : ''}${d.kind === 'site' ? (this.sim.s.tech.includes('rouleaux') ? '<div class="row"><button id="iMove">✥ Déplacer</button><span class="muted">rien n\'est perdu</span></div>' : '<p class="muted">Pour le déplacer : découverte « Rondins et leviers » (✦ Savoir, Clan).</p>') : ''}`;
       el.style.display = 'block';
       $('iClose').onclick = () => this.scene.select(null);
       fillIcons(el);
@@ -512,6 +573,7 @@ export class Ui {
         this.sim.place(t, b!.x, b!.y, b!.dir); sfx.place(); this.toast(`Un bâtisseur va poser : ${BUILDINGS[t].name}. L'ancien travaille jusqu'au bout.`);
         this.scene.syncBuildings(); this.changed(); this.renderInfo(true);
       });
+      const iag = document.getElementById('iAgain'); if (iag) iag.onclick = () => this.pick();
       const imv = document.getElementById('iMove'); if (imv) imv.onclick = () => { this.select(null); this.setMode({ kind: 'move', id: b!.id }); this.toast('Touche le nouvel emplacement (3 × 3 cases dégagées). Clic droit ou Récolter pour annuler.'); };
       const idl = document.getElementById('iDel'); if (idl) idl.onclick = () => { this.sim.markRemove(b!); sfx.remove(); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
       const ik = document.getElementById('iKeep'); if (ik) ik.onclick = () => { this.sim.unmarkRemove(b!); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
@@ -794,53 +856,78 @@ export class Ui {
     this.modal(`<h2>${b.name[0].toUpperCase() + b.name.slice(1)}</h2><p>${b.desc}</p><p class="muted">Pour exploiter la région, bâtis une hutte près des gisements : tes bâtisseurs partent des maisons. Puis ramène les ressources au camp par de longs sentiers (une réserve en chemin aide).</p>`, [['Explorer', () => {}, true]]);
   }
   /** Carte du monde : ce qui a été découvert, les régions, les cols ; toucher un endroit découvert y envoie la vue. */
+  private mapLayer: 'terrain' | 'gisements' | 'usine' = 'terrain';
+  /** Carte du monde : cadrée sur ce qui est découvert, qu'on fait glisser et qu'on zoome ; trois vues (terrain, gisements, usine). */
   openMap() {
-    // la carte montre tout le monde s'il est fini ; pour le monde infini, 768 × 768 cases autour du chef
-    const w = this.sim.w, h = this.sim.s.hero, camp = this.sim.camp;
-    const Wm = this.sim.w.infinite ? 448 : Math.min(MW, 768), S = Wm <= 576 ? 2 : 3, n = Math.floor(Wm / S);
-    const ox = Math.max(0, Math.min(MW - Wm, Math.round(h.x - Wm / 2))), oy = Math.max(0, Math.min(MH - Wm, Math.round(h.y - Wm / 2)));
-    const pal: Record<number, number[]> = { 0: [85, 105, 47], 1: [134, 118, 74], 2: [194, 176, 128], 3: [62, 116, 134], 4: [36, 80, 106], 5: [66, 90, 40], 6: [120, 110, 94], 7: [176, 172, 164], 8: [154, 90, 58], 9: [62, 74, 42], 10: [210, 184, 120], 11: [226, 232, 236], 12: [62, 58, 58], 13: [46, 68, 32], 14: [160, 154, 90] };
-    const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d')!, im = g.createImageData(n, n);
-    const lab = new Map<number, [number, number, number]>(); // région → somme x, somme y, nombre (cases découvertes)
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const X = ox + x * S, Y = oy + y * S, i = Y * MW + X, o = (y * n + x) * 4;
-      let col = [28, 31, 36];
-      if (this.sim.isSeen(X, Y)) {
-        col = pal[w.ground.get(i)] || col; if (w.node.get(i) === 1) col = [34, 64, 30];
-        const r = w.region.get(i); if (r && (x % 4 === 0) && (y % 4 === 0)) { const l = lab.get(r) || [0, 0, 0]; l[0] += X; l[1] += Y; l[2]++; lab.set(r, l); }
+    const sim = this.sim, w = sim.w, h = sim.s.hero, camp = sim.camp, m = $('modal');
+    // fenêtre : ce qu'on a découvert (et le camp, le chef), avec une marge ; 768 cases au plus, autour du chef
+    let x0 = Math.min(camp.x, h.x) - 30, x1 = Math.max(camp.x, h.x) + 30, y0 = Math.min(camp.y, h.y) - 30, y1 = Math.max(camp.y, h.y) + 30; const rv = sim.s.reveal;
+    for (let k = 0; k < rv.length; k += 3) { const r = rv[k + 2] + 6; x0 = Math.min(x0, rv[k] - r); x1 = Math.max(x1, rv[k] + r); y0 = Math.min(y0, rv[k + 1] - r); y1 = Math.max(y1, rv[k + 1] + r); }
+    if (w.kind === 'cercle') { x0 = 0; y0 = 0; x1 = MW; y1 = MH; }
+    const wide = Math.min(768, MW), cx0 = x1 - x0 > wide ? h.x : (x0 + x1) / 2, cy0 = y1 - y0 > wide ? h.y : (y0 + y1) / 2, nw = Math.floor(Math.min(wide, x1 - x0)), nh = Math.floor(Math.min(wide, y1 - y0));
+    const ox = Math.round(Math.max(0, Math.min(MW - nw, cx0 - nw / 2))), oy = Math.round(Math.max(0, Math.min(MH - nh, cy0 - nh / 2)));
+    const pal: Record<number, number[]> = { 0: [85, 105, 47], 1: [134, 118, 74], 2: [194, 176, 128], 3: [62, 116, 134], 4: [36, 80, 106], 5: [66, 90, 40], 6: [120, 110, 94], 7: [176, 172, 164], 8: [154, 90, 58], 9: [62, 74, 42], 10: [210, 184, 120], 11: [226, 232, 236], 12: [62, 58, 58], 13: [46, 68, 32], 14: [160, 154, 90], 15: [70, 62, 54], 16: [150, 146, 136] };
+    const seen = sim.seen.window(ox, oy, nw, nh), hex3 = (c: string) => [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16));
+    const nodeCol: number[][] = [[]]; for (const n of Object.keys(NODES) as NodeId[]) nodeCol[NODE_IDS.indexOf(n) + 1] = hex3(ITEMS[NODES[n].gives].color).map(v => Math.min(255, v * 1.2 + 24));
+    const c = document.createElement('canvas'); c.width = nw; c.height = nh; const g = c.getContext('2d')!;
+    const lab = new Map<number, [number, number, number]>(), found = new Set<number>(); // région → somme x, somme y, nombre de cases vues
+    for (let y = 0; y < nh; y += 4) for (let x = 0; x < nw; x += 4) if (seen[y * nw + x]) { const r = w.region.get((oy + y) * MW + ox + x); if (r) { const l = lab.get(r) || [0, 0, 0]; l[0] += ox + x; l[1] += oy + y; l[2]++; lab.set(r, l); } }
+    const paint = () => {
+      const im = g.createImageData(nw, nh), d = im.data, L = this.mapLayer; found.clear();
+      for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+        const o = (y * nw + x) * 4; let col = [24, 26, 31]; if ((x + y) % 7 === 0) col = [27, 30, 35];
+        if (seen[y * nw + x]) {
+          const i = (oy + y) * MW + ox + x, n = w.node.get(i); col = pal[w.ground.get(i)] || pal[0]; if (n === 1) col = [34, 64, 30];
+          const k = 0.93 + 0.14 * ((x * 7 + y * 13) % 5) / 4, dim = L === 'terrain' ? k : 0.42 * k; col = col.map(v => v * dim);
+          if (L === 'gisements' && n > 1 && !w.hidden.includes(NODE_IDS[n - 1])) { col = nodeCol[n]; found.add(n); }
+          if (L === 'gisements' && sim.arcane) { const ly = sim.leyCell(ox + x, oy + y); if (ly) col = [col[0] * 0.6 + 30 * ly, col[1] * 0.6 + 50 * ly, Math.min(255, col[2] * 0.6 + 80 * ly)]; }
+        }
+        d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
       }
-      im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
-    }
-    g.putImageData(im, 0, 0);
-    g.fillStyle = '#f0d070'; for (const b of this.sim.s.buildings) if (b.x >= ox && b.y >= oy && b.x < ox + Wm && b.y < oy + Wm) g.fillRect(Math.floor((b.x - ox) / S), Math.floor((b.y - oy) / S), 1, 1);
-    const pct = (v: number, o: number) => `${((v - o) / Wm * 100).toFixed(2)}%`;
-    const inWin = (x: number, y: number) => x >= ox && y >= oy && x < ox + Wm && y < oy + Wm;
+      g.putImageData(im, 0, 0); const CC: Record<string, string> = { recolte: '#8ad060', transport: '#c8b890', energie: '#60c0f0', ateliers: '#f0a040', clan: '#f070a0' };
+      for (const b of sim.s.buildings) { const bd = BUILDINGS[b.type]; if (b.x < ox || b.y < oy || b.x >= ox + nw || b.y >= oy + nh) continue; g.fillStyle = L === 'usine' ? CC[bd.cat || 'clan'] : bd.cat === 'transport' ? '#b8a880' : '#f4dc90'; const f = footprint(b.type, b.dir); g.fillRect(b.x - ox, b.y - oy, f.w, f.h); }
+      const leg = document.getElementById('mapLeg'); if (leg) { leg.innerHTML = L === 'gisements' ? [...found].sort((a, b) => a - b).map(n => { const id = NODE_IDS[n - 1]; return `<span><i style="background:rgb(${nodeCol[n].map(Math.round).join()})"></i>${NODES[id].name.replace(/^Veine d(e |')/, '').replace(/^./, q => q.toUpperCase())}</span>`; }).join('') : L === 'usine' ? CATEGORIES.map(q => `<span><i style="background:${CC[q.id]}"></i>${q.name}</span>`).join('') : `<span class="muted">${w.kind === 'cercle' ? 'La vallée au centre, six régions derrière les montagnes.' : 'Touche un endroit découvert pour y aller.'}</span>`; }
+    };
+    const pct = (x: number, y: number) => `left:${((x - ox) / nw * 100).toFixed(2)}%;top:${((y - oy) / nh * 100).toFixed(2)}%`, inWin = (x: number, y: number) => x >= ox && y >= oy && x < ox + nw && y < oy + nh;
+    const st = sim.stageDef?.site, site = st && sim.s.buildings.find(b => b.type === st.building);
     const marks = [
-      inWin(camp.x, camp.y) ? `<span class="mk camp" style="left:${pct(camp.x + 1.5, ox)};top:${pct(camp.y + 1.5, oy)}" title="Camp">🔥</span>` : '',
-      `<span class="mk hero" style="left:${pct(h.x, ox)};top:${pct(h.y, oy)}" title="Ton chef">●</span>`,
-      ...w.cols.map(k => `<span class="mk col${this.sim.colOpen(k.id) ? ' open' : ''}" style="left:${pct(k.x + 1.5, ox)};top:${pct(k.y + 1.5, oy)}" title="Col vers ${BIOMES[k.id].name}">${this.sim.colOpen(k.id) ? '⛰' : '🔒'}</span>`),
+      `<span class="mk camp" style="${pct(camp.x + 1.5, camp.y + 1.5)}" title="Camp">🔥</span>`, `<span class="mk hero" style="${pct(h.x, h.y)}" title="Ton chef"></span>`,
+      site ? `<span class="mk" style="${pct(site.x + 2, site.y + 2)}" title="Grand chantier">🏗️</span>` : '',
+      ...sim.s.buildings.filter(b => b.ruin && inWin(b.x, b.y)).map(b => `<span class="mk" style="${pct(b.x + 1.5, b.y + 1.5)}" title="${PLACES[b.ruin!].name}">${sim.s.restored.includes(b.ruin!) ? '🏛️' : '🗿'}</span>`),
+      ...w.cols.filter(k => inWin(k.x, k.y)).map(k => `<span class="mk col" style="${pct(k.x + 1.5, k.y + 1.5)}" title="Col vers ${BIOMES[k.id].name}">${sim.colOpen(k.id) ? '⛰' : '🔒'}</span>`),
     ];
-    // nom de chaque région, au milieu de ce qu'on en a vu (monde circulaire : au milieu de son secteur, même non vue)
-    let labels = '';
+    // nom de chaque région, au milieu de ce qu'on en a vu (vallée fermée : au milieu de son secteur, même non vue) ; jamais l'un sur l'autre
+    const labs: { x: number; y: number; n: number; html: string }[] = [];
     for (const [k, id] of BIOME_ORDER.entries()) {
       const r = k + 1; let sx = 0, sy = 0, cnt = 0;
       if (w.kind === 'cercle') { for (let y = 0; y < MH; y += 8) for (let x = 0; x < MW; x += 8) if (w.region.get(y * MW + x) === r) { sx += x; sy += y; cnt++; } }
       else { const l = lab.get(r); if (l && l[2] > 6) { sx = l[0]; sy = l[1]; cnt = l[2]; } }
       if (!cnt || !inWin(sx / cnt, sy / cnt)) continue;
-      const age = PROJECTS[BIOMES[id].age]?.age || 'bientôt', nm = BIOMES[id].name.replace(/^(les|la|le) /, '');
-      const sub = w.kind === 'cercle' ? (this.sim.colOpen(id) ? 'ouverte' : age) : '';
-      labels += `<span class="mlab" style="left:${pct(sx / cnt, ox)};top:${pct(sy / cnt, oy)}">${nm[0].toUpperCase() + nm.slice(1)}${sub ? `<small>${sub}</small>` : ''}</span>`;
+      const age = PROJECTS[BIOMES[id].age]?.age || 'bientôt', nm = BIOMES[id].name.replace(/^(les|la|le) /, ''), sub = w.kind === 'cercle' ? (sim.colOpen(id) ? 'ouverte' : age) : '';
+      labs.push({ x: sx / cnt, y: sy / cnt, n: cnt, html: `${nm[0].toUpperCase() + nm.slice(1)}${sub ? `<small>${sub}</small>` : ''}` });
     }
-    const intro = w.kind === 'cercle' ? 'La vallée du clan au centre ; au-delà des montagnes, six régions qui s\'ouvrent au fil des âges.' : w.infinite ? 'Le monde s\'étend sans fin : la carte montre les environs de ton chef.' : 'Ce que ton clan a découvert du monde.';
-    this.modal(`<h2>Carte du monde</h2><p class="muted">${intro} Touche un endroit découvert pour y aller.</p>
-      <div class="wmap" id="wmap"><img src="${c.toDataURL()}" alt="">${marks.join('')}${labels}</div>`, [['Fermer', () => {}, true]]);
-    const box = document.getElementById('wmap')!;
-    box.onclick = e => {
-      const r = box.getBoundingClientRect(), x = ox + Math.floor((e.clientX - r.left) / r.width * Wm), y = oy + Math.floor((e.clientY - r.top) / r.height * Wm);
-      if (x < 0 || y < 0 || x >= MW || y >= MH) return;
-      if (!this.sim.isSeen(x, y)) { this.toast('Endroit encore inconnu : explore avec ton chef.'); return; }
-      this.closeModal(); this.scene.centerOn(x, y);
+    labs.sort((a, b) => b.n - a.n); const kept: typeof labs = [];
+    for (const l of labs) { for (let t = 0; t < 6 && kept.some(o => Math.abs(o.x - l.x) < nw * 0.2 && Math.abs(o.y - l.y) < nh * 0.06); t++) l.y += nh * 0.065; if (inWin(l.x, l.y)) kept.push(l); }
+    m.innerHTML = `<div class="mapv"><div class="tthead"><b>Carte du monde</b><div class="ttabs">${([['terrain', 'Terrain'], ['gisements', 'Gisements'], ['usine', 'Mon usine']] as const).map(([k, n]) => `<button data-lay="${k}">${n}</button>`).join('')}</div><button id="mHome">🔥 Camp</button><button id="mHero">● Chef</button><span class="x" id="uClose">✕</span></div>
+      <div class="mview" id="mView"><div class="mworld" id="mWorld" style="width:${nw}px;height:${nh}px">${marks.join('')}${kept.map(l => `<span class="mlab" style="${pct(l.x, l.y)}">${l.html}</span>`).join('')}</div></div><div class="mleg" id="mapLeg"></div></div>`;
+    m.style.display = 'flex'; m.onclick = null; $('uClose').onclick = () => this.closeModal();
+    const view = $('mView'), world = $('mWorld'); world.prepend(c);
+    const lay = () => { m.querySelectorAll<HTMLElement>('[data-lay]').forEach(e => e.classList.toggle('on', e.dataset.lay === this.mapLayer)); paint(); };
+    m.querySelectorAll<HTMLElement>('[data-lay]').forEach(e => e.onclick = () => { this.mapLayer = e.dataset.lay as typeof this.mapLayer; sfx.click(); lay(); }); lay();
+    let sc = Math.min(view.clientWidth / nw, view.clientHeight / nh), tx = (view.clientWidth - nw * sc) / 2, ty = (view.clientHeight - nh * sc) / 2; const min = sc * 0.8;
+    const apply = () => { world.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; world.style.setProperty('--k', String(1 / sc)); };
+    const zoomAt = (k: number, cx: number, cy: number) => { const r = view.getBoundingClientRect(), fx = cx - r.left, fy = cy - r.top, ns = Math.max(min, Math.min(12, sc * k)); tx = fx - (fx - tx) * ns / sc; ty = fy - (fy - ty) * ns / sc; sc = ns; apply(); };
+    const go = (x: number, y: number) => { sc = Math.max(sc, 3); tx = view.clientWidth / 2 - (x - ox) * sc; ty = view.clientHeight / 2 - (y - oy) * sc; apply(); }; apply();
+    $('mHome').onclick = () => { this.closeModal(); this.scene.centerOn(camp.x + 1, camp.y + 1); }; $('mHero').onclick = () => { if (inWin(h.x, h.y)) go(h.x, h.y); };
+    const pts = new Map<number, { x: number; y: number }>(); let moved = 0, pinch = 0;
+    view.onpointerdown = e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) moved = 0; else { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } };
+    view.onpointermove = e => { const p = pts.get(e.pointerId); if (!p) return; if (pts.size === 2) { const [a, b] = [...pts.values()]; p.x = e.clientX; p.y = e.clientY; const q = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt(q / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch = q; moved = 99; return; } tx += e.clientX - p.x; ty += e.clientY - p.y; moved += Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y); p.x = e.clientX; p.y = e.clientY; apply(); };
+    view.onpointerup = view.onpointercancel = e => {
+      const one = pts.size === 1; pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (!one || moved > 8 || e.type === 'pointercancel') return;
+      const r = view.getBoundingClientRect(), x = ox + Math.floor((e.clientX - r.left - tx) / sc), y = oy + Math.floor((e.clientY - r.top - ty) / sc); if (!inWin(x, y)) return;
+      if (!sim.isSeen(x, y)) { this.toast('Endroit encore inconnu : explore avec ton chef.'); return; } this.closeModal(); this.scene.centerOn(x, y);
     };
+    view.onwheel = e => { e.preventDefault(); zoomAt(e.deltaY > 0 ? 0.85 : 1.18, e.clientX, e.clientY); };
   }
   restored(id: PlaceId) {
     const p = PLACES[id];
@@ -859,65 +946,64 @@ export class Ui {
    */
   private openTech() {
     const m = $('modal'), s = this.sim.s;
-    type Node = { id: string; parent: string | null; extra: string[]; tech?: TechId; build?: BuildingId; x: number; y: number };
-    const nodes: Node[] = [{ id: 'root', parent: null, extra: [], x: 0, y: 0 }];
-    for (const t of ['sentier', 'porte', 'bucheron', 'carriere', 'cueilleur'] as BuildingId[]) nodes.push({ id: 'b:' + t, parent: 'root', extra: [], build: t, x: 0, y: 0 });
+    type Node = { id: string; req: string[]; tech?: TechId; build?: BuildingId; age: number; col: number; row: number; x: number; y: number };
+    const cur = s.project, nodes: Node[] = [{ id: 'root', req: [], age: 0, col: 0, row: 2, x: 0, y: 0 }];
+    (['sentier', 'porte', 'bucheron', 'carriere', 'cueilleur'] as BuildingId[]).forEach((t, k) => nodes.push({ id: 'b:' + t, req: ['root'], build: t, age: 0, col: 1, row: k, x: 0, y: 0 }));
     for (const t of TECHS) {
-      const p = TECH_PARENT[t.id] || (t.req[0] ?? 'root');
-      nodes.push({ id: t.id, parent: p, extra: t.req.filter(r => r !== p), tech: t.id, x: 0, y: 0 });
+      const age = Math.max(0, ageOfRank(t.rank)); if (age > cur) continue; // on ne voit que les âges déjà ouverts ; le suivant n'est qu'un nom derrière un cadenas
+      const base = TECH_PARENT[t.id], req = t.req.length ? [...t.req] : base && base.startsWith('b:') ? [base] : ['root'];
+      nodes.push({ id: t.id, req, tech: t.id, age, col: t.rank - AGE_RANKS[age].first + (age ? 0 : 2), row: 0, x: 0, y: 0 });
     }
-    // frise chronologique : une bande par âge, de gauche à droite, séparées par des pointillés.
-    // On ne voit que les âges déjà ouverts ; le suivant n'est qu'un nom derrière un cadenas.
-    const ageOf = (n: Node) => n.tech ? Math.max(0, ageOfRank(TECH[n.tech].rank)) : 0, cur = s.project;
-    const vis = nodes.filter(n => ageOf(n) <= cur), visId = new Set(vis.map(n => n.id));
-    for (const n of vis) { if (n.parent && !visId.has(n.parent)) n.parent = 'root'; n.extra = n.extra.filter(e => visId.has(e)); }
-    nodes.splice(0, nodes.length, ...vis);
-    const kids = (id: string) => nodes.filter(n => n.parent === id);
-    const DX = 118, DY = 72, TOP = 70, GAP = 70; let row = 0;
-    const place = (n: Node) => { const k = kids(n.id); if (!k.length) { n.y = TOP + row++ * DY; return; } k.forEach(c => place(c)); n.y = (k[0].y + k[k.length - 1].y) / 2; };
-    place(nodes[0]);
-    const byId = new Map(nodes.map(n => [n.id, n]));
-    // colonne d'une case dans son âge : 0 si son parent est d'un âge plus ancien
-    const local = new Map<string, number>();
-    const loc = (n: Node): number => { if (local.has(n.id)) return local.get(n.id)!; const p = n.parent ? byId.get(n.parent) : null; const v = p && ageOf(p) === ageOf(n) ? loc(p) + 1 : 0; local.set(n.id, v); return v; };
-    const cols: number[] = []; for (const n of nodes) { const a = ageOf(n); cols[a] = Math.max(cols[a] ?? 0, loc(n) + 1); }
-    const bandX: number[] = []; let bx = 40; for (let a = 0; a <= cur; a++) { bandX[a] = bx; bx += (cols[a] || 1) * DX + GAP; }
-    for (const n of nodes) n.x = bandX[ageOf(n)] + loc(n) * DX;
-    const W = bx + 60, H = TOP + row * DY;
+    const byId = new Map(nodes.map(n => [n.id, n])); for (const n of nodes) n.req = n.req.filter(r => byId.has(r));
+    // frise : une bande par âge ; dans un âge, une colonne par étape du grand projet, et chaque case près de ce qu'elle demande
+    const DX = 132, DY = 84, TOP = 84, GAP = 74, bandX: number[] = [], cols: number[] = []; let bx = 46, rows = 0;
+    const BR = BRANCHES.map(x => x.id);
+    for (let a = 0; a <= cur; a++) {
+      const mine = nodes.filter(n => n.age === a && n.tech); cols[a] = Math.max(1, ...nodes.filter(n => n.age === a).map(n => n.col + 1)); bandX[a] = bx; bx += cols[a] * DX + GAP;
+      for (let c = 0; c < cols[a]; c++) {
+        const col = mine.filter(n => n.col === c), want = new Map(col.map(n => { const ps = n.req.map(r => byId.get(r)!).filter(p => p.age === a); return [n, ps.length ? ps.reduce((t, p) => t + p.row, 0) / ps.length : BR.indexOf(TECH[n.tech!].branch) * 1.5]; }));
+        col.sort((x, y) => want.get(x)! - want.get(y)!); let r = 0; for (const n of col) { n.row = Math.max(r, Math.round(want.get(n)! - (col.length - 1) * 0.35)); r = n.row + 1; }
+        const over = r - Math.max(8, col.length); if (over > 0) { let lim = r - over - 1; for (const n of [...col].reverse()) { n.row = Math.min(n.row, lim); lim = n.row - 1; } } // pas plus de huit lignes : on resserre
+        rows = Math.max(rows, ...col.map(n => n.row + 1));
+      }
+    }
+    for (const n of nodes) { n.x = bandX[n.age] + n.col * DX + 26; n.y = TOP + n.row * DY + 26; }
+    const W = bx + 160, H = TOP + Math.max(6, rows) * DY + 20;
     const ageName = (a: number) => { const t = PROJECTS[a]?.age || AGE_NAMES[a] || ''; return t.charAt(0).toUpperCase() + t.slice(1); };
     const seps = Array.from({ length: cur + 1 }, (_, a) => {
-      const x0 = a === 0 ? 0 : bandX[a] - (GAP + DX) / 2 + 26;
-      const reps = Array.from({ length: Math.max(1, Math.ceil(H / 520)) }, (_, k) => `<div class="tage ${a === cur ? 'now' : ''}" style="left:${x0 + 14}px;top:${12 + k * 520}px">${ageName(a)}</div>`).join('');
-      return `${a ? `<div class="tsep" style="left:${x0}px;height:${H}px"></div>` : ''}${reps}`;
-    }).join('') + (AGE_NAMES[cur + 1] ? `<div class="tsep" style="left:${bx - GAP / 2 - DX / 2 + 26}px;height:${H}px"></div><div class="tage lock" style="left:${bx - GAP / 2 - DX / 2 + 40}px">🔒 ${ageName(cur + 1)}<br><span>se dévoilera quand le clan y entrera</span></div>` : '');
+      const x0 = bandX[a] - GAP / 2 - 8, heads = Array.from({ length: cols[a] - (a ? 0 : 2) }, (_, c) => `<div class="tstep ${a < cur || c <= s.stage ? 'open' : ''}" style="left:${bandX[a] + (c + (a ? 0 : 2)) * DX}px">${c ? `étape ${c + 1}` : 'début'}</div>`).join('');
+      return `<div class="tband ${a === cur ? 'now' : ''}" style="left:${x0}px;width:${cols[a] * DX + GAP}px;height:${H}px"></div><div class="tage ${a === cur ? 'now' : ''}" style="left:${bandX[a]}px">${ageName(a)}</div>${heads}`;
+    }).join('') + (AGE_NAMES[cur + 1] ? `<div class="tage lock" style="left:${bx - 10}px">🔒 ${ageName(cur + 1)}<br><span>se dévoilera quand le clan y entrera</span></div>` : '');
     const iconOf = (n: Node): HTMLCanvasElement => {
       if (n.id === 'root') return buildingSprite('camp', this.sim.campLevel(), 0, 0);
       const b = n.build || BUILD_ORDER.find(t => BUILDINGS[t].tech === n.tech);
       if (b) return this.spriteOf(b);
-      return personSprite('villageois', 0, 1);
+      const t = TECH[n.tech!], h = t.hero, e = SPELLS.some(x => x.tech === t.id) ? '✨' : h?.dragon ? '🐉' : h?.plane ? '✈️' : h?.balloon ? '🎈' : h?.horse ? '🐎' : h?.deepWater ? '🛶' : h?.speed ? '👢' : h?.sight ? '👁' : t.build ? '🔨' : t.range ? '🧭' : t.birth ? '👶' : t.eat ? '🍲' : Object.values(HIDDEN_BY).includes(t.id) ? '⛏' : '💡';
+      const c = document.createElement('canvas'); c.width = c.height = 44; const g = c.getContext('2d')!; g.font = '28px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e8dcc0'; g.fillText(e, 22, 26); return c;
     };
     const nameOf = (n: Node) => n.id === 'root' ? CAMP_LEVELS[this.sim.campLevel() - 1].name : n.tech ? TECH[n.tech].name : BUILDINGS[n.build!].name;
-    const lines = nodes.filter(n => n.parent).map(n => { const p = byId.get(n.parent!)!, mx = n.x - DX / 2; return `<path d="M${p.x + 26},${p.y} H${mx} V${n.y} H${n.x - 26}" class="ln" data-to="${n.id}"/>`; }).join('')
-      + nodes.flatMap(n => n.extra.map(e => { const p = byId.get(e)!; return `<path d="M${p.x + 26},${p.y + 6} C${p.x + 70},${p.y + 6} ${n.x - 60},${n.y + 6} ${n.x - 26},${n.y + 6}" class="ln dash" data-to="${n.id}"/>`; })).join('');
-    m.innerHTML = `<div class="tt"><div class="tthead"><b>Savoir du clan</b><span class="muted">Glisse pour te déplacer · touche une case</span><span class="x" id="uClose">✕</span></div>
+    const lines = nodes.flatMap(n => n.req.map(r => {
+      const p = byId.get(r)!, far = p.age !== n.age || p.col >= n.col, x0 = p.x + 26, x1 = n.x - 26, mx = far ? (x0 + x1) / 2 : x1 - 22 - (p.row % 4) * 5;
+      return `<path d="${far ? `M${x0},${p.y} C${x0 + 60},${p.y} ${x1 - 60},${n.y} ${x1},${n.y}` : `M${x0},${p.y} H${mx} V${n.y} H${x1}`}" class="ln ${far ? 'far' : ''}" data-from="${p.id}" data-to="${n.id}"/>`;
+    })).join('');
+    m.innerHTML = `<div class="tt"><div class="tthead"><b>Savoir du clan</b><div class="ttabs">${Array.from({ length: cur + 1 }, (_, a) => `<button data-age="${a}" class="${a === cur ? 'on' : ''}">${ageName(a).replace(/^Âge (du |de la |de l'|des )/, '').replace(/^./, q => q.toUpperCase())}</button>`).join('')}</div><span class="x" id="uClose">✕</span></div>
       <div class="ttview" id="ttView"><div class="ttworld" id="ttWorld" style="width:${W + 60}px;height:${H}px">${seps}<svg width="${W + 60}" height="${H}" style="position:absolute;left:0;top:0;overflow:visible">${lines}</svg>
-      ${nodes.map(n => `<button class="tn" data-n="${n.id}" style="left:${n.x - 26}px;top:${n.y - 26}px"><span class="ti"></span><span class="tp"><i></i></span></button>`).join('')}</div></div>
+      ${nodes.map(n => `<button class="tn" data-n="${n.id}" style="left:${n.x - 26}px;top:${n.y - 26}px"><span class="ti"></span><span class="tp"><i></i></span></button><span class="tnm" data-nm="${n.id}" style="left:${n.x - 58}px;top:${n.y + 28}px">${nameOf(n)}</span>`).join('')}</div></div>
       <div class="ttinfo" id="ttInfo"></div></div>`;
     m.style.display = 'flex';
     m.querySelectorAll<HTMLElement>('.tn').forEach(el => { const n = byId.get(el.dataset.n!)!; const c = iconOf(n); el.querySelector('.ti')!.appendChild(c); el.title = nameOf(n); });
     $('uClose').onclick = () => this.closeModal();
     // déplacement (glisser) et zoom (molette, deux doigts)
     const view = $('ttView'), world = $('ttWorld');
-    let sc = window.innerHeight < 460 ? 0.8 : 1, tx = 70 - Math.max(0, bandX[cur] - 60) * sc;
-    const nowY = nodes.filter(n => ageOf(n) === cur).map(n => n.y).sort((a, b) => a - b), midY = nowY.length ? nowY[0] : byId.get('root')!.y; // haut de l'âge en cours
-    let ty = Math.min(10, view.clientHeight / 3 - midY * sc);
+    let sc = window.innerHeight < 460 ? 0.72 : Math.max(0.8, Math.min(1.15, view.clientHeight / H)), tx = 0, ty = 4;
+    const goAge = (a: number) => { tx = 24 - bandX[a] * sc; ty = 4; m.querySelectorAll<HTMLElement>('[data-age]').forEach(e => e.classList.toggle('on', +e.dataset.age! === a)); apply(); };
     const apply = () => { world.style.transformOrigin = '0 0'; world.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
     /** Zoom autour d'un point de l'écran (sous la souris, entre les doigts) : ce point ne bouge pas. */
     const zoomAt = (k: number, cx: number, cy: number) => {
       const r = view.getBoundingClientRect(), fx = cx - r.left, fy = cy - r.top, ns = Math.max(0.4, Math.min(1.8, sc * k));
       tx = fx - (fx - tx) * ns / sc; ty = fy - (fy - ty) * ns / sc; sc = ns; apply();
     };
-    apply();
+    goAge(cur); m.querySelectorAll<HTMLElement>('[data-age]').forEach(e => e.onclick = () => { sfx.click(); goAge(+e.dataset.age!); }); m.querySelector('.ttabs .on')?.scrollIntoView({ inline: 'end', block: 'nearest' });
     const pts = new Map<number, { x: number; y: number }>(); let moved = 0, pinch = 0;
     view.onpointerdown = e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } };
     view.onpointermove = e => {
@@ -940,7 +1026,8 @@ export class Ui {
         el.className = `tn ${st} ${hidden ? 'hid' : ''} ${sel === n ? 'sel' : ''} ${st === 'ok' && n.tech && !this.sim.canResearch(n.tech).ok ? 'cant' : ''}`;
         const bar = el.querySelector('.tp i') as HTMLElement; bar.style.width = n.tech && st !== 'done' ? `${this.sim.techProgress(n.tech) * 100}%` : '0';
       });
-      m.querySelectorAll<SVGPathElement>('path[data-to]').forEach(p => { const n = byId.get(p.dataset.to!)!; p.classList.toggle('on', stateOf(n) === 'done'); });
+      m.querySelectorAll<SVGPathElement>('path[data-to]').forEach(p => { const n = byId.get(p.dataset.to!)!; p.classList.toggle('on', stateOf(n) === 'done'); p.classList.toggle('lit', !!sel && (p.dataset.to === sel.id || p.dataset.from === sel.id)); });
+      m.querySelectorAll<HTMLElement>('[data-nm]').forEach(e => { const n = byId.get(e.dataset.nm!)!, hid = stateOf(n) === 'locked' && n.tech && !rankOpen(TECH[n.tech].rank, s.stage, s.project); e.className = `tnm ${stateOf(n)} ${hid ? 'hid' : ''}`; });
       // fiche de la case choisie
       const info = $('ttInfo');
       if (!sel) { const r = s.research; setHtml(info, (r ? `<div class="ttrun">✦ Choisie : <b>${TECH[r].name}</b> · ${Math.floor(this.sim.techProgress(r) * 100)} %<div class="bar"><div style="width:${this.sim.techProgress(r) * 100}%"></div></div><span class="muted">Le surplus que le camp ne peut plus garder va vers elle, même quand tu ne joues pas.</span></div>` : '') + '<p class="muted">Touche une case : une découverte se paie en ressources, en une ou plusieurs fois, sans attente.</p>'); return; }
@@ -990,9 +1077,12 @@ export class Ui {
     const s = this.sim.s;
     this.hist.push({ made: { ...s.made }, used: { ...s.used }, camp: { ...s.produced } });
     if (this.hist.length > 61) this.hist.shift();
+    this.siteHist.push({ t: Date.now() / 1000, d: { ...s.delivered } }); if (this.siteHist.length > 61) this.siteHist.shift();
+    if (++this.graphT >= 10) { this.graphT = 0; const r = this.rates(), g = this.graph; for (const k of ITEM_ORDER) if (r[k][0] || g[k]) { (g[k] ||= []).push(Math.round(r[k][0] * 10) / 10); if (g[k]!.length > 180) g[k]!.shift(); } }
     this.modalTick?.();
   }
   /** Débit par minute sur la dernière minute (ou depuis l'ouverture du jeu). */
+  private graph: Partial<Record<ItemId, number[]>> = {}; private graphT = 0; // production par minute, un point toutes les 10 s, 30 min au plus
   private rates() {
     const h = this.hist, a = h[0], b = h[h.length - 1], secs = Math.max(1, h.length - 1), out: Record<string, [number, number, number]> = {};
     for (const k of ITEM_ORDER) out[k] = a ? [((b.made[k] || 0) - (a.made[k] || 0)) / secs * 60, ((b.used[k] || 0) - (a.used[k] || 0)) / secs * 60, ((b.camp[k] || 0) - (a.camp[k] || 0)) / secs * 60] : [0, 0, 0];
@@ -1052,11 +1142,16 @@ export class Ui {
     }
     m.innerHTML = `<div class="mbox wide"><h2><i data-ic="${k}"></i> ${ITEMS[k].name} <span class="x" id="uClose">✕</span></h2>
       <p class="muted">Au camp : ${fmt(s.stock[k] || 0)} · fabriqué depuis le début : ${fmt(s.made[k] || 0)}. Touche une ressource pour ouvrir sa page.</p>
-      <div class="enc"><div><h3>D'où ça vient</h3>${from.join('') || '<p class="muted">Ramassé à la main.</p>'}</div><div><h3>À quoi ça sert</h3>${use.join('') || '<p class="muted">Pour les grands projets et le savoir.</p>'}</div></div>
+      ${this.curve(k)}<div class="enc"><div><h3>D'où ça vient</h3>${from.join('') || '<p class="muted">Ramassé à la main.</p>'}</div><div><h3>À quoi ça sert</h3>${use.join('') || '<p class="muted">Pour les grands projets et le savoir.</p>'}</div></div>
       <div class="row"><button id="uBack">← Production</button></div></div>`;
     fillIcons(m); this.modalTick = null; m.style.display = 'flex'; sfx.click();
     m.querySelectorAll<HTMLElement>('[data-item]').forEach(e => e.onclick = () => this.openItem(e.dataset.item as ItemId));
     $('uClose').onclick = () => this.closeModal(); $('uBack').onclick = () => this.openProd(); m.onclick = e => { if (e.target === m) this.closeModal(); };
+  }
+  /** Courbe de production d'une ressource (30 minutes au plus, un point toutes les 10 s). */
+  private curve(k: ItemId) {
+    const v = this.graph[k]; if (!v || v.length < 4) return ''; const mx = Math.max(1, ...v), W = 600, H = 56, X = (i: number) => (i / (v.length - 1) * W).toFixed(1), Y = (q: number) => (H - 3 - q / mx * (H - 8)).toFixed(1), pts = v.map((q, i) => `${X(i)},${Y(q)}`).join(' ');
+    return `<div class="curve"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polygon points="0,${H} ${pts} ${W},${H}" fill="rgba(242,184,75,.16)"/><polyline points="${pts}" fill="none" stroke="#f2b84b" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span class="muted">${dec(v[v.length - 1])} / min maintenant · ${dec(mx)} au plus sur ${dur(v.length * 10)}</span></div>`;
   }
   private stallAt = 0;
   private openMenu() {
@@ -1064,6 +1159,7 @@ export class Ui {
       [muted ? 'Activer le son' : 'Couper le son', () => { setMuted(!muted); }],
       [musicOn ? 'Couper la musique' : 'Mettre la musique', () => setMusic(!musicOn)],
       [nightOn ? 'Toujours le jour' : 'Jour et nuit', () => setNight(!nightOn)],
+      [lifeOn ? 'Sans nuages ni pluie' : 'Nuages, pluie, oiseaux', () => setLife(!lifeOn)],
       ['Exporter la sauvegarde', () => this.menu('export')],
       ['Importer une sauvegarde', () => this.menu('import')],
       ['Mode développeur…', () => setTimeout(() => this.openDev(), 0)],

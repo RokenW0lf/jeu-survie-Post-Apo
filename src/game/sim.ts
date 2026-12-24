@@ -54,7 +54,7 @@ export interface Slot { i: ItemId; t: number; d: Dir; v?: number } // v : vitess
 /** Bâtisseur : marche jusqu'à un chantier, y travaille, puis passe au suivant ou rentre au camp. */
 export interface Unit { x: number; y: number; job: number | null; ph: 'idle' | 'go' | 'work' | 'home' }
 /** Un élément du schéma : ce que le joueur prévoit de construire, avant de lancer les travaux. */
-export interface PlanItem { type: BuildingId; x: number; y: number; dir: Dir; f?: ItemId; ff?: (ItemId | null)[]; o8?: number }
+export interface PlanItem { type: BuildingId; x: number; y: number; dir: Dir; f?: ItemId; ff?: (ItemId | null)[]; o8?: number; ri?: number }
 export interface GameState {
   version: number; seed: number; created: number; lastSeen: number; playTime: number;
   dev?: boolean; devInf?: boolean; // mode développeur : tout débloqué ; ressources toujours pleines
@@ -1840,7 +1840,7 @@ export class Sim {
    */
   buildPlan(plan: PlanItem[]): { placed: number; left: PlanItem[] } {
     let placed = 0; const left: PlanItem[] = [];
-    for (const p of plan) { const b = this.place(p.type, p.x, p.y, p.dir); if (b) { placed++; if (p.f) b.f = p.f; if (p.ff) b.ff = [...p.ff]; if (BUILDINGS[p.type].oneway) b.o8 = p.o8 ?? p.dir * 2; } else left.push(p); } // une copie garde ses réglages
+    for (const p of plan) { const b = this.place(p.type, p.x, p.y, p.dir); if (b) { placed++; if (p.f) b.f = p.f; if (p.ff) b.ff = [...p.ff]; if (p.ri) b.ri = p.ri; if (BUILDINGS[p.type].oneway) b.o8 = p.o8 ?? p.dir * 2; } else left.push(p); } // une copie garde ses réglages
     return { placed, left };
   }
 

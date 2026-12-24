@@ -1,17 +1,18 @@
 import Phaser from 'phaser';
 import {
-  arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
+  arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_W, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
   arbreSprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
-import { setFire, sfx, startAmbience } from './sfx';
+import { setFire, sfx, sfxRain, startAmbience } from './sfx';
 import { setMood, startMusic } from './music';
 import { Light, NightLayer, nightAt } from './night';
 import { LeyLayer } from './leyLayer';
+import { Life, lifeOn, rainAt } from './life';
 import { RUNES, RUNE_IDS } from './arcane';
 import { Building, Dir, DX, DY, Job, PlanItem, Sim, haulOf, G_GALERIE, G_REMBLAI } from './sim';
-import { BiomeId, FlatGrid, H, isMountain, isWater, nodeAt, richAt, TILE, W, World } from './world';
+import { BIOME_ORDER, BiomeId, FlatGrid, H, isMountain, isWater, nodeAt, richAt, TILE, W, World } from './world';
 import type { ChunkSrc } from './procgen';
 import { drawFog as drawFogTo, FogCache } from './fogDraw';
 
@@ -36,9 +37,10 @@ export interface SceneHost {
   region(id: BiomeId): void;
   restored(id: PlaceId): void;
   tech(id: TechId): void;
+  pick(): void;
 }
 type BImg = { img: Phaser.GameObjects.Image; key: string; on?: boolean; f?: number; filt?: Phaser.GameObjects.Image; ffi?: Phaser.GameObjects.Image[]; arrow?: Phaser.GameObjects.Image; scaf?: Phaser.GameObjects.Image; badge?: Phaser.GameObjects.Image; had?: boolean };
-type Walker = { img: Phaser.GameObjects.Image; x: number; y: number; tx: number; ty: number; wait: number; kind: Folk; v: number };
+type Walker = { img: Phaser.GameObjects.Image; x: number; y: number; tx: number; ty: number; wait: number; kind: Folk; v: number; home?: number }; // home : la maison autour de laquelle il se promène (-1 : en réserve)
 
 export class GameScene extends Phaser.Scene {
   sim!: Sim; world!: World; host!: SceneHost;
@@ -533,7 +535,7 @@ export class GameScene extends Phaser.Scene {
         this.tweens.add({ targets: img, scaleX: { from: 1.25, to: 1 }, scaleY: { from: 0.7, to: 1 }, duration: 260, ease: 'Back.out' });
       }
       e.img.setTexture(key); e.key = key; e.f = 0;
-      if (b.type === 'camp') e.img.setOrigin(0, 0).setPosition(b.x * TILE - CAMP_OX, b.y * TILE - CAMP_OY).setDepth(10 + (b.y + 3) * TILE / 10000);
+      if (b.type === 'camp') e.img.setOrigin(0, 0).setPosition(b.x * TILE - CAMP_OX, b.y * TILE - CAMP_OY - (e.img.frame.height - CAMP_W)).setDepth(10 + (b.y + 3) * TILE / 10000);
       else if (this.multi(b.type, b.dir)) this.placeBig(e.img, b.type, b.x, b.y, b.dir);
       else if (this.isPath(b)) e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(b.dir * 90).setDepth(2);
       else if (b.type === 'canal' || b.type === 'arbre' || b.type === 'tuyau' || BUILDINGS[b.type].kind === 'rail') e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(0).setDepth(2);
@@ -650,11 +652,23 @@ export class GameScene extends Phaser.Scene {
   private drawPeople(dt: number) {
     const c = this.sim.camp, s = this.sim.s, step = Math.floor(this.time.now / 180) % 2;
     // villageois : vont et viennent entre les tentes et le feu
+    // les gens se promènent aussi autour des maisons qu'on voit (une douzaine au plus)
+    if (this.time.now - this.folkAt > 1500) {
+      this.folkAt = this.time.now; const hs = this.visB.filter(b => BUILDINGS[b.type].kind === 'house' && b.job?.k !== 'build'), want = Math.min(12, hs.length ? 1 + Math.floor(hs.length * 1.5) : 0);
+      for (const w of this.walkers) if (w.home !== undefined && !hs.some(h => h.id === w.home)) w.home = -1;
+      const out = this.walkers.filter(w => w.home === -1); let have = this.walkers.filter(w => w.home !== undefined && w.home >= 0).length;
+      while (have < want) { const h = hs[Math.floor(Math.random() * hs.length)], fp = footprint(h.type, h.dir); let w = out.pop(); if (!w) { const k = this.walkers.length; this.walkers.push(w = this.newWalker(k % 2 ? 'villageoise' : 'villageois', k)); } w.home = h.id; w.x = w.tx = h.x + fp.w / 2; w.y = w.ty = h.y + fp.h + 0.3; w.wait = Math.random() * 2; have++; }
+    }
     for (const w of this.walkers) {
+      if (w.home === -1) { w.img.setVisible(false); continue; }
+      if (w.home !== undefined) {
+        const h = this.sim.byId.get(w.home); if (!h) { w.home = -1; continue; } w.img.setVisible(true);
+        if (Math.hypot(w.tx - w.x, w.ty - w.y) < 0.05 && w.wait <= dt) { const f = footprint(h.type, h.dir); for (let t = 0; t < 6; t++) { const x = h.x + f.w / 2 + (Math.random() - 0.5) * 7, y = h.y + f.h + 0.4 + (Math.random() - 0.35) * 4, o = this.sim.at(Math.floor(x), Math.floor(y)), g = this.world.ground.get(Math.floor(y) * W + Math.floor(x)); if ((!o || BUILDINGS[o.type].kind === 'path') && !isWater(g) && !isMountain(g)) { w.tx = x; w.ty = y; break; } } w.wait = 1 + Math.random() * 6; }
+      }
       const dx = w.tx - w.x, dy = w.ty - w.y, d = Math.hypot(dx, dy);
-      if (d < 0.05) { w.wait -= dt; if (w.wait <= 0) { const a = Math.random() * 6.28, r = 2 + Math.random() * 4.5; w.tx = c.x + 1.5 + Math.cos(a) * r; w.ty = c.y + 2 + Math.sin(a) * r * 0.6; w.wait = 2 + Math.random() * 5; } }
+      if (d < 0.05) { w.wait -= dt; if (w.wait <= 0 && w.home === undefined) { const a = Math.random() * 6.28, r = 2 + Math.random() * 4.5; w.tx = c.x + 1.5 + Math.cos(a) * r; w.ty = c.y + 2 + Math.sin(a) * r * 0.6; w.wait = 2 + Math.random() * 5; } }
       else { const v = Math.min(d, 1.1 * dt); w.x += dx / d * v; w.y += dy / d * v; if (Math.abs(dx) > 0.01) w.img.setFlipX(dx < 0); }
-      w.img.setTexture(this.folkKey(w.kind, w.v, d >= 0.05 ? step : 0)).setPosition(w.x * TILE, w.y * TILE).setDepth(10 + w.y * TILE / 10000);
+      w.img.setTexture(this.folkKey(w.kind, w.v % 8 + (s.project >= 6 ? 16 : s.project >= 3 ? 8 : 0), d >= 0.05 ? step : 0)).setPosition(w.x * TILE, w.y * TILE).setDepth(10 + w.y * TILE / 10000);
     }
     // bâtisseurs et éclaireurs (ils viennent de la simulation)
     let n = 0;
@@ -676,9 +690,10 @@ export class GameScene extends Phaser.Scene {
   private balloonImg?: Phaser.GameObjects.Image;
   private planeImg?: Phaser.GameObjects.Image;
   // ------------------------------------------------------------------------------------------ la nuit
-  private night?: NightLayer; private leys?: LeyLayer;
+  private night?: NightLayer; private life?: Life; private leys?: LeyLayer;
   private drawNight() {
-    const n = nightAt(this.sim.s.playTime); setMood(this.sim.s.project, n);
+    const n0 = nightAt(this.sim.s.playTime), rain = lifeOn ? rainAt(this.sim.s.playTime) : 0, n = Math.max(n0, rain * 0.34); setMood(this.sim.s.project, n0); sfxRain(rain);
+    { const L = this.life ||= new Life(this), cam = this.cameras.main.midPoint, w = this.world; L.draw(this.game.loop.delta, n0, this.sim.wind(), rain, BIOME_ORDER[w.region.get(Math.floor(cam.y / TILE) * W + Math.floor(cam.x / TILE)) - 1] === 'toundra', (x, y) => { const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), g = w.ground.get(ty * W + tx); return this.sim.isSeen(tx, ty) && (g === 0 || g === 5 || g === 9 || g === 13) && !this.sim.at(tx, ty); }); }
     this.night ||= new NightLayer(this);
     this.night.draw(n, () => {
       const out: Light[] = [], t = this.time.now, T = TILE, fl = (id: number) => 1 + 0.06 * Math.sin(t / 110 + id * 1.7) + 0.04 * Math.sin(t / 47 + id);
@@ -796,7 +811,7 @@ export class GameScene extends Phaser.Scene {
     for (let k = 0; k < 3; k++) { const im = this.add.image(h.x * TILE, h.y * TILE - 6, key).setScale(0.1).setDepth(8500).setBlendMode(1); this.tweens.add({ targets: im, scaleX: 3.4 - k * 0.6, scaleY: 2.4 - k * 0.4, alpha: 0, delay: k * 130, duration: 900, ease: 'Cubic.out', onComplete: () => im.destroy() }); }
     this.dust.setParticleTint(0xc0e8ff); this.dust.explode(24, h.x * TILE, h.y * TILE - 8); this.syncBuildings(); this.fogDirty = true;
   }
-  private bumpT = 0;
+  private bumpT = 0; private folkAt = 0;
   private helpAt = 0;
   private raft?: Phaser.GameObjects.Image;
   private bumpAt = -1e9;
@@ -1078,18 +1093,18 @@ export class GameScene extends Phaser.Scene {
   }
   // ------------------------------------------------------------------------------------------ copier-coller
   /** Groupe copié : chaque bâtiment par rapport au coin haut-gauche de la sélection. */
-  clip: { items: { type: BuildingId; dx: number; dy: number; dir: Dir; f?: ItemId; ff?: (ItemId | null)[] }[]; w: number; h: number } | null = null;
+  clip: { items: { type: BuildingId; dx: number; dy: number; dir: Dir; f?: ItemId; ff?: (ItemId | null)[]; ri?: number; o8?: number }[]; w: number; h: number } | null = null;
   /** Copier les bâtiments d'un rectangle (pas le camp, les chantiers de grands projets ni les ruines). */
   private copyRect(x0: number, y0: number, x1: number, y1: number) {
     const items = this.sim.s.buildings.filter(b => b.x >= x0 && b.y >= y0 && b.x <= x1 && b.y <= y1 && b.type !== 'camp' && !['site', 'ruin', 'gate'].includes(BUILDINGS[b.type].kind))
-      .map(b => ({ type: (b.job?.to || b.type) as BuildingId, dx: b.x - x0, dy: b.y - y0, dir: b.dir, f: b.f, ff: b.ff ? [...b.ff] : undefined }));
+      .map(b => ({ type: (b.job?.to || b.type) as BuildingId, dx: b.x - x0, dy: b.y - y0, dir: b.dir, f: b.f, ff: b.ff ? [...b.ff] : undefined, ri: b.ri, o8: b.o8 }));
     if (!items.length) { this.host.toast('Rien à copier ici (glisse sur des bâtiments)'); return; }
     this.clip = { items, w: x1 - x0 + 1, h: y1 - y0 + 1 };
     this.setMode({ kind: 'paste' }); this.host.changed();
     this.host.toast(`${items.length} bâtiment${items.length > 1 ? 's' : ''} copié${items.length > 1 ? 's' : ''} : touche où poser la copie (Tourner pour la faire pivoter). Elle entre dans le schéma.`);
   }
   /** La copie posée avec son coin en (x, y). */
-  clipAt(x: number, y: number) { return (this.clip?.items || []).map(it => ({ type: it.type, x: x + it.dx, y: y + it.dy, dir: it.dir, f: it.f, ff: it.ff })); }
+  clipAt(x: number, y: number) { return (this.clip?.items || []).map(it => ({ type: it.type, x: x + it.dx, y: y + it.dy, dir: it.dir, f: it.f, ff: it.ff, ri: it.ri, o8: it.o8 })); }
   /** Faire pivoter la copie d'un quart de tour (dans le sens des aiguilles d'une montre). */
   rotateClip() {
     const c = this.clip; if (!c) return;
@@ -1098,7 +1113,7 @@ export class GameScene extends Phaser.Scene {
       const cells = footprint(it.type, it.dir).cells.map(([i, j]) => [c.h - 1 - (it.dy + j), it.dx + i]);
       const ox = Math.min(...cells.map(q => q[0])), oy = Math.min(...cells.map(q => q[1]));
       const fp = footprint(it.type, nd), fx = Math.min(...fp.cells.map(q => q[0])), fy = Math.min(...fp.cells.map(q => q[1]));
-      return { type: it.type, dx: ox - fx, dy: oy - fy, dir: nd, f: it.f, ff: it.ff ? [3, 0, 1, 2].map(k => it.ff![k]) : undefined };
+      return { type: it.type, dx: ox - fx, dy: oy - fy, dir: nd, f: it.f, ff: it.ff ? [3, 0, 1, 2].map(k => it.ff![k]) : undefined, ri: it.ri, o8: it.o8 === undefined ? undefined : (it.o8 + 2) % 8 };
     });
     this.clip = { items, w: c.h, h: c.w }; sfx.click(); this.drawSelection();
   }
@@ -1108,7 +1123,7 @@ export class GameScene extends Phaser.Scene {
     for (const it of this.clipAt(x, y)) {
       const c = this.sim.canPlace(it.type, it.x, it.y, true, it.dir), clash = this.sim.tiles(it.type, it.x, it.y, it.dir).some(([a, b]) => !!this.planAt(a, b));
       if (!c.ok || clash || !this.sim.unlocked(it.type)) { skip++; continue; }
-      this.plan.push({ type: it.type, x: it.x, y: it.y, dir: it.dir, ...(it.f ? { f: it.f } : {}), ...(it.ff ? { ff: [...it.ff] } : {}) }); n++;
+      this.plan.push({ type: it.type, x: it.x, y: it.y, dir: it.dir, ...(it.f ? { f: it.f } : {}), ...(it.ff ? { ff: [...it.ff] } : {}), ...(it.ri ? { ri: it.ri } : {}), ...(it.o8 !== undefined ? { o8: it.o8 } : {}) }); n++;
     }
     this.drawPlan(); this.host.plan(this.plan.length);
     if (n) sfx.place(); else sfx.deny();
@@ -1387,6 +1402,10 @@ export class GameScene extends Phaser.Scene {
     // clavier (PC)
     const k = this.input.keyboard!;
     k.on('keydown-R', () => { if (this.mode.kind === 'build') this.rotateDir(); });
+    k.on('keydown-X', () => { this.setMode({ kind: this.mode.kind === 'remove' ? 'harvest' : 'remove' }); this.host.changed(); });
+    k.on('keydown-C', (e: KeyboardEvent) => { if (e.ctrlKey || e.metaKey) return; this.setMode({ kind: 'copy' }); this.host.changed(); });
+    k.on('keydown-E', () => this.host.pick());
+    k.on('keydown-ENTER', () => { if (this.plan.length) { this.buildPlan(); this.host.changed(); } });
     k.on('keydown-ESC', () => { this.setMode({ kind: 'harvest' }); this.host.changed(); });
     const pan = { W: [0, -1], Z: [0, -1], S: [0, 1], A: [-1, 0], Q: [-1, 0], D: [1, 0], UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] } as Record<string, [number, number]>;
     for (const [key, [x, y]] of Object.entries(pan)) k.on(`keydown-${key}`, () => cam.setScroll(cam.scrollX + x * 48 / cam.zoom, cam.scrollY + y * 48 / cam.zoom));

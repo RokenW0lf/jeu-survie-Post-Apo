@@ -54,7 +54,7 @@ export const sfx = {
 };
 
 // ------------------------------------------------------------------------------------------------ ambiance
-let amb: { wind: GainNode; fire: number } | null = null;
+let amb: { wind: GainNode; fire: number; rain: GainNode } | null = null;
 let fireLevel = 0;
 /** Démarre l'ambiance (au premier geste). */
 export function startAmbience() {
@@ -66,7 +66,9 @@ export function startAmbience() {
   const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 0.018; lfo.connect(lg).connect(wind.gain); lfo.start();
   const lfo2 = a.createOscillator(), lg2 = a.createGain(); lfo2.frequency.value = 0.11; lg2.gain.value = 140; lfo2.connect(lg2).connect(f.frequency); lfo2.start();
   src.connect(f).connect(wind).connect(master!); src.start();
-  amb = { wind, fire: 0 };
+  // pluie : le même bruit, plus clair, muet tant qu'il ne pleut pas
+  const rf = a.createBiquadFilter(), rain = a.createGain(); rf.type = 'bandpass'; rf.frequency.value = 2600; rf.Q.value = 0.4; rain.gain.value = 0; src.connect(rf).connect(rain).connect(master!);
+  amb = { wind, fire: 0, rain };
   // crépitements et oiseaux, au hasard
   const crackle = () => { if (!muted && fireLevel > 0.02 && document.visibilityState === 'visible') { const n = 1 + Math.floor(Math.random() * 3); for (let k = 0; k < n; k++) noise(0.02 + Math.random() * 0.03, 0.12 * fireLevel, 1800 + Math.random() * 2500, k * 0.05); } setTimeout(crackle, 120 + Math.random() * 500); };
   const bird = () => {
@@ -78,5 +80,7 @@ export function startAmbience() {
   };
   setTimeout(crackle, 500); setTimeout(bird, 3000);
 }
+/** Le bruit de la pluie suit l'averse. */
+export function sfxRain(level: number) { if (amb) { const v = level * 0.03; if (Math.abs(amb.rain.gain.value - v) > 0.0008) amb.rain.gain.value = v; } }
 /** Le feu s'entend plus ou moins selon qu'on regarde le camp de près. */
 export function setFire(level: number) { fireLevel = Math.max(0, Math.min(1, level)); }

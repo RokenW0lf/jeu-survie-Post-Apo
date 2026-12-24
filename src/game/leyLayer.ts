@@ -25,7 +25,7 @@ d[o] = 20 + 90 * b + 60 * core + 90 * node; d[o + 1] = 90 + 70 * a + 40 * core +
       if (!p) {
         if (budget-- <= 0) continue;
         const c = this.paint(x, y); let img: Phaser.GameObjects.Image | null = null;
-        if (c) { this.sc.textures.addCanvas(`ley:${k}`, c)!.setFilter(0); img = this.sc.add.image(x * T, y * T, `ley:${k}`).setOrigin(0).setDisplaySize(T, T).setDepth(1.2).setBlendMode(1); }
+        if (c) { this.sc.textures.addCanvas(`ley:${k}`, c)!.setFilter(1); /* sans lissage : les bords des morceaux ne se mélangent pas */ img = this.sc.add.image(x * T, y * T, `ley:${k}`).setOrigin(0).setDisplaySize(T, T).setDepth(1.2).setBlendMode(1); }
         this.parts.set(k, p = { img, at: t });
       }
       p.at = t; p.img?.setVisible(true).setAlpha((strong ? 0.95 : 0.5) + 0.16 * Math.sin(t / 900 + x * 1.3 + y * 0.9));

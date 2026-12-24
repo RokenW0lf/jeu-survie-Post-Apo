@@ -104,8 +104,8 @@ function onReady() {
   sim.onStage = () => {
     sfx.stage(); scene.syncBuildings(); ui.changed();
     const p = PROJECTS[sim.s.project], prev = p.stages[sim.s.stage - 1];
-    if (sim.s.stage === 0) ui.modal(`<h2>${p.age} !</h2><p>Le clan entre dans une nouvelle époque. Nouveau grand projet : <b>${p.name}</b>.</p><p>${p.stages[0].story}</p><p class="unl">Nouveaux rangs du savoir · ton chef part désormais à cheval, plus vite et plus loin du regard.</p>`, [['En avant', () => {}, true]]);
-    else if (sim.projectDone) ui.modal(`<h2>${p.name} : achevé !</h2><p>${p.done}</p>${PROJECTS[sim.s.project + 1] ? `<p class="unl">Un nouvel âge t'attend : ouvre le grand projet (en haut à droite) quand tu es prêt.</p>` : ''}`, [['Magnifique', () => {}, true]]);
+    if (sim.s.stage === 0) ui.ageScreen(sim.s.project, false, () => {});
+    else if (sim.projectDone) ui.ageScreen(sim.s.project, true, () => { if (PROJECTS[sim.s.project + 1]) ui.toast('Un nouvel âge t\'attend : ouvre le grand projet (en haut à droite) quand tu es prêt.', 6000); });
     else ui.stageDone(prev.title, p.stages[sim.s.stage].story, prev.unlocks);
     save(sim.s);
   };
@@ -140,7 +140,7 @@ preloadGround(state.seed, around).finally(() => {
   game.scene.add('game', scene, true, {
     sim, world, ready: onReady,
     host: {
-      select: (b: Building | null) => ui?.select(b), toast: (m: string) => ui?.toast(m), changed: () => ui?.changed(),
+      select: (b: Building | null) => ui?.select(b), toast: (m: string) => ui?.toast(m), changed: () => ui?.changed(), pick: () => ui?.pick(),
       removeSel: (n: number) => ui?.removeSel(n), plan: (n: number) => ui?.plan(n),
       found: (id: PlaceId) => ui?.found(id), col: (id: BiomeId) => ui?.col(id), region: (id: BiomeId) => ui?.region(id), restored: (id: PlaceId) => ui?.restored(id), tech: (id: TechId) => ui?.tech(id),
     },
