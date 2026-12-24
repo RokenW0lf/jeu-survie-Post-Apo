@@ -380,3 +380,5 @@ body.ctx #hint { bottom: 140px; }
 @media (max-height: 460px) { #newgame .ngkinds span { display: block; font-size: 10px; line-height: 1.25; } #newgame .ngbox { max-height: 100vh; overflow: auto; } #newgame p { margin-bottom: 6px; } }
 
 .tool.off { opacity: .35; }
+
+.bar.hot > div { background: #e0442e !important; }

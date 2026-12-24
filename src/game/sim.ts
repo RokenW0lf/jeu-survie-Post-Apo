@@ -38,6 +38,9 @@ export interface Building {
   car?: { ph: 'aller' | 'camp' | 'retour'; t: number; load: Cost; wait?: number; to?: number; dry?: boolean }; // comptoir : caravane ; gare : train (to = gare d'arrivée)
   st?: 'charge' | 'decharge';
   ob?: Cost;                           // gare : ce que les trains y ont déchargé (vers le camp ou la flèche)
+  lv?: number;                         // réacteur : puissance réglée (0 à 4, par quarts)
+  pw?: number;                         // réacteur : part de sa puissance qu'il donne en ce moment
+  scram?: number;                      // réacteur : arrêt d'urgence, secondes qui restent
   ri?: number;                         // atelier à plusieurs modèles : le modèle choisi
   o8?: number;                         // voie à sens unique : sens de la flèche (0 = est, sens des aiguilles d'une montre)          // gare de marchandises : chargement (par défaut) ou déchargement
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
@@ -405,7 +408,7 @@ export class Sim {
     }
   }
   /** Courant que donne une centrale en ce moment. */
-  genOut(b: Building) { const d = BUILDINGS[b.type]; return d.elecOut && this.active(b) ? d.elecOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
+  genOut(b: Building) { const d = BUILDINGS[b.type]; if (d.kind === 'reactor') return this.active(b) ? d.elecOut! * (b.pw || 0) : 0; return d.elecOut && this.active(b) ? d.elecOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
   private computeElec(dt: number) {
     if (this.elecTopoVer !== this.routeVer) this.elecTopo();
     for (const n of this.elecNets) {
@@ -422,6 +425,45 @@ export class Sim {
   elecInfo(b: Building) { const n = this.elecNets[this.elecOf.get(b.id) ?? -1]; return n ? { sat: n.sat, supply: n.supply + n.extra, demand: n.demand, linked: true } : { sat: 0, supply: 0, demand: 0, linked: false }; }
   /** Tension : une machine électrique ralentit fortement dès qu'il manque du courant (au carré), et s'arrête sans lui. */
   elecK(b: Building) { if (!BUILDINGS[b.type].elec) return 1; const k = this.elecInfo(b).sat; return k * k; }
+
+  // ------------------------------------------------------------------------------------------ l'atome (réacteurs)
+  private reacVer = -1;
+  private reacOf = new Map<number, { near: Building[]; cool: [Building, number][] }>();
+  /** Réacteurs collés, tours de refroidissement collées (une tour se partage entre les réacteurs qu'elle touche). */
+  private reacTopo() {
+    this.reacVer = this.routeVer; this.reacOf.clear();
+    const touch = (b: Building, kind: string) => { const out = new Set<Building>(); for (const [x, y] of this.tiles(b.type, b.x, b.y, b.dir)) for (let d = 0; d < 4; d++) { const o = this.at(x + DX[d], y + DY[d]); if (o && o !== b && BUILDINGS[o.type].kind === kind && this.active(o)) out.add(o); } return [...out]; };
+    for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'reactor') this.reacOf.set(b.id, { near: touch(b, 'reactor'), cool: touch(b, 'cooler').map(c => [c, 1 / Math.max(1, touch(c, 'reactor').length)] as [Building, number]) });
+  }
+  /**
+   * État d'un réacteur : réaction (chaleur produite), refroidissement, température vers laquelle il va, voisins.
+   * Il chauffe avec la puissance réglée et ses voisins en marche ; son eau en emporte la moitié, chaque tour un bon tiers.
+   */
+  reactorInfo(b: Building) {
+    if (this.reacVer !== this.routeVer) this.reacTopo();
+    const r = this.reacOf.get(b.id) || { near: [], cool: [] }, p = (b.lv ?? 2) / 4;
+    const near = r.near.filter(o => (o.pw || 0) > 0.02).length, react = p * (1 + 0.25 * near);
+    let cool = 0.05 + 0.45 * this.waterSat(b); for (const [c, k] of r.cool) cool += 0.35 * k * this.waterSat(c);
+    return { p, near, towers: r.cool.length, react, cool, target: react / cool };
+  }
+  /** Rendement selon la chaleur : un réacteur froid rend mal, un réacteur brûlant rend tout. */
+  reactorEff(h: number) { return 0.55 + 0.45 * Math.min(1, h / 0.75); }
+  onScram: ((b: Building) => void) | null = null;
+  private tickReactor(b: Building, d: BuildingDef, dt: number) {
+    const i = this.reactorInfo(b), full = this.waiting(b) >= 8;
+    if ((b.scram || 0) > 0) b.scram = Math.max(0, b.scram! - dt);
+    const want = i.p > 0 && !b.scram && !full;
+    if (want && b.prog <= 0) for (const [k, sec] of entries(d.fuel!)) if ((b.buf[k] || 0) >= 1) { b.buf[k]! -= 1; if (!b.buf[k]) delete b.buf[k]; add(this.s.used, k, 1); add(this.s.made, 'dechet', 1); add(b.ox ||= {}, 'dechet', 1); b.prog += sec; break; }
+    const on = want && b.prog > 0;
+    if (on) b.prog = Math.max(0, b.prog - dt * i.p);
+    const goal = on ? Math.min(3, i.target) : 0; // il met une vingtaine de secondes à chauffer ou à refroidir
+    b.h = Math.max(0, (b.h || 0) + (goal - (b.h || 0)) * Math.min(1, dt / 22));
+    if (on && b.h >= 1) { b.scram = 40; b.h = 1; this.onScram?.(b); } // trop chaud : les barres tombent, tout s'arrête (rien n'est perdu)
+    const pw = on && !b.scram ? i.p * (1 + 0.2 * i.near) * this.reactorEff(b.h) : 0;
+    b.pw = (b.pw || 0) + (pw - (b.pw || 0)) * Math.min(1, dt / 4); if (b.pw < 0.005) b.pw = 0;
+    this.push(b);
+    this.stall(b, dt, full ? 'full' : i.p > 0 && !b.scram && !on ? 'need' : '');
+  }
 
   // ------------------------------------------------------------------------------------------ la pression (chaudières, tuyaux)
   private steamDirty = true; private steamT = 0;
@@ -742,6 +784,17 @@ export class Sim {
     }
     return null;
   }
+  /** L'atome se tient loin des gens : distance minimale entre réacteurs, casemates, et maisons ou camp (dans les deux sens). */
+  private awayWhy(type: BuildingId, x: number, y: number, dir: number): string | null {
+    const d = BUILDINGS[type], home = d.kind === 'house'; if (!d.away && !home) return null;
+    const f = footprint(type, dir);
+    for (const b of this.s.buildings) {
+      const o = BUILDINGS[b.type], need = d.away && (o.kind === 'house' || o.kind === 'hub') ? d.away : home && o.away ? o.away : 0; if (!need) continue;
+      const g = footprint(b.type, b.dir), dx = Math.max(b.x - (x + f.w), x - (b.x + g.w), 0), dy = Math.max(b.y - (y + f.h), y - (b.y + g.h), 0);
+      if (Math.max(dx, dy) < need) return d.away ? `Trop près de ${o.kind === 'hub' ? 'ton camp' : 'maisons'} : il faut ${need} cases d'écart` : `Trop près d'${o.kind === 'silo' ? 'une casemate' : 'un réacteur'} : il faut ${need} cases d'écart`;
+    }
+    return null;
+  }
   canPlace(type: BuildingId, x: number, y: number, free = false, dir = 0): { ok: boolean; why?: string; replace?: Building } {
     const d = BUILDINGS[type];
     if (!this.unlocked(type)) return { ok: false, why: this.lockReason(type) || 'Pas encore disponible' };
@@ -753,6 +806,7 @@ export class Sim {
       return { ok: true, replace: rep };
     }
     const tw = this.tilesWhy(type, x, y, dir); if (tw) return { ok: false, why: tw };
+    { const aw = this.awayWhy(type, x, y, dir); if (aw) return { ok: false, why: aw }; }
     if (d.nearWater && !this.tiles(type, x, y, dir).some(([tx, ty]) => [0, 1, 2, 3].some(k => isWater(groundAt(this.w, tx + DX[k], ty + DY[k]))))) return { ok: false, why: 'À poser contre l\'eau (rivière ou lac)' };
     if (d.kind === 'extractor' && this.nodesAround(type, x, y).hard) return { ok: false, why: 'Veines trop dures pour cette mine : il faut une mine plus forte' };
     if (d.kind === 'extractor' && !this.nodesAround(type, x, y).count)
@@ -990,7 +1044,8 @@ export class Sim {
         if ((t.buf.charbon || 0) + (t.buf.coke || 0) >= 10) return false;
         add(t.buf, item, 1); return true;
       }
-      case 'mill': case 'gen': { // moteur fixe, centrale : leur carburant, jusqu'à 20 en réserve
+      case 'silo': if (item !== 'dechet' || (t.buf.dechet || 0) >= d.cap!) return false; add(t.buf, item, 1); return true;
+      case 'mill': case 'gen': case 'reactor': { // moteur fixe, centrale : leur carburant, jusqu'à 20 en réserve
         if (!d.fuel || !d.fuel[item]) return false;
         let n = 0; for (const k in t.buf) n += t.buf[k as ItemId] || 0;
         if (n >= 20) return false;
@@ -1082,6 +1137,12 @@ export class Sim {
         if (on) b.prog = Math.max(0, b.prog - dt * load);
         b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / 6 : -dt / 3)));
         this.stall(b, dt, on ? '' : 'need');
+      } else if (d.kind === 'reactor') {
+        this.tickReactor(b, d, dt);
+      } else if (d.kind === 'silo') {
+        // les déchets s'éteignent très lentement (un toutes les 2 min)
+        const n = b.buf.dechet || 0; if (n > 0) { b.prog += dt / 120; while (b.prog >= 1) { b.prog -= 1; b.buf.dechet = Math.max(0, (b.buf.dechet || 0) - 1); } if (!b.buf.dechet) delete b.buf.dechet; }
+        this.stall(b, dt, n >= d.cap! ? 'full' : '');
       } else if (d.kind === 'machine') {
         const r = this.rec(b);
         let ready = true;

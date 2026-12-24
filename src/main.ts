@@ -30,7 +30,7 @@ function pickWorld(): Promise<{ kind: WorldKind; size: number }> {
     ];
     let ban: HTMLCanvasElement | null = null;
     const render = () => {
-      el.innerHTML = `<div class="ngbox"><div class="ngban"></div><h1>FORGE DES ÂGES</h1><p>Du premier feu à l'électricité : bâtis une usine qui traverse le temps. Chaque monde est tiré au hasard.</p>
+      el.innerHTML = `<div class="ngbox"><div class="ngban"></div><h1>FORGE DES ÂGES</h1><p>Du premier feu au cœur de l'atome : bâtis une usine qui traverse le temps. Chaque monde est tiré au hasard.</p>
         <div class="ngkinds">${kinds.map(([k, n, d]) => `<button data-k="${k}" class="${k === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>
         <p class="ngq">Quelle taille ?</p>
         <div class="ngopts">${sizes.map(([k, n, d]) => { const off = k === 'infini' && kind === 'cercle'; return `<button data-s="${k}" ${off ? 'disabled' : ''}><b>${n}</b><small>${k === 'infini' ? (off ? 'monde procédural seulement' : 'sans bord') : `${WORLD_SIZES[k]} × ${WORLD_SIZES[k]} cases`}</small><span>${d}</span></button>`; }).join('')}</div></div>`;

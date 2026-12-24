@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.15.0 — Nuit, musique et grands défis**
+Version en ligne : **1.16.0 — L'âge de l'atome**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -214,3 +214,9 @@ Version en ligne : **1.15.0 — Nuit, musique et grands défis**
 - [x] Encyclopédie des ressources (depuis Production) ; toucher « À l'arrêt » mène aux bâtiments bloqués un par un
 - [x] Écran titre illustré avec les dessins du jeu
 - [ ] Équilibrer les cibles des défis après de vraies parties
+
+## 1.16 — L'âge de l'atome (le Cœur de l'atome, 7 × 7)
+- [x] Mécanique de la réaction : réacteurs à régler (0 à 100 %), chaleur, tours de refroidissement collées et arrosées, réacteurs voisins qui se renforcent, arrêt d'urgence sans rien perdre, déchets à sortir, distance avec les maisons
+- [x] Uranium (veines cachées, « La radioactivité »), béton, graphite, enrichissement, combustible, retraitement en plutonium, surgénérateur
+- [x] Silicium (le silex resert), transistors, robots, usine et mine robotisées, serre à lampes, tapis magnétique (20 cases/s), locomotive atomique, cité atomique (480 villageois), camp niveau « Cité du futur »
+- [ ] Équilibrer (puissances, coûts) après de vraies parties

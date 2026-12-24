@@ -10,7 +10,7 @@
  * Marais à une distance raisonnable du camp, dans une direction tirée au hasard.
  */
 import { NodeId, PLACE_IDS, PlaceId } from './data';
-import { bauxiteAt, freeSpot, Nappes } from './deposits';
+import { bauxiteAt, freeSpot, Nappes, uraniumAt } from './deposits';
 import { fbm, hash2, vnoise } from './rng';
 import { CX, CY, FlatGrid, Grid, H, INFINITE, isBlocked, isWater, NODE_IDS, W, World, ZERO_GRID } from './world';
 
@@ -199,9 +199,9 @@ class Gen {
       const x = x0 + i, y = y0 + j, g = ground[k];
       if (!isBlocked(g)) { if (inPlace(x, y)) continue; const n = this.nappes.at(x, y); if (n) { node[k] = NID('nappe'); rich[k] = n; } }
       else if (g === 6 && Math.hypot(x - CX, y - CY) > 60) {
-        const b = bauxiteAt(x, y, s); if (!b) continue;
+        const b0 = bauxiteAt(x, y, s), b = b0 || uraniumAt(x, y, s); if (!b) continue;
         let foot = false; for (let v = -2; v <= 2 && !foot; v++) for (let u = -2; u <= 2; u++) if (!isBlocked(at(x + u, y + v) & 15)) { foot = true; break; }
-        if (foot) { node[k] = NID('vbauxite'); rich[k] = b; }
+        if (foot) { node[k] = NID(b0 ? 'vbauxite' : 'vuranium'); rich[k] = b; }
       }
     }
     return [ground, node, rich, region];
@@ -257,7 +257,7 @@ class ChunkGrid implements Grid {
 /** Monde procédural : fini (tout calculé d'avance) ou infini (morceaux à la demande). */
 export function generateProc(seed: number): World & { src?: ChunkSrc } {
   const gen = new Gen(seed), camp = { x: Math.round(CX) - 1, y: Math.round(CY) - 1 };
-  const base = { seed, kind: 'proc' as const, camp, places: gen.places, cols: [], hidden: ['vhouille', 'nappe', 'vbauxite'] as NodeId[], legacyIron: [], pass: ZERO_GRID };
+  const base = { seed, kind: 'proc' as const, camp, places: gen.places, cols: [], hidden: ['vhouille', 'nappe', 'vbauxite', 'vuranium'] as NodeId[], legacyIron: [], pass: ZERO_GRID };
   if (W === INFINITE) {
     const src = new ChunkSrc(gen);
     return { ...base, infinite: true, src, ground: new ChunkGrid(src, 0), node: new ChunkGrid(src, 1), rich: new ChunkGrid(src, 2), region: new ChunkGrid(src, 3) };

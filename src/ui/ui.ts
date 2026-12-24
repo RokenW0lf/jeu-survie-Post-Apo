@@ -3,7 +3,7 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
     ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, LIQUIDS, TECH, TECH_PARENT, TECHS, TechId,
@@ -73,6 +73,7 @@ export class Ui {
       if (lo) { if (this.sim.attachLoco(b, lo.dataset.loco as ItemId)) sfx.place(); else { sfx.deny(); this.toast('On change de locomotive quand le train est dans sa remise'); } this.renderInfo(true); return; }
       if (wg) { if (this.sim.addWagon(b, +wg.dataset.wag!)) sfx.click(); else { sfx.deny(); this.toast(+wg.dataset.wag! > 0 ? 'Plus de wagon au camp, train hors de sa remise, ou la locomotive n\'en tire pas plus' : 'Aucun wagon à rendre (ou le train roule)'); } this.renderInfo(true); return; }
       if (sto) { if (this.sim.storeTrain(b)) { sfx.click(); this.toast('Le train est rangé : sa locomotive et ses wagons retournent au camp.'); } else sfx.deny(); this.renderInfo(true); return; }
+      const lv = q('button[data-lv]'); if (lv) { b.lv = +lv.dataset.lv!; sfx.click(); this.renderInfo(true); return; }
       if (ri) { if (this.sim.setRecipe(b, +ri.dataset.ri!)) { sfx.click(); this.toast('Nouveau modèle : ce qui attendait pour l\'ancien retourne au camp.'); } this.renderInfo(true); return; }
     });
     $('bChal').onclick = () => this.openChal();
@@ -221,6 +222,7 @@ export class Ui {
       else if (t === 'gare') c = gareSprite(8);
       else if (t === 'raffgeante') c = raffgeanteSprite(8);
       else if (t === 'tourtesla') c = teslaSprite(8);
+      else if (t === 'coeuratome') c = coeurSprite(8);
       else if (modernSprite(t, 0)) c = modernSprite(t, 0)!;
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
       else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot' || d.kind === 'boiler' || d.kind === 'station')) c = bigSprite(t, 1);
@@ -246,7 +248,7 @@ export class Ui {
       const arrows = ['→', '↓', '←', '↑'];
       let html = '';
       if (m.kind === 'build') {
-        const k = BUILDINGS[m.type].kind, dirOk = ['extractor', 'machine', 'store', 'unloader', 'bridge'].includes(k);
+        const k = BUILDINGS[m.type].kind, dirOk = ['extractor', 'machine', 'store', 'unloader', 'bridge', 'reactor'].includes(k);
         html = `<span class="cl">${BUILDINGS[m.type].name}</span>${dirOk ? `<button id="cRot">↻ Sortie ${arrows[this.scene.dir]}</button>` : ''}`;
       } else if (m.kind === 'remove') html = n ? `<span class="cl">${n} sélectionné${n > 1 ? 's' : ''}</span><button id="cOk" class="danger">✓ Démolir</button><button id="cKeep">↺ Garder</button><button id="cClr">✕</button>`
         : `<span class="cl">Glisse pour choisir une zone, ou touche un à un</span>`;
@@ -381,6 +383,9 @@ export class Ui {
     else if (s.project >= 1 && !this.sim.has('mines') && !s.research) h = 'Âge du bronze : ouvre ✦ Savoir et découvre « Creuser la montagne » pour creuser le cuivre et l\'étain.';
     else if (s.project >= 4 && !s.tech.includes('prospection') && !s.dev && !s.research) h = 'Moyen Âge : la HOUILLE (charbon de terre) est cachée dans les montagnes. Ouvre ✦ Savoir → 🪓 Récolte et découvre « Les prospecteurs » pour la faire apparaître (veines noires), puis creuse-la avec une Mine à galeries.';
     else if (s.project >= 2 && !s.tech.includes('galeries') && placed('mine') && !placed('mine2') && !s.research) h = 'Le fer est dur : une simple Mine le creuse au compte-gouttes. Pose une Mine étayée par-dessus (ou mieux, une Mine à galeries).';
+    else if (s.buildings.some(b => BUILDINGS[b.type].kind === 'reactor' && b.scram)) h = 'Un réacteur s\'est coupé : trop chaud. Touche-le et baisse sa puissance, ou colle-lui des tours de refroidissement arrosées.';
+    else if (s.project === 9 && !s.tech.includes('radio') && !s.dev && !s.research) h = 'Âge de l\'atome : ouvre ✦ Savoir → 🪓 Récolte et découvre « La radioactivité » pour voir les veines d\'uranium (elles luisent en vert), puis creuse-les avec une Mine électrique.';
+    else if (s.project === 9 && this.sim.has('fission') && !placed('reacteur') && !s.dev) h = 'Pose un Réacteur nucléaire à plus de 10 cases des maisons, colle-lui des Tours de refroidissement, donne de l\'eau à tous, amène-lui des barres de combustible, et relie sa flèche à une Casemate à déchets.';
     else if (s.project >= 8 && this.sim.has('electricite') && !placed('centrale') && !s.dev) h = 'Électricité : pose une Centrale thermique (💧 Eau, force → Électricité), donne-lui de l\'eau et du charbon (ou de l\'essence), puis des Poteaux : ils se relient tout seuls et branchent ce qui est à moins de 3 cases.';
     else if (s.project >= 7 && !s.tech.includes('geologues') && !s.dev && !s.research) h = 'Âge du pétrole : le PÉTROLE est caché sous terre. Ouvre ✦ Savoir → 🪓 Récolte et découvre « Les géologues » pour voir les nappes (mares noires irisées), puis pose un Derrick dessus.';
     else if (s.project >= 7 && s.buildings.some(b => b.type === 'raffinerie' && b.why === 'full' && (b.stall || 0) > 5)) h = 'Ta raffinerie est bloquée : un de ses trois produits n\'est pas écoulé. Mets un Trieur à la sortie, et trouve un usage à chacun (le Craqueur change le bitume ou le naphte en essence, la Citerne garde les surplus).';
@@ -522,6 +527,8 @@ export class Ui {
     if (d.elec) rows.push(['Courant', `demande ${dec(d.elec)} ⚡ (à portée d'un poteau branché) ; si la tension baisse, elle ralentit fortement`]);
     if (d.elecOut) rows.push(['Courant', `donne jusqu'à ${dec(d.elecOut)} ⚡${d.wind ? ', selon le vent' : ''}`]);
     if (d.wire) rows.push(['Fils', `se relie aux poteaux à moins de ${d.wire} cases, branche tout ce qui est à moins de ${d.reach} cases`]);
+    if (d.kind === 'cooler') rows.push(['Refroidit', 'les réacteurs collés à elle (partagée s\'il y en a plusieurs)']);
+    if (d.away) rows.push(['Distance', `au moins ${d.away} cases des maisons et du camp`]);
     if (d.store) rows.push(['Réserve', `${fmt(d.store)} ⚡ × seconde`]);
     if (d.speed) rows.push(['Vitesse', `${dec(d.speed)} case/s · ${dec(d.speed * 60)} objets / min au plus`]);
     if (d.range) rows.push(['Portée', `${d.range} cases`]);
@@ -587,6 +594,18 @@ export class Ui {
         <div class="filt"><span class="muted">⬇ Décharge à</span><select data-line="b">${opt(t.b)}</select></div>
         ${warn ? `<p class="warn">${warn}</p>` : ''}`;
     }
+    if (d.kind === 'reactor') {
+      const i = this.sim.reactorInfo(b), h = Math.round((b.h || 0) * 100), lv = b.lv ?? 2, go = Math.round(Math.min(3, i.target) * 100), e = this.sim.elecInfo(b), ws = Math.round(this.sim.waterSat(b) * 100);
+      const best = [4, 3, 2, 1].find(l => l / 4 * (1 + 0.25 * i.near) / i.cool < 0.97) || 0; // le plus fort réglage qui reste sûr
+      return `<div class="filt"><span class="muted">Puissance</span>${[0, 1, 2, 3, 4].map(k => `<button data-lv="${k}" class="${lv === k ? 'on' : ''}">${k * 25} %</button>`).join('')}</div>
+        <div class="req heat"><span>🌡 Cœur</span><div class="bar ${h >= 88 ? 'hot' : ''}"><div style="width:${Math.min(100, h)}%"></div><span>${b.scram ? `arrêt d'urgence, ${Math.ceil(b.scram)} s` : `${h} %${Math.abs(go - h) > 3 && i.p ? ` · va vers ${go} %` : ''}`}</span></div></div>
+        ${go >= 97 && i.p && !b.scram ? `<p class="warn">Il va surchauffer et se couper. ${best ? `Baisse-le à ${best * 25} %` : 'Coupe-le'}, ou colle-lui une tour de refroidissement.</p>` : go < 60 && i.p && lv < 4 && best > lv ? `<p class="muted tiny">Il a de la marge : tu peux monter à ${best * 25} %. Plus il est chaud (sans dépasser 97 %), mieux il rend.</p>` : ''}
+        <p>Donne <b>${dec(this.sim.genOut(b))}</b> ⚡ (jusqu'à ${d.elecOut}${i.near ? `, +${i.near * 20} % grâce à ${i.near} réacteur${i.near > 1 ? 's' : ''} voisin${i.near > 1 ? 's' : ''}` : ''}) · rendement ${Math.round(this.sim.reactorEff(b.h || 0) * 100)} %</p>
+        <p class="muted">Barres : ${b.buf.combustible || 0} <i data-ic="combustible"></i> ${b.buf.plutonium || 0} <i data-ic="plutonium"></i>${b.prog > 0 ? ` · celle qui brûle : encore ${dur(b.prog / Math.max(0.25, i.p))}` : ' — <b>amène-lui des barres de combustible par sentier</b>'} · déchets à sortir : ${this.sim.waiting(b)}</p>
+        <p class="muted">Eau ${ws} % · ${i.towers} tour${i.towers > 1 ? 's' : ''} de refroidissement collée${i.towers > 1 ? 's' : ''}. ${e.linked ? `Réseau : ${dec(e.supply)} ⚡ pour ${dec(e.demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>${b.why === 'full' ? '<p class="warn">Les déchets s\'entassent : relie sa flèche à une casemate, une usine de retraitement ou au camp.</p>' : ''}`;
+    }
+    if (d.kind === 'cooler') { const ws = Math.round(this.sim.waterSat(b) * 100); return `<p>Eau : <b>${ws} %</b>${ws < 100 ? ' — <span class="warn">relie-la à une source par des canaux</span>' : ''}</p><p class="muted">Elle refroidit tous les réacteurs qu'elle touche.</p>`; }
+    if (d.kind === 'silo') return `<p>Contient <b>${fmt(b.buf.dechet || 0)}</b> / ${fmt(d.cap!)} <i data-ic="dechet"></i>. Un déchet s'éteint toutes les 2 minutes.</p>${why}`;
     if (d.kind === 'pole' || d.kind === 'gen' || d.kind === 'accu' || d.kind === 'lamp') {
       const e = this.sim.elecInfo(b), net = e.linked ? `Réseau : <b>${dec(e.supply)}</b> ⚡ disponibles pour <b>${dec(e.demand)}</b> ⚡ demandés${e.demand ? ` (tension ${Math.round(e.sat * 100)} %)` : ''}.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>';
       const fuel = d.fuel ? `<p class="muted">Foyer : ${(Object.keys(d.fuel) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}${b.prog <= 0 && !Object.keys(b.buf).length ? ' — <b>amène-lui du carburant par sentier</b>' : ''}${d.water ? ` · eau ${Math.round(this.sim.waterSat(b) * 100)} %` : ''}</p>` : '';

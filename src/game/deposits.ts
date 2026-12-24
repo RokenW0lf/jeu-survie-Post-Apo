@@ -29,6 +29,8 @@ export class Nappes {
 }
 /** Bauxite au pied des montagnes (richesse 0 à 3). */
 export const bauxiteAt = (x: number, y: number, seed: number) => { const b = fbm(x / 7, y / 7, seed + 341); return b > 0.58 ? Math.min(3, 1 + Math.floor((b - 0.58) * 16)) : 0; };
+/** Uranium, plus rare, en petites poches (richesse 0 à 3). */
+export const uraniumAt = (x: number, y: number, seed: number) => { const b = fbm(x / 6, y / 6, seed + 347); return b > 0.615 ? Math.min(3, 1 + Math.floor((b - 0.615) * 18)) : 0; };
 /** Cherche en spirale, autour de (px, py), un rond de terrain libre pour une nappe garantie. */
 export function freeSpot(px: number, py: number, free: (x: number, y: number) => boolean, max = 60): { x: number; y: number; r: number } | null {
   for (let d = 0; d <= max; d += 2) for (let a = 0; a < Math.max(1, d * 2); a++) {

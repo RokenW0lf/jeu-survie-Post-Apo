@@ -22,7 +22,7 @@ Trois façons d'avancer :
 | 7 | Vapeur (steampunk) ✅ (1.10 à 1.13) | la Gare monumentale | **la pression** : chaudières, tuyaux, trains sur rails, dirigeables de fret |
 | 8 | Pétrole (dieselpunk) ✅ (1.14) | la Raffinerie géante | **le raffinage** : un brut donne plusieurs produits à écouler (essence, goudron, plastique) ; camions, oléoducs, premiers avions |
 | 9 | Électricité (teslapunk) ✅ (1.14) | la Tour Tesla | **le réseau** : poteaux et pylônes, puissance à équilibrer, énergie sans fil autour des tours |
-| 10 | Atome (atompunk) | le Réacteur | **la réaction** : chaleur énorme à refroidir, déchets à confiner ; style rétro-futur années 50 |
+| 10 | Atome (atompunk) ✅ (1.16) | le Cœur de l'atome | **la réaction** : chaleur énorme à refroidir, déchets à confiner ; style rétro-futur années 50 |
 | 11 | Numérique | le Grand Calculateur | **la logique** : programmer les machines (si… alors…), robots logistiques qui volent entre les coffres |
 | 12 | Ère néo (cyberpunk) | l'Arcologie | **la verticalité** : bâtir en étages, mégastructures, nanomatériaux, drones |
 | 13 | Espace | l'Ascenseur spatial | **l'orbite** : une plateforme en orbite, avec sa propre petite carte, et des lancements de fret |

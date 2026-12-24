@@ -12,7 +12,8 @@ export type ItemId = 'bois' | 'pierre' | 'silex' | 'baies' | 'fibres' | 'argile'
   | 'acier' | 'verre' | 'vitrail' | 'taille' | 'cloche'
   | 'zinc' | 'laiton' | 'papier' | 'livre' | 'lentille' | 'rouage' | 'ressort' | 'horloge' | 'lunette'
   | 'coke' | 'tole' | 'rivet' | 'piston' | 'rail' | 'machvap' | 'loco1' | 'loco2' | 'wagon'
-  | 'brut' | 'essence' | 'naphte' | 'goudron' | 'plastique' | 'caoutchouc' | 'moteur' | 'camion' | 'loco3' | 'bauxite' | 'alu' | 'fil' | 'bobine' | 'ampoule' | 'moteurel' | 'accu' | 'loco4';
+  | 'brut' | 'essence' | 'naphte' | 'goudron' | 'plastique' | 'caoutchouc' | 'moteur' | 'camion' | 'loco3' | 'bauxite' | 'alu' | 'fil' | 'bobine' | 'ampoule' | 'moteurel' | 'accu' | 'loco4'
+  | 'uranium' | 'concentre' | 'enrichi' | 'graphite' | 'beton' | 'combustible' | 'dechet' | 'plutonium' | 'silicium' | 'transistor' | 'robot' | 'loco5';
 export interface ItemDef { id: ItemId; name: string; color: string }
 export const ITEMS: Record<ItemId, ItemDef> = {
   bois: { id: 'bois', name: 'Bois', color: '#8a6440' },
@@ -83,13 +84,25 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   moteurel: { id: 'moteurel', name: 'Moteur électrique', color: '#5a8ab0' },
   accu: { id: 'accu', name: 'Accumulateur', color: '#4a7a5a' },
   loco4: { id: 'loco4', name: 'Locomotive électrique', color: '#3a6ab0' },
+  uranium: { id: 'uranium', name: 'Minerai d\'uranium', color: '#7a9a3a' },
+  concentre: { id: 'concentre', name: 'Concentré d\'uranium', color: '#e0c030' },
+  enrichi: { id: 'enrichi', name: 'Uranium enrichi', color: '#8af070' },
+  graphite: { id: 'graphite', name: 'Graphite', color: '#3a3e46' },
+  beton: { id: 'beton', name: 'Béton', color: '#b0aea6' },
+  combustible: { id: 'combustible', name: 'Barre de combustible', color: '#5ad0a0' },
+  dechet: { id: 'dechet', name: 'Déchet radioactif', color: '#d8b020' },
+  plutonium: { id: 'plutonium', name: 'Plutonium', color: '#c060e0' },
+  silicium: { id: 'silicium', name: 'Silicium', color: '#6a7a9a' },
+  transistor: { id: 'transistor', name: 'Transistor', color: '#3a3a40' },
+  robot: { id: 'robot', name: 'Robot', color: '#d05a40' },
+  loco5: { id: 'loco5', name: 'Locomotive atomique', color: '#c0d8e0' },
 };
-export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche', 'zinc', 'laiton', 'papier', 'livre', 'lentille', 'rouage', 'ressort', 'horloge', 'lunette', 'coke', 'tole', 'rivet', 'piston', 'rail', 'machvap', 'loco1', 'loco2', 'wagon', 'brut', 'essence', 'naphte', 'goudron', 'plastique', 'caoutchouc', 'moteur', 'camion', 'loco3', 'bauxite', 'alu', 'fil', 'bobine', 'ampoule', 'moteurel', 'accu', 'loco4'];
+export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche', 'zinc', 'laiton', 'papier', 'livre', 'lentille', 'rouage', 'ressort', 'horloge', 'lunette', 'coke', 'tole', 'rivet', 'piston', 'rail', 'machvap', 'loco1', 'loco2', 'wagon', 'brut', 'essence', 'naphte', 'goudron', 'plastique', 'caoutchouc', 'moteur', 'camion', 'loco3', 'bauxite', 'alu', 'fil', 'bobine', 'ampoule', 'moteurel', 'accu', 'loco4', 'uranium', 'concentre', 'enrichi', 'graphite', 'beton', 'combustible', 'dechet', 'plutonium', 'silicium', 'transistor', 'robot', 'loco5'];
 /** Les liquides : seuls ils passent dans un oléoduc. */
 export const LIQUIDS: ItemId[] = ['brut', 'essence', 'naphte', 'goudron'];
 
 /** Ressources posées sur la carte (inépuisables) : récolte à la main ou par un bâtiment. */
-export type NodeId = 'arbre' | 'rocher' | 'silex' | 'buisson' | 'herbes' | 'argile' | 'vcuivre' | 'vetain' | 'vfer' | 'tourbe' | 'vhouille' | 'vzinc' | 'nappe' | 'vbauxite';
+export type NodeId = 'arbre' | 'rocher' | 'silex' | 'buisson' | 'herbes' | 'argile' | 'vcuivre' | 'vetain' | 'vfer' | 'tourbe' | 'vhouille' | 'vzinc' | 'nappe' | 'vbauxite' | 'vuranium';
 export const NODES: Record<NodeId, { name: string; gives: ItemId; hard?: number }> = {
   arbre: { name: 'Arbre', gives: 'bois' },
   rocher: { name: 'Rocher', gives: 'pierre' },
@@ -105,11 +118,12 @@ export const NODES: Record<NodeId, { name: string; gives: ItemId; hard?: number 
   vzinc: { name: 'Veine de zinc', gives: 'zinc', hard: 4 },
   nappe: { name: 'Nappe de pétrole', gives: 'brut' },
   vbauxite: { name: 'Veine de bauxite', gives: 'bauxite', hard: 5 },
+  vuranium: { name: 'Veine d\'uranium', gives: 'uranium', hard: 6 },
 };
 /** Les veines de la montagne et l'âge (index de grand projet) à partir duquel on sait les creuser. */
-export const VEINS: NodeId[] = ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite'];
+export const VEINS: NodeId[] = ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite', 'vuranium'];
 /** Gisements cachés au début, et la découverte qui les fait apparaître. */
-export const HIDDEN_BY: Partial<Record<NodeId, TechId>> = { vhouille: 'prospection', nappe: 'geologues', vbauxite: 'bauxite' };
+export const HIDDEN_BY: Partial<Record<NodeId, TechId>> = { vhouille: 'prospection', nappe: 'geologues', vbauxite: 'bauxite', vuranium: 'radio' };
 /**
  * Dureté des veines et force des mines : une mine creuse à vitesse normale une veine de sa dureté, plus vite une veine
  * plus tendre (×1,5 pour un cran, ×2 pour deux et plus), très lentement une veine d'un cran plus dure (×0,25), et pas
@@ -124,11 +138,12 @@ export const LOCOS: Partial<Record<ItemId, { speed: number; wagons: number; look
   loco2: { speed: 8, wagons: 6, look: 2 },
   loco3: { speed: 11, wagons: 8, look: 3 },
   loco4: { speed: 15, wagons: 10, look: 4 },
+  loco5: { speed: 20, wagons: 12, look: 5 },
 };
 export const WAGON_CAP = 20;
-export const HARD_NAMES = ['', 'tendre', 'dure', 'très dure', 'extrêmement dure', 'à la limite du possible'];
+export const HARD_NAMES = ['', 'tendre', 'dure', 'très dure', 'extrêmement dure', 'à la limite du possible', 'inhumaine'];
 export const digK = (dig: number, hard: number) => { const d = dig - hard; return d >= 2 ? 2 : d === 1 ? 1.5 : d === 0 ? 1 : d === -1 ? 0.25 : 0; };
-export const VEIN_AGE: Partial<Record<NodeId, number>> = { vcuivre: 1, vetain: 1, vfer: 2, vhouille: 4, vzinc: 5, nappe: 7, vbauxite: 8 };
+export const VEIN_AGE: Partial<Record<NodeId, number>> = { vcuivre: 1, vetain: 1, vfer: 2, vhouille: 4, vzinc: 5, nappe: 7, vbauxite: 8, vuranium: 9 };
 
 export type Cost = Partial<Record<ItemId, number>>;
 /** `extra` : sous-produits qui sortent avec le produit principal (raffinage) ; si l'un n'est pas écoulé, tout s'arrête. */
@@ -148,7 +163,8 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'chaudiere' | 'tuyau' | 'cokerie' | 'laminoir' | 'riveterie' | 'convertisseur' | 'mecanique' | 'lamrails' | 'montage' | 'mine5' | 'immeuble' | 'gare'
   | 'voieferree' | 'remblai' | 'percee' | 'garemarch' | 'atelierloco' | 'atelierloco2' | 'atelierwagon' | 'remise' | 'voieunique'
   | 'derrick' | 'derrick2' | 'oleoduc' | 'citerne' | 'raffinerie' | 'craqueur' | 'petrochimie' | 'moteurfixe' | 'ateliermoteur' | 'chaineauto' | 'asphalte' | 'relais' | 'aerodrome' | 'atelierloco3' | 'mine6' | 'tour' | 'raffgeante' | 'centrale' | 'eolienne' | 'turbine' | 'poteau' | 'pylone' | 'relaistesla' | 'batterie' | 'cablerie' | 'bobineuse' | 'electrolyse' | 'ampoulerie' | 'usinemoteur' | 'usineaccu' | 'fourarc' | 'usinelec' | 'tapis' | 'lampadaire' | 'atelierloco4' | 'gratteciel' | 'mine7' | 'tourtesla'
-  | 'parterre' | 'haie' | 'banc' | 'sapin' | 'statue' | 'obelisque' | 'phare' | 'globe' | 'arctriomphe';
+  | 'parterre' | 'haie' | 'banc' | 'sapin' | 'statue' | 'obelisque' | 'phare' | 'globe' | 'arctriomphe'
+  | 'betonniere' | 'graphiteur' | 'concentrateur' | 'centrifugeuse' | 'usinecombu' | 'reacteur' | 'surgenerateur' | 'refroid' | 'silodechet' | 'retraitement' | 'siliciere' | 'transistors' | 'usinerobot' | 'usinerobotisee' | 'mine8' | 'serre' | 'maglev' | 'citeatome' | 'atelierloco5' | 'coeuratome';
 export type Category = 'recolte' | 'transport' | 'energie' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -163,10 +179,10 @@ export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
  */
 export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingId[] }[] = [
   { id: 'bois', cat: 'recolte', name: 'Bois et pierre', list: ['bucheron', 'bucheron2', 'carriere', 'carriere2'] },
-  { id: 'vivres', cat: 'recolte', name: 'Cueillette et champs', list: ['cueilleur', 'cueilleur2', 'champ'] },
-  { id: 'mines', cat: 'recolte', name: 'Mines et argile', list: ['glaisiere', 'mine', 'mine2', 'mine3', 'mine4', 'mine5', 'mine6', 'mine7', 'tourbiere'] },
+  { id: 'vivres', cat: 'recolte', name: 'Cueillette et champs', list: ['cueilleur', 'cueilleur2', 'champ', 'serre'] },
+  { id: 'mines', cat: 'recolte', name: 'Mines et argile', list: ['glaisiere', 'mine', 'mine2', 'mine3', 'mine4', 'mine5', 'mine6', 'mine7', 'mine8', 'tourbiere'] },
   { id: 'petrole', cat: 'recolte', name: 'Pétrole', list: ['derrick', 'derrick2'] },
-  { id: 'sentiers', cat: 'transport', name: 'Sentiers et routes', list: ['sentier', 'sentier2', 'sentier3', 'route', 'chaussee', 'voie', 'asphalte', 'tapis'] },
+  { id: 'sentiers', cat: 'transport', name: 'Sentiers et routes', list: ['sentier', 'sentier2', 'sentier3', 'route', 'chaussee', 'voie', 'asphalte', 'tapis', 'maglev'] },
   { id: 'liquides', cat: 'transport', name: 'Oléoducs et citernes', list: ['oleoduc', 'citerne'] },
   { id: 'aiguillages', cat: 'transport', name: 'Aiguillages', list: ['carrefour', 'croisement', 'trieur'] },
   { id: 'ponts', cat: 'transport', name: 'Ponts', list: ['pont', 'pontpierre'] },
@@ -177,27 +193,30 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'force', cat: 'energie', name: 'Force des moulins', list: ['moulinvent', 'moulineau', 'arbre', 'ressortier', 'moteurfixe'] },
   { id: 'vapeur', cat: 'energie', name: 'Vapeur', list: ['chaudiere', 'tuyau'] },
   { id: 'elec', cat: 'energie', name: 'Électricité', list: ['centrale', 'turbine', 'eolienne', 'poteau', 'pylone', 'relaistesla', 'batterie'] },
+  { id: 'atome', cat: 'energie', name: 'Atome', list: ['reacteur', 'surgenerateur', 'refroid', 'silodechet'] },
   { id: 'fibres', cat: 'ateliers', name: 'Bois et fibres', list: ['tresseur', 'corderie', 'scierie', 'scierie2'] },
   { id: 'pierre', cat: 'ateliers', name: 'Pierre', list: ['taille', 'taille2', 'taillerie', 'loge'] },
   { id: 'metal', cat: 'ateliers', name: 'Métal', list: ['charbonniere', 'fonderie', 'fonderie2', 'forge', 'basfourneau', 'hautfourneau', 'affinerie', 'martinet', 'campanier', 'laitonnerie', 'trefilerie'] },
   { id: 'outils', cat: 'ateliers', name: 'Outils et montage', list: ['taillanderie', 'clouterie', 'charronnerie', 'tourneur', 'horlogerie'] },
-  { id: 'industrie', cat: 'ateliers', name: 'Industrie (vapeur)', list: ['cokerie', 'convertisseur', 'laminoir', 'riveterie', 'mecanique', 'lamrails', 'montage', 'atelierloco', 'atelierloco2', 'atelierloco3', 'atelierloco4'] },
+  { id: 'industrie', cat: 'ateliers', name: 'Industrie (vapeur)', list: ['cokerie', 'convertisseur', 'laminoir', 'riveterie', 'mecanique', 'lamrails', 'montage', 'atelierloco', 'atelierloco2', 'atelierloco3', 'atelierloco4', 'atelierloco5'] },
   { id: 'chimie', cat: 'ateliers', name: 'Pétrole et chimie', list: ['raffinerie', 'craqueur', 'petrochimie'] },
   { id: 'moteurs', cat: 'ateliers', name: 'Moteurs et véhicules', list: ['ateliermoteur', 'chaineauto', 'usinemoteur'] },
-  { id: 'electrique', cat: 'ateliers', name: 'Usines électriques', list: ['cablerie', 'bobineuse', 'electrolyse', 'ampoulerie', 'usineaccu', 'fourarc', 'usinelec'] },
+  { id: 'electrique', cat: 'ateliers', name: 'Usines électriques', list: ['cablerie', 'bobineuse', 'electrolyse', 'ampoulerie', 'usineaccu', 'fourarc', 'usinelec', 'usinerobotisee'] },
+  { id: 'atomes', cat: 'ateliers', name: 'Uranium et béton', list: ['betonniere', 'graphiteur', 'concentrateur', 'centrifugeuse', 'usinecombu', 'retraitement'] },
+  { id: 'electronique', cat: 'ateliers', name: 'Électronique et robots', list: ['siliciere', 'transistors', 'usinerobot'] },
   { id: 'savoir', cat: 'ateliers', name: 'Papier, livres, optique', list: ['moulinpapier', 'imprimerie', 'optique', 'lunetier'] },
   { id: 'argile', cat: 'ateliers', name: 'Argile, chaux et verre', list: ['four', 'chaufour', 'briqueterie', 'gacheuse', 'verrerie', 'vitraux'] },
   { id: 'cuisine', cat: 'ateliers', name: 'Vivres', list: ['meule', 'minoterie', 'boulangerie'] },
-  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble', 'tour', 'gratteciel'] },
+  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble', 'tour', 'gratteciel', 'citeatome'] },
   { id: 'greniers', cat: 'clan', name: 'Réserves du camp', list: ['grenier', 'grenier2', 'entrepot'] },
   { id: 'village', cat: 'clan', name: 'Village', list: ['fontaine', 'lampadaire'] },
   { id: 'embellir', cat: 'clan', name: 'Embellir', list: ['parterre', 'haie', 'sapin', 'banc', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'] },
-  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare', 'raffgeante', 'tourtesla'] },
+  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare', 'raffgeante', 'tourtesla', 'coeuratome'] },
 ];
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
   kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site' | 'house' | 'ruin'
-    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station' | 'terra' | 'remise' | 'pole' | 'gen' | 'accu' | 'lamp' | 'decor';
+    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station' | 'terra' | 'remise' | 'pole' | 'gen' | 'accu' | 'lamp' | 'decor' | 'reactor' | 'cooler' | 'silo';
   /** Logement : nombre de villageois qu'il abrite. */
   housing?: number;
   /** Se règle sur une ressource (sortie du camp, trieur). */
@@ -271,6 +290,8 @@ export interface BuildingDef {
    * demande plus que ce que donnent les centrales et les batteries, la tension chute et tout ralentit fortement.
    */
   elec?: number; elecOut?: number; wire?: number; reach?: number; store?: number;
+  /** Atome : à cette distance au moins des maisons et du camp. */
+  away?: number;
   /** Terrassement : se pose seulement sur ce terrain, l'eau (remblai) ou la montagne (percée) ; achevé, il change le sol pour toujours. */
   terrain?: 'water' | 'mountain';
   /** Grand ressort (Renaissance) : force mise en réserve (force × secondes), rendue quand les moulins faiblissent. */
@@ -410,7 +431,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   relais: B({ id: 'relais', name: 'Relais routier', desc: 'Des camions remplacent la charrette : 120 objets par voyage à 7 cases/s vers le camp. Chaque voyage brûle 1 essence des réserves (sans essence, le camion roule trois fois moins vite). Se pose par-dessus un comptoir. (2 × 2 cases)', cost: { brique: 120, tole: 40, camion: 2, goudron: 40 }, cat: 'transport', kind: 'depot', size: 2, haul: { load: 120, speed: 7, cap: 300, fuel: 1 }, family: 'comptoir', tier: 2, look: 2, build: 40, tech: 'automobile' }),
   aerodrome: B({ id: 'aerodrome', name: 'Aérodrome', desc: 'Un avion-cargo relie l\'aérodrome au camp en ligne droite, par-dessus les montagnes et l\'eau : 160 objets par vol à 16 cases/s. Chaque vol brûle 4 essence des réserves. (3 × 3 cases)', cost: { goudron: 200, tole: 150, moteur: 12, plastique: 60 }, cat: 'transport', kind: 'depot', size: 3, haul: { load: 160, speed: 16, cap: 400, fuel: 4, fly: true }, build: 70, tech: 'aerodromes' }),
   atelierloco3: B({ id: 'atelierloco3', name: 'Atelier ferroviaire diesel', desc: 'L\'atelier ferroviaire, outillé pour les moteurs (vapeur 8) : en plus des modèles d\'avant, il construit la locomotive diesel (11 cases/s, 8 wagons). Se pose par-dessus l\'atelier ferroviaire.', cost: { brique: 350, acier: 200, tole: 120, moteur: 8 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], steam: 8, recipe: { inputs: { moteur: 3, tole: 10, rivet: 20 }, output: 'loco3', n: 1, seconds: 24 }, recipes: [{ inputs: { machvap: 1, tole: 6, rail: 2, rivet: 10 }, output: 'loco1', n: 1, seconds: 20 }, { inputs: { machvap: 2, tole: 8, piston: 4, horloge: 1 }, output: 'loco2', n: 1, seconds: 24 }, { inputs: { moteur: 3, tole: 10, rivet: 20 }, output: 'loco3', n: 1, seconds: 24 }, { inputs: { planche: 6, tole: 2, rail: 1, rivet: 8 }, output: 'wagon', n: 1, seconds: 8 }], family: 'atelierloco', tier: 3, look: 3, build: 70, tech: 'diesel' }),
-  mine6: B({ id: 'mine6', name: 'Mine à marteaux-piqueurs', desc: 'Des marteaux-piqueurs et des tapis entraînés par la force (8). Rayon de 4 cases (jusqu\'à 18 veines). Creuse toutes les veines plus vite. Se pose par-dessus une mine.', cost: { acier: 120, tole: 60, moteur: 4, caoutchouc: 20 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite'], dig: 6, power: 8, period: 2.6, radius: 4, maxN: 18, family: 'mine', tier: 6, look: 6, build: 46, tech: 'foreuses' }),
+  mine6: B({ id: 'mine6', name: 'Mine à marteaux-piqueurs', desc: 'Des marteaux-piqueurs et des tapis entraînés par la force (8). Rayon de 4 cases (jusqu\'à 18 veines). Creuse toutes les veines plus vite. Se pose par-dessus une mine.', cost: { acier: 120, tole: 60, moteur: 4, caoutchouc: 20 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite', 'vuranium'], dig: 6, power: 8, period: 2.6, radius: 4, maxN: 18, family: 'mine', tier: 6, look: 6, build: 46, tech: 'foreuses' }),
   tour: B({ id: 'tour', name: 'Tour d\'habitation', desc: 'Dix étages de béton et de baies vitrées, avec ascenseur : abrite 180 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { moellon: 400, acier: 160, verre: 120, plastique: 80 }, cat: 'clan', kind: 'house', size: 3, housing: 180, family: 'maison', tier: 8, look: 8, build: 100, tech: 'tours' }),
   raffgeante: B({ id: 'raffgeante', name: 'Raffinerie géante', desc: 'Le chantier du grand projet de l\'âge du pétrole, sur 7 × 7 cases. Il se remplit seulement par des sentiers.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
   // ---- Électricité : le réseau (poteaux, centrales, batteries, tension), aluminium, bobines, moteurs électriques ; la Tour Tesla
@@ -433,8 +454,29 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   lampadaire: B({ id: 'lampadaire', name: 'Lampadaire', desc: 'L\'éclairage public (⚡ 1) : branché, il attire du monde (+10 logements) et rend les naissances plus fréquentes.', cost: { acier: 6, ampoule: 2, fil: 4 }, cat: 'clan', kind: 'lamp', elec: 1, build: 6, tech: 'ampoules' }),
   atelierloco4: B({ id: 'atelierloco4', name: 'Atelier ferroviaire électrique', desc: 'Le dernier cri (⚡ 16) : en plus de tous les modèles d\'avant, il construit la locomotive électrique (15 cases/s, 10 wagons). Se pose par-dessus l\'atelier ferroviaire.', cost: { brique: 400, alu: 120, moteurel: 10, verre: 60 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], elec: 16, recipe: { inputs: { moteurel: 4, alu: 10, fil: 20 }, output: 'loco4', n: 1, seconds: 24 }, recipes: [{ inputs: { machvap: 1, tole: 6, rail: 2, rivet: 10 }, output: 'loco1', n: 1, seconds: 20 }, { inputs: { machvap: 2, tole: 8, piston: 4, horloge: 1 }, output: 'loco2', n: 1, seconds: 24 }, { inputs: { moteur: 3, tole: 10, rivet: 20 }, output: 'loco3', n: 1, seconds: 24 }, { inputs: { moteurel: 4, alu: 10, fil: 20 }, output: 'loco4', n: 1, seconds: 24 }, { inputs: { planche: 6, tole: 2, rail: 1, rivet: 8 }, output: 'wagon', n: 1, seconds: 8 }], family: 'atelierloco', tier: 4, look: 4, build: 80, tech: 'tramways' }),
   gratteciel: B({ id: 'gratteciel', name: 'Gratte-ciel', desc: 'Trente étages d\'acier et de verre, illuminés la nuit : abrite 300 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { acier: 400, alu: 120, verre: 200, ampoule: 60, moteurel: 4 }, cat: 'clan', kind: 'house', size: 3, housing: 300, family: 'maison', tier: 9, look: 9, build: 120, tech: 'gratteciels' }),
-  mine7: B({ id: 'mine7', name: 'Mine électrique', desc: 'Haveuses, wagonnets et ventilation électriques (⚡ 14). Rayon de 5 cases (jusqu\'à 26 veines) : la plus puissante des mines. Se pose par-dessus une mine.', cost: { acier: 160, alu: 60, moteurel: 6, ampoule: 20 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite'], dig: 7, elec: 14, period: 2.2, radius: 5, maxN: 26, family: 'mine', tier: 7, look: 7, build: 54, tech: 'usines' }),
+  mine7: B({ id: 'mine7', name: 'Mine électrique', desc: 'Haveuses, wagonnets et ventilation électriques (⚡ 14). Rayon de 5 cases (jusqu\'à 26 veines) : la plus puissante des mines. Se pose par-dessus une mine.', cost: { acier: 160, alu: 60, moteurel: 6, ampoule: 20 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite', 'vuranium'], dig: 7, elec: 14, period: 2.2, radius: 5, maxN: 26, family: 'mine', tier: 7, look: 7, build: 54, tech: 'usines' }),
   tourtesla: B({ id: 'tourtesla', name: 'Tour Tesla', desc: 'Le chantier du grand projet de l\'âge de l\'électricité, sur 5 × 5 cases. Il se remplit seulement par des sentiers.', cost: {  }, cat: 'clan', kind: 'site', size: 5, build: 0 }),
+  // ---- Atome : la réaction (chaleur à refroidir, réacteurs qui se renforcent, déchets à confiner), béton, électronique, robots ; le Cœur de l'atome
+  betonniere: B({ id: 'betonniere', name: 'Centrale à béton', desc: 'Des silos et un grand malaxeur (⚡ 6, eau 1) : 3 pierres + 1 chaux → 3 béton. Les bâtiments de l\'atome sont tous en béton. (2 × 2 cases)', cost: { acier: 60, tole: 40, moteurel: 2 }, cat: 'ateliers', kind: 'machine', size: 2, elec: 6, water: 1, recipe: { inputs: { pierre: 3, chaux: 1 }, output: 'beton', n: 3, seconds: 3 }, build: 30, tech: 'betons' }),
+  graphiteur: B({ id: 'graphiteur', name: 'Four à graphite', desc: 'Le coke, chauffé à blanc par le courant (⚡ 20), devient du graphite : 3 cokes → 2 graphites. C\'est lui qui apprivoise la réaction. (2 × 2 cases)', cost: { brique: 160, beton: 60, bobine: 16 }, cat: 'ateliers', kind: 'machine', size: 2, elec: 20, recipe: { inputs: { coke: 3 }, output: 'graphite', n: 2, seconds: 4 }, build: 36, tech: 'betons' }),
+  concentrateur: B({ id: 'concentrateur', name: 'Usine de concentration', desc: 'On broie le minerai et on le lave (⚡ 12, eau 1), sur 3 cases : 5 uraniums → 2 concentrés, une poudre jaune vif.', cost: { beton: 80, acier: 60, moteurel: 3 }, cat: 'ateliers', kind: 'machine', shape: ['XXO'], elec: 12, water: 1, recipe: { inputs: { uranium: 5 }, output: 'concentre', n: 2, seconds: 4 }, build: 36, tech: 'radio' }),
+  centrifugeuse: B({ id: 'centrifugeuse', name: 'Cascade de centrifugeuses', desc: 'Des dizaines de cylindres qui tournent plus vite que le son (⚡ 40) : 3 concentrés → 1 uranium enrichi. (2 × 2 cases)', cost: { alu: 120, beton: 100, moteurel: 12 }, cat: 'ateliers', kind: 'machine', size: 2, elec: 40, recipe: { inputs: { concentre: 3 }, output: 'enrichi', n: 1, seconds: 3 }, build: 50, tech: 'enrichissement' }),
+  usinecombu: B({ id: 'usinecombu', name: 'Atelier du combustible', desc: 'Des bras télécommandés derrière une vitre au plomb (⚡ 16), sur 3 cases : 2 uraniums enrichis + 1 aluminium + 2 graphites → 2 barres de combustible.', cost: { beton: 120, alu: 60, verre: 40 }, cat: 'ateliers', kind: 'machine', shape: ['XXO'], elec: 16, recipe: { inputs: { enrichi: 2, alu: 1, graphite: 2 }, output: 'combustible', n: 2, seconds: 5 }, build: 44, tech: 'enrichissement' }),
+  reacteur: B({ id: 'reacteur', name: 'Réacteur nucléaire', desc: 'Une énorme cuve sous un dôme de béton : jusqu\'à 400 ⚡. Il brûle des barres de combustible et rend un déchet par barre (s\'ils s\'entassent, il s\'arrête). Touche-le pour régler sa puissance. Plus il est chaud, mieux il rend, mais à 100 % de chaleur il se coupe tout seul : refroidis-le avec de l\'eau (4) et des tours de refroidissement COLLÉES à lui. Deux réacteurs collés se renforcent (+20 % de courant, +25 % de chaleur chacun). À plus de 10 cases des maisons et du camp. (3 × 3 cases)', cost: { beton: 600, acier: 200, graphite: 150, transistor: 40 }, cat: 'energie', kind: 'reactor', size: 3, elecOut: 400, water: 4, fuel: { combustible: 40, plutonium: 100 }, away: 10, build: 120, tech: 'fission' }),
+  surgenerateur: B({ id: 'surgenerateur', name: 'Surgénérateur', desc: 'Un réacteur au sodium : jusqu\'à 800 ⚡, et ses barres durent deux fois plus longtemps. Même chaleur, mêmes règles. Se pose par-dessus un réacteur. (3 × 3 cases)', cost: { beton: 1000, acier: 400, plutonium: 40, robot: 10 }, cat: 'energie', kind: 'reactor', size: 3, elecOut: 800, water: 4, fuel: { combustible: 80, plutonium: 200 }, away: 10, family: 'reacteur', tier: 2, look: 2, build: 160, tech: 'surgen' }),
+  refroid: B({ id: 'refroid', name: 'Tour de refroidissement', desc: 'Un grand voile de béton où l\'eau (3) retombe en pluie et s\'envole en nuage. Collée à un réacteur, elle emporte sa chaleur ; collée à plusieurs, elle se partage. (2 × 2 cases)', cost: { beton: 240, acier: 40 }, cat: 'energie', kind: 'cooler', size: 2, water: 3, build: 50, tech: 'fission' }),
+  silodechet: B({ id: 'silodechet', name: 'Casemate à déchets', desc: 'Un sarcophage de béton : il garde 1 200 déchets radioactifs, qui s\'éteignent très lentement. À plus de 6 cases des maisons et du camp. (2 × 2 cases)', cost: { beton: 300, acier: 60 }, cat: 'energie', kind: 'silo', size: 2, cap: 1200, away: 6, build: 40, tech: 'fission' }),
+  retraitement: B({ id: 'retraitement', name: 'Usine de retraitement', desc: 'On trie les déchets dans des cellules blindées (⚡ 40) : 4 déchets + 2 verres → 1 plutonium, qui brûle bien plus longtemps dans un réacteur. Le reste est coulé dans le verre, inoffensif. (3 × 3 cases)', cost: { beton: 500, acier: 200, transistor: 80, alu: 100 }, cat: 'ateliers', kind: 'machine', size: 3, elec: 40, recipe: { inputs: { dechet: 4, verre: 2 }, output: 'plutonium', n: 1, seconds: 6 }, build: 90, tech: 'retraitement' }),
+  siliciere: B({ id: 'siliciere', name: 'Four à silicium', desc: 'Le silex des premiers jours revient : fondu avec du charbon (⚡ 24), il donne un cristal gris et pur. 3 silex + 1 charbon → 1 silicium. (2 × 2 cases)', cost: { beton: 80, brique: 80, bobine: 12 }, cat: 'ateliers', kind: 'machine', size: 2, elec: 24, recipe: { inputs: { silex: 3, charbon: 1 }, output: 'silicium', n: 1, seconds: 3 }, build: 36, tech: 'semicond' }),
+  transistors: B({ id: 'transistors', name: 'Atelier des transistors', desc: 'Des blouses blanches et des microscopes (⚡ 10), sur 2 cases : 1 silicium + 1 fil + 1 plastique → 3 transistors.', cost: { beton: 60, verre: 40, alu: 20 }, cat: 'ateliers', kind: 'machine', shape: ['XO'], elec: 10, recipe: { inputs: { silicium: 1, fil: 1, plastique: 1 }, output: 'transistor', n: 3, seconds: 4 }, build: 30, tech: 'semicond' }),
+  usinerobot: B({ id: 'usinerobot', name: 'Chaîne des robots', desc: 'Quatre postes (⚡ 30) où des robots montent d\'autres robots : 2 moteurs électriques + 6 transistors + 2 aluminiums + 1 accumulateur → 1 robot.', cost: { beton: 200, alu: 120, transistor: 60 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], elec: 30, recipe: { inputs: { moteurel: 2, transistor: 6, alu: 2, accu: 1 }, output: 'robot', n: 1, seconds: 8 }, build: 60, tech: 'robots' }),
+  usinerobotisee: B({ id: 'usinerobotisee', name: 'Usine robotisée', desc: 'L\'Usine automatisée, servie par des robots (⚡ 60) : tôle, fil, bobines, moteurs, ampoules, pistons… au choix, à une cadence folle. Se pose par-dessus une usine automatisée. (3 × 3 cases)', cost: { beton: 300, robot: 12, transistor: 80 }, cat: 'ateliers', kind: 'machine', size: 3, elec: 60, recipe: { inputs: { acier: 4 }, output: 'tole', n: 6, seconds: 3 }, recipes: [{ inputs: { acier: 4 }, output: 'tole', n: 6, seconds: 3 }, { inputs: { cuivre: 4, caoutchouc: 1 }, output: 'fil', n: 12, seconds: 3 }, { inputs: { fil: 12, acier: 2 }, output: 'bobine', n: 4, seconds: 3 }, { inputs: { bobine: 4, acier: 2, rouage: 2 }, output: 'moteurel', n: 4, seconds: 5 }, { inputs: { verre: 2, fil: 2 }, output: 'ampoule', n: 8, seconds: 3 }, { inputs: { tole: 4, rouage: 4, rivet: 8 }, output: 'piston', n: 8, seconds: 4 }, { inputs: { piston: 4, tole: 4, rouage: 4, essence: 1 }, output: 'moteur', n: 5, seconds: 5 }], family: 'usinelec', tier: 2, look: 2, build: 80, tech: 'robots' }),
+  mine8: B({ id: 'mine8', name: 'Mine robotisée', desc: 'Des foreuses sans mineurs, guidées depuis la surface (⚡ 40). Rayon de 6 cases (jusqu\'à 40 veines). Se pose par-dessus une mine.', cost: { beton: 200, robot: 8, alu: 80 }, cat: 'recolte', kind: 'extractor', nodes: ['vcuivre', 'vetain', 'vfer', 'vhouille', 'vzinc', 'vbauxite', 'vuranium'], dig: 9, elec: 40, period: 2, radius: 6, maxN: 40, family: 'mine', tier: 8, look: 8, build: 70, tech: 'robots' }),
+  serre: B({ id: 'serre', name: 'Serre à lampes', desc: 'Du blé sous des soleils artificiels (⚡ 30, eau 2), jour et nuit : 12 blés toutes les 3 s, autant que douze champs irrigués et plus. Se pose par-dessus un champ. (3 × 3 cases)', cost: { verre: 200, alu: 60, ampoule: 60, beton: 60 }, cat: 'recolte', kind: 'machine', size: 3, elec: 30, water: 2, recipe: { inputs: {  }, output: 'ble', n: 12, seconds: 3 }, family: 'champ', tier: 2, look: 2, build: 40, tech: 'serres' }),
+  maglev: B({ id: 'maglev', name: 'Tapis magnétique', desc: 'Les objets glissent sans rien toucher, portés par des bobines : 20 cases par seconde. Se pose par-dessus un sentier.', cost: { alu: 1, bobine: 1 }, cat: 'transport', kind: 'path', speed: 20, family: 'sentier', tier: 9, look: 9, build: 1.6, tech: 'magnetique' }),
+  citeatome: B({ id: 'citeatome', name: 'Cité atomique', desc: 'Une soucoupe de verre au sommet d\'un pied de béton, comme on rêvait l\'an 2000 : abrite 480 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { beton: 600, verre: 300, alu: 160, robot: 6 }, cat: 'clan', kind: 'house', size: 3, housing: 480, family: 'maison', tier: 10, look: 10, build: 140, tech: 'cites' }),
+  atelierloco5: B({ id: 'atelierloco5', name: 'Atelier ferroviaire atomique', desc: 'Le train du futur (⚡ 30) : en plus de tous les modèles d\'avant, il construit la locomotive atomique (20 cases/s, 12 wagons). Se pose par-dessus l\'atelier ferroviaire.', cost: { beton: 300, alu: 200, transistor: 60, robot: 6 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], elec: 30, recipe: { inputs: { combustible: 4, moteurel: 8, alu: 20, transistor: 10 }, output: 'loco5', n: 1, seconds: 30 }, recipes: [{ inputs: { machvap: 1, tole: 6, rail: 2, rivet: 10 }, output: 'loco1', n: 1, seconds: 20 }, { inputs: { machvap: 2, tole: 8, piston: 4, horloge: 1 }, output: 'loco2', n: 1, seconds: 24 }, { inputs: { moteur: 3, tole: 10, rivet: 20 }, output: 'loco3', n: 1, seconds: 24 }, { inputs: { moteurel: 4, alu: 10, fil: 20 }, output: 'loco4', n: 1, seconds: 24 }, { inputs: { combustible: 4, moteurel: 8, alu: 20, transistor: 10 }, output: 'loco5', n: 1, seconds: 30 }, { inputs: { planche: 6, tole: 2, rail: 1, rivet: 8 }, output: 'wagon', n: 1, seconds: 8 }], family: 'atelierloco', tier: 5, look: 5, build: 90, tech: 'trainatome' }),
+  coeuratome: B({ id: 'coeuratome', name: 'Cœur de l\'atome', desc: 'Le chantier du grand projet de l\'âge de l\'atome, sur 7 × 7 cases. Il se remplit seulement par des sentiers.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
   // ---- embellir : décor sans effet, et monuments débloqués par les grands défis (ils attirent des familles)
   parterre: B({ id: 'parterre', name: 'Parterre fleuri', desc: 'Des fleurs des champs, juste pour le plaisir des yeux.', cost: { fibres: 10 }, cat: 'clan', kind: 'decor', build: 2 }),
   haie: B({ id: 'haie', name: 'Haie', desc: 'Une haie bien taillée.', cost: { bois: 6, fibres: 4 }, cat: 'clan', kind: 'decor', build: 2 }),
@@ -459,6 +501,7 @@ export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', '
   'laitonnerie', 'moulinpapier', 'trefilerie', 'ressortier', 'tourneur', 'horlogerie', 'imprimerie', 'optique', 'lunetier', 'hotel', 'observatoire',
   'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare', 'voieferree', 'remblai', 'percee', 'garemarch', 'atelierloco', 'atelierloco2', 'remise', 'voieunique',
   'derrick', 'derrick2', 'oleoduc', 'citerne', 'raffinerie', 'craqueur', 'petrochimie', 'moteurfixe', 'ateliermoteur', 'chaineauto', 'asphalte', 'relais', 'aerodrome', 'atelierloco3', 'mine6', 'tour', 'raffgeante', 'centrale', 'eolienne', 'turbine', 'poteau', 'pylone', 'relaistesla', 'batterie', 'cablerie', 'bobineuse', 'electrolyse', 'ampoulerie', 'usinemoteur', 'usineaccu', 'fourarc', 'usinelec', 'tapis', 'lampadaire', 'atelierloco4', 'gratteciel', 'mine7', 'tourtesla',
+  'betonniere', 'graphiteur', 'concentrateur', 'centrifugeuse', 'usinecombu', 'reacteur', 'surgenerateur', 'refroid', 'silodechet', 'retraitement', 'siliciere', 'transistors', 'usinerobot', 'usinerobotisee', 'mine8', 'serre', 'maglev', 'citeatome', 'atelierloco5', 'coeuratome',
   'parterre', 'haie', 'sapin', 'banc', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
@@ -510,6 +553,7 @@ export const CAMP_LEVELS: CampLevel[] = [
   { name: 'Ville industrielle', radius: 140, base: 20000, housing: 50, project: 6, stage: 1, tech: ['chaudieres', 'laminoir'], cost: { tole: 300, acier: 600, brique: 1500 }, work: 600 },
   { name: 'Métropole', radius: 150, base: 28000, housing: 60, project: 7, stage: 1, tech: ['raffinage', 'petrochimie'], cost: { plastique: 300, acier: 1500, goudron: 400 }, work: 700 },
   { name: 'Ville lumière', radius: 160, base: 40000, housing: 80, project: 8, stage: 1, tech: ['bauxite', 'ampoules'], cost: { alu: 400, ampoule: 400, moellon: 3000 }, work: 800 },
+  { name: 'Cité du futur', radius: 175, base: 60000, housing: 120, project: 9, stage: 1, tech: ['betons', 'semicond'], cost: { beton: 5000, transistor: 800, alu: 2000 }, work: 900 },
 ];
 
 /** Grand projet de l'âge : étapes de livraison au camp, ou chantier à remplir par des sentiers. */
@@ -635,9 +679,22 @@ export const PROJECTS: Project[] = [{
     { title: 'Bâtir la Tour Tesla', story: 'Un treillis d\'aluminium coiffé d\'un dôme de cuivre, pour envoyer l\'énergie à travers les airs : sur 5 × 5 cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
       site: { building: 'tourtesla', need: { alu: 2500, bobine: 1200, moellon: 5000, accu: 200, moteurel: 200 } }, unlocks: 'Rang 61 du savoir (bobines Tesla)' },
     { title: 'L\'énergie sans fil', story: 'Il ne manque que la charge. Quand le dôme s\'illuminera, toutes les ampoules de la région s\'allumeront d\'un coup, sans un seul fil.',
-      deliver: { accu: 500, ampoule: 5000, moteurel: 400 }, unlocks: 'L\'âge de l\'atome (bientôt)' },
+      deliver: { accu: 500, ampoule: 5000, moteurel: 400 }, unlocks: 'L\'âge de l\'atome' },
   ],
   done: 'Un éclair immense monte du dôme, et toutes les lampes de la région s\'allument ensemble. Au fond d\'un laboratoire, une pierre qui brille toute seule intrigue les savants.',
+}, {
+  id: 'atome', age: 'Âge de l\'atome', name: 'Le Cœur de l\'atome',
+  stages: [
+    { title: 'La pierre qui brille', story: 'Une pierre verte luit toute seule au fond des montagnes : l\'uranium. Il est dur, il faut une bonne mine. En attendant de comprendre, on coule du béton, beaucoup de béton.',
+      deliver: { uranium: 2500, beton: 4000, graphite: 800 }, unlocks: 'Rang 67 du savoir (enrichissement, transistors, réacteur)' },
+    { title: 'La première réaction', story: 'Un réacteur donne autant de courant que sept centrales, mais il chauffe : colle-lui des tours de refroidissement et donne-leur de l\'eau. Et ses déchets doivent partir, vers une casemate, loin des maisons. S\'il devient trop chaud, il se coupe tout seul : rien n\'explose, mais tout s\'éteint.',
+      deliver: { combustible: 300, transistor: 2500, dechet: 100 }, unlocks: 'Rang 68 du savoir (retraitement, robots, lévitation, cités atomiques), chantier du Cœur de l\'atome' },
+    { title: 'Bâtir le Cœur de l\'atome', story: 'Un anneau d\'aimants géants autour d\'une sphère : on y lancera la matière contre elle-même pour voir ce qu\'elle cache. Sur 7 × 7 cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
+      site: { building: 'coeuratome', need: { beton: 9000, alu: 4000, bobine: 2500, graphite: 2000, robot: 150 } }, unlocks: 'Rang 69 du savoir (surgénérateur, robots bâtisseurs, réacteur dorsal)' },
+    { title: 'Ce que cache la matière', story: 'Tout est prêt. Il faut du plutonium pour nourrir l\'anneau, et des robots pour l\'approcher. Les savants veulent briser un atome et regarder dedans.',
+      deliver: { plutonium: 250, robot: 300, combustible: 1200 }, unlocks: 'L\'âge des arcanes' },
+  ],
+  done: 'L\'atome s\'ouvre, et dedans il n\'y a pas de matière : seulement des fils de lumière, tressés comme une écriture. Les vieux du clan les reconnaissent. Leurs grands-parents appelaient ça la magie.',
 }];
 
 // ------------------------------------------------------------------------------------------------ savoir du clan
@@ -661,6 +718,7 @@ export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | '
   | 'chaudieres' | 'coke' | 'laminoir' | 'convertisseur' | 'minesvap' | 'pistons' | 'rails' | 'immeubles' | 'chantier7' | 'machines' | 'vapeurs2' | 'trains' | 'tunnels' | 'compound'
   | 'geologues' | 'derricks' | 'raffinage' | 'oleoducs' | 'petrochimie' | 'moteurs' | 'asphaltes' | 'craquage' | 'automobile' | 'diesel' | 'foreuses' | 'tours' | 'aerodromes' | 'chantier8' | 'autocars'
   | 'electricite' | 'cablage' | 'bauxite' | 'ampoules' | 'turbines' | 'moteursel' | 'accus' | 'arcs' | 'usines' | 'tapis' | 'tramways' | 'gratteciels' | 'tesla' | 'chantier9' | 'telegraphe'
+  | 'radio' | 'betons' | 'enrichissement' | 'semicond' | 'fission' | 'retraitement' | 'robots' | 'magnetique' | 'trainatome' | 'cites' | 'serres' | 'surgen' | 'chantier10' | 'television' | 'jetpack'
   | 'galeries' | 'chevalements' | 'laiton' | 'papier' | 'ressorts' | 'horlogerie' | 'imprimerie' | 'optique' | 'lunettes' | 'hotels' | 'cartes2' | 'chantier6' | 'caravanes2'
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
@@ -828,11 +886,28 @@ export const TECHS: TechDef[] = [
   { id: 'tesla', name: 'L\'énergie sans fil', desc: 'Débloque la Bobine Tesla : tout ce qui est à moins de 10 cases est branché, sans poteau.', branch: 'recolte', rank: 61, cost: { accu: 200, bobine: 1500, alu: 3000 }, req: ['turbines', 'accus'] },
   { id: 'chantier9', name: 'Les grues électriques', desc: 'Les bâtisseurs travaillent encore 50 % plus vite et vont 60 cases plus loin.', branch: 'clan', rank: 61, cost: { moteurel: 200, acier: 8000, alu: 2000 }, req: ['chantier8', 'usines'], build: 0.5, range: 60 },
   { id: 'telegraphe', name: 'Le téléphone', desc: 'Ton chef sait tout ce qui se passe au loin : il voit 6 cases plus loin et va 30 % plus vite.', branch: 'chef', rank: 61, cost: { fil: 8000, accu: 100, plastique: 2000 }, req: ['avion', 'accus'], hero: { sight: 6, speed: 0.3 } },
+  // --- âge de l'atome (rangs 66 à 69)
+  { id: 'radio', name: 'La radioactivité', desc: 'Des veines d\'URANIUM apparaissent dans les montagnes : elles luisent en vert. Débloque l\'Usine de concentration.', branch: 'recolte', rank: 66, cost: { livre: 4000, ampoule: 4000, accu: 200 }, req: ['bauxite', 'tesla'] },
+  { id: 'betons', name: 'Le béton armé', desc: 'Débloque la Centrale à béton et le Four à graphite.', branch: 'ateliers', rank: 66, cost: { chaux: 8000, acier: 12000, moteurel: 200 }, req: ['usines'] },
+  { id: 'enrichissement', name: 'L\'enrichissement', desc: 'Débloque la Cascade de centrifugeuses et l\'Atelier du combustible.', branch: 'ateliers', rank: 67, cost: { concentre: 1500, alu: 4000, moteurel: 300 }, req: ['radio'] },
+  { id: 'semicond', name: 'Les semi-conducteurs', desc: 'Débloque le Four à silicium et l\'Atelier des transistors : l\'électronique commence.', branch: 'ateliers', rank: 67, cost: { silex: 10000, livre: 5000, fil: 8000 }, req: ['arcs', 'ampoules'] },
+  { id: 'fission', name: 'La fission', desc: 'Débloque le Réacteur nucléaire, la Tour de refroidissement et la Casemate à déchets.', branch: 'recolte', rank: 67, cost: { combustible: 60, beton: 6000, graphite: 1500 }, req: ['enrichissement', 'betons', 'semicond'] },
+  { id: 'retraitement', name: 'Le retraitement', desc: 'Débloque l\'Usine de retraitement : les déchets redeviennent du combustible.', branch: 'ateliers', rank: 68, cost: { dechet: 200, beton: 8000, transistor: 1500 }, req: ['fission'] },
+  { id: 'robots', name: 'La robotique', desc: 'Débloque la Chaîne des robots, l\'Usine robotisée et la Mine robotisée.', branch: 'ateliers', rank: 68, cost: { transistor: 3000, moteurel: 500, accu: 400 }, req: ['semicond'] },
+  { id: 'magnetique', name: 'La lévitation', desc: 'Débloque le Tapis magnétique (20 cases/s).', branch: 'transport', rank: 68, cost: { bobine: 3000, transistor: 1000, alu: 4000 }, req: ['tapis', 'semicond'] },
+  { id: 'trainatome', name: 'Le train atomique', desc: 'Débloque l\'Atelier ferroviaire atomique : 20 cases/s, 12 wagons.', branch: 'transport', rank: 68, cost: { combustible: 200, rail: 5000, robot: 40 }, req: ['tramways', 'fission', 'robots'] },
+  { id: 'cites', name: 'Les cités atomiques', desc: 'Débloque la Cité atomique (480 villageois).', branch: 'clan', rank: 68, cost: { beton: 12000, verre: 8000, robot: 30 }, req: ['gratteciels', 'robots'] },
+  { id: 'serres', name: 'Les serres à lampes', desc: 'Débloque la Serre à lampes : du blé sans saison.', branch: 'recolte', rank: 68, cost: { ampoule: 8000, verre: 6000, transistor: 800 }, req: ['ampoules', 'betons'] },
+  { id: 'surgen', name: 'La surgénération', desc: 'Débloque le Surgénérateur : 800 ⚡.', branch: 'recolte', rank: 69, cost: { plutonium: 80, beton: 15000, transistor: 4000 }, req: ['retraitement'] },
+  { id: 'chantier10', name: 'Les robots bâtisseurs', desc: 'Les bâtisseurs travaillent deux fois plus vite et vont 100 cases plus loin.', branch: 'clan', rank: 69, cost: { robot: 150, beton: 10000 }, req: ['chantier9', 'robots'], build: 1, range: 100, walk: 0.5 },
+  { id: 'television', name: 'La télévision', desc: 'Toute la vallée regarde le même rêve : naissances 60 % plus fréquentes.', branch: 'clan', rank: 69, cost: { transistor: 5000, verre: 6000, ampoule: 5000 }, req: ['cites'], birth: 0.6 },
+  { id: 'jetpack', name: 'Le réacteur dorsal', desc: 'Ton chef va 60 % plus vite, quelle que soit sa monture, et voit 6 cases plus loin.', branch: 'chef', rank: 69, cost: { plutonium: 40, alu: 3000, transistor: 2000 }, req: ['telegraphe', 'retraitement'], hero: { speed: 0.6, sight: 6 } },
   { id: 'vaisseau', name: 'Le vaisseau', desc: 'Ton chef quitte la planète.', branch: 'chef', rank: 90, cost: {}, req: ['telegraphe'] },
 ];
 export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [t.id, t])) as Record<TechId, TechDef>;
 /** Place de chaque découverte dans l'arbre affiché (son « parent » visuel) ; les autres prérequis sont en pointillés. */
 export const TECH_PARENT: Partial<Record<TechId, string>> = {
+  radio: 'bauxite', betons: 'usines', enrichissement: 'radio', semicond: 'arcs', fission: 'turbines', retraitement: 'enrichissement', robots: 'semicond', magnetique: 'tapis', trainatome: 'tramways', cites: 'gratteciels', serres: 'assolement', surgen: 'fission', chantier10: 'chantier9', television: 'cites', jetpack: 'telegraphe',
   geologues: 'minesvap', derricks: 'geologues', raffinage: 'laminoir', oleoducs: 'rails', petrochimie: 'raffinage', moteurs: 'pistons', asphaltes: 'voies', craquage: 'raffinage', automobile: 'trains', diesel: 'compound', foreuses: 'derricks', tours: 'immeubles', avion: 'ballon', aerodromes: 'automobile', chantier8: 'chantier7', autocars: 'tours', electricite: 'machines', cablage: 'petrochimie', bauxite: 'geologues', ampoules: 'electricite', moteursel: 'moteurs', turbines: 'bauxite', accus: 'cablage', arcs: 'convertisseur', usines: 'moteursel', tapis: 'asphaltes', tramways: 'diesel', gratteciels: 'autocars', tesla: 'turbines', chantier9: 'chantier8', telegraphe: 'avion',
   galeries: 'etais', chevalements: 'galeries',
   chaudieres: 'acier', coke: 'prospection', laminoir: 'chaudieres', convertisseur: 'chaudieres', minesvap: 'chevalements', pistons: 'laminoir', rails: 'laminoir', immeubles: 'hotels', chantier7: 'chantier6', machines: 'pistons', trains: 'rails', tunnels: 'rails', compound: 'trains', vapeurs2: 'immeubles', ballon: 'voile',

@@ -5,6 +5,7 @@
  */
 import { BuildingId, footprint, ItemId, NodeId } from './data';
 import { B_FOOT, B_H, B_W, gableRoof, shadeHex, shapeBase, sideWall, Spr } from './art';
+import { draw3 } from './art3';
 
 type Draw = (g: Spr) => void;
 const barrel = (g: Spr, col: string, band: string, mark?: (g: Spr) => void) => {
@@ -41,6 +42,9 @@ export function modernDeposit(g: Spr, n: NodeId, rich: number, r: (k: number) =>
   } else if (n === 'vbauxite') {
     for (let k = 0; k < 3 + rich * 2; k++) { const x = 2 + r(k) * 12, y = 3 + r(k + 9) * 11; g.ell(x, y, 1.7, 1.3, '#8a3e20'); g.dot(x - 0.5, y - 0.5, '#d07a4a'); }
     for (let k = 0; k < rich; k++) g.dot(3 + r(k + 20) * 10, 3 + r(k + 30) * 10, '#f0b088');
+  } else if (n === 'vuranium') {
+    for (let k = 0; k < 3 + rich * 2; k++) { const x = 2 + r(k) * 12, y = 3 + r(k + 9) * 11; g.ell(x, y, 1.6, 1.3, '#3a4a34'); g.dot(x - 0.4, y - 0.4, '#8ae04a', 1.25); g.dot(x + 0.6, y - 0.4, '#5a9a34'); }
+    for (let k = 0; k < rich; k++) g.dot(3 + r(k + 20) * 10, 3 + r(k + 30) * 10, '#d8ff90', 1.4);
   } else return false;
   return true;
 }
@@ -48,15 +52,15 @@ export function modernDeposit(g: Spr, n: NodeId, rich: number, r: (k: number) =>
 // ---------------------------------------------------------------------------------------------- outils de dessin
 const BR = '#9a5640', TO = '#7a8a96', BE = '#a8a498';
 /** Panache de fumée (ou de vapeur). */
-const puff = (g: Spr, x: number, y: number, n: number, dark = false) => { for (let k = 0; k < n; k++) g.ell(x + k * 1.8, y - k * 3.6, 2.2 + k * 0.8, 1.7 + k * 0.5, dark ? (k % 2 ? '#6a6660' : '#8a867e') : (k % 2 ? '#c8c8c4' : '#e4e4e0'), false, 0); };
+export const puff = (g: Spr, x: number, y: number, n: number, dark = false) => { for (let k = 0; k < n; k++) g.ell(x + k * 1.8, y - k * 3.6, 2.2 + k * 0.8, 1.7 + k * 0.5, dark ? (k % 2 ? '#6a6660' : '#8a867e') : (k % 2 ? '#c8c8c4' : '#e4e4e0'), false, 0); };
 /** Cheminée ronde, cerclée. */
-const stack = (g: Spr, x: number, top: number, by: number, w: number, col: string, smoke = 0, dark = false) => { g.box(x, top, w, by - top, col, 'cyl'); g.box(x - 0.6, top - 1, w + 1.2, 2, shadeHex(col, 0.62)); for (let y = top + 6; y < by - 2; y += 7) g.line(x, y, x + w - 1, y, 0.6, shadeHex(col, 0.7)); if (smoke) puff(g, x + w / 2, top - 4, smoke, dark); };
+export const stack = (g: Spr, x: number, top: number, by: number, w: number, col: string, smoke = 0, dark = false) => { g.box(x, top, w, by - top, col, 'cyl'); g.box(x - 0.6, top - 1, w + 1.2, 2, shadeHex(col, 0.62)); for (let y = top + 6; y < by - 2; y += 7) g.line(x, y, x + w - 1, y, 0.6, shadeHex(col, 0.7)); if (smoke) puff(g, x + w / 2, top - 4, smoke, dark); };
 /** Cuve ronde vue de trois quarts. */
-const tank = (g: Spr, cx: number, by: number, r: number, h: number, col: string) => { g.box(cx - r, by - h, r * 2, h, col, 'cyl'); g.ell(cx, by, r, r * 0.34, shadeHex(col, 0.75)); g.ell(cx, by - h, r, r * 0.38, shadeHex(col, 1.2)); g.ell(cx, by - h, r * 0.7, r * 0.24, shadeHex(col, 1.02)); g.line(cx - r, by - h * 0.55, cx + r - 1, by - h * 0.55, 0.6, shadeHex(col, 0.72)); };
+export const tank = (g: Spr, cx: number, by: number, r: number, h: number, col: string) => { g.box(cx - r, by - h, r * 2, h, col, 'cyl'); g.ell(cx, by, r, r * 0.34, shadeHex(col, 0.75)); g.ell(cx, by - h, r, r * 0.38, shadeHex(col, 1.2)); g.ell(cx, by - h, r * 0.7, r * 0.24, shadeHex(col, 1.02)); g.line(cx - r, by - h * 0.55, cx + r - 1, by - h * 0.55, 0.6, shadeHex(col, 0.72)); };
 /** Colonne de distillation : fût d'acier, plateaux, passerelles, tuyau qui redescend. */
-const column = (g: Spr, x: number, top: number, by: number, w: number, col = '#b0bac4') => { g.box(x, top, w, by - top, col, 'cyl'); g.ell(x + w / 2, top, w / 2, 1.8, shadeHex(col, 1.18)); for (let y = top + 7; y < by - 3; y += 8) { g.line(x - 1.5, y, x + w + 0.5, y, 0.9, '#4a525c'); g.line(x - 1.5, y - 2.6, x + w + 0.5, y - 2.6, 0.4, '#8a5a2a'); } g.line(x + w + 1.4, top + 3, x + w + 1.4, by - 1, 1.1, '#5a6a72'); };
+export const column = (g: Spr, x: number, top: number, by: number, w: number, col = '#b0bac4') => { g.box(x, top, w, by - top, col, 'cyl'); g.ell(x + w / 2, top, w / 2, 1.8, shadeHex(col, 1.18)); for (let y = top + 7; y < by - 3; y += 8) { g.line(x - 1.5, y, x + w + 0.5, y, 0.9, '#4a525c'); g.line(x - 1.5, y - 2.6, x + w + 0.5, y - 2.6, 0.4, '#8a5a2a'); } g.line(x + w + 1.4, top + 3, x + w + 1.4, by - 1, 1.1, '#5a6a72'); };
 /** Halle : façade, mur de côté, toit en dents de scie vitrées ('shed'), plat ('flat') ou à pignon ('gable'), fenêtres. */
-const hall = (g: Spr, x0: number, xr: number, by: number, h: number, d: number, col: string, roof: 'shed' | 'flat' | 'gable', lit: number) => {
+export const hall = (g: Spr, x0: number, xr: number, by: number, h: number, d: number, col: string, roof: 'shed' | 'flat' | 'gable', lit: number) => {
   const top = by - h; sideWall(g, xr, by, top, d, col); g.box(x0, top, xr - x0, h, col, 'h');
   if (col === BR) for (let y = top + 3; y < by; y += 3) g.line(x0, y, xr - 1, y, 0.5, shadeHex(col, 0.72)); else for (let x = x0 + 2; x < xr; x += 3) g.line(x, top, x, by - 1, 0.4, shadeHex(col, 0.84));
   for (let x = x0 + 3; x < xr - 6; x += 9) { g.box(x, top + 4, 6, 6, '#2e3c4a'); if (lit) g.box(x + 0.6, top + 5, 4.8, 2.4, '#f4d878'); g.line(x + 3, top + 4, x + 3, top + 9, 0.5, '#8a949e'); }
@@ -64,9 +68,9 @@ const hall = (g: Spr, x0: number, xr: number, by: number, h: number, d: number, 
   else if (roof === 'flat') { g.poly([x0 - 1, top, xr + 1, top, xr + d, top - d * 0.55, x0 + d - 1, top - d * 0.55], '#6a7078', false); g.line(x0 - 1, top, xr + 1, top, 1.4, '#c0c4c8'); }
   else gableRoof(g, x0, xr, top + 1, top - (xr - x0) * 0.24, 2, d, '#5a646e');
 };
-const door = (g: Spr, x: number, by: number, w: number, h: number) => { g.box(x, by - h, w, h, '#1e1c20'); g.box(x, by - h, w, 1.4, '#c8a030'); };
+export const door = (g: Spr, x: number, by: number, w: number, h: number) => { g.box(x, by - h, w, h, '#1e1c20'); g.box(x, by - h, w, 1.4, '#c8a030'); };
 /** Petit éclair, d'un point à un autre. */
-const bolt = (g: Spr, x0: number, y0: number, x1: number, y1: number, s: number, col = '#bfe4ff') => { let x = x0, y = y0; for (let k = 1; k <= 4; k++) { const t = k / 4, nx = x0 + (x1 - x0) * t + (k < 4 ? Math.sin(s * 7 + k * 2.4) * 2.6 : 0), ny = y0 + (y1 - y0) * t + (k < 4 ? Math.cos(s * 5 + k * 3.1) * 2 : 0); g.line(x, y, nx, ny, 0.8, col); x = nx; y = ny; } };
+export const bolt = (g: Spr, x0: number, y0: number, x1: number, y1: number, s: number, col = '#bfe4ff') => { let x = x0, y = y0; for (let k = 1; k <= 4; k++) { const t = k / 4, nx = x0 + (x1 - x0) * t + (k < 4 ? Math.sin(s * 7 + k * 2.4) * 2.6 : 0), ny = y0 + (y1 - y0) * t + (k < 4 ? Math.cos(s * 5 + k * 3.1) * 2 : 0); g.line(x, y, nx, ny, 0.8, col); x = nx; y = ny; } };
 
 const cache = new Map<string, HTMLCanvasElement>();
 /** Dessin d'un bâtiment moderne (f : 0 au repos, 1 au travail), ou null s'il est dessiné ailleurs. */
@@ -172,7 +176,7 @@ function draw(t: BuildingId, f: number, dir: number): HTMLCanvasElement | null {
     // ---- formes en ligne
     case 'ateliermoteur': case 'chaineauto': case 'cablerie': case 'ampoulerie': case 'usinemoteur': case 'atelierloco3': case 'atelierloco4': return line(t, f, dir);
   }
-  return null;
+  return draw3(t, f, dir);
 }
 /** Ateliers en ligne (formes qui tournent) : un poste par case, un tapis qui les relie, le produit fini à la sortie. */
 function line(t: BuildingId, f: number, dir: number): HTMLCanvasElement {
@@ -199,7 +203,7 @@ function line(t: BuildingId, f: number, dir: number): HTMLCanvasElement {
   return g.canvas();
 }
 /** Petit poste abrité (une case) : quatre montants, un toit de tôle, le fond sombre. */
-const hallMini = (g: Spr, x: number, y: number, col: string, f: number) => { g.box(x - 7, y - 14, 14, 15, col, 'h'); g.box(x - 5.4, y - 9, 11, 9, '#1e1c20'); g.poly([x - 8, y - 14, x - 5, y - 19, x + 11, y - 19, x + 8, y - 14], '#5a646e'); if (f) g.dot(x + 5, y - 11.4, '#f4d878', 1.3); };
+export const hallMini = (g: Spr, x: number, y: number, col: string, f: number) => { g.box(x - 7, y - 14, 14, 15, col, 'h'); g.box(x - 5.4, y - 9, 11, 9, '#1e1c20'); g.poly([x - 8, y - 14, x - 5, y - 19, x + 11, y - 19, x + 8, y - 14], '#5a646e'); if (f) g.dot(x + 5, y - 11.4, '#f4d878', 1.3); };
 
 // ---------------------------------------------------------------------------------------------- véhicules
 /** Camion d'un relais routier (30 × 20), vers la droite. */
