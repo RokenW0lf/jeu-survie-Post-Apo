@@ -2,6 +2,7 @@
 // découvertes, niveaux de camp et bâtiments est-il fabricable au moment où on le demande ?
 import * as D from '../src/game/data';
 import { WORLDS } from '../src/game/worlds';
+import { catalog, LT, treeOf } from '../src/game/localtech';
 const B = D.BUILDINGS as any, NODES = D.NODES as any, VA = D.VEIN_AGE as any;
 const have = new Set<string>(), techs = new Set<string>(), builds = new Set<string>();
 const log: string[] = []; let bad = 0;
@@ -32,7 +33,9 @@ for (const t of D.TECHS as any[]) if (!techs.has(t.id)) console.log(`découverte
 for (const b of Object.values(B) as any[]) if (b.cat && !builds.has(b.id) && b.kind !== 'site') console.log('bâtiment jamais constructible :', b.id);
 for (const i of D.ITEM_ORDER as string[]) if (!have.has(i)) console.log('objet jamais obtenu :', i);
 for (const i of Object.keys(D.ITEMS)) if (!(D.ITEM_ORDER as string[]).includes(i)) console.log('objet hors ITEM_ORDER', i);
-const listed = new Set((D.SUBCATS as any[]).flatMap(s => s.list)); for (const b of Object.values(B) as any[]) if (b.cat && !listed.has(b.id) && (D.BUILD_ORDER as string[]).includes(b.id)) console.log('hors sous-catégorie :', b.id);
+const listed = new Set((D.SUBCATS as any[]).flatMap(s => s.list)); for (const b of Object.values(B) as any[]) if (b.cat && !b.worlds && !listed.has(b.id) && (D.BUILD_ORDER as string[]).includes(b.id)) console.log('hors sous-catégorie :', b.id);
+// savoir des autres mondes : chaque arbre se parcourt en entier, et chaque prix existe
+for (const w of Object.keys(WORLDS) as (keyof typeof WORLDS)[]) { const tr = treeOf(w), ok = new Set<string>(); for (let k = 0; k < 9; k++) for (const t of tr) if (t.req.every(r => ok.has(r) && LT[r].w === w)) ok.add(t.id); for (const t of tr) { if (!ok.has(t.id)) { bad++; console.log(`BLOCAGE ${w} : ${t.name} hors d'atteinte`); } for (const k of Object.keys(t.cost)) if (!have.has(k)) { bad++; console.log(`BLOCAGE ${w} : ${t.name} demande ${k}, infabricable`); } } for (const b of catalog(w)) if (!B[b]) { bad++; console.log('bâtiment inconnu', b); } }
 console.log(bad ? `${bad} blocage(s)` : 'progression : aucun blocage');
 
 if (bad) process.exit(1);

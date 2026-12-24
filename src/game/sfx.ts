@@ -50,6 +50,8 @@ export const sfx = {
   discover: () => { [392, 494, 587, 784].forEach((f, i) => tone(f, f, 0.4, 'sine', 0.08, i * 0.14)); },
   deliver: () => { tone(500, 800, 0.12, 'sine', 0.08); },
   click: () => tone(700, 600, 0.03, 'square', 0.02),
+  alarm: () => { [0, 0.22, 0.44].forEach(t => tone(520, 390, 0.18, 'sawtooth', 0.045, t)); },
+  shoot: (k: number) => { if (k === 0) noise(0.03, 0.09, 1900); else if (k === 1) noise(0.12, 0.08, 500); else if (k === 2) tone(1400, 500, 0.09, 'sine', 0.025); else if (k === 3) { noise(0.06, 0.1, 3200); tone(900, 200, 0.07, 'sawtooth', 0.015); } else { noise(0.16, 0.3, 240); tone(120, 50, 0.2, 'sine', 0.09); } },
   deny: () => tone(160, 110, 0.12, 'square', 0.04),
 };
 

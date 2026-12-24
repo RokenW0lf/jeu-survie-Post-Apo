@@ -1,3 +1,4 @@
+import type { Nest } from './game/flora';
 import Phaser from 'phaser';
 import * as art from './game/art';
 import './ui/style.css';
@@ -131,13 +132,18 @@ function onReady() {
   home.onSail = b => { if (!here) scene.sailShot(b); };
   if (here) home.onTech = id => { sfx.upgrade(); ui.tech(id); ui.changed(); };
   cosmos.onPeril = (p, f) => { const d = PERILS[p], mine = p === here; if (f === 'soon') { sfx.deny(); if (!mine) ui.toast(`${WORLDS[p].icon} ${mine ? '' : `${WORLDS[p].name} : `}${d.soon} (dans une minute et demie).`, 7000); } else if (f === 'now') { if (mine) sfx.stage(); else ui.toast(`⚠ ${mine ? '' : `${WORLDS[p].name} : `}${d.now}.`, 6000); } else ui.toast(`${WORLDS[p].icon} ${mine ? '' : `${WORLDS[p].name} : `}${d.end}. Rien n'est perdu ; la prochaine fois sera plus rude.`, 5000); ui.changed(); };
+  if (here) sim.onLocal = t => { sfx.upgrade(); ui.local(t); ui.changed(); };
+  let shotAt = 0; cosmos.onFlora = (e, x, y, n) => { if (e === 'tir') { if (here === 'selve' && performance.now() - shotAt > 70 && scene.sees(x, y)) { shotAt = performance.now(); sfx.shoot(n); } return; } ui.flora(e, x, y, n, here === 'selve'); if (e === 'casse' && here === 'selve') scene.syncBuildings(); };
   cosmos.onShip = (p, up) => { if (p === (here || 'terre')) sim.landed(up); };
   document.getElementById('loading')?.remove();
   console.log(`démarrage : monde ${(T1 - T0) | 0} ms, rattrapage ${(T2 - T1) | 0} ms, scène ${(performance.now() - T2) | 0} ms`);
   const refund = (sim.s.hints as unknown as Record<string, string>).refund07;
   if (here && !sim.s.hints.arrive) {
-    sim.s.hints.arrive = true; const w = WORLDS[here];
+    sim.s.hints.arrive = true; sim.s.hints.savoir31 = true; const w = WORLDS[here];
     ui.modal(`<h2>${w.icon} ${w.name}</h2><p>${w.story}</p><p><b>La règle de ce monde :</b> ${w.rule}</p><p>${w.tip}</p><p class="muted">Ici tout marche comme sur Terre : explore, pose, relie à l'avant-poste. Si un schéma demande ce que tu n'as pas, laisse-le en place : la Terre l'envoie toute seule. Pour voyager : bouton 🌍.</p>`, [['Se poser', () => {}, true]]);
+  } else if (here && !sim.s.hints.savoir31) {
+    sim.s.hints.savoir31 = true;
+    ui.modal(`<h2>${WORLDS[here].icon} ${WORLDS[here].name} a son propre savoir</h2><p>Chaque monde a maintenant <b>ses bâtiments à lui</b>, et son arbre de découvertes, payé avec ce qu'on trouve sur place. Ce qu'on bâtit sur Terre ne sert plus ici.</p><p>Tout ce que tu avais posé reste en place et continue de tourner${sim.s.lt?.length ? ', et ce que tu savais déjà faire ici reste su' : ''}. Ouvre <b>✦</b>.</p>`, [['Voir', () => {}, true]]);
   } else if (home.s.hints.monde3 && !home.s.hints.monde3seen) {
     home.s.hints.monde3seen = true;
     ui.modal(`<h2>Forge des Âges 3.0 : de vrais mondes</h2><p>La station et les colonies étaient des petites grilles. Ce sont maintenant des <b>mondes entiers</b> : tu t'y poses, tu explores, tu bâtis comme sur Terre, chacun avec sa règle. Tous tournent en même temps.</p><p>Tes avant-postes t'attendent là-bas, et <b>tout ce que tes modules avaient coûté est dans leurs réserves</b>. Tes vaisseaux sont toujours sur leurs routes. Ouvre 🌍.</p>`, [['Compris', () => {}, true]]);
@@ -173,7 +179,7 @@ preloadGround(vs.seed, around).finally(() => {
       play: (dt: number) => cosmos.play(dt),
       select: (b: Building | null) => ui?.select(b), toast: (m: string) => ui?.toast(m), changed: () => ui?.changed(), pick: () => ui?.pick(),
       removeSel: (n: number) => ui?.removeSel(n), plan: (n: number) => ui?.plan(n),
-      found: (id: PlaceId) => ui?.found(id), col: (id: BiomeId) => ui?.col(id), region: (id: BiomeId) => ui?.region(id), restored: (id: PlaceId) => ui?.restored(id), tech: (id: TechId) => ui?.tech(id),
+      found: (id: PlaceId) => ui?.found(id), col: (id: BiomeId) => ui?.col(id), nest: (n: Nest) => ui?.nest(n), region: (id: BiomeId) => ui?.region(id), restored: (id: PlaceId) => ui?.restored(id), tech: (id: TechId) => ui?.tech(id),
     },
   });
 });
@@ -195,7 +201,7 @@ addEventListener('visibilitychange', () => {
   }
 });
 console.log(`Forge des Âges ${__APP_VERSION__}`);
-(window as unknown as Record<string, unknown>).__g = { sim, home, cosmos, scene, BUILDINGS, art, ITEM_ORDER, footprint }; // pour les tests automatiques
+(window as unknown as Record<string, unknown>).__g = { sim, home, cosmos, scene, get ui() { return ui; }, BUILDINGS, art, ITEM_ORDER, footprint }; // pour les tests automatiques
 
 // hors ligne et mises à jour : une nouvelle version ne recharge jamais la page en pleine partie,
 // elle s'applique au prochain lancement du jeu.

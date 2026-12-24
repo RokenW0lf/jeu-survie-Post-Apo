@@ -17,9 +17,10 @@ const TABLE: Record<WorldId, [NodeId, number][]> = {
   givre: [['vhelium', 4], ['vglace', 3], ['rocher', 2], ['vzinc', 1], ['vetain', 1], ['vsilice', 1.5]],
   foudre: [['veclair', 4], ['vorichalque', 2.5], ['rocher', 2], ['vbauxite', 1.5], ['vsilice', 1]],
   verdance: [['vbiogel', 4], ['buisson', 2.5], ['herbes', 2], ['argile', 1.5], ['rocher', 1.5], ['vfer', 1]],
+  selve: [['vseve', 4], ['vfer', 2.5], ['rocher', 1.5], ['vorichalque', 1], ['vbauxite', 1]],
 };
-export const WONDER: Record<WorldId, PlaceId> = { orbite: 'vieuxsat', cendre: 'templelave', givre: 'dormeur', foudre: 'phareciel', verdance: 'meregraine' };
-export const SOURCE: Record<WorldId, PlaceId> = { orbite: 'grandeepave', cendre: 'grandvolcan', givre: 'oeilblizzard', foudre: 'coeurorage', verdance: 'mereronce' };
+export const WONDER: Record<WorldId, PlaceId> = { orbite: 'vieuxsat', cendre: 'templelave', givre: 'dormeur', foudre: 'phareciel', verdance: 'meregraine', selve: 'premierjardinier' };
+export const SOURCE: Record<WorldId, PlaceId> = { orbite: 'grandeepave', cendre: 'grandvolcan', givre: 'oeilblizzard', foudre: 'coeurorage', verdance: 'mereronce', selve: 'coeurselve' };
 export class PGen {
   spawn: Patch[] = []; places: { id: PlaceId; x: number; y: number }[] = []; private pool: Pt; private wonder: Pt; private source: Pt;
   constructor(public id: WorldId, public seed: number) {
@@ -27,7 +28,7 @@ export class PGen {
     this.pool = at(a0, 20); const aw = a0 + 2 + R(2) * 2; this.wonder = at(aw, 62 + R(3) * 24); this.source = at(aw + 2.4 + R(4) * 1.4, 84 + R(5) * 24);
     // toujours de quoi commencer : le gisement du monde, de la pierre ou du métal, tout près de l'avant-poste
     const T = TABLE[id], put = (n: NodeId, a: number, d: number, r: number) => { const p = at(a, d); this.spawn.push({ ...p, r, n, rich: 2 }); };
-    if (id !== 'orbite') { put(T[0][0], a0 + 0.55, 15, 2.8); if (id === 'givre' || id === 'foudre') { put(T[0][0], a0 + 1.7, 20, 3.2); put(T[0][0], a0 - 1.2, 19, 2.8); if (id === 'foudre') put(T[0][0], a0 + 3.2, 12.5, 2.4); } put(T[1][0], a0 + 2.6, 16, 2.6); put('rocher', a0 + 4.2, 15, 2.4); if (id === 'cendre') put('viridium', a0 - 0.12, 14.5, 2.2); if (id === 'givre') put('vglace', a0 + 3.4, 18, 2.4); if (id === 'verdance') put('vbiogel', a0 + 1.4, 22, 2.6); }
+    if (id !== 'orbite') { put(T[0][0], a0 + 0.55, 15, 2.8); if (id === 'givre' || id === 'foudre') { put(T[0][0], a0 + 1.7, 20, 3.2); put(T[0][0], a0 - 1.2, 19, 2.8); if (id === 'foudre') put(T[0][0], a0 + 3.2, 12.5, 2.4); } put(T[1][0], a0 + 2.6, 16, 2.6); put('rocher', a0 + 4.2, 15, 2.4); if (id === 'cendre') put('viridium', a0 - 0.12, 14.5, 2.2); if (id === 'givre') put('vglace', a0 + 3.4, 18, 2.4); if (id === 'verdance') put('vbiogel', a0 + 1.4, 22, 2.6); if (id === 'selve') { put('vseve', a0 + 1.5, 19, 2.8); put('vfer', a0 + 3.4, 20, 2.6); } }
     // la merveille du monde : trois cases sur trois, sur un sol sûr
     // et la source de son péril, plus loin encore, de l'autre côté
     for (const [pt, pid] of [[this.wonder, WONDER[id]], [this.source, SOURCE[id]]] as const) { const wx = Math.round(pt.x), wy = Math.round(pt.y); let best: [number, number] | null = null;
@@ -53,6 +54,7 @@ export class PGen {
       const v = F(30, 2, 4) + Math.max(0, 1 - r / 26) * 0.4 + Math.max(0, 1 - Math.hypot(x - this.wonder.x, y - this.wonder.y) / 14) * 0.35 + Math.max(0, 1 - Math.hypot(x - this.source.x, y - this.source.y) / 14) * 0.35;
       if (v < 0.5) return 4; if (v < 0.515) return 2; if (v > 0.74 && r > 24) return v > 0.78 ? 7 : 6; return F(14, 3) > 0.55 ? 1 : F(20, 4) > 0.55 ? 5 : 0;
     }
+    if (id === 'selve' && Math.hypot(x - this.source.x, y - this.source.y - 3) < 9) return 13; // la clairière du Cœur
     const lake = F(id === 'givre' ? 34 : 40, 5), P = Math.hypot(x - this.pool.x, y - this.pool.y) + (vnoise(x / 3, y / 3, s + 6) - 0.5) * 3;
     if (id === 'cendre') {
       if (P < 4.6 || (r > 13 && lake > 0.645)) return P < 3 || lake > 0.68 ? 4 : 3; if (r > 16 && Math.abs(F(85, 7) - 0.5) < 0.012) return 3;
@@ -81,6 +83,7 @@ export class PGen {
       let done = false; for (const p of near) { if (Math.abs(x - p.x) > p.r + 2 || Math.abs(y - p.y) > p.r + 2) continue; const d = Math.hypot(x - p.x, y - p.y) / p.r + (vnoise(x / 2.5, y / 2.5, s + 55) - 0.5) * 0.7; if (d > 1) continue; node[k] = N(p.n); rich[k] = Math.max(1, Math.min(p.rich, 1 + Math.floor((1 - d) * p.rich * 1.2))); done = true; break; }
       if (done) continue;
       if (id === 'cendre' && r > 10) { let hot = false; for (let b = -2; b <= 2 && !hot; b++) for (let a = -2; a <= 2; a++) if (isWater(at(x + a, y + b))) { hot = true; break; } if (hot && fbm(x / 6, y / 6, s + 56) > 0.6) { node[k] = N('viridium'); rich[k] = 2; } } // l'iridium affleure au bord des coulées
+      if (id === 'selve' && r > 11) { const f = fbm(x / 13, y / 13, s + 57); if (((f > 0.43 && hash2(x, y, s + 58) < (f - 0.36) * 2.6) || hash2(x, y, s + 59) < 0.02) && this.places.every(p => Math.hypot(p.x + 1 - x, p.y + 3 - y) > 8)) { node[k] = N('arbre'); rich[k] = 1; } }
       if (id === 'verdance' && r > 9) { const f = fbm(x / 15, y / 15, s + 57); if ((f > 0.47 && hash2(x, y, s + 58) < (f - 0.4) * 2.3) || hash2(x, y, s + 59) < 0.012) { node[k] = N('arbre'); rich[k] = 1; } }
     }
     return [ground, node, rich, region];

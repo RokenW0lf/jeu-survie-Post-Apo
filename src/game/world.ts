@@ -45,7 +45,7 @@ export function setWorldSize(n: number) { W = H = n; VALLEY_OFF = (n - VW) / 2; 
 export type Ground = number;
 /** Rayon de la vallée de la préhistoire : au-delà, des montagnes qu'on ne franchira qu'aux âges suivants. */
 export const VALLEY_R = 84;
-export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille', 'vzinc', 'nappe', 'vbauxite', 'vuranium', 'pgaz', 'solfatare', 'coulee', 'fumerolle', 'viridium', 'vhelium', 'veclair', 'vbiogel', 'vorichalque', 'vsilice', 'vglace'];
+export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille', 'vzinc', 'nappe', 'vbauxite', 'vuranium', 'pgaz', 'solfatare', 'coulee', 'fumerolle', 'viridium', 'vhelium', 'veclair', 'vbiogel', 'vorichalque', 'vsilice', 'vglace', 'vseve'];
 /** Gisements posés au sol (tout sauf l'arbre). */
 export const isDeposit = (n: NodeId | null) => !!n && n !== 'arbre';
 

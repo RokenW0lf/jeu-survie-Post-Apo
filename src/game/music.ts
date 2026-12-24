@@ -27,11 +27,23 @@ const AGES: { root: number; scale: number[]; pad: OscillatorType; lead: Oscillat
   { root: 77.8, scale: [0, 2, 4, 6, 8, 10], pad: 'sine', lead: 'square', beat: 0.75, drum: 0.15 },        // impossible (gamme par tons : plus de haut ni de bas)
   { root: 130.8, scale: [0, 2, 4, 7, 9], pad: 'triangle', lead: 'triangle', beat: 1.2, drum: 0.2 },       // Genèse (la gamme du tout premier feu)
 ];
+/** Les autres mondes ont leur musique (leur gamme passe avant celle de l'âge) ; `fight` : Selve attaque. */
+const WORLDS_M: Record<string, typeof AGES[number]> = {
+  orbite: { root: 73.4, scale: [0, 2, 4, 7, 11], pad: 'sine', lead: 'sine', beat: 1.5, drum: 0 },
+  cendre: { root: 65.4, scale: [0, 1, 4, 5, 7, 8, 11], pad: 'sawtooth', lead: 'triangle', beat: 0.95, drum: 0.6 },
+  givre: { root: 146.8, scale: [0, 2, 3, 7, 9], pad: 'sine', lead: 'sine', beat: 1.35, drum: 0 },
+  foudre: { root: 92.5, scale: [0, 3, 5, 6, 10], pad: 'sawtooth', lead: 'square', beat: 0.7, drum: 0.5 },
+  verdance: { root: 130.8, scale: [0, 2, 4, 6, 7, 9], pad: 'triangle', lead: 'sine', beat: 1.05, drum: 0.1 },
+  selve: { root: 82.4, scale: [0, 1, 3, 5, 7, 8], pad: 'triangle', lead: 'triangle', beat: 1.1, drum: 0.4 },
+  combat: { root: 82.4, scale: [0, 1, 3, 6, 7], pad: 'sawtooth', lead: 'sawtooth', beat: 0.48, drum: 1 },
+};
+let world = '', fight = false;
+export function setWorldMood(w: string | undefined, f: boolean) { world = w || ''; fight = f; }
 let started = false, age = 0, night = 0, last = 2;
 export function setMood(project: number, n: number) { age = Math.min(AGES.length - 1, project); night = n; }
 export function startMusic() {
   if (started) return; started = true;
-  const loop = () => { const m = AGES[age], bar = m.beat * 8; if (musicOn && !muted && document.visibilityState === 'visible') playBar(m); setTimeout(loop, bar * 1000); };
+  const loop = () => { const m = fight ? WORLDS_M.combat : WORLDS_M[world] || AGES[age], bar = m.beat * 8; if (musicOn && !muted && document.visibilityState === 'visible') playBar(m); setTimeout(loop, bar * 1000); };
   setTimeout(loop, 2500);
 }
 function playBar(m: typeof AGES[number]) {

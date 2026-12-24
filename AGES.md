@@ -89,3 +89,12 @@ Chaque civilisation perdue a sa ruine. La restaurer ouvre son **petit arbre** (3
 - Combien de temps de jeu par âge (viser des jours ou des semaines pour les grands projets).
 - Les planètes de l'âge 14 : combien, et laquelle en premier.
 - La Genèse (tranché en 2.0) : le second monde reprend toutes les règles, avec une ou deux lois choisies (un avantage, un prix), et la résonance des autres univers.
+
+## Les autres mondes (3.1) : chacun son savoir
+Sur un autre monde, le savoir de la Terre n'ouvre presque rien : on y a ses bâtiments et son arbre à lui, payé avec ce qu'il y a sur place.
+- **La Station** : le froid, les cristaux, les satellites, la Grande roue.
+- **Cendre** : la lave fait le travail (acier, verre, nanotubes sans charbon), villes sous dôme.
+- **Givre** : le froid gratuit (supraconducteurs, deutérium, ergol), petits soleils.
+- **Foudre** : tout est courant (aluminium, éclairs en pot, noyaux), îles reliées par des arcs.
+- **Verdance** : tout est vivant (élixir, fibres, biogel qui se multiplie), cités dans les branches.
+- **Selve** (âge galactique) : la forêt se défend. Spores, nids, bêtes ; murs, tourelles, frelons ; la mère des nids, puis la paix. Donne la sève et l'ambre, qui garde le temps.

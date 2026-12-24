@@ -7,6 +7,8 @@ import {
   BUILDER_RANGE, OUTPOSTS, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, placeSize, PROJECTS, rankOpen,
   RESERVE_CAP, Recipe, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP, HIDDEN_BY, LIQUIDS, BuildingDef,
 } from './data';
+import { Flora, FloraS } from './flora';
+import { earthReq, grandfather, inWorld, LFx, LT, LTech, nodeFor, treeOf } from './localtech';
 import { canRise, FLOOR_NANO } from './data';
 import { CHALLENGES } from './challenges';
 import { nightAt } from './night';
@@ -35,6 +37,7 @@ export interface Building {
   ff?: (ItemId | null)[];              // carrefour : ressource réservée à chaque sortie (par sens absolu E, S, O, N ; null = le reste)
   res?: ItemId; n?: number;           // extracteur : ressource exploitée et nombre de ressources (mis en cache)
   job?: Job;
+  hp?: number; br?: 1;                // Selve : solidité qui reste (absent : intact), hors service
   f?: ItemId;                         // sortie du camp, trieur : ressource choisie
   ja?: Slot | null; jb?: Slot | null; // croisement : un objet par axe (est-ouest, nord-sud)
   v?: number;                         // carrefour, trieur, passerelle : vitesse du sentier qui les alimente
@@ -96,6 +99,8 @@ export interface GameState {
   here?: WorldId;                            // le monde qu'on regarde (absent : la Terre)
   routes?: Route[];                          // routes de vaisseaux
   wid?: WorldId;                             // (sur un autre monde) lequel
+  lt?: string[]; lr?: string | null; lpaid?: Record<string, Cost>; // savoir de ce monde : su, choisi, déjà payé
+  sv?: FloraS;                               // Selve : nids, bêtes, spores
   peril?: PerilState;                        // le péril de ce monde : temps avant, temps restant, combien de fois
   ext?: Ext;                                 // ce que les satellites et les merveilles donnent
   dy?: Dyson;                                // l'essaim de voiles autour du soleil
@@ -125,6 +130,7 @@ export interface GameState {
   cols?: BiomeId[];                          // cols dégagés (régions ouvertes)
   legacyIron?: boolean;                      // partie d'avant la 1.6 : le fer de la vallée reste sous ses mines
 }
+const isRod = (t: BuildingId) => t === 'paratonnerre' || t === 'grandmat';
 export const SAVE_VERSION = 9;
 /** Comptoir : place, charge d'une caravane, vitesse (cases par seconde). */
 export const DEPOT_CAP = 80, CARAVAN_LOAD = 40, CARAVAN_SPEED = 2.5;
@@ -138,6 +144,7 @@ export interface Train {
   leg: 'remise' | 'versA' | 'aA' | 'versB' | 'aB' | 'retour'; // où il en est
   p: number[]; s: number;                                     // chemin en cours (cases) et distance parcourue
   load: Cost; wait: number;
+  via?: number[]; vi?: number; full?: boolean;                // autres gares de chargement, celle où il en est, part seulement plein
   blocked?: boolean;                                          // attend à quai qu'un train venant en face soit passé
 }
 /** Sols créés par le terrassement : galerie creusée dans la montagne, remblai de pierre sur l'eau. */
@@ -240,10 +247,17 @@ export class Sim {
     for (const b of s.buildings) if (BUILDINGS[b.type].kind === 'grenier' && Object.keys(b.buf).length) { for (const [k, v] of entries(b.buf)) if (v > 0) add(s.stock, k, v); b.buf = {}; }
     for (const u of s.units) if (u.job !== null) this.claimed.add(u.job);
     for (const id of s.found) this.addRuin(id); // les ruines découvertes sont sur la carte
+    if (s.wid && !s.lt) s.lt = grandfather(s.wid, s.buildings.map(b => b.type));
+    if (s.wid === 'selve') this.flora = new Flora(this);
     if (s.dev) this.devTop();
     // un chef resté sur une case devenue montagne (0.9) revient au camp
     if (s.hero && isMountain(groundAt(w, Math.floor(s.hero.x), Math.floor(s.hero.y)))) { const c = this.camp; s.hero = { x: c.x + 1.5, y: c.y + 3.5 }; }
   }
+  /** La forêt de Selve (absente ailleurs). */
+  flora?: Flora;
+  /** Un bâtiment s'est arrêté ou est reparti : les réseaux se refont. */
+  netChanged() { this.waterDirty = true; this.powerDirty = true; this.steamDirty = true; this.routeVer++; }
+  on(b: Building) { return this.active(b); }
   private gridUsed: number[] = [];
   reindex() {
     // la carte est grande : on n'efface que les cases occupées la dernière fois
@@ -270,7 +284,7 @@ export class Sim {
     const d = BUILDINGS[t]; if (!this.worldHas(t)) return false;
     if (d.kind === 'site') { const st = this.stageDef; return !!st?.site && st.site.building === t; }
     if (d.chal) return !!this.s.dev || (this.s.chal || []).length >= d.chal;
-    return !d.tech || this.has(d.tech);
+    if (d.tech && !this.has(d.tech)) return false; const w = this.s.wid; if (!w) return true; const n = nodeFor(w, t); return !n || this.knows(n.id);
   }
   /** Pourquoi un bâtiment n'est pas encore disponible. */
   lockReason(t: BuildingId) {
@@ -282,9 +296,31 @@ export class Sim {
     }
     if (d.chal && (this.s.chal || []).length < d.chal) return `${d.chal} grand${d.chal > 1 ? 's' : ''} défi${d.chal > 1 ? 's' : ''} 🏆`;
     if (d.tech && !this.has(d.tech)) return `Savoir rang ${TECH[d.tech].rank}`;
+    if (this.s.wid) { const n = nodeFor(this.s.wid, t); if (n && !this.knows(n.id)) return `Savoir d'ici : ${n.name}`; }
     if (d.nodes?.length && d.nodes.every(n => !this.veinOk(n))) return PROJECTS[Math.min(...d.nodes.map(n => VEIN_AGE[n] ?? 0))]?.age || 'Plus tard';
     return '';
   }
+
+  // ------------------------------------------------------------------------------------------ savoir de ce monde
+  knows(id: string) { return !!this.s.lt?.includes(id); }
+  /** Somme d'un effet des découvertes de ce monde (0 sur Terre). */
+  lfx(k: LFx) { const l = this.s.lt; if (!l || !l.length) return 0; if (this.lfxN !== l.length) { this.lfxN = l.length; this.lfxC = {}; for (const id of l) for (const [q, v] of Object.entries(LT[id]?.fx || {})) this.lfxC[q as LFx] = (this.lfxC[q as LFx] || 0) + v; } return this.lfxC[k] || 0; }
+  private lfxN = -1; private lfxC: Partial<Record<LFx, number>> = {};
+  localCost(id: string): Cost { const m = this.mult('research'), o: Cost = {}; for (const [k, v] of entries(LT[id].cost)) o[k] = Math.ceil(v / m); return o; }
+  localState(id: string): 'done' | 'run' | 'ok' | 'locked' { if (this.knows(id)) return 'done'; const t = LT[id]; return !t.req.every(r => this.knows(r)) || !earthReq(t).every(r => this.has(r)) ? 'locked' : this.s.lr === id ? 'run' : 'ok'; }
+  /** Ce qui manque avant de pouvoir chercher (ici, ou sur Terre). */
+  localNeeds(id: string): { text: string; ok: boolean }[] { const t = LT[id]; return [...t.req.map(r => ({ text: LT[r].name, ok: this.knows(r) })), ...earthReq(t).filter(r => !this.has(r)).map(r => ({ text: `Sur Terre : ${TECH[r].name}`, ok: false }))]; }
+  localProgress(id: string) { const c = this.localCost(id), p = this.s.lpaid?.[id] || {}; let a = 0, t = 0; for (const [k, v] of entries(c)) { a += Math.min(v, p[k] || 0); t += v; } return t ? a / t : 0; }
+  /** Ce qu'il reste à payer. */
+  localLeft(id: string): Cost { const p = this.s.lpaid?.[id] || {}, o: Cost = {}; for (const [k, v] of entries(this.localCost(id))) if (v > (p[k] || 0)) o[k] = v - (p[k] || 0); return o; }
+  localFocus(id: string) { const st = this.localState(id); if (st === 'ok') this.s.lr = id; }
+  canLocal(id: string) { const st = this.localState(id); return (st === 'ok' || st === 'run') && entries(this.localLeft(id)).some(([k]) => (this.s.stock[k] || 0) >= 1); }
+  /** Apporter ce que les réserves d'ici ont de ce qu'il lui faut ; elle devient la découverte choisie. */
+  localPay(id: string): Cost { const moved: Cost = {}, st = this.localState(id); if (st !== 'ok' && st !== 'run') return moved; this.s.lr = id; const p = (this.s.lpaid ||= {})[id] ||= {}; for (const [k, v] of entries(this.localLeft(id))) { const n = Math.min(v, Math.floor(this.s.stock[k] || 0)); if (n > 0) { this.s.stock[k]! -= n; add(p, k, n); moved[k] = n; } } this.localDone(id); return moved; }
+  private localDone(id: string) { if (Object.keys(this.localLeft(id)).length) return; this.s.lt!.push(id); delete this.s.lpaid![id]; if (this.s.lr === id) this.s.lr = null; this.envVer = -1; this.routeVer++; this.onLocal?.(LT[id]); }
+  onLocal: ((t: LTech) => void) | null = null;
+  /** Tout le savoir de ce monde (mode développeur). */
+  private localAll() { const w = this.s.wid; if (!w) return; this.s.lt = treeOf(w).map(t => t.id); this.s.lr = null; this.s.lpaid = {}; }
 
   // ------------------------------------------------------------------------------------------ bonus
   /** Multiplicateur (découvertes du savoir + lieux trouvés). */
@@ -295,6 +331,7 @@ export class Sim {
   law(k: keyof Law) { return (this.s.laws || []).some(l => LAWS[l][k]); }
   mult(m: Mult) {
     let v = 1 + (m === 'extract' || m === 'craft' || m === 'path' || m === 'research' ? this.lawSum(m) : 0) + (m === 'extract' || m === 'craft' ? this.s.echo || 0 : 0);
+    if (m === 'extract' || m === 'craft' || m === 'path') v += this.lfx(m);
     if (m === 'extract' && this.has('veines19')) v += 1;
     if (this.s.ext) { v += this.s.ext[m as 'extract'] || 0; for (const w of this.s.ext.wonders) { const x = PLACES[w as PlaceId].mult; if (x && x[0] === m) v += x[1]; } }
     for (const p of this.s.restored) { const x = PLACES[p].mult; if (x && x[0] === m) v += x[1]; }
@@ -478,11 +515,11 @@ export class Sim {
     }
   }
   /** Deux paratonnerres trop proches se volent les éclairs. */
-  private rodK(b: Building) { if (b.zap) return 0; if (b.type === 'magma') return this.s.wid && this.tamed ? 2 : 1; if (b.type !== 'paratonnerre') return 1; let n = 0; for (const o of this.s.buildings) if (o !== b && o.type === 'paratonnerre' && this.active(o) && Math.max(Math.abs(o.x - b.x), Math.abs(o.y - b.y)) < 8) n++; return Math.max(0.1, 1 - 0.4 * n) * (this.tamed ? 2 : this.storm ? 1.5 : 1); }
+  private rodK(b: Building) { if (b.zap) return 0; if (b.type === 'magma' || b.type === 'coeurmagma') return this.s.wid && this.tamed ? 2 : 1; if (!isRod(b.type)) return 1; let n = 0; for (const o of this.s.buildings) if (o !== b && isRod(o.type) && this.active(o) && Math.max(Math.abs(o.x - b.x), Math.abs(o.y - b.y)) < 8) n++; return Math.max(0.1, 1 - 0.4 * n) * (this.tamed ? 2 : this.storm ? 1.5 : 1); }
   genOut(b: Building) { const d = BUILDINGS[b.type]; if (!d.elecOut) return 0; const sun = 1 + this.cityBonus('elec'); if (d.kind === 'reactor') return this.active(b) ? d.elecOut * (b.pw || 0) * sun : 0; return d.elecOut && this.active(b) ? sun * this.rodK(b) * d.elecOut * (d.wind ? this.wind() : 1) * (d.sun ? this.sunK() : 1) * (d.lum ? Math.min(1, this.lumUse(0) * 200 / Math.max(1, this.lumN.phare) / d.elecOut) : 1) * (d.beam ? Math.min(1, (this.s.ext?.beam || 0) / Math.max(1, this.beams()) / d.elecOut) : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
   /** Soleil : 1 en plein jour, 5 % la nuit ; sa moyenne pendant un long rattrapage. */
   sunAvg = false;
-  sunK() { if (this.s.wid) return this.s.wid === 'cendre' && this.storm ? 0 : WORLDS[this.s.wid].sun * (this.s.wid === 'verdance' ? 1 - 0.95 * nightAt(this.s.playTime) : 1); return this.law('night') ? 0.05 : this.sunAvg ? 0.7 : 1 - 0.95 * nightAt(this.s.playTime); }
+  sunK() { if (this.s.wid) return this.s.wid === 'cendre' && this.storm ? 0 : WORLDS[this.s.wid].sun * (this.s.wid === 'verdance' || this.s.wid === 'selve' ? 1 - 0.95 * nightAt(this.s.playTime) : 1); return this.law('night') ? 0.05 : this.sunAvg ? 0.7 : 1 - 0.95 * nightAt(this.s.playTime); }
   private computeElec(dt: number) {
     if (this.elecTopoVer !== this.routeVer) this.elecTopo();
     for (const n of this.elecNets) {
@@ -587,7 +624,7 @@ export class Sim {
   /** Bâtiments qu'on peut programmer (ce qui travaille, ce qui brûle, ce qui sort du camp). */
   canProgram(b: Building) { const d = BUILDINGS[b.type]; return this.has('logique') && this.active(b) && (d.kind === 'extractor' || d.kind === 'machine' || d.kind === 'unloader' || (d.kind === 'gen' && !!d.fuel) || (d.kind === 'harp' && !!d.elec)); }
   /** Bâtiments que des drones peuvent servir : ce qui consomme ou produit des objets. */
-  canServe(b: Building) { const d = BUILDINGS[b.type]; return this.has('drones') && this.active(b) && (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor' || d.kind === 'boiler' || d.kind === 'launcher' || ((d.kind === 'gen' || d.kind === 'mill' || d.kind === 'aura') && !!d.fuel)); }
+  canServe(b: Building) { const d = BUILDINGS[b.type]; return this.has('drones') && this.active(b) && (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor' || d.kind === 'boiler' || d.kind === 'launcher' || d.kind === 'barracks' || !!d.gun?.ammo || ((d.kind === 'gen' || d.kind === 'mill' || d.kind === 'aura') && !!d.fuel)); }
   setRule(b: Building, r: Rule | null): string {
     if (r && !b.lg && this.calcFree() < 1) return 'Plus de calcul libre : pose une Salle des serveurs (💧 Énergie → Calcul).';
     if (r) b.lg = r; else { delete b.lg; delete b.off; } this.logicT = 1; this.tickLogic(0); return '';
@@ -681,6 +718,8 @@ export class Sim {
         if (d.kind === 'offer') { for (const [k, v] of entries(b.buf)) take(b, b.buf, k, Math.floor(v)); continue; }
         if (d.kind === 'machine' && !b.off) { const m = 2 + 2 * floors(b) * Math.max(1, this.mult('craft')); for (const [k, v] of entries(this.rec(b).inputs)) bring(b, k, v * m + LOAD - (b.buf[k] || 0), Math.min(LOAD, v)); }
         else if (d.fuel && !b.off) { for (const k of Object.keys(d.fuel) as ItemId[]) { if (!(b.buf[k]! >= 1) && !((st[k] || 0) >= 1)) continue; bring(b, k, 16 - (b.buf[k] || 0), LOAD); break; } }
+        else if (d.gun?.ammo) { const k = (Object.keys(d.gun.ammo) as ItemId[]).sort((p, q) => d.gun!.ammo![q]! - d.gun!.ammo![p]!).find(q => (st[q] || 0) >= LOAD || net.offers.some(o => (o.buf[q] || 0) >= 1)); let have = 0; for (const q in b.buf) have += b.buf[q as ItemId] || 0; if (k && have < 12) bring(b, k, 20 - have, Math.min(8, LOAD)); }
+        else if (d.kind === 'barracks') bring(b, 'obus', 40 - (b.buf.obus || 0), Math.min(8, LOAD));
         else if (d.kind === 'launcher') { if (this.sailRing() >= 0) bring(b, 'voile', d.cap! - (b.buf.voile || 0), LOAD); }
         else if (d.kind === 'boiler') bring(b, (st.coke || 0) >= 20 ? 'coke' : 'charbon', 8 - (b.buf.charbon || 0) - (b.buf.coke || 0), LOAD);
         if (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor') { const ox = b.ox ||= {}, ks = new Set(Object.keys(ox) as ItemId[]); if (b.out) ks.add(b.out); for (const k of ks) { const n = (ox[k] || 0) + (b.out === k ? 1 : 0); if (n >= Math.min(LOAD, 2) || (b.stall || 0) > 1) take(b, ox, k, n); } if (!Object.keys(ox).length) delete b.ox; }
@@ -688,10 +727,10 @@ export class Sim {
     });
   }
   /** Le camp est plein : la découverte choisie en veut-elle encore ? */
-  private wanted(k: ItemId) { const id = this.s.research; return !!id && !this.has(id) && ((this.s.rpaid[id] || {})[k] || 0) < (this.techCost(id)[k] || 0); }
+  private wanted(k: ItemId) { if (this.s.wid) { const l = this.s.lr; return !!l && (this.localLeft(l)[k] || 0) >= 1; } const id = this.s.research; return !!id && !this.has(id) && ((this.s.rpaid[id] || {})[k] || 0) < (this.techCost(id)[k] || 0); }
   private landDrone(f: Flight) {
     const b = f.to ? this.byId.get(f.to) : null;
-    if (b) { const d = BUILDINGS[b.type]; if ((d.kind === 'machine' && this.rec(b).inputs[f.it]) || (d.kind === 'ask' && b.f === f.it) || (d.fuel && d.fuel[f.it]) || d.kind === 'boiler' || d.kind === 'pad' || d.kind === 'launcher') { add(b.buf, f.it, f.n); return; } add(this.s.stock, f.it, f.n); return; }
+    if (b) { const d = BUILDINGS[b.type]; if ((d.kind === 'machine' && this.rec(b).inputs[f.it]) || (d.kind === 'ask' && b.f === f.it) || (d.fuel && d.fuel[f.it]) || d.kind === 'boiler' || d.kind === 'pad' || d.kind === 'launcher' || d.kind === 'barracks' || d.gun?.ammo?.[f.it]) { add(b.buf, f.it, f.n); return; } add(this.s.stock, f.it, f.n); return; }
     const got = f.to ? 0 : this.store(f.it, f.n); if (got < f.n) add(this.s.stock, f.it, f.n - got); // rien ne se perd
   }
 
@@ -708,7 +747,7 @@ export class Sim {
 
   // ------------------------------------------------------------------------------------------ les autres mondes : une règle chacun
   /** Se bâtit-il sur ce monde ? */
-  worldHas(t: BuildingId) { const d = BUILDINGS[t], w = this.s.wid; if (!w) return !d.worlds || d.worlds.includes('terre'); if (d.worlds) return d.worlds.includes(w); if (d.kind === 'site' || d.beam || d.lum || d.kind === 'launcher') return false; if (w !== 'verdance' && (d.family === 'bucheron' || d.family === 'cueilleur')) return false; return !(d.waterOut && w !== 'verdance' && w !== 'givre'); }
+  worldHas(t: BuildingId) { const d = BUILDINGS[t], w = this.s.wid; return w ? inWorld(w, t) : !d.worlds || d.worlds.includes('terre'); }
   private envC = new Map<number, { k: number; why: string }>(); private envVer = -1; private envAt = -9; private auras: { b: Building; x: number; y: number; r: number }[] = [];
   /** Le péril de ce monde est-il dompté pour toujours ? */
   get tamed() { return this.s.restored.some(p => PLACES[p].source); }
@@ -717,7 +756,7 @@ export class Sim {
   onPeril: ((phase: 'soon' | 'now' | 'end') => void) | null = null;
   /** Le péril va et vient (jamais pendant l'absence : personne n'est là pour y répondre). */
   private tickPeril(dt: number) {
-    if (!this.s.wid || this.tamed) { if (this.s.peril) delete this.s.peril; return; } const p = this.s.peril ||= { t: PERIL_FIRST, on: 0, n: 0 };
+    if (!this.s.wid || this.s.wid === 'selve' || this.tamed) { if (this.s.peril) delete this.s.peril; return; } const p = this.s.peril ||= { t: PERIL_FIRST, on: 0, n: 0 };
     if (p.on > 0) { p.on -= dt; if (p.on <= 0) { p.on = 0; p.n++; p.t = PERIL_EVERY; delete p.warned; this.envVer = -1; this.onPeril?.('end'); } return; }
     if (this.s.buildings.length < 6) return; p.t -= dt; if (!p.warned && p.t <= PERIL_WARN) { p.warned = 1; this.onPeril?.('soon'); } if (p.t <= 0) { p.on = perilDur(p.n); this.envVer = -1; this.onPeril?.('now'); }
   }
@@ -731,15 +770,18 @@ export class Sim {
   }
   private auraList() {
     if (this.envVer === this.routeVer && Math.abs(this.s.playTime - this.envAt) <= 1) return; this.envVer = this.routeVer; this.envAt = this.s.playTime; this.envC.clear(); this.auras = [];
-    for (const a of this.s.buildings) { const d = BUILDINGS[a.type]; if (d.radius && (d.kind === 'aura' || a.type === 'paratonnerre') && this.auraOn(a)) { const n = (d.size || 1) / 2; this.auras.push({ b: a, x: a.x + n, y: a.y + n, r: a.zap ? -99 : a.type === 'foyerg' ? d.radius + (this.tamed ? 4 : -this.storm) : d.radius }); } }
+    for (const a of this.s.buildings) { const d = BUILDINGS[a.type]; if (d.radius && (d.kind === 'aura' || isRod(a.type)) && this.auraOn(a)) { const n = (d.size || 1) / 2, r = this.auraR(a.type); this.auras.push({ b: a, x: a.x + n, y: a.y + n, r: a.zap ? -99 : a.type === 'foyerg' || a.type === 'soleilglace' ? r + (this.tamed ? 4 : -this.storm) : r }); } }
   }
+  /** Rayon d'un bâtiment à rayon, avec ce que ce monde a appris. */
+  auraR(t: BuildingId) { const d = BUILDINGS[t]; return (d.radius || 0) + (d.kind === 'aura' && d.family === 'radiateur' ? 0 : this.lfx('aura')); }
   /** Bâtiments à rayon qui touchent celui-ci. */
   private under(b: Building) { this.auraList(); const f = footprint(b.type, b.dir), x = b.x + f.w / 2, y = b.y + f.h / 2, m = Math.max(f.w, f.h) / 2; return this.auras.filter(a => a.b !== b && Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) <= a.r + m); }
   /** À combien de cases la lave fait fondre : 2, plus loin pendant une éruption, au contact une fois le volcan dompté. */
   get heatR() { return this.tamed ? 1 : 2 + (this.s.wid === 'cendre' ? this.storm : 0); }
   hotSpot(t: BuildingId, x: number, y: number, dir = 0) { const R = this.heatR; return this.tiles(t, x, y, dir).some(([tx, ty]) => { for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (isWater(groundAt(this.w, tx + i, ty + j))) return true; return false; }); }
   private envOf(b: Building, w: WorldId): { k: number; why: string } {
-    const d = BUILDINGS[b.type], u = this.under(b).filter(a => w !== 'orbite' || a.b.type === 'radiateur');
+    const d = BUILDINGS[b.type], u = this.under(b).filter(a => w !== 'orbite' || BUILDINGS[a.b.type].family === 'radiateur').flatMap(a => a.b.type === 'radiateur2' ? [a, a] : [a]);
+    if (w === 'selve') return this.tamed ? { k: 2, why: '' } : ENV1;
     if (w === 'orbite' && d.kind === 'extractor') return this.tamed ? { k: 2, why: '' } : ENV1;
     if (w === 'orbite') return d.hot ? { k: Math.min(2, 0.4 + 0.4 * u.length), why: u.length < 2 ? `Elle chauffe : ${u.length} Radiateur${u.length > 1 ? 's' : ''} à 3 cases. Il en faut 2 pour la vitesse normale, 4 pour le double.` : '' } : ENV1;
     if (w === 'cendre') { if (!this.hotSpot(b.type, b.x, b.y, b.dir)) return ENV1; return u.length ? { k: d.kind === 'extractor' ? 2 : 1, why: '' } : { k: 0, why: 'Il fond : la lave est à moins de ' + this.heatR + ' cases' + (this.storm ? ' (éruption)' : '') + '. Pose un Bouclier thermique à 7 cases.' }; }
@@ -754,16 +796,16 @@ export class Sim {
   private tickEnv(dt: number) {
     const w = this.s.wid; if (!w) return;
     if (w === 'orbite' && this.storm) {
-      this.strikeT -= dt; if (this.strikeT <= 0) { this.strikeT = (4 - this.storm * 0.5) * (0.6 + Math.random() * 0.8); const l = this.s.buildings.filter(b => { const k = BUILDINGS[b.type].kind; return (k === 'machine' || k === 'extractor' || k === 'gen' || k === 'sat') && this.active(b); }), b = l[Math.floor(Math.random() * l.length)]; if (b) { const g = this.under(b).find(a => a.b.type === 'gardien')?.b, f = footprint(b.type, 0); if (!g) b.zap = 30; this.onStrike?.(b.x + f.w / 2, b.y + f.h / 2, !!g); } }
+      this.strikeT -= dt; if (this.strikeT <= 0) { this.strikeT = (4 - this.storm * 0.5) * (0.6 + Math.random() * 0.8); const l = this.s.buildings.filter(b => { const k = BUILDINGS[b.type].kind; return (k === 'machine' || k === 'extractor' || k === 'gen' || k === 'sat') && this.active(b); }), b = l[Math.floor(Math.random() * l.length)]; if (b) { const g = this.under(b).find(a => a.b.type === 'gardien')?.b, f = footprint(b.type, 0); if (!g) b.zap = 30 * (1 - this.lfx('zap')); this.onStrike?.(b.x + f.w / 2, b.y + f.h / 2, !!g); } }
     }
     if (w === 'orbite') { for (const b of this.s.buildings) if (b.zap) b.zap = Math.max(0, b.zap - dt); return; }
     if (w === 'foudre') {
       for (const b of this.s.buildings) if (b.zap) b.zap = Math.max(0, b.zap - dt);
-      this.strikeT -= dt; if (this.strikeT > 0) return; this.strikeT = this.storm ? 0.7 + Math.random() * 1.3 : 2.5 + Math.random() * 5; const l = this.s.buildings.filter(b => { const k = BUILDINGS[b.type].kind; return (k === 'machine' || k === 'extractor' || b.type === 'paratonnerre') && this.active(b); }); if (!l.length) return;
-      const b = l[Math.floor(Math.random() * l.length)], rod = b.type === 'paratonnerre' ? b : this.under(b).find(a => a.b.type === 'paratonnerre')?.b; const f = footprint((rod || b).type, 0); if (!rod) b.zap = 25; else if (this.storm && Math.random() < 0.08 + 0.07 * this.storm) { rod.zap = 25; this.envVer = -1; } this.onStrike?.((rod || b).x + f.w / 2, (rod || b).y + f.h / 2, !!rod);
+      this.strikeT -= dt; if (this.strikeT > 0) return; this.strikeT = this.storm ? 0.7 + Math.random() * 1.3 : 2.5 + Math.random() * 5; const l = this.s.buildings.filter(b => { const k = BUILDINGS[b.type].kind; return (k === 'machine' || k === 'extractor' || isRod(b.type)) && this.active(b); }); if (!l.length) return;
+      const b = l[Math.floor(Math.random() * l.length)], rod = isRod(b.type) ? b : this.under(b).find(a => isRod(a.b.type))?.b; const f = footprint((rod || b).type, 0); if (!rod) b.zap = 25 * (1 - this.lfx('zap')); else if (this.storm && Math.random() < 0.08 + 0.07 * this.storm) { rod.zap = 25; this.envVer = -1; } this.onStrike?.((rod || b).x + f.w / 2, (rod || b).y + f.h / 2, !!rod);
     } else if (w === 'verdance') {
       this.vineT += dt; if (this.vineT < 1) return; const t = this.vineT; this.vineT = 0;
-      for (const b of this.s.buildings) { const k = BUILDINGS[b.type].kind; if ((k !== 'machine' && k !== 'extractor') || !this.active(b)) continue; const v = b.vg || 0, near = this.under(b).length, goal = this.storm ? (near >= 2 ? 1 : -1) : near ? (this.tamed ? 2 : 1) : -1; b.vg = Math.max(-1, Math.min(2, v + Math.sign(goal - v) * Math.min(Math.abs(goal - v), t / 600 * (goal > 0 && v < 0 ? 6 : this.storm && goal < 0 ? 2 + this.storm : 1)))); }
+      for (const b of this.s.buildings) { const k = BUILDINGS[b.type].kind; if ((k !== 'machine' && k !== 'extractor') || !this.active(b)) continue; const v = b.vg || 0, near = this.under(b).reduce((q, a) => q + (a.b.type === 'grandejardin' ? 2 : 1), 0), goal = this.storm ? (near >= 2 ? 1 : -1) : near ? (this.tamed ? 2 : 1) : -1; b.vg = Math.max(-1, Math.min(2, v + Math.sign(goal - v) * Math.min(Math.abs(goal - v), t / 600 * (goal > 0 && v < 0 ? 6 : this.storm && goal < 0 ? 2 + this.storm : 1)))); }
     }
   }
 
@@ -1011,6 +1053,7 @@ export class Sim {
   }
   /** Réserves pleines : le surplus va à la découverte choisie, si elle en a besoin. */
   private overflow(it: ItemId) {
+    if (this.s.wid) { const l = this.s.lr; if (!l || this.localState(l) !== 'run' || !((this.localLeft(l)[it] || 0) >= 1)) return false; add((this.s.lpaid ||= {})[l] ||= {}, it, 1); add(this.s.produced, it, 1); this.localDone(l); return true; }
     const id = this.s.research; if (!id || this.has(id)) return false;
     const need = this.techCost(id)[it] || 0, paid = this.s.rpaid[id] || (this.s.rpaid[id] = {});
     if ((paid[it] || 0) >= need) return false;
@@ -1093,7 +1136,7 @@ export class Sim {
     s.dev = true; s.devInf = infinite;
     s.project = PROJECTS.length - 1; s.stage = 0; s.delivered = {};
     for (const t of Object.values(TECH)) if (Object.keys(t.cost).length && !s.tech.includes(t.id)) s.tech.push(t.id);
-    s.research = null; s.rpaid = {};
+    s.research = null; s.rpaid = {}; this.localAll();
     this.camp.level = this.campDefs.length;
     s.pop.n = Math.max(s.pop.n, this.housing()); s.pop.hunger = 0;
     this.reveal(this.camp.x, this.camp.y, 200);
@@ -1107,7 +1150,7 @@ export class Sim {
     if (s.project < PROJECTS.length - 1) { s.project = PROJECTS.length - 1; s.stage = 0; s.delivered = {}; }
     for (const t of Object.values(TECH)) if (Object.keys(t.cost).length && !s.tech.includes(t.id)) s.tech.push(t.id);
     if (this.camp && this.camp.level < this.campDefs.length) this.camp.level = this.campDefs.length;
-    s.cols = [...BIOME_ORDER]; this.invalidateCap(); if (s.devInf) this.devFill();
+    this.localAll(); s.cols = [...BIOME_ORDER]; this.invalidateCap(); if (s.devInf) this.devFill();
   }
   /** Remplir toutes les réserves (ressources de tous les âges). */
   devFill() { const c = this.cap(); for (const k of ITEM_ORDER) this.s.stock[k] = c; }
@@ -1170,6 +1213,7 @@ export class Sim {
       else if (isWater(g0) && this.s.wid) return `Pas de sol ici (${WORLDS[this.s.wid].liquid}) : pose d\'abord une Plateforme (Transport → Orbite)`;
       else if (isWater(g0)) return this.has('rails') ? 'Dans l\'eau : pose d\'abord un Remblai (Transport → Terrassement)' : 'Dans l\'eau';
       else if (isMountain(g0)) return this.has('tunnels') ? 'Montagne : creuse d\'abord une Percée (Transport → Terrassement)' : 'Montagne : infranchissable à cet âge';
+      if (this.flora && !this.tamed) { const n = this.flora.nestNear(tx + 0.5, ty + 0.5, 7); if (n) return 'Trop près d\'un nid : abats-le d\'abord'; }
       if (this.gateAt(tx, ty)) return 'Un éboulis bouche le col : touche-le pour le dégager';
       { const o = this.at(tx, ty); if (o && o !== ignore) return 'Case occupée'; }
       if (nodeAt(this.w, tx, ty) === 'arbre' && !BUILDINGS[type].terrain) return 'Un arbre gêne : abats-le avec Démolir';
@@ -1409,7 +1453,7 @@ export class Sim {
     for (let k = 0; k < 4; k++) { const o = this.at(b.x + DX[k], b.y + DY[k]); if (o && BUILDINGS[o.type].kind === 'path') v = Math.max(v, BUILDINGS[o.type].speed || 1); }
     return v || BUILDINGS[b.type].speed || 1;
   }
-  private active(b: Building | undefined) { return !!b && !(b.job?.k === 'build' && !b.job.to); }
+  private active(b: Building | undefined) { return !!b && !b.br && !(b.job?.k === 'build' && !b.job.to); }
   /** Un objet peut-il entrer dans la case (x, y), venant de la direction `from` ? */
   /**
    * Donner un objet à la case (x, y), arrivant dans la direction `from`. `v` : vitesse de ce qui l'apporte. Les pièces de
@@ -1471,7 +1515,9 @@ export class Sim {
         if (t.pl === undefined || (t.dir + 2) % 4 === from) return false; t.q ||= []; if (t.q.length >= 6) return false;
         t.q.push(item); return true;
       case 'launcher': if (item !== 'voile' || (t.buf.voile || 0) >= d.cap!) return false; add(t.buf, item, 1); return true;
-      case 'pad': return false;
+      case 'pad': case 'wall': return false;
+      case 'barracks': if (item !== 'obus' || (t.buf.obus || 0) >= 40) return false; add(t.buf, item, 1); return true;
+      case 'turret': { if (!d.gun?.ammo?.[item]) return false; let n = 0; for (const k in t.buf) n += t.buf[k as ItemId] || 0; if (n >= 20) return false; add(t.buf, item, 1); return true; }
       case 'silo': if (item !== 'dechet' || (t.buf.dechet || 0) >= d.cap!) return false; add(t.buf, item, 1); return true;
       case 'mill': case 'gen': case 'reactor': case 'aura': { // moteur fixe, centrale : leur carburant, jusqu'à 20 en réserve
         if (!d.fuel || !d.fuel[item]) return false;
@@ -1485,7 +1531,7 @@ export class Sim {
         add(t.buf, item, 1); return true;
       }
       case 'ruin': {
-        const id = t.ruin; if (!id || this.s.restored.includes(id)) return false;
+        const id = t.ruin; if (!id || this.s.restored.includes(id) || (id === 'coeurselve' && this.flora && !this.flora.motherDead)) return false;
         const need = PLACES[id].need[item] || 0, got = this.s.ruins[id] || (this.s.ruins[id] = {});
         if ((got[item] || 0) >= need) return false;
         add(got, item, 1);
@@ -1557,7 +1603,7 @@ export class Sim {
   /** Vitesse du temps en ce moment (1 = l'heure vraie), et ce que l'appareil arrive à suivre. */
   tk = 1; tkMax = 10;
   /** Avance de `D` secondes de ce monde, `k` fois plus vite que l'heure vraie (appelé par le cosmos). `far` : on ne le regarde pas. */
-  advance(D: number, k = 1, far = false) { if (D <= 0) return; this.tickPeril(D); const n = far ? Math.min(60, Math.max(1, Math.ceil(D * Math.max(10, this.fastest()) * 1.05))) : Math.min(4 * k, Math.max(1, Math.ceil(D * this.fastest() * 1.05))); this.tk = k; for (let i = 0; i < n; i++) this.tick(D / n); this.tk = 1; }
+  advance(D: number, k = 1, far = false) { if (D <= 0) return; this.tickPeril(D); this.flora?.tick(D); const n = far ? Math.min(60, Math.max(1, Math.ceil(D * Math.max(10, this.fastest()) * 1.05))) : Math.min(4 * k, Math.max(1, Math.ceil(D * this.fastest() * 1.05))); this.tk = k; for (let i = 0; i < n; i++) this.tick(D / n); this.tk = 1; }
   onTimeOut?: () => void;
   /** Un ingrédient manque : la matière programmable prend sa place, si le clan le veut bien. */
   private joker(b: Building, k: ItemId, n: number) { const t = this.s.tm; if (!t || !t.jk || !jokerOk(k) || !this.has('matiere') || (this.s.stock.matprog || 0) < n) return false;
@@ -1652,7 +1698,7 @@ export class Sim {
         if (b.rk && b.rk.ph !== 'sol') { b.rk.t += dt; if (b.rk.t >= 12) { b.rk = b.rk.ph === 'descend' ? { ph: 'monte', t: -3, load: {}, w: 0 } : { ph: 'sol', t: 0, load: {}, w: 0 }; } }
       } else if (d.kind === 'aura' && d.fuel) {
         if (b.prog <= 0 && !b.off) for (const [k, sec] of entries(d.fuel)) if ((b.buf[k] || 0) >= 1) { b.buf[k]! -= 1; if (!b.buf[k]) delete b.buf[k]; add(s.used, k, 1); b.prog += sec; break; }
-        b.prog = Math.max(0, b.prog - dt * (this.storm && s.wid === 'givre' ? 3 : 1)); this.stall(b, dt, b.prog > 0 || b.off ? '' : 'need');
+        b.prog = Math.max(0, b.prog - dt * (this.storm && s.wid === 'givre' ? 3 : 1) * (1 - this.lfx('fuel'))); this.stall(b, dt, b.prog > 0 || b.off ? '' : 'need');
       } else if (d.kind === 'launcher') {
         const o = this.dyson(), i = o ? this.sailRing() : -1, ok = i >= 0 && (b.buf.voile || 0) >= 1;
         this.stall(b, dt, i < 0 ? 'full' : ok ? '' : 'need'); if (!o || !ok) continue;
@@ -1988,7 +2034,7 @@ export class Sim {
   }
   /** Où le train repart : les cases du bâtiment où il se trouve. */
   private trainAt(t: Train): Building | undefined {
-    const id = t.leg === 'aA' ? t.a : t.leg === 'aB' ? t.b : t.leg === 'remise' ? t.home : undefined;
+    const id = t.leg === 'aA' ? this.loadStop(t)?.id : t.leg === 'aB' ? t.b : t.leg === 'remise' ? t.home : undefined;
     return id !== undefined ? this.byId.get(id) : undefined;
   }
   /** Les tronçons que des trains en route vont parcourir (« u>v ») : un train ne part pas s'il devrait en prendre un à contresens. */
@@ -2023,7 +2069,7 @@ export class Sim {
           t.wait += dt;
           if (t.wait > 12) { // bloqué : un autre chemin, en évitant les cases des autres trains
             t.wait = 0; let k = 0; while (k < c.length - 1 && c[k + 1] <= t.s) k++;
-            const target = this.byId.get(t.leg === 'versA' ? t.a! : t.leg === 'versB' ? t.b! : t.home);
+            const target = this.byId.get(t.leg === 'versA' ? this.loadStop(t)?.id ?? t.a! : t.leg === 'versB' ? t.b! : t.home);
             const avoid = new Set<number>(); for (const [i, id] of occ) if (id !== t.id) avoid.add(i);
             const alt = target ? this.railPath([t.p[k]], target, avoid) : null;
             if (alt && alt.length > 1) { t.p = t.p.slice(0, k).concat(alt); }
@@ -2041,25 +2087,31 @@ export class Sim {
       if (!here) { if (!this.trainGo(t, home, home, 'retour')) { t.leg = 'remise'; } continue; } // la gare a disparu : il rentre
       t.wait += dt;
       if (t.leg === 'remise') {
-        if (line && t.wait > 1) { if (!this.trainGo(t, home, A!, 'versA')) t.wait = -2; }
+        if (line && t.wait > 1) { t.vi = 0; if (!this.trainGo(t, home, A!, 'versA')) t.wait = -2; }
         continue;
       }
       if (!line) { if (!this.trainGo(t, here, home, 'retour')) t.wait = -3; continue; } // plus de ligne : il rentre
       if (t.leg === 'aA') { // il charge ce qui attend sur le quai
         let room = this.trainCap(t); for (const k in t.load) room -= t.load[k as ItemId] || 0;
-        for (const k of Object.keys(A!.buf) as ItemId[]) { const take = Math.min(room, Math.floor(A!.buf[k] || 0)); if (take > 0) { add(t.load, k, take); A!.buf[k]! -= take; room -= take; if (!A!.buf[k]) delete A!.buf[k]; } if (!room) break; }
+        const S = this.loadStop(t) || A!, next = this.nextStop(t);
+        for (const k of Object.keys(S.buf) as ItemId[]) { const take = Math.min(room, Math.floor(S.buf[k] || 0)); if (take > 0) { add(t.load, k, take); S.buf[k]! -= take; room -= take; if (!S.buf[k]) delete S.buf[k]; } if (!room) break; }
         const has = Object.keys(t.load).length > 0;
-        if ((!room || (has && t.wait >= 20)) && !this.trainGo(t, A!, B!, 'versB')) t.wait = 15;
+        if (room && next && t.wait >= 4) { const v = t.vi || 0; t.vi = next.i; const go = this.trainGo(t, S, next.b, 'versA'); if (!go || t.blocked) { t.vi = v; t.wait = go ? 3 : 0; } continue; } // il complète à la gare suivante
+        if (room && t.via?.length && t.wait >= 20 && (!has || t.full)) { if (S === A) { t.wait = 0; continue; } const v = t.vi; t.vi = 0; const go = this.trainGo(t, S, A!, 'versA'); if (!go || t.blocked) { t.vi = v; t.wait = 15; } continue; } // rien à emporter (ou pas assez) : il refait le tour
+        if ((!room || (has && t.wait >= 20 && !t.full)) && !this.trainGo(t, S, B!, 'versB')) t.wait = 15;
         continue;
       }
       if (t.leg === 'aB') { // il décharge sur le quai d'arrivée
         let n = 0; for (const k in B!.ob || {}) n += B!.ob![k as ItemId] || 0;
         const ob = B!.ob ||= {};
         for (const k of Object.keys(t.load) as ItemId[]) { const take = Math.min(STATION_CAP - n, Math.floor(t.load[k] || 0)); if (take > 0) { add(ob, k, take); t.load[k]! -= take; n += take; } if (!t.load[k]) delete t.load[k]; }
-        if (!Object.keys(t.load).length && !this.trainGo(t, B!, A!, 'versA')) t.wait = 0;
+        if (!Object.keys(t.load).length) { t.vi = 0; if (!this.trainGo(t, B!, A!, 'versA')) t.wait = 0; }
       }
     }
   }
+  /** La gare où ce train charge en ce moment (la première, ou une des suivantes). */
+  loadStop(t: Train): Building | undefined { const v = t.vi || 0, b = v ? this.byId.get(t.via?.[v - 1] ?? -1) : undefined; return b || (t.a !== undefined ? this.byId.get(t.a) : undefined); }
+  private nextStop(t: Train) { for (let i = (t.vi || 0) + 1; i <= (t.via?.length || 0); i++) { const b = this.byId.get(t.via![i - 1]); if (b && b.id !== t.b) return { i, b }; } return null; }
   private moving(t: Train) { return t.leg === 'versA' || t.leg === 'versB' || t.leg === 'retour'; }
   /** Gare : ce que les trains y ont déchargé entre dans les réserves (contre le camp) ou sort par la flèche. */
   private unloadStation(b: Building, dt: number) {

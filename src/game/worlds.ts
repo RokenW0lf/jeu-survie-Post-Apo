@@ -1,9 +1,9 @@
 /**
- * Les autres mondes : la station en orbite et quatre planètes. Chacun est une vraie carte (même moteur que la Terre) : on y
+ * Les autres mondes : la station en orbite et cinq planètes. Chacun est une vraie carte (même moteur que la Terre) : on y
  * explore, on y bâtit, on y tend des sentiers. Ce qui change : le relief, les gisements, et UNE règle par monde (`Sim.env`).
  */
 import type { Cost, ItemId, TechId } from './data';
-export type WorldId = 'orbite' | 'cendre' | 'givre' | 'foudre' | 'verdance';
+export type WorldId = 'orbite' | 'cendre' | 'givre' | 'foudre' | 'verdance' | 'selve';
 export type Place = WorldId | 'terre';
 export interface WorldDef {
   id: WorldId; name: string; icon: string; tech: TechId; gives: ItemId[]; trip: number; story: string; rule: string; tip: string;
@@ -38,6 +38,11 @@ export const WORLDS: Record<WorldId, WorldDef> = {
     rule: 'Tout est vivant : près d\'une Jardinerie (9 cases), une machine grandit et finit deux fois plus rapide en 10 minutes. Loin d\'elle, les lianes la recouvrent et l\'étouffent, jusqu\'à 30 %.',
     tip: 'On y trouve du bois, des baies et de l\'eau à volonté : c\'est le seul autre monde qui peut nourrir son clan tout seul.',
     found: KIT, colors: ['#3a6a3a', '#5a9a4a', '#2a9aa0', '#ff90d0'] },
+  selve: { id: 'selve', name: 'Selve', icon: '🌲', tech: 'selve', gives: ['seve', 'ambre'], trip: 160, ship: 'cargo', sun: 0.7, wind: 0.4, liquid: 'marais acide',
+    story: 'Une forêt grande comme un monde. Elle a compté tes pas depuis l\'atterrissage, et elle commence à s\'énerver.',
+    rule: 'Tes machines soufflent des spores. Quand le nuage touche un nid, il envoie ses bêtes. Rien n\'est jamais détruit : un bâtiment à bout s\'arrête, et tes villageois le réparent.',
+    tip: 'Avant la première foreuse, pose deux Sentinelles et donne-leur de l\'acier. Les Filtres à spores retardent les attaques ; abattre les nids les arrête.',
+    found: { cargo: 2, cle: 1, beton: 3000, alliagez: 600, robot: 60 }, colors: ['#3a4a22', '#5a6e30', '#a8b820', '#c8e040'] },
 };
 /**
  * Le grand péril de chaque monde : il revient, plus fort à chaque fois, annoncé une minute et demie à l'avance. Il arrête ce qui
@@ -50,6 +55,7 @@ export const PERILS: Record<WorldId, PerilDef> = {
   givre: { name: 'Le grand blizzard', soon: 'Le vent se lève : un blizzard arrive', now: 'Blizzard ! Les Foyers chauffent moins loin et brûlent trois fois plus', how: 'Rapproche tes Foyers et remplis leurs réserves avant qu\'il n\'arrive.', end: 'Le blizzard s\'éloigne', color: 0xe8f4ff },
   foudre: { name: 'L\'œil de l\'orage', soon: 'Le ciel se referme : l\'œil de l\'orage vient vers toi', now: 'L\'œil est sur toi ! La foudre tombe sans arrêt, et fait sauter les Paratonnerres', how: 'Double tes Paratonnerres : quand l\'un saute, l\'autre protège encore.', end: 'L\'œil est passé', color: 0xa090ff },
   verdance: { name: 'La Ronce', soon: 'Les feuilles frémissent : la Ronce s\'éveille', now: 'La Ronce avance ! Une seule Jardinerie ne suffit plus à la retenir', how: 'Il faut deux Jardineries autour de chaque machine pour lui tenir tête.', end: 'La Ronce se retire', color: 0xc040a0 },
+  selve: { name: 'La colère de Selve', soon: 'Un nid s\'est réveillé', now: 'Selve attaque !', how: 'Garde tes tourelles pourvues en munitions, et abats les nids que ton nuage de spores touche.', end: 'La forêt reprend son souffle', color: 0xa8d030 },
 };
 export interface PerilState { t: number; on: number; n: number; warned?: 1 }
 /** Force du péril (1 à 5) à sa n-ième venue, durée, et temps entre deux. */

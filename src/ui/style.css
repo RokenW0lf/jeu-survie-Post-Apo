@@ -449,3 +449,12 @@ button.chal { text-align: left; color: inherit; border: 1px solid transparent; c
 #wchip { cursor: pointer; } #voyage { position: fixed; inset: 0; z-index: 9999; background: #070812; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: #e8ecff; animation: agein .35s; } #voyage canvas { width: 150px; image-rendering: pixelated; animation: vball 2.4s ease-out forwards; } @keyframes vball { from { transform: scale(.25); } to { transform: scale(1.25); } }
 #peril { display: none; position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(430px, 44vw); padding: 7px 12px; border-radius: 10px; background: rgba(40,30,14,.95); border: 1px solid #c89030; text-align: center; font-size: 12.5px; pointer-events: none; } #peril.now { background: rgba(64,18,12,.95); border-color: #ff6a40; } #peril b, #peril .tiny { display: block; } .pbar { height: 4px; border-radius: 3px; background: rgba(255,255,255,.14); margin: 5px 0; overflow: hidden; } .pbar i { display: block; height: 100%; background: #f2b84b; } .now .pbar i { background: #ff6a40; } .prule.peril { background: rgba(255,110,60,.1); }
 @media (max-height: 460px) { #peril { top: 44px; font-size: 11.5px; padding: 5px 10px; } }
+
+/* 3.1 : savoir des autres mondes, Selve */
+.tt.local .tn.done { border-color: var(--wc); } .tt.local .ln.on { stroke: var(--wc); }
+.tt.local .tnm { text-align: center; }
+.ltb { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; } .ltb p { margin: 2px 0 0; }
+.lti { flex: 0 0 46px; height: 50px; display: flex; align-items: flex-end; justify-content: center; } .lti canvas { width: auto; height: auto; max-width: 46px; max-height: 50px; image-rendering: pixelated; }
+#peril.selve { padding: 4px 12px; background: rgba(34, 42, 20, .82); border-color: #6a7a2a; } #peril.selve.now { background: rgba(80, 30, 20, .86); border-color: #c86040; }
+#modal .nspec > div { display: flex; justify-content: space-between; gap: 14px; padding: 3px 0; }
+#peril.selve { z-index: 4; top: 56px; } @media (max-height: 460px) { #peril.selve { top: 44px; } }

@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **3.0.0 — De vrais mondes**
+Version en ligne : **3.1.0 — À chacun son monde**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -321,3 +321,15 @@ Demande du joueur (24/12/2026) : sur une autre planète, on explore et on bâtit
 - [x] Les stations et colonies d'avant la 3.0 sont converties : tout ce qu'elles avaient coûté est dans les réserves du nouvel avant-poste.
 - [ ] À voir en jouant : force et rythme des périls, difficulté des premiers jours sur un monde, taille des sauvegardes avec cinq grandes usines.
 - [ ] Idée : se poser aussi sur quelques systèmes de la galaxie.
+
+## 3.1 — À chacun son monde
+Demande du joueur (24/12/2026) : des technologies et des bâtiments différents sur chaque monde et sur la station ; une dernière planète, plus tardive, dont la flore se défend (à la Factorio) ; avancer à fond.
+- [x] Chaque monde a son catalogue et son arbre de découvertes (`localtech.ts`, 77 en tout), payé avec ses réserves à lui ; la Terre envoie ce qui manque pour la découverte choisie. Presque aucun bâtiment de la Terre ne sert ailleurs, sauf l'essentiel commun (carrefours, poteaux, ruches, pas de tir…).
+- [x] Environ 80 bâtiments nouveaux : sentier, logements, serre, courant, ateliers et décor propres à chaque monde, dans ses couleurs.
+- [x] Parties d'avant : tout ce qui était posé reste, et ce qu'on savait bâtir là-bas reste su.
+- [x] Selve (âge galactique) : spores, nids de six niveaux, cinq espèces de bêtes, colère qui monte ; murs, cinq tourelles, réparation, filtres, balise ; nids à abattre avec le vaisseau, le mortier ou les frelons ; la mère des nids, puis la paix pour toujours. Jamais de destruction, jamais d'attaque pendant l'absence.
+- [x] L'ambre sert sur Terre : Tour d'ambre, Sablier d'ambre.
+- [x] Trains : plusieurs gares de chargement par ligne, départ seulement plein.
+- [x] Cinq grands défis de plus, une musique par monde et une pour les attaques.
+- [ ] À voir en jouant : difficulté de Selve (rythme des attaques, prix des munitions), prix des arbres.
+- [ ] Petits décors des cités perdues ; se poser sur quelques systèmes de la galaxie.

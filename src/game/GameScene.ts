@@ -6,8 +6,10 @@ import {
 import { BUILDINGS, canRise, PLACES, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
 import { setFire, sfx, sfxRain, startAmbience } from './sfx';
-import { setMood, startMusic } from './music';
+import { setMood, setWorldMood, startMusic } from './music';
 import { Light, NightLayer, nightAt } from './night';
+import { FloraLayer } from './floraLayer';
+import type { Nest } from './flora';
 import { LeyLayer } from './leyLayer';
 import { Life, lifeOn, rainAt } from './life';
 import { RUNES, RUNE_IDS } from './arcane';
@@ -37,6 +39,7 @@ export interface SceneHost {
   plan(n: number): void;
   found(id: PlaceId): void;
   col(id: BiomeId): void;
+  nest(n: Nest): void;
   region(id: BiomeId): void;
   restored(id: PlaceId): void;
   tech(id: TechId): void;
@@ -84,7 +87,7 @@ export class GameScene extends Phaser.Scene {
 
   create() {
     const w = this.world, sim = this.sim;
-    setTheme(w.planet); this.cameras.main.setBackgroundColor(w.planet ? { orbite: '#070812', cendre: '#2a1c1a', givre: '#8ea6bc', foudre: '#0e0e22', verdance: '#1e4a3a' }[w.planet] : '#2e3a22');
+    setTheme(w.planet); this.cameras.main.setBackgroundColor(w.planet ? { orbite: '#070812', cendre: '#2a1c1a', givre: '#8ea6bc', foudre: '#0e0e22', verdance: '#1e4a3a', selve: '#2a3416' }[w.planet] : '#2e3a22');
     this.setupGround();
     this.textures.addCanvas('arrow', arrowSprite());
     for (const it of ITEM_ORDER) this.textures.addCanvas(`i:${it}`, itemMini(it));
@@ -721,7 +724,7 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------------------------------ la nuit
   private night?: NightLayer; private life?: Life; private leys?: LeyLayer;
   private drawNight() {
-    const wd = this.sim.s.wid, n0 = wd === 'orbite' ? 0 : wd === 'cendre' ? 0.22 : wd === 'givre' ? 0.04 : wd === 'foudre' ? 0.42 : this.sim.law('night') ? 0.86 : nightAt(this.sim.s.playTime), rain = !lifeOn ? 0 : wd === 'givre' ? 0.42 : wd && wd !== 'verdance' ? 0 : rainAt(this.sim.s.playTime), n = Math.max(n0, rain * 0.34); setMood(this.sim.s.project, n0); sfxRain(wd === 'givre' ? 0 : rain);
+    const wd = this.sim.s.wid, n0 = wd === 'orbite' ? 0 : wd === 'cendre' ? 0.22 : wd === 'givre' ? 0.04 : wd === 'foudre' ? 0.42 : this.sim.law('night') ? 0.86 : nightAt(this.sim.s.playTime), rain = !lifeOn ? 0 : wd === 'givre' ? 0.42 : wd && wd !== 'verdance' ? 0 : rainAt(this.sim.s.playTime), n = Math.max(n0, rain * 0.34); setMood(this.sim.s.project, n0); setWorldMood(this.sim.s.wid, !!this.sim.flora && this.sim.flora.s.foes.some(f => !f.gd)); sfxRain(wd === 'givre' ? 0 : rain);
     if (wd && wd !== 'verdance' && wd !== 'givre') this.life?.hide(); else
     { const L = this.life ||= new Life(this), cam = this.cameras.main.midPoint, w = this.world; L.draw(this.game.loop.delta, n0, this.sim.wind(), rain, wd === 'givre' || BIOME_ORDER[w.region.get(Math.floor(cam.y / TILE) * W + Math.floor(cam.x / TILE)) - 1] === 'toundra', (x, y) => { const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), g = w.ground.get(ty * W + tx); return this.sim.isSeen(tx, ty) && (g === 0 || g === 5 || g === 9 || g === 13) && !this.sim.at(tx, ty); }); }
     this.night ||= new NightLayer(this);
@@ -907,6 +910,7 @@ export class GameScene extends Phaser.Scene {
     this.drawItems();
     { const m = this.mode, L = this.leys ||= new LeyLayer(this, this.world.seed, TILE); L.draw(sim.arcane, m.kind === 'build' && BUILDINGS[m.type].kind === 'harp'); }
     this.drawCaravans(); this.drawTrains(); this.drawWires(); this.drawNight(); this.drawBeams(); this.drawDrones(); this.drawRockets();
+    if (this.sim.flora) (this.forest ||= new FloraLayer(this, this.sim, (k, mk) => this.tex(k, mk))).draw(this.visB);
     this.drawPeople(dt);
     this.drawHero(dt);
     this.drawTerritory();
@@ -922,6 +926,9 @@ export class GameScene extends Phaser.Scene {
       setFire((s.stage >= 2 ? 1 : 0.35) * Math.max(0, 1 - d / 18) * Math.min(1, cam.zoom / this.baseZoom)); }
     this.drawSelection();
   }
+  private forest?: FloraLayer;
+  /** Cette case est-elle à l'écran ? */
+  sees(x: number, y: number) { const v = this.cameras.main.worldView; return x * TILE > v.x && x * TILE < v.right && y * TILE > v.y && y * TILE < v.bottom; }
   private drawItems() {
     let n = 0;
     for (const b of this.visB) {
@@ -1015,7 +1022,8 @@ export class GameScene extends Phaser.Scene {
     if (d.radius && d.kind === 'extractor') box(d.radius, 0x8ad060);
     if (d.kind === 'pole') { box(d.reach!, 0x70c8ff); g.lineStyle(1, 0xf8e060, 0.35).strokeCircle(x * TILE + 8, y * TILE + 8, d.wire! * TILE); }
     if (d.away) box(d.away, 0xe07050);
-    if (d.radius && (d.kind === 'aura' || t === 'paratonnerre')) box(d.radius, 0xffc060);
+    if (d.radius && (d.kind === 'aura' || t === 'paratonnerre' || t === 'grandmat')) box(this.sim.auraR(t), 0xffc060);
+    if (d.gun) { const c = [(x + fp.w / 2) * TILE, (y + fp.h / 2) * TILE] as const, r = (this.sim.flora?.rangeOf(d) || d.gun.range) * TILE; g.fillStyle(0xff7050, 0.07).fillCircle(c[0], c[1], r).lineStyle(1, 0xff7050, 0.6).strokeCircle(c[0], c[1], r); if (d.gun.min) g.lineStyle(1, 0xff7050, 0.35).strokeCircle(c[0], c[1], d.gun.min * TILE); }
     if (d.kind === 'hive') box(d.reach!, 0x60f0d0);
     if (d.kind === 'bridge' && d.range) { g.lineStyle(1, 0xc8b890, 0.7).lineBetween(x * TILE + 8, y * TILE + 8, (x + DX[dir] * d.range) * TILE + 8, (y + DY[dir] * d.range) * TILE + 8); }
   }
@@ -1040,7 +1048,7 @@ export class GameScene extends Phaser.Scene {
   private bornAt = 0; private perilG?: Phaser.GameObjects.Graphics;
   private drawPeril() {
     const wd = this.sim.s.wid, st = wd ? this.sim.storm : 0; if (!st || !wd) { this.perilG?.clear(); return; }
-    const g = this.perilG ||= this.add.graphics().setDepth(8990), v = this.cameras.main.worldView, t = this.time.now / 1000, C = { orbite: 0xd8dee8, cendre: 0x3a2c28, givre: 0xffffff, foudre: 0xb0a0ff, verdance: 0xd060b0 }[wd]; g.clear(); g.fillStyle(PERILS[wd].color, 0.05 + 0.025 * st + 0.03 * Math.sin(t * 1.7)).fillRect(v.x, v.y, v.width, v.height);
+    const g = this.perilG ||= this.add.graphics().setDepth(8990), v = this.cameras.main.worldView, t = this.time.now / 1000, C = { orbite: 0xd8dee8, cendre: 0x3a2c28, givre: 0xffffff, foudre: 0xb0a0ff, verdance: 0xd060b0, selve: 0xa8d030 }[wd]; g.clear(); g.fillStyle(PERILS[wd].color, 0.05 + 0.025 * st + 0.03 * Math.sin(t * 1.7)).fillRect(v.x, v.y, v.width, v.height);
     const n = Math.min(260, Math.floor(v.width * v.height / 2600)) * (0.5 + st * 0.12); for (let k = 0; k < n; k++) { const a = Math.sin(k * 127.1) * 43758.5, b = Math.sin(k * 311.7) * 24634.6, r1 = a - Math.floor(a), r2 = b - Math.floor(b), sp = wd === 'givre' ? 190 : wd === 'orbite' ? 420 : wd === 'foudre' ? 260 : 46, dx = wd === 'givre' ? 1.5 : wd === 'orbite' ? 0.7 : wd === 'foudre' ? -0.4 : 0.35, d = t * sp * (0.7 + r2 * 0.6), x = v.x + ((r1 * v.width + d * dx) % v.width + v.width) % v.width, y = v.y + (r2 * v.height + d) % v.height; if (wd === 'givre' || wd === 'foudre' || wd === 'orbite') g.lineStyle(wd === 'orbite' ? 1.6 : 1, C, wd === 'orbite' ? 0.35 : 0.5).lineBetween(x, y, x - dx * 7, y - 7); else g.fillStyle(C, 0.75).fillRect(x + Math.sin(t * 2 + k) * 4, y, 1 + r1 * 2, 1 + r1 * 1.6); }
     if (wd === 'cendre' && Math.random() < 0.02) this.cameras.main.shake(260, 0.0016 * st);
   }
@@ -1510,6 +1518,7 @@ export class GameScene extends Phaser.Scene {
       }
       const b = this.sim.at(t.x, t.y);
       if (b) { this.select(b); return; }
+      { const n = this.sim.flora && !this.sim.tamed ? this.sim.flora.nestNear(t.x + 0.5, t.y, 1.5 + 0) || this.sim.flora.s.nests.find(q => Math.hypot(q.x - t.x, q.y - 1 - t.y) < 1.2 + q.lv * 0.35) : null; if (n && this.sim.isSeen(n.x, n.y)) { this.host.nest(n); return; } }
       { const g = this.sim.gateAt(t.x, t.y); if (g) { sfx.click(); this.host.col(g.id); return; } }
       if (this.harvest(t.x, t.y)) return;
       this.select(null);

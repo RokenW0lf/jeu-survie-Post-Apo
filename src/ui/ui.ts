@@ -13,6 +13,10 @@ import { muted, setMuted, sfx } from '../game/sfx';
 import { CHALLENGES } from '../game/challenges';
 import type { OrbitHost } from './host';
 import { openWorlds } from './worlds';
+import { FloraEvent, GRACE, Nest, NEST_HP, NEST_NAME } from '../game/flora';
+import { LTech, treeOf } from '../game/localtech';
+import { openLocalTech } from './localtech';
+import { barrelSprite } from '../game/art16';
 import type { Cosmos } from '../game/cosmos';
 import { PERIL_WARN, perilDur, perilLv, PERILS, WORLDS } from '../game/worlds';
 import { openDyson } from './dyson';
@@ -82,7 +86,7 @@ export class Ui {
       if (el.dataset.portal) { this.sim.linkPortal(b, el.value ? +el.value : undefined); sfx.click(); this.renderInfo(true); return; }
       if (!el.dataset.line) return;
       const t = this.sim.remiseTrain(b); if (!t) return;
-      const v = el.value ? +el.value : undefined; if (el.dataset.line === 'a') t.a = v; else t.b = v;
+      const v = el.value ? +el.value : undefined; if (el.dataset.line === 'a') t.a = v; else if (el.dataset.line === 'b') t.b = v; else { const i = +el.dataset.line.slice(1), l = [...(t.via || [])]; if (v === undefined) l.splice(i, 1); else l[i] = v; t.via = l.length ? l : undefined; t.vi = 0; }
       sfx.click(); this.renderInfo(true);
     });
     // boutons des fiches redessinées souvent : trains, modèles d'atelier
@@ -90,6 +94,7 @@ export class Ui {
       const b = this.sel; if (!b) return;
       const el = e.target as HTMLElement, q = (sel: string) => el.closest<HTMLButtonElement>(sel);
       const lo = q('button[data-loco]'), wg = q('button[data-wag]'), ri = q('button[data-ri]'), sto = q('button[data-store]');
+      if (q('button[data-full]')) { const t = this.sim.remiseTrain(b); if (t) { if (t.full) delete t.full; else t.full = true; sfx.click(); this.renderInfo(true); } return; }
       if (lo) { if (this.sim.attachLoco(b, lo.dataset.loco as ItemId)) sfx.place(); else { sfx.deny(); this.toast('On change de locomotive quand le train est dans sa remise'); } this.renderInfo(true); return; }
       if (wg) { if (this.sim.addWagon(b, +wg.dataset.wag!)) sfx.click(); else { sfx.deny(); this.toast(+wg.dataset.wag! > 0 ? 'Plus de wagon au camp, train hors de sa remise, ou la locomotive n\'en tire pas plus' : 'Aucun wagon à rendre (ou le train roule)'); } this.renderInfo(true); return; }
       if (sto) { if (this.sim.storeTrain(b)) { sfx.click(); this.toast('Le train est rangé : sa locomotive et ses wagons retournent au camp.'); } else sfx.deny(); this.renderInfo(true); return; }
@@ -149,7 +154,7 @@ export class Ui {
       box.appendChild(b);
     }
     box.querySelectorAll<HTMLElement>('.cat').forEach(b => {
-      const c = b.dataset.c as Category;
+      const c = b.dataset.c as Category; if (c === 'defense') { b.style.display = this.sim.s.wid === 'selve' ? '' : 'none'; if (this.sim.s.wid !== 'selve') return; }
       b.classList.toggle('on', this.cat === c);
       const fresh = BUILD_ORDER.some(t => BUILDINGS[t].cat === c && this.sim.unlocked(t) && !this.sim.s.hints['vu:' + t]);
       b.querySelector('.new')!.classList.toggle('show', fresh);
@@ -166,7 +171,7 @@ export class Ui {
       const d = BUILDINGS[t], outs = (d.recipes || (d.recipe ? [d.recipe] : [])).flatMap(r => outputsOf(r).map(o => ITEMS[o[0]].name)).concat((d.nodes || []).map(x => ITEMS[NODES[x].gives].name));
       return n(d.name).startsWith(k) ? 3 : n(d.name).includes(k) ? 2 : outs.some(o => n(o).includes(k)) ? 1 : 0;
     };
-    return BUILD_ORDER.filter(t => !this.future(t) && BUILDINGS[t].cat && !(BUILDINGS[t].kind === 'site' && this.sim.lockReason(t) === 'Achevé')).map(t => [t, score(t)] as const).filter(x => x[1]).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 40);
+    return BUILD_ORDER.filter(t => this.sim.worldHas(t) && !this.future(t) && BUILDINGS[t].cat && !(BUILDINGS[t].kind === 'site' && this.sim.lockReason(t) === 'Achevé')).map(t => [t, score(t)] as const).filter(x => x[1]).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 40);
   }
   /** Une machine plus performante de la même famille est déjà connue. */
   private outdated(t: BuildingId) { const d = BUILDINGS[t]; return BUILD_ORDER.some(o => o !== t && BUILDINGS[o].family === d.family && BUILDINGS[o].tier > d.tier && this.sim.unlocked(o)); }
@@ -181,7 +186,7 @@ export class Ui {
   private subsOf(c: Category) {
     const shown = (t: BuildingId) => BUILDINGS[t].cat === c && this.sim.worldHas(t) && !this.future(t) && !(BUILDINGS[t].kind === 'site' && this.sim.lockReason(t) === 'Achevé');
     const subs = SUBCATS.filter(x => x.cat === c).map(x => ({ id: x.id, name: x.name, list: x.list.filter(shown) })).filter(x => x.list.length);
-    const ranged = new Set(SUBCATS.flatMap(x => x.list)), rest = BUILD_ORDER.filter(t => shown(t) && !ranged.has(t));
+    const ranged = new Set(SUBCATS.flatMap(x => x.list)), rest = BUILD_ORDER.filter(t => shown(t) && !ranged.has(t) && !(this.sim.s.wid && BUILDINGS[t].worlds));
     if (rest.length) subs.push({ id: 'autres', name: 'Autres', list: rest });
     // en tête : ce que l'âge en cours apporte (à partir de l'âge du fer, quand les familles se multiplient)
     const pj = this.sim.s.project; if (pj >= 2) { const now = BUILD_ORDER.filter(t => shown(t) && ((BUILDINGS[t].tech && ageOfRank(TECH[BUILDINGS[t].tech!].rank) === pj) || (BUILDINGS[t].kind === 'site' && this.sim.unlocked(t)))); if (now.length && !this.sim.s.wid) subs.unshift({ id: 'age', name: '★ De cet âge', list: now }); }
@@ -291,6 +296,7 @@ export class Ui {
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
       else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot' || d.kind === 'boiler' || d.kind === 'station')) c = bigSprite(t, 1);
       else c = buildingSprite(t === 'cercle' ? t : d.family as BuildingId, d.look, 0, 0);
+      if (d.gun) { const k = barrelSprite(t); if (k) { const q = document.createElement('canvas'); q.width = c.width; q.height = c.height; const g = q.getContext('2d')!; g.drawImage(c, 0, 0); g.translate(c.width / 2 - 2, c.height - (t === 'rayonneur' ? 33 : t === 'mortier' ? 24 : 23)); g.rotate(-0.35); g.drawImage(k, -k.width * 0.45, -k.height / 2); c = q; } }
       this.sprites.set(t, c);
     }
     const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d')!.drawImage(c, 0, 0); return o;
@@ -383,8 +389,8 @@ export class Ui {
     this.renderStock();
     this.renderBuilds(); this.renderCats(); this.renderTools();
     this.renderProject(); this.renderHint(); this.renderInfo(); this.renderCtx();
-    const r = this.home.s.research;
-    setHtml($('techBadge'), r ? `<span class="tb">${Math.floor(this.home.techProgress(r) * 100)} %</span>` : this.anyResearchable() ? '<span class="tb dot"></span>' : '');
+    const r = this.home.s.research, lo = this.sim.s.wid ? this.sim : null;
+    if (lo) setHtml($('techBadge'), lo.s.lr ? `<span class="tb">${Math.floor(lo.localProgress(lo.s.lr) * 100)} %</span>` : treeOf(lo.s.wid!).some(t => lo.canLocal(t.id)) ? '<span class="tb dot"></span>' : ''); else setHtml($('techBadge'), r ? `<span class="tb">${Math.floor(this.home.techProgress(r) * 100)} %</span>` : this.anyResearchable() ? '<span class="tb dot"></span>' : '');
   }
   private anyResearchable() { return TECHS.some(t => this.home.canContribute(t.id)); }
   private renderPop() {
@@ -526,23 +532,40 @@ export class Ui {
   private siteRate(k: ItemId) { const a = this.siteHist[0], b = this.siteHist[this.siteHist.length - 1]; return a && b.t > a.t ? Math.max(0, ((b.d[k] || 0) - (a.d[k] || 0)) / (b.t - a.t) * 60) : 0; }
   /** Conseils sur les autres mondes : l'essentiel de chaque règle, au bon moment. */
   /** L'alerte du péril, en haut de l'écran : combien de temps il reste pour se préparer, puis pour tenir. */
+  /** Selve : ce que la forêt pense de nous. */
+  private renderSelve() {
+    const el = $('peril'), F = this.sim.flora!; if (F.calm) { el.style.display = 'none'; return; } const s = F.s, n = s.foes.filter(f => !f.gd).length, hot = s.nests.filter(q => q.a > 4).length, rest = Math.max(0, GRACE - s.t);
+    el.style.display = 'block'; el.className = n ? 'now selve' : 'selve'; setHtml(el, `<b>${n ? `⚠ ${n} bête${n > 1 ? 's' : ''} sur la carte` : rest > 0 ? `🌲 La forêt t'observe encore ${Math.ceil(rest / 60)} min` : hot ? `🌲 ${hot} nid${hot > 1 ? 's sentent' : ' sent'} tes spores` : '🌲 La forêt est calme'}</b><span class="tiny">colère ${Math.round(s.evo * 100)} % · spores ${dec(F.emitted)} / s · ${s.felled} nid${s.felled > 1 ? 's' : ''} abattu${s.felled > 1 ? 's' : ''}${s.heroCd > 0 ? ' · tes canons refroidissent' : ''}</span>`);
+  }
   private renderPeril() {
+    if (this.sim.flora) { this.renderSelve(); return; }
     const s = this.sim.s, el = $('peril'), p = s.peril; if (!s.wid || !p || (p.on <= 0 && !p.warned)) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
     const d = PERILS[s.wid], on = p.on > 0, left = on ? p.on : p.t, tot = on ? perilDur(p.n) : PERIL_WARN; el.style.display = 'block'; el.className = on ? 'now' : '';
     setHtml(el, `<b>${on ? '⚠' : '⏳'} ${on ? d.now : d.soon}</b><span class="tiny">force ${perilLv(p.n)} / 5 · ${on ? 'encore' : 'dans'} ${Math.ceil(left)} s</span><div class="pbar"><i style="width:${Math.max(0, Math.min(100, left / tot * 100)).toFixed(1)}%"></i></div><span class="tiny">${d.how}</span>`);
+  }
+  private selveHint(on: (t: BuildingId) => boolean): string {
+    const F = this.sim.flora!, s = this.sim.s; if (F.calm) return '';
+    if (!on('sentinelle')) return 'La forêt te laisse dix minutes. Pose deux Sentinelles (🛡 Défense), et relie-les à une Sortie du camp réglée sur l\'acier : ce sont leurs munitions.';
+    const dry = s.buildings.find(b => BUILDINGS[b.type].gun?.ammo && b.job?.k !== 'build' && b.why === 'need'); if (dry) return `${BUILDINGS[dry.type].name} sans munitions : relie-la à une Sortie du camp (${Object.keys(BUILDINGS[dry.type].gun!.ammo!).map(k => ITEMS[k as ItemId].name.toLowerCase()).join(', ')}).`;
+    const br = s.buildings.filter(b => b.br).length; if (br) return `${br} bâtiment${br > 1 ? 's' : ''} hors service : tes villageois réparent dès qu'il n'y a plus de bête à 9 cases. Un Atelier de réparation va bien plus vite.`;
+    if (F.s.felled === 0 && !F.s.tgt && this.sim.knows('s_frelons') && on('frelonniere')) return 'Tes frelons sont prêts : touche un nid (sur la carte ou au sol), puis « Envoyer les frelons ».';
+    if (F.s.felled >= 3 && !F.motherDead) { const m = F.mother()!, c = this.sim.camp; return `La mère des nids garde le Cœur de Selve, vers ${DIRS[((Math.round(Math.atan2(m.y - c.y, m.x - c.x) / (Math.PI / 4)) % 8) + 8) % 8]}, à ${Math.round(Math.hypot(m.x - c.x, m.y - c.y) / 10) * 10} cases. Quand elle tombera, tout s'arrêtera.`; }
+    return '';
   }
   private worldHint(): string {
     const s = this.sim.s, w = s.wid!, on = (t: BuildingId) => s.buildings.some(b => b.type === t), bad = s.buildings.find(b => { const k = BUILDINGS[b.type].kind; return (k === 'machine' || k === 'extractor') && b.job?.k !== 'build' && this.sim.env(b).k < 0.1; }), pain = this.sim.meals();
     if (pain < 1) return 'Le clan a faim ici ! Ouvre 🌍 et fais venir du pain ou des baies par la route de la Terre.';
     if (this.scene.plan.length && !hasAll(s.stock, this.sim.planCost(this.scene.plan))) return 'Il manque de quoi bâtir ce schéma : la Terre l\'envoie par la prochaine route (🌍). Laisse-le en place.';
     if (bad) return `${BUILDINGS[bad.type].name} : ${this.sim.env(bad).why}`;
+    if (w === 'selve') { const h = this.selveHint(on); if (h) return h; }
+    if (!s.lt!.length && !s.lr && s.buildings.length > 3) return `Ce monde a son propre savoir : ouvre ✦ et choisis une première découverte. Elle se paie avec ce qu'on trouve ici (${ITEMS[WORLDS[w].gives[0]].name.toLowerCase()}).`;
     if (w === 'orbite' && !on('plateforme') && !(s.dug || []).length) return 'Tu flottes ! Pose des Plateformes (👣 Transport → ★ La Station) pour agrandir la station et rejoindre les astéroïdes : ils sont pleins de métal.';
     if (!s.buildings.some(b => BUILDINGS[b.type].kind === 'gen')) return w === 'cendre' ? 'Commence par un Puits de magma, contre la lave : il donnera tout le courant qu\'il faut.' : w === 'foudre' ? 'Commence par un Paratonnerre : il protège, et il donne le courant.' : w === 'verdance' ? 'Du courant d\'abord : un Arbre-pile, ou une Grande voilure.' : 'Du courant d\'abord : une Grande voilure, et des poteaux.';
     if (w === 'givre' && !on('foyerg')) return 'Tout gèle à 12 cases de l\'avant-poste : pose un Foyer de glace près des gisements, et nourris-le de glace lourde (deutérium).';
     if (w === 'cendre' && !on('bouclier')) return 'Le bel iridium est au bord de la lave. Sous un Bouclier thermique, les foreuses n\'y fondent plus : elles vont deux fois plus vite.';
     if (w === 'verdance' && !on('jardinerie')) return 'Les lianes montent déjà sur les murs : pose une Jardinerie à 9 cases de tes machines.';
     if (this.sim.has('apesanteur') && !on('foreuse') && !on('excavatrice')) return 'Pose une Foreuse de monde sur un gisement, et relie-la à l\'avant-poste. Ce qu\'elle donne part vers la Terre par la route.';
-    if (s.peril && s.peril.n >= 1 && !this.sim.tamed) { const q = this.sim.w.places.find(p => PLACES[p.id].source), c = this.sim.camp; if (q && !s.found.includes(q.id)) return `${PERILS[w].name} a une source, vers ${DIRS[((Math.round(Math.atan2(q.y - c.y, q.x - c.x) / (Math.PI / 4)) % 8) + 8) % 8]}, à ${Math.round(Math.hypot(q.x - c.x, q.y - c.y) / 10) * 10} cases. Trouve-la : on peut y mettre fin pour toujours.`; if (q) return `${PLACES[q.id].name} : apporte-lui ce qu\'elle attend par des sentiers (touche-la pour voir). ${PERILS[w].name} s\'arrêtera pour toujours.`; }
+    if (s.peril && s.peril.n >= 1 && !this.sim.tamed) { const q = this.sim.w.places.find(p => PLACES[p.id].source), c = this.sim.camp; if (q && !s.found.includes(q.id)) return `${PERILS[w].name} a une source, vers ${DIRS[((Math.round(Math.atan2(q.y - c.y, q.x - c.x) / (Math.PI / 4)) % 8) + 8) % 8]}, à ${Math.round(Math.hypot(q.x - c.x, q.y - c.y) / 10) * 10} cases. Trouve-la : on peut y mettre fin pour toujours.`; if (q) return `${PLACES[q.id].name} : apporte sur place ce qui est demandé, par des sentiers (touche-la pour voir). ${PERILS[w].name} s\'arrêtera pour toujours.`; }
     if (!s.found.length && s.buildings.length > 6) return 'Quelque chose d\'ancien attend sur ce monde, au-delà du brouillard. Déplace la vue : ton chef volera jusque-là.';
     return '';
   }
@@ -600,6 +623,7 @@ export class Ui {
   }
 
   /** Ce que la règle du monde fait à ce bâtiment. */
+  private hpHtml(b: Building) { const F = this.sim.flora; if (!F) return ''; const h = Math.ceil(F.hpOf(b)), m = F.maxHp(b); return `<p class="${b.br ? 'warn' : 'muted'}">${b.br ? 'Hors service, on le répare. ' : ''}Solidité ${fmt(h)} / ${fmt(m)}</p>`; }
   private envHtml(b: Building) { const k = BUILDINGS[b.type].kind; if (!this.sim.s.wid || (k !== 'machine' && k !== 'extractor') || b.job?.k === 'build') return ''; const e = this.sim.env(b); return e.why ? `<p class="${e.k < 0.35 ? 'warn' : 'warn2'}">${e.why}</p>` : Math.abs(e.k - 1) > 0.04 ? `<p class="${e.k > 1 ? 'unl' : 'warn2'}">Ce monde : vitesse × ${dec(e.k)}</p>` : ''; }
   /** Barre de tension d'une machine électrique (rien pour les autres). */
   private elecHtml(b: Building) {
@@ -645,7 +669,7 @@ export class Ui {
       const better = BUILD_ORDER.filter(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier && this.sim.unlocked(t)).sort((x, y) => BUILDINGS[y].tier - BUILDINGS[x].tier).slice(0, 2);
       if (better.length > 1 && hasAll(s.stock, BUILDINGS[better[0]].cost)) better.length = 1; // la meilleure est à portée : inutile de montrer l'autre
       let up = b.job ? '' : better.map(t => `<div class="uprow"><button class="main" data-rep="${t}">↑ Remplacer par : ${BUILDINGS[t].name}</button>${costHtml(BUILDINGS[t].cost, s.stock)}</div>`).join('');
-      if (!up && !b.job) { const next = BUILD_ORDER.find(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier); if (next) up = `<p class="muted">Plus tard : ${BUILDINGS[next].name} (savoir rang ${TECH[BUILDINGS[next].tech!].rank}).</p>`; }
+      if (!up && !b.job) { const next = BUILD_ORDER.find(t => canReplace(b!.type, t) && this.sim.worldHas(t) && BUILDINGS[t].tier > d.tier); if (next) up = `<p class="muted">Plus tard : ${BUILDINGS[next].name} (${this.sim.lockReason(next).replace(/^S/, 's')}).</p>`; }
       if (b.type === 'camp') {
         const cn = this.sim.campNeeds(), nx = cn.next;
         up = nx ? `<div class="campup"><b>Agrandir en ${nx.name}</b><span class="muted"> : ${this.sim.s.wid ? '' : `territoire ${nx.radius} cases, `}réserves ${fmt(nx.base)} de base, ${nx.housing} logements au camp</span>
@@ -787,7 +811,7 @@ export class Ui {
     }
     if (d.kind === 'station') {
       const sum = (c?: Cost) => Object.values(c || {}).reduce((a, v) => a + (v || 0), 0), list = (c?: Cost) => (Object.entries(c || {}) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ');
-      const ts = this.sim.s.trains || [], load = ts.filter(t => t.a === b.id).length, un = ts.filter(t => t.b === b.id).length;
+      const ts = this.sim.s.trains || [], load = ts.filter(t => t.a === b.id || t.via?.includes(b.id)).length, un = ts.filter(t => t.b === b.id).length;
       const out = this.sim.touchesCamp(b) ? 'contre le camp : ce qui arrive entre dans les réserves' : 'ce qui arrive sort par la flèche (relie-la par un sentier)';
       return `<p><b>${this.sim.stationName(b)}</b> · ${load} train(s) chargent ici, ${un} y déchargent</p>
         <p class="muted">À charger : ${sum(b.buf)} / ${STATION_CAP} ${list(b.buf)}</p><p class="muted">Déchargé : ${sum(b.ob)} / ${STATION_CAP} ${list(b.ob)} — ${out}</p>
@@ -809,6 +833,8 @@ export class Ui {
         <div class="filt"><span class="muted">Wagons</span><button data-wag="-1">−</button><b>${t.wag} / ${max}</b><button data-wag="1">+</button><span class="muted tiny">${st.wagon || 0} au camp</span></div>
         ${home ? `<div class="filt"><span class="muted">Changer de locomotive</span>${atteler}<button data-store="1">Ranger le train</button></div>` : ''}
         <div class="filt"><span class="muted">⬆ Charge à</span><select data-line="a">${opt(t.a)}</select></div>
+        ${(t.via || []).map((v, i) => `<div class="filt"><span class="muted">⬆ puis à</span><select data-line="v${i}">${opt(v)}</select></div>`).join('')}${A && (t.via || []).length < 4 && gares.length > 2 + (t.via || []).length ? `<div class="filt"><span class="muted">⬆ puis à</span><select data-line="v${(t.via || []).length}">${opt()}</select><span class="muted tiny">il complète son chargement de gare en gare</span></div>` : ''}
+        <div class="filt"><button data-full="1" class="${t.full ? 'on' : ''}">${t.full ? '✓ ' : ''}Partir seulement plein</button></div>
         <div class="filt"><span class="muted">⬇ Décharge à</span><select data-line="b">${opt(t.b)}</select></div>
         ${warn ? `<p class="warn">${warn}</p>` : ''}`;
     }
@@ -826,7 +852,10 @@ export class Ui {
     if (d.kind === 'launcher') { const i = this.sim.sailRing(), o = this.sim.dyson(); return `<p>${b.buf.voile || 0} / ${d.cap} <i data-ic="voile"></i> prêtes · ${dec(60 / d.period! * (this.sim.has('salve') ? 4 : 1) * this.sim.elecK(b))} / min</p><p class="muted">${i < 0 ? 'Toutes les orbites sont pleines.' : `Vise l'orbite <b>${RINGS[i].name}</b> : ${o!.r[i]} / ${RINGS[i].cap}.`}</p>${this.elecHtml(b)}<button data-dys="1">☀ Voir l'essaim</button>${this.logicHtml(b)}`; }
     if (d.kind === 'gen' && d.lum) return `<p>Donne <b>${fmt(Math.round(this.sim.genOut(b)))}</b> / ${fmt(d.elecOut!)} ⚡</p><p class="${this.sim.lumUse(0) ? 'muted' : 'warn'}">${this.sim.lumUse(0) ? 'Selon la lumière envoyée vers le sol.' : 'Aucune lumière vers le sol : lance des voiles et partage-la.'}</p><button data-dys="1">☀ Partager la lumière</button><p class="muted">${this.sim.elecInfo(b).linked ? `Réseau : ${dec(this.sim.elecInfo(b).supply)} ⚡ pour ${dec(this.sim.elecInfo(b).demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>`;
     if (d.kind === 'pad') { const p = this.sim.s.wid || 'terre'; return `<p>Quais de ce monde : <b>${this.cosmos.usedDocks(p)}</b> vaisseaux pour ${this.cosmos.docks(p)} places.</p><p class="muted">Ergol en réserve ici : ${fmt(Math.floor(this.sim.s.stock.ergol || 0))} <i data-ic="ergol"></i>. Les vaisseaux prennent leur chargement droit dans les réserves.</p><button data-orb="1">🌍 Régler les routes</button>`; }
-    if (d.kind === 'aura') { const on = this.sim.auraOn(b); return `<p class="${on ? 'unl' : 'warn'}">${on ? `En marche : ${d.radius} cases tout autour.` : d.fuel ? 'Éteint : apporte-lui son carburant (sentier ou drones).' : 'Arrêté : il lui faut du courant.'}</p>${d.fuel ? `<p class="muted">Réserve : ${(Object.keys(d.fuel) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}</p>` : ''}${d.elec ? this.elecHtml(b) : ''}`; }
+    if (d.kind === 'turret') { const F = this.sim.flora!, g = d.gun!, dmg = g.dmg * F.gunK() * (g.ammo ? b.lv || 1 : 1), n = g.ammo ? (Object.keys(g.ammo) as ItemId[]) : []; return `${this.hpHtml(b)}<p><b>${dec(dmg * g.rate)}</b> dégâts par seconde · portée ${F.rangeOf(d)} cases${g.min ? ` (pas à moins de ${g.min})` : ''}</p>${n.length ? `<p class="${n.some(k => (b.buf[k] || 0) > 0) || b.prog >= 1 ? 'muted' : 'warn'}">${n.some(k => (b.buf[k] || 0) > 0) || b.prog >= 1 ? '' : 'Plus de munitions ! '}Munitions : ${n.map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>${g.ammo![k]! > 1 ? ` (× ${g.ammo![k]})` : ''}`).join(' ')}</p>` : this.elecHtml(b)}${this.logicHtml(b)}`; }
+    if (d.kind === 'wall') return this.hpHtml(b);
+    if (d.kind === 'barracks') { const F = this.sim.flora!, mine = F.s.fr.filter(f => f.h === b.id), t = F.s.nests.find(q => q.k === F.s.tgt); return `${this.hpHtml(b)}<p><b>${mine.filter(f => f.st !== 2).length}</b> frelons prêts${mine.some(f => f.st === 2) ? ` · ${mine.filter(f => f.st === 2).length} en réparation` : ''}</p><p class="${(b.buf.obus || 0) > 0 || F.s.tir > 0 ? 'muted' : 'warn'}">${(b.buf.obus || 0) > 0 ? '' : 'Il leur faut des obus. '}${b.buf.obus || 0} <i data-ic="obus"></i></p><p class="muted">${t ? `En chasse : ${NEST_NAME[t.lv]}.` : 'Ils défendent à 20 cases. Pour attaquer, touche un nid sur la carte.'}</p>${this.elecHtml(b)}${this.logicHtml(b)}`; }
+    if (d.kind === 'aura') { const on = this.sim.auraOn(b); return `<p class="${on ? 'unl' : 'warn'}">${on ? `En marche : ${this.sim.auraR(b.type)} cases tout autour.` : d.fuel ? 'Éteint : apporte-lui son carburant (sentier ou drones).' : 'Arrêté : il lui faut du courant.'}</p>${d.fuel ? `<p class="muted">Réserve : ${(Object.keys(d.fuel) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}</p>` : ''}${d.elec ? this.elecHtml(b) : ''}`; }
     if (d.kind === 'sat') { const n = this.sim.s.buildings.filter(o => o.type === b.type).length; return `<p class="${!d.elec || this.sim.elecK(b) > 0.5 ? 'unl' : 'warn'}">${!d.elec || this.sim.elecK(b) > 0.5 ? 'Il veille, pour tous tes mondes.' : 'Il lui faut du courant.'}</p>${d.sat === 'beam' ? `<p>Envoie 4 000 ⚡ aux Rectennas de la Terre.</p>` : d.sat === 'eye' ? '' : `<p class="muted">${n} en orbite ; trois au plus comptent.</p>`}${d.elec ? this.elecHtml(b) : ''}`; }
     if (d.beam) return `<p>Reçoit <b>${dec(this.sim.genOut(b))}</b> / ${fmt(d.elecOut!)} ⚡ du ciel${this.sim.genOut(b) < 1 ? ' — <span class="warn">aucun Miroir solaire en orbite (🌍)</span>' : ''}</p><p class="muted">${this.sim.elecInfo(b).linked ? `Réseau : ${dec(this.sim.elecInfo(b).supply)} ⚡ pour ${dec(this.sim.elecInfo(b).demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>`;
     if (d.kind === 'server') { const w = Math.round(this.sim.waterSat(b) * 100); return `<p>Donne <b>${dec(this.sim.calcOf(b))}</b> / ${d.calcOut} 🖥${w < 100 ? ` · <span class="warn">eau ${w} % : il chauffe, relie-le à une source</span>` : ''}</p>${this.elecHtml(b)}<p class="muted">Toute la vallée : <b>${fmt(Math.floor(this.sim.calcIn))}</b> 🖥 pour ${this.sim.calcOut} demandés (1 par programme, 1 par machine servie, ${BUILDINGS.ruche.calc} par ruche).</p>`; }
@@ -1013,6 +1042,7 @@ export class Ui {
           if (L === 'gisements' && n > 1 && !w.hidden.includes(NODE_IDS[n - 1])) { col = nodeCol[n]; found.add(n); }
           if (L === 'gisements' && sim.arcane) { const ly = sim.leyCell(ox + x, oy + y); if (ly) col = [col[0] * 0.6 + 30 * ly, col[1] * 0.6 + 50 * ly, Math.min(255, col[2] * 0.6 + 80 * ly)]; }
         }
+        if (sim.flora && seen[y * nw + x]) { const sp = sim.flora.sporeAt(ox + x, oy + y), q = Math.min(0.55, sp / 260); if (q > 0.02) col = [col[0] * (1 - q) + 214 * q, col[1] * (1 - q) + 226 * q, col[2] * (1 - q) + 60 * q]; }
         d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
       }
       g.putImageData(im, 0, 0); const CC: Record<string, string> = { recolte: '#8ad060', transport: '#c8b890', energie: '#60c0f0', ateliers: '#f0a040', clan: '#f070a0' };
@@ -1025,6 +1055,7 @@ export class Ui {
       `<span class="mk camp" style="${pct(camp.x + 1.5, camp.y + 1.5)}" title="Camp">🔥</span>`, `<span class="mk hero" style="${pct(h.x, h.y)}" title="Ton chef"></span>`,
       site ? `<span class="mk" style="${pct(site.x + 2, site.y + 2)}" title="Grand chantier">🏗️</span>` : '',
       ...sim.s.buildings.filter(b => b.ruin && inWin(b.x, b.y)).map(b => `<span class="mk" style="${pct(b.x + 1.5, b.y + 1.5)}" title="${PLACES[b.ruin!].name}">${PLACES[b.ruin!].source && !sim.s.restored.includes(b.ruin!) ? '⚠️' : sim.s.restored.includes(b.ruin!) ? '🏛️' : PLACES[b.ruin!].city ? '🌟' : '🗿'}</span>`),
+      ...(sim.flora ? sim.flora.s.nests.filter(q => inWin(q.x, q.y) && sim.isSeen(q.x, q.y)).map(q => `<span class="mk nid" data-nest="${q.k}" style="${pct(q.x + 0.5, q.y + 0.5)}" title="${NEST_NAME[q.lv]}">${q.lv === 6 ? '👑' : '🌵'}</span>`) : []),
       ...sim.rumors().filter(p => inWin(p.x, p.y)).map(p => `<span class="mk rumor" style="${pct(p.x + 2.5, p.y + 2.5)}" title="Une rumeur : quelque chose d'immense dort ici">❓</span>`),
       ...w.cols.filter(k => inWin(k.x, k.y)).map(k => `<span class="mk col" style="${pct(k.x + 1.5, k.y + 1.5)}" title="Col vers ${BIOMES[k.id].name}">${sim.colOpen(k.id) ? '⛰' : '🔒'}</span>`),
     ];
@@ -1057,6 +1088,7 @@ export class Ui {
     view.onpointerup = view.onpointercancel = e => {
       const one = pts.size === 1; pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (!one || moved > 8 || e.type === 'pointercancel') return;
       const r = view.getBoundingClientRect(), x = ox + Math.floor((e.clientX - r.left - tx) / sc), y = oy + Math.floor((e.clientY - r.top - ty) / sc); if (!inWin(x, y)) return;
+      { const q = sim.flora?.nestNear(x + 0.5, y + 0.5, Math.max(3, 14 / sc)); if (q && sim.isSeen(q.x, q.y)) { this.closeModal(); this.nest(q); return; } }
       if (!sim.isSeen(x, y)) { this.toast('Endroit encore inconnu : explore avec ton chef.'); return; } this.closeModal(); this.scene.centerOn(x, y);
     };
     view.onwheel = e => { e.preventDefault(); zoomAt(e.deltaY > 0 ? 0.85 : 1.18, e.clientX, e.clientY); };
@@ -1067,6 +1099,24 @@ export class Ui {
     const dir = ru ? ['l\'est', 'le sud-est', 'le sud', 'le sud-ouest', 'l\'ouest', 'le nord-ouest', 'le nord', 'le nord-est'][((Math.round(Math.atan2(ru.y - c.y, ru.x - c.x) / (Math.PI / 4)) % 8) + 8) % 8] : '';
     this.modal(`<h2>${p.name} : ${p.city ? 'la cité revit !' : p.source ? 'domptée, pour toujours !' : 'restauré !'}</h2><p>${p.done}</p>${ru ? `<p class="warn2">Sur un mur, une carte gravée montre quelque chose d'immense vers <b>${dir}</b>, à ${Math.round(Math.hypot(ru.x - c.x, ru.y - c.y) / 10) * 10} cases du camp. Un ❓ est apparu sur la carte du monde.</p>` : ''}${p.gift ? `<div class="gain">${(Object.entries(p.gift) as [ItemId, number][]).map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${v}</span>`).join('')}</div>` : ''}`, [['Magnifique', () => {}, true]]);
   }
+  /** Le savoir du monde qu'on regarde (sur Terre : l'arbre du clan). */
+  private openLocal() { openLocalTech({ sim: this.sim, sprite: t => this.spriteOf(t), icons: fillIcons, fmt, toast: t => this.toast(t), close: () => this.closeModal(), changed: () => this.changed(), earth: () => { this.closeModal(); this.openTech(true); }, tick: f => { this.modalTick = f; } }); }
+  local(t: LTech) { this.toast(`✦ ${t.name}${t.opens ? ` : ${t.opens.map(b => BUILDINGS[b].name).join(', ')}` : ''}`, 5000); if (this.modalTick) this.modalTick(); }
+  /** Un nid de Selve, touché : l'abattre, y envoyer les frelons. */
+  nest(n: Nest) {
+    const F = this.sim.flora!, fr = F.ready(), on = F.s.tgt === n.k, c = this.sim.camp; sfx.click();
+    this.modal(`<h2>🌲 ${NEST_NAME[n.lv]}</h2><p>${n.lv === 6 ? 'Elle est plus vieille que la forêt. Tant qu\'elle tient debout, le Cœur de Selve n\'écoute personne.' : n.a > 8 ? 'Il sent tes spores. Il s\'énerve.' : 'Il dort, ou fait semblant.'}</p><div class="nspec"><div><span>Solidité</span><b>${fmt(Math.ceil(n.hp))} / ${fmt(NEST_HP[n.lv])}</b></div><div><span>Distance de l'avant-poste</span><b>${Math.round(Math.hypot(n.x - c.x, n.y - c.y))} cases</b></div><div><span>Spores autour de lui</span><b>${Math.round(F.sporeAt(n.x, n.y))}</b></div><div><span>Ce qu'il garde</span><b>${n.lv === 6 ? '2 000' : 15 * n.lv * n.lv} <i data-ic="ambre"></i> · ${120 * n.lv} <i data-ic="seve"></i></b></div><div><span>Tes frelons prêts</span><b>${fr}</b></div></div>
+      <p class="muted">Trois façons de l'abattre : <b>des frelons d'acier</b> (Nid de frelons), un <b>Mortier</b> à moins de ${F.rangeOf(BUILDINGS.mortier)} cases, ou <b>ton vaisseau</b> : reste à moins de 8 cases, il tire tout seul. Abattu, un nid repousse au bout d'un quart d'heure, sauf si tu bâtis à moins de 26 cases.</p>`,
+      [['Fermer', () => {}], on ? ['Rappeler les frelons', () => { F.order(undefined); this.toast('Les frelons rentrent.'); }, true] : ['⚔ Envoyer les frelons', () => { if (!F.bases0) { sfx.deny(); this.toast(this.sim.unlocked('frelonniere') ? 'Il faut un Nid de frelons (🛡 Défense), avec du courant et des obus.' : 'Il faut la découverte « Nos nids à nous » (✦).'); return; } F.order(n.k); sfx.stage(); this.toast(`${fr} frelons en route !`); }, true]]); fillIcons($('modal'));
+  }
+  flora(e: FloraEvent, x: number, y: number, n: number, here: boolean) {
+    const c = this.cosmos.of('selve')!.camp, dir = DIRS[((Math.round(Math.atan2(y - c.y, x - c.x) / (Math.PI / 4)) % 8) + 8) % 8], pre = here ? '' : '🌲 Selve : ';
+    if (e === 'attaque') { sfx.alarm(); this.toast(`${pre}⚠ ${n} bêtes arrivent, vers ${dir}`, 6000); } else if (e === 'casse') { const b = this.cosmos.of('selve')!.byId.get(n); if (Date.now() - this.brokeAt > 4000) { this.brokeAt = Date.now(); sfx.deny(); this.toast(`${pre}${b ? BUILDINGS[b.type].name : 'Un bâtiment'} hors service : il sera réparé après l'attaque`, 4000); } }
+    else if (e === 'nid') { sfx.discover(); this.toast(`${pre}Nid abattu ! + ${n} ambres`, 5000); } else if (e === 'camp') { sfx.deny(); this.toast(`${pre}L'avant-poste s'est barricadé. Les bêtes s'en vont, repues. Rien n'est perdu.`, 7000); }
+    else if (e === 'mere') { sfx.stage(); if (here) this.modal('<h2>La mère des nids est tombée</h2><p>Un silence, puis des oiseaux. Tu ne savais pas qu\'il y en avait.</p><p>Le <b>Cœur de Selve</b> t\'écoute enfin. Apporte-lui ce qu\'il demande, par des sentiers : la forêt ne t\'attaquera plus jamais.</p>', [['Le trouver', () => { const p = this.sim.w.places.find(q => q.id === 'coeurselve'); if (p) this.scene.centerOn(p.x + 1, p.y + 1); }, true]]); else this.toast('🌲 La mère des nids est tombée : le Cœur de Selve t\'écoute.', 8000); }
+    this.changed();
+  }
+  private brokeAt = 0;
   tech(id: TechId) {
     const t = TECH[id], b = BUILD_ORDER.find(x => BUILDINGS[x].tech === id);
     this.toast(`✦ Découverte terminée : ${t.name}${b ? ` — ${BUILDINGS[b].name} disponible` : ''}`, 4500);
@@ -1078,7 +1128,8 @@ export class Ui {
    * qu'on fait glisser et qu'on zoome. Toucher une case ouvre sa fiche (prérequis, coût, durée, bouton Rechercher).
    * Ce qui est découvert est en couleur ; ce qu'on peut chercher a un cadre doré ; le reste est dans l'ombre.
    */
-  private openTech() {
+  private openTech(earth = false) {
+    if (this.sim.s.wid && !earth) { this.openLocal(); return; }
     const m = $('modal'), s = this.home.s;
     type Node = { id: string; req: string[]; tech?: TechId; build?: BuildingId; age: number; col: number; row: number; x: number; y: number };
     const cur = s.project, nodes: Node[] = [{ id: 'root', req: [], age: 0, col: 0, row: 2, x: 0, y: 0 }];

@@ -2,11 +2,13 @@
  * Grands défis facultatifs : de vrais objectifs au long cours, sans limite de temps ni ordre imposé. Chacun rend tous les
  * ateliers 2 % plus rapides pour toujours, et leur nombre débloque des monuments à poser où l'on veut (voir `chal` dans data.ts).
  */
-import { BUILDINGS, CITY_IDS, FAR_ITEMS, ITEM_ORDER, PLACE_IDS, PROJECTS, TECHS } from './data';
+import { BUILDINGS, PLACES, CITY_IDS, FAR_ITEMS, ITEM_ORDER, PLACE_IDS, PROJECTS, TECHS } from './data';
 import type { Sim } from './sim';
 
 export interface Challenge { id: string; name: string; icon: string; desc: string; target: number; val: (s: Sim) => number }
 const count = (sim: Sim, f: (t: string, kind: string) => boolean) => { let n = 0; for (const b of sim.s.buildings) if (b.job?.k !== 'build' && f(b.type, BUILDINGS[b.type].kind)) n++; return n; };
+/** Les autres mondes de la partie (la Terre les porte). */
+const off = (s: Sim) => Object.values(s.s.worlds || {});
 const PAID = TECHS.filter(t => Object.keys(t.cost).length).length;
 export const CHALLENGES: Challenge[] = [
   { id: 'vestiges', name: 'Gardien des anciens', icon: '🗿', desc: 'Restaurer tous les vestiges.', target: PLACE_IDS.length, val: s => s.s.restored.filter(p => PLACE_IDS.includes(p)).length },
@@ -24,5 +26,10 @@ export const CHALLENGES: Challenge[] = [
   { id: 'courant', name: 'Fée Électricité', icon: '⚡', desc: 'Donner 1 000 ⚡ dans un même réseau.', target: 1000, val: s => Math.floor(s.bestNet()) },
   { id: 'savoir', name: 'L\'encyclopédie', icon: '🎓', desc: 'Faire toutes les découvertes.', target: PAID, val: s => TECHS.filter(t => Object.keys(t.cost).length && s.has(t.id)).length },
   { id: 'tout', name: 'Le cabinet de curiosités', icon: '🏺', desc: 'Fabriquer ou récolter au moins une fois chaque ressource (sans compter celles des terres lointaines).', target: ITEM_ORDER.length - FAR_ITEMS.length, val: s => ITEM_ORDER.filter(k => (s.s.made[k] || 0) > 0).length },
+  { id: 'mondes', name: 'Six ciels', icon: '🪐', desc: 'Avoir un avant-poste sur la station et les cinq planètes.', target: 6, val: s => off(s).length },
+  { id: 'savants', name: 'Le savoir des autres', icon: '📡', desc: 'Faire 60 découvertes sur les autres mondes.', target: 60, val: s => off(s).reduce((n, w) => n + (w.lt?.length || 0), 0) },
+  { id: 'sources', name: 'Celui qui apaise', icon: '🕊️', desc: 'Dompter la source du péril de quatre mondes.', target: 4, val: s => off(s).reduce((n, w) => n + w.restored.filter(p => PLACES[p].source).length, 0) },
+  { id: 'nids', name: 'Le forestier', icon: '🌵', desc: 'Abattre 40 nids sur Selve.', target: 40, val: s => s.s.worlds?.selve?.sv?.felled || 0 },
+  { id: 'coeur', name: 'La paix de Selve', icon: '🌲', desc: 'Parler au Cœur de Selve.', target: 1, val: s => s.s.worlds?.selve?.restored.includes('coeurselve') ? 1 : 0 },
   { id: 'merveilles', name: 'Les merveilles du monde', icon: '🏛️', desc: 'Achever tous les grands projets.', target: PROJECTS.length, val: s => s.s.project + (s.projectDone ? 1 : 0) },
 ];

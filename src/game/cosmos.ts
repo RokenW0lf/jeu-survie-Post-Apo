@@ -4,6 +4,7 @@
  */
 import { BUILDINGS, Cost, ItemId, PLACES, PROJECTS } from './data';
 import { OLD_MODS, OLD_PMODS, OldColony, OldOrbit } from './legacy';
+import type { FloraEvent } from './flora';
 import { planetWorld } from './planetgen';
 import { add, applyWorldChanges, GameState, hasAll, newState, OFFLINE_RATE, pay, Sim } from './sim';
 import { SPEEDS, timeCost } from './time';
@@ -13,7 +14,7 @@ const entries = (c: Cost) => Object.entries(c) as [ItemId, number][];
 export const newWorldState = (home: GameState, id: WorldId): GameState => {
   const s = newState(worldSeed(home.seed, id), { camp: { x: Math.round(CX) - 1, y: Math.round(CY) - 1 } } as Parameters<typeof newState>[1]);
   s.wid = id; s.size = home.size; s.worldKind = 'proc'; s.pop.n = 8; s.reveal[2] = 26;
-  s.stock = { pain: 900, beton: 1500, acier: 1200, alu: 1200, nanotube: 300, verre: 600, supra: 260, puce: 80, silicium: 500, robot: 30, deuterium: 120, charbon: 200, orichalque: 300, elixir: 40, ...(id === 'orbite' ? { ordi: 60, holo: 30 } : { alliagez: 260, cristalpur: 30 }) };
+  s.stock = { pain: 900, beton: 1500, acier: 1200, alu: 1200, nanotube: 300, verre: 600, supra: 260, puce: 80, silicium: 500, robot: 30, deuterium: 120, charbon: 200, orichalque: 300, elixir: 40, ...(id === 'selve' ? { acier: 5000, obus: 200, puce: 200, robot: 80, orichalque: 600 } : {}), ...(id === 'orbite' ? { ordi: 60, holo: 30 } : { alliagez: 260, cristalpur: 30 }) };
   if (home.dev) { s.dev = true; s.devInf = home.devInf; }
   return s;
 };
@@ -25,7 +26,7 @@ export class Cosmos {
   }
   get s() { return this.home.s; }
   of(p: Place) { return this.sims.get(p); }
-  private open(id: WorldId) { const s = this.s.worlds![id]!, w = planetWorld(id, s.seed); applyWorldChanges(s, w); s.tech = this.s.tech; const sim = new Sim(s, w); sim.onPeril = f => this.onPeril?.(id, f); this.sims.set(id, sim); return sim; }
+  private open(id: WorldId) { const s = this.s.worlds![id]!, w = planetWorld(id, s.seed); applyWorldChanges(s, w); s.tech = this.s.tech; const sim = new Sim(s, w); sim.onPeril = f => this.onPeril?.(id, f); if (sim.flora) sim.flora.on = (e, x, y, n) => this.onFlora?.(e, x, y, n); this.sims.set(id, sim); return sim; }
   /** Savoir, âge et lois sont les mêmes partout : les autres mondes les lisent chez la Terre. */
   link() { for (const [p, sim] of this.sims) { if (p === 'terre') continue; const a = this.s, b = sim.s; b.tech = a.tech; b.laws = a.laws; b.echo = a.echo; b.stage = a.stage; b.research = null; if (b.project !== a.project) { b.project = a.project; sim.recountAll(); } } }
 
@@ -36,7 +37,7 @@ export class Cosmos {
     (this.s.worlds ||= {})[id] = newWorldState(this.s, id); const sim = this.open(id); this.link(); sim.recountAll();
     if (this.s.dev) sim.devUnlock(!!this.s.devInf);
     const back: Cost = {}; for (const k of WORLDS[id].gives) back[k] = ALL;
-    this.addRoute('terre', id, id === 'orbite' ? { pain: 1000, ordi: 200, deuterium: 300 } : { pain: 1000 }, back, 1); this.bonus(true); return '';
+    this.addRoute('terre', id, id === 'orbite' ? { pain: 1000, ordi: 200, deuterium: 300 } : id === 'selve' ? { pain: 1000, acier: 3000 } : { pain: 1000 }, back, 1); this.bonus(true); return '';
   }
   // ------------------------------------------------------------------------------------------ routes
   get routes(): Route[] { return this.s.routes ||= []; }
@@ -58,7 +59,7 @@ export class Cosmos {
   }
   delRoute(r: Route): string { if (r.cv.length) return 'Des vaisseaux sont encore en route.'; add(this.s.stock, this.shipOf(r), r.ships); this.s.routes = this.routes.filter(q => q !== r); return ''; }
   /** Ce que le schéma d'un monde demande et qu'il n'a pas (avec ce que veulent ses merveilles) : la Terre l'envoie d'elle-même. */
-  orders(p: Place): Cost { const s = this.of(p)!.s, c: Cost = {}; for (const q of s.plan || []) for (const [k, v] of entries(BUILDINGS[q.type].cost)) add(c, k, v); for (const id of s.found) if (!s.restored.includes(id)) for (const [k, v] of entries(PLACES[id].need)) add(c, k, Math.max(0, v - (s.ruins[id]?.[k] || 0))); return c; }
+  orders(p: Place): Cost { const s = this.of(p)!.s, c: Cost = {}; for (const q of s.plan || []) for (const [k, v] of entries(BUILDINGS[q.type].cost)) add(c, k, v); for (const id of s.found) if (!s.restored.includes(id)) for (const [k, v] of entries(PLACES[id].need)) add(c, k, Math.max(0, v - (s.ruins[id]?.[k] || 0))); if (s.lr) for (const [k, v] of entries(this.of(p)!.localLeft(s.lr))) if (!WORLDS[p as WorldId]?.gives.includes(k)) add(c, k, v); return c; }
   /** Ce qui doit partir de `from` vers `to` sur cette route : niveaux voulus, moins ce qui est là, moins ce qui vole déjà. */
   wants(r: Route, way: 'go' | 'back'): Cost {
     const from = this.of(way === 'go' ? r.a : r.b)!, to = this.of(way === 'go' ? r.b : r.a)!, lv: Cost = { ...(way === 'go' ? r.go : r.back) }, out: Cost = {}; const cap = to.cap();
@@ -67,10 +68,11 @@ export class Cosmos {
     return out;
   }
   /** Un monde garde pour lui ce que son schéma attend. */
-  private keep(s: Sim, k: ItemId) { let n = 0; for (const q of s.s.plan || []) n += BUILDINGS[q.type].cost[k] || 0; return n; }
+  private keep(s: Sim, k: ItemId) { let n = 0; for (const q of s.s.plan || []) n += BUILDINGS[q.type].cost[k] || 0; if (s.s.lr) n += s.localLeft(s.s.lr)[k] || 0; if (s.s.wid) n += Math.min(s.campCost()[k] || 0, s.cap()); if (k === 'seve') n += 200; return n; }
   private take(from: Sim, w: Cost, L: number): Cost { const load: Cost = {}; let room = L, tot = 0; for (const k of ['pain', 'baies'] as ItemId[]) if (w[k]) { const n = Math.min(room, w[k]!); load[k] = n; room -= n; } // les vivres d'abord
     for (const [, v] of entries(w)) tot += v; const k0 = Math.min(1, L / Math.max(1, tot)); for (const pass of [k0, 1]) for (const [k, v] of entries(w)) { const n = Math.min(room, Math.ceil(v * pass) - (load[k] || 0)); if (n > 0) { add(load, k, n); room -= n; } } for (const [k, v] of entries(load)) from.s.stock[k]! -= v; return load; }
   onPeril: ((p: WorldId, phase: 'soon' | 'now' | 'end') => void) | null = null;
+  onFlora: ((e: FloraEvent, x: number, y: number, n: number) => void) | null = null;
   onShip: ((p: Place, up: boolean) => void) | null = null;
   private routeT = 0;
   tickRoutes(dt: number) {

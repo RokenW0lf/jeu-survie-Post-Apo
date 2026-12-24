@@ -5,7 +5,7 @@ import { hash2 } from '../game/rng';
 import { sfx } from '../game/sfx';
 import { ALL, PERILS, Place, placeName, Route, WORLD_IDS, WorldId, WORLDS } from '../game/worlds';
 import type { OrbitHost } from './host';
-const W = 380, H = 236, POS: Record<Place, [number, number, number]> = { terre: [78, 128, 27], orbite: [124, 74, 13], cendre: [186, 176, 19], givre: [226, 58, 20], foudre: [284, 142, 18], verdance: [338, 66, 21] };
+const W = 380, H = 236, POS: Record<Place, [number, number, number]> = { terre: [78, 128, 27], orbite: [124, 74, 13], cendre: [186, 176, 19], givre: [226, 58, 20], foudre: [284, 142, 18], verdance: [338, 66, 21], selve: [334, 184, 22] };
 const LEVELS = [100, 300, 1000, 3000, 10000, 50000, 300000, ALL];
 const balls = new Map<string, HTMLCanvasElement>();
 /** La Terre, et la station (un anneau), dessinées comme les planètes. */
