@@ -17,6 +17,7 @@ const AGES: { root: number; scale: number[]; pad: OscillatorType; lead: Oscillat
   { root: 98, scale: [0, 3, 5, 6, 7, 10], pad: 'sawtooth', lead: 'triangle', beat: 0.75, drum: 0.7 },   // pétrole (blues)
   { root: 116.5, scale: [0, 2, 4, 6, 7, 9, 11], pad: 'sawtooth', lead: 'sine', beat: 0.7, drum: 0.3 },  // électricité (lydien)
   { root: 103.8, scale: [0, 2, 4, 6, 8, 10], pad: 'sine', lead: 'sine', beat: 0.8, drum: 0.2 },        // atome (gamme par tons, rétro-futur)
+  { root: 110, scale: [0, 2, 3, 7, 8, 11], pad: 'triangle', lead: 'sine', beat: 1.0, drum: 0.15 },    // arcanes (harpe lente)
 ];
 let started = false, age = 0, night = 0, last = 2;
 export function setMood(project: number, n: number) { age = Math.min(AGES.length - 1, project); night = n; }

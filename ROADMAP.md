@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.16.0 — L'âge de l'atome**
+Version en ligne : **1.17.0 — L'âge des arcanes**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -220,3 +220,11 @@ Version en ligne : **1.16.0 — L'âge de l'atome**
 - [x] Uranium (veines cachées, « La radioactivité »), béton, graphite, enrichissement, combustible, retraitement en plutonium, surgénérateur
 - [x] Silicium (le silex resert), transistors, robots, usine et mine robotisées, serre à lampes, tapis magnétique (20 cases/s), locomotive atomique, cité atomique (480 villageois), camp niveau « Cité du futur »
 - [ ] Équilibrer (puissances, coûts) après de vraies parties
+
+## 1.17 — L'âge des arcanes (l'Arbre-Monde, 7 × 7)
+- [x] Lignes telluriques (calculées depuis la graine, aucune partie ne change), harpes, bassins de lune, résonateur (courant → mana) ; le mana est une réserve commune
+- [x] Runes à graver sur tout atelier ou récolteur, même des premiers âges : hâte, abondance, sobriété ; rendues si on les enlève
+- [x] Athanor (déchets radioactifs → poussière d'étoile, transmutations), orichalque, élixirs, portails jumelés, golems bâtisseurs, rivière de lumière (28 cases/s), tour des mages (750 villageois)
+- [x] 8 sorts (bouton ✨), dragon pour le chef
+- [x] Graine du monde au choix à la nouvelle partie, affichée dans le menu (`?graine=` dans l'adresse)
+- [ ] Équilibrer mana et coûts après de vraies parties

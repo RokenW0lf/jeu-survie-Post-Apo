@@ -4,6 +4,7 @@
  */
 import { BuildingId, footprint } from './data';
 import { B_FOOT, B_H, B_W, gableRoof, shadeHex, shapeBase, sideWall, Spr } from './art';
+import { draw4 } from './art4';
 import { bolt, door, hall, hallMini, puff, stack, tank } from './art2';
 
 type Draw = (g: Spr) => void;
@@ -58,7 +59,7 @@ export function draw3(t: BuildingId, f: number, dir: number): HTMLCanvasElement 
       g.ell(cx, by - 80, 27, 8, '#c0c8cc', true); g.box(cx - 27, by - 86, 54, 6, '#e8ecee', 'cyl'); for (let x = -25; x < 25; x += 5) g.box(cx + x, by - 85, 3.6, 3.6, (x + f * 5) % 10 ? '#f4dc88' : '#6a9ab4'); g.ell(cx, by - 87, 27, 8, '#f0f2f2'); dome(g, cx, by - 88, 15, 11, '#8ac8d8'); g.line(cx - 10, by - 92, cx - 4, by - 97, 1, '#e8ffff'); g.line(cx, by - 99, cx, by - 116, 1.2, ST); g.ell(cx, by - 106, 5, 1.6, RED, true); g.dot(cx, by - 117, f ? '#ff5040' : '#7a2a20', 1.5); g.line(cx - 27, by - 82, cx + 26, by - 82, 1, RED); for (let x = 7; x < 50; x += 8) { g.box(x, by - 9, 6, 9, '#2e3c4a'); if (f) g.box(x + 0.6, by - 8, 4.8, 4, '#f4d878'); } return g.canvas(); }
     case 'concentrateur': case 'usinecombu': case 'transistors': case 'usinerobot': case 'atelierloco5': return line3(t, f, dir);
   }
-  return null;
+  return draw4(t, f, dir);
 }
 function line3(t: BuildingId, f: number, dir: number): HTMLCanvasElement {
   const fp = footprint(t, dir), { g, C } = shapeBase(fp.cells, fp.w, fp.h), [ox, oy] = C(fp.out[0], fp.out[1]);

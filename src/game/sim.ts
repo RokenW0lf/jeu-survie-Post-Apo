@@ -8,6 +8,7 @@ import {
   RESERVE_CAP, Recipe, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP, HIDDEN_BY, LIQUIDS, BuildingDef,
 } from './data';
 import { CHALLENGES } from './challenges';
+import { leyAround, leyAt, RUNE_MANA, RuneId, RUNES, SpellId, SPELLS } from './arcane';
 import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, INFINITE, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World, WorldKind } from './world';
 const AW = 256; // fenêtre de recherche du chemin du chef
 
@@ -40,6 +41,9 @@ export interface Building {
   ob?: Cost;                           // gare : ce que les trains y ont déchargé (vers le camp ou la flèche)
   lv?: number;                         // réacteur : puissance réglée (0 à 4, par quarts)
   pw?: number;                         // réacteur : part de sa puissance qu'il donne en ce moment
+  ru?: RuneId;                         // rune gravée (atelier ou récolteur)
+  rx?: number;                         // rune : avance du bonus (abondance, sobriété)
+  pl?: number;                         // portail : son jumeau
   scram?: number;                      // réacteur : arrêt d'urgence, secondes qui restent
   ri?: number;                         // atelier à plusieurs modèles : le modèle choisi
   o8?: number;                         // voie à sens unique : sens de la flèche (0 = est, sens des aiguilles d'une montre)          // gare de marchandises : chargement (par défaut) ou déchargement
@@ -59,6 +63,8 @@ export interface GameState {
   project: number; stage: number; delivered: Cost;
   hints: Record<string, boolean>;
   felled: number[];                          // arbres abattus (index de tuile)
+  mana?: number;                             // réserve commune de mana (arcanes)
+  fx?: Partial<Record<SpellId, number>>;     // sorts en cours : secondes restantes
   chal?: string[];                           // grands défis accomplis
   far?: number;                              // plus grande distance du chef au camp
   trains?: Train[];                          // les trains (un par remise)
@@ -75,7 +81,7 @@ export interface GameState {
   ruins: Partial<Record<PlaceId, Cost>>;     // ce qui a été apporté à chaque ruine
   pop: { n: number; eat: number; hunger: number; birth: number; bread?: number }; // villageois, repas, famine, naissance, repas restants du pain entamé
   plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
-  mount?: 'pied' | 'cheval' | 'ballon' | 'avion';      // monture choisie par le joueur
+  mount?: 'pied' | 'cheval' | 'ballon' | 'avion' | 'dragon';      // monture choisie par le joueur
   size?: number;
   worldKind?: WorldKind;                     // sorte de monde (absent : vallée fermée, comme avant la 1.8)                             // côté de la carte (448, 576 ou 768)
   cols?: BiomeId[];                          // cols dégagés (régions ouvertes)
@@ -259,7 +265,10 @@ export class Sim {
     return false;
   }
   /** Les bâtisseurs sont les villageois. */
-  builders() { return this.s.pop.n; }
+  builders() { return this.s.pop.n + this.golems(); }
+  /** Golems réveillés : bâtisseurs de plus, qui ne mangent pas (ils dorment sans mana). */
+  golems() { return this.manaK > 0.3 ? this.golemN : 0; }
+  private golemN = 0;
   /** Logements : le camp, les huttes et maisons construites, les ruines restaurées. */
   housing() {
     let n = CAMP_LEVELS[this.campLevel() - 1].housing;
@@ -425,6 +434,83 @@ export class Sim {
   elecInfo(b: Building) { const n = this.elecNets[this.elecOf.get(b.id) ?? -1]; return n ? { sat: n.sat, supply: n.supply + n.extra, demand: n.demand, linked: true } : { sat: 0, supply: 0, demand: 0, linked: false }; }
   /** Tension : une machine électrique ralentit fortement dès qu'il manque du courant (au carré), et s'arrête sans lui. */
   elecK(b: Building) { if (!BUILDINGS[b.type].elec) return 1; const k = this.elecInfo(b).sat; return k * k; }
+
+  // ------------------------------------------------------------------------------------------ les arcanes (mana, runes, sorts, portails)
+  /** Mana : part de la demande servie (1 tant que la réserve n'est pas vide), ce qui entre et ce qui sort par seconde. */
+  manaK = 1; manaIn = 0; manaOut = 0; private manaT = 0; private manaCapV = 0; private manaCapVer = -1;
+  /** Le clan voit-il les lignes telluriques ? */
+  get arcane() { return this.has('telluriques'); }
+  manaCap() { if (this.manaCapVer !== this.routeVer) { this.manaCapVer = this.routeVer; let v = 500, g = 0; for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (!this.active(b)) continue; v += d.manaCap || 0; g += d.golems || 0; } this.manaCapV = v; this.golemN = g; } return this.manaCapV; }
+  /** Ce qu'une harpe tire du sol à cet endroit (1 = en plein sur une ligne). */
+  ley(type: BuildingId, x: number, y: number) { return BUILDINGS[type].elec ? 1 : leyAround(x, y, BUILDINGS[type].size || 1, this.s.seed); }
+  leyCell(x: number, y: number) { return leyAt(x, y, this.s.seed); }
+  harpOut(b: Building) { const d = BUILDINGS[b.type]; return d.manaOut && this.active(b) ? d.manaOut * (d.elec ? this.elecK(b) : (b.n ??= this.ley(b.type, b.x, b.y))) : 0; }
+  private cells(b: Building) { return footprint(b.type, 0).cells.length; }
+  /** Mana que boit un bâtiment en ce moment. */
+  manaUse(b: Building) {
+    const d = BUILDINGS[b.type]; if (!this.active(b)) return 0;
+    const on = d.kind !== 'machine' && d.kind !== 'extractor' ? true : b.why !== 'full' && b.why !== 'need';
+    return on ? (d.mana || 0) + (b.ru ? RUNE_MANA * this.cells(b) : 0) : 0;
+  }
+  private tickMana(dt: number) {
+    const s = this.s; if (s.fx) for (const k of Object.keys(s.fx) as SpellId[]) { s.fx[k]! -= dt; if (s.fx[k]! <= 0) delete s.fx[k]; }
+    if (!this.arcane) return;
+    this.manaT += dt; if (this.manaT < 0.5) return; const t = this.manaT; this.manaT = 0;
+    let inn = 0, out = 0; for (const b of s.buildings) { const d = BUILDINGS[b.type]; if (d.manaOut) inn += this.harpOut(b); else if (d.mana || b.ru) out += this.manaUse(b); }
+    this.manaIn = inn; this.manaOut = out; const cap = this.manaCap();
+    s.mana = Math.min(cap, (s.mana || 0) + (inn - out) * t);
+    if (s.mana <= 0) { s.mana = 0; this.manaK = out > 0 ? Math.min(1, inn / out) : 1; } else this.manaK = 1;
+  }
+  fxOn(k: SpellId) { return (this.s.fx?.[k] || 0) > 0; }
+  /** Vitesse donnée par la magie : le mana qu'elle demande, sa rune de hâte. */
+  magicK(b: Building) { const m = BUILDINGS[b.type].mana ? this.manaK : 1; return b.ru === 'hate' ? m * (1 + 0.5 * this.manaK) : m; }
+  /** Peut-on graver cette rune ? (les ateliers et les récolteurs ; la sobriété n'a pas de sens pour qui ne consomme rien) */
+  canRune(b: Building, r: RuneId) { const d = BUILDINGS[b.type]; return this.has('runes') && this.active(b) && b.ru !== r && (d.kind === 'extractor' ? r !== 'sobre' : d.kind === 'machine' && (r !== 'sobre' || Object.keys(this.rec(b).inputs).length > 0)); }
+  /** Grave une rune prise au camp ; celle qu'elle remplace est rendue. `null` : l'enlever. */
+  setRune(b: Building, r: RuneId | null): boolean {
+    if (r) { if (!this.canRune(b, r) || (this.s.stock[RUNES[r].item] || 0) < 1) return false; this.s.stock[RUNES[r].item]! -= 1; }
+    if (b.ru) add(this.s.stock, RUNES[b.ru].item, 1);
+    if (r) b.ru = r; else delete b.ru; b.rx = 0; return true;
+  }
+  /** Fin d'une fournée avec une rune : ce qu'elle ajoute (abondance), ou si la fournée est offerte (sobriété). */
+  private runeBatch(b: Building, n: number): { extra: number; free: boolean } {
+    if (!b.ru || b.ru === 'hate') return { extra: 0, free: false };
+    b.rx = (b.rx || 0) + (b.ru === 'abond' ? n * 0.25 : 0.25) * this.manaK;
+    const k = Math.floor(b.rx + 1e-6); if (k < 1) return { extra: 0, free: false };
+    b.rx -= k; return b.ru === 'abond' ? { extra: k, free: false } : { extra: 0, free: true };
+  }
+  /** Lier deux portails (l'un à l'autre) ; undefined : délier. */
+  linkPortal(b: Building, id?: number) {
+    const cut = (x?: Building) => { if (x) { const o = this.byId.get(x.pl ?? -1); if (o && o.pl === x.id) delete o.pl; delete x.pl; } };
+    cut(b); const o = id === undefined ? undefined : this.byId.get(id); if (!o || o === b || BUILDINGS[o.type].kind !== 'portal') return; cut(o); b.pl = o.id; o.pl = b.id;
+  }
+  portals() { return this.s.buildings.filter(b => BUILDINGS[b.type].kind === 'portal' && this.active(b)); }
+  onPortal: ((a: Building, b: Building, it: ItemId) => void) | null = null;
+  private tickPortal(b: Building, dt: number) {
+    b.prog = Math.min(1, b.prog + dt * 20 * (this.manaK > 0.05 ? 1 : 0.1)); if (!b.q?.length || b.prog < 1) return;
+    const o = this.byId.get(b.pl ?? -1); if (!o || !this.active(o)) return;
+    if (this.accept(o.x + DX[o.dir], o.y + DY[o.dir], b.q[0], o.dir, 20)) { this.onPortal?.(b, o, b.q.shift()!); b.prog = 0; this.s.mana = Math.max(0, (this.s.mana || 0) - 0.03); }
+  }
+  /** Lancer un sort. Renvoie pourquoi il ne marche pas, ou '' s'il est lancé. */
+  cast(id: SpellId): string {
+    const sp = SPELLS.find(x => x.id === id)!, s = this.s, h = s.hero, c = this.camp;
+    if (!this.has(sp.tech)) return 'Ton chef ne connaît pas encore ce sort.';
+    if ((s.mana || 0) < sp.mana && !s.devInf) return `Pas assez de mana (${sp.mana} demandés).`;
+    if (sp.dur) { if (this.fxOn(id)) return 'Ce sort agit déjà.'; (s.fx ||= {})[id] = sp.dur; }
+    else if (id === 'porte') { h.x = c.x + 1.5; h.y = c.y + 3.5; this.heroPath = []; }
+    else if (id === 'oeil') this.reveal(h.x, h.y, 45);
+    else if (id === 'mains') { const js = s.buildings.filter(b => b.job && b.type !== 'camp').slice(0, 60); if (!js.length) return 'Aucun chantier à achever.'; for (const b of js) { this.claimed.delete(b.id); this.finish(b); } for (const u of s.units) if (u.job !== null && !this.byId.get(u.job)?.job && u.job >= 0) { u.job = null; u.ph = 'home'; } }
+    else if (id === 'vie') { const n = Math.min(20, this.housing() - s.pop.n); if (n <= 0) return 'Plus un logement libre.'; s.pop.n += n; this.onPop?.('naissance'); }
+    else if (id === 'foret') {
+      const keep: number[] = []; let n = 0; for (const i of s.felled) { const x = i % W, y = Math.floor(i / W); if (Math.hypot(x - h.x, y - h.y) <= 14 && !this.at(x, y) && !this.w.node.get(i)) { this.w.node.set(i, 1); n++; } else keep.push(i); }
+      if (!n) return 'Aucune souche libre près de ton chef.'; s.felled = keep; for (const b of s.buildings) if (BUILDINGS[b.type].radius && Math.hypot(b.x - h.x, b.y - h.y) < 22) this.recount(b); this.onForest?.();
+    } else if (id === 'montagne') {
+      let n = 0; for (let y = Math.floor(h.y) - 4; y <= h.y + 4; y++) for (let x = Math.floor(h.x) - 4; x <= h.x + 4; x++) { if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2 || Math.hypot(x + 0.5 - h.x, y + 0.5 - h.y) > 4.4 || !isMountain(groundAt(this.w, x, y)) || this.gateAt(x, y)) continue; const i = y * W + x; this.w.ground.set(i, G_GALERIE); (s.dug ||= []).push(i, G_GALERIE); this.onTerra?.(x, y); n++; }
+      if (!n) return 'Pas de montagne à portée : approche ton chef des rochers.'; this.routeVer++; this.invalidateCap();
+    }
+    s.mana = Math.max(0, (s.mana || 0) - sp.mana); return '';
+  }
+  onForest: (() => void) | null = null;
 
   // ------------------------------------------------------------------------------------------ l'atome (réacteurs)
   private reacVer = -1;
@@ -806,6 +892,10 @@ export class Sim {
       return { ok: true, replace: rep };
     }
     const tw = this.tilesWhy(type, x, y, dir); if (tw) return { ok: false, why: tw };
+    if (d.kind === 'harp' && !d.elec) {
+      if (this.ley(type, x, y) < 0.25) return { ok: false, why: 'À poser sur une ligne tellurique (les traits de lumière au sol)' };
+      if (this.s.buildings.some(b => BUILDINGS[b.type].kind === 'harp' && !BUILDINGS[b.type].elec && Math.max(Math.abs(b.x - x), Math.abs(b.y - y)) < 7)) return { ok: false, why: 'Trop près d\'une autre harpe : elles se voleraient le mana (5 cases d\'écart)' };
+    }
     { const aw = this.awayWhy(type, x, y, dir); if (aw) return { ok: false, why: aw }; }
     if (d.nearWater && !this.tiles(type, x, y, dir).some(([tx, ty]) => [0, 1, 2, 3].some(k => isWater(groundAt(this.w, tx + DX[k], ty + DY[k]))))) return { ok: false, why: 'À poser contre l\'eau (rivière ou lac)' };
     if (d.kind === 'extractor' && this.nodesAround(type, x, y).hard) return { ok: false, why: 'Veines trop dures pour cette mine : il faut une mine plus forte' };
@@ -842,12 +932,14 @@ export class Sim {
     for (const sl of [b.ja, b.jb]) if (sl) add(out, sl.i, 1);
     for (const it of b.q || []) add(out, it, 1);
     for (const [k, v] of entries(b.buf)) if (v > 0) add(out, k, v);
+    if (b.ru) add(out, RUNES[b.ru].item, 1);
     if (b.car) for (const [k, v] of entries(b.car.load)) if (v > 0) add(out, k, v); // la charge de la caravane ou du train
     if (b.ob) for (const [k, v] of entries(b.ob)) if (v > 0) add(out, k, v);
     if (BUILDINGS[b.type].kind === 'remise') { const t = this.remiseTrain(b); if (t) { add(out, t.loco, 1); if (t.wag) add(out, 'wagon', t.wag); for (const [k, v] of entries(t.load)) if (v > 0) add(out, k, v); } } // le train rangé dans la remise
     return out;
   }
   private removeNow(b: Building) {
+    if (b.pl !== undefined) this.linkPortal(b);
     for (const [k, v] of entries(this.refundOf(b))) add(this.s.stock, k, v); // rendu même au-delà de la place : on ne perd jamais rien
     this.s.buildings = this.s.buildings.filter(x => x !== b); this.byId.delete(b.id);
     for (const [tx, ty] of this.tiles(b.type, b.x, b.y, b.dir)) this.gset(ty * W + tx, undefined);
@@ -969,6 +1061,7 @@ export class Sim {
     if (to) { for (const [kk, v] of entries(BUILDINGS[b.type].cost)) add(this.s.stock, kk, v); b.type = to; this.reindex(); } // l'ancienne machine est rendue
     delete b.job; this.jobsDirty = true; this.invalidateCap();
     if (BUILDINGS[b.type].kind === 'extractor') this.recount(b);
+    if (BUILDINGS[b.type].kind === 'portal' && b.pl === undefined) { const o = this.portals().find(p => p !== b && p.pl === undefined); if (o) this.linkPortal(b, o.id); } // il se lie au dernier portail seul
     this.onBuilt?.(b, k);
   }
 
@@ -976,8 +1069,8 @@ export class Sim {
   /** Production par seconde d'un extracteur ou d'un atelier (à plein régime). */
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
-    if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract') * this.digOf(b) * this.powerK(b) * this.steamK(b) * this.elecK(b);
-    if (d.kind === 'machine') return this.rec(b).n / this.rec(b).seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b);
+    if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract') * this.digOf(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b) * (b.ru === 'abond' ? 1.25 : 1) * (this.fxOn('moisson') ? 3 : 1);
+    if (d.kind === 'machine') return this.rec(b).n / this.rec(b).seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b) * (b.ru === 'abond' ? 1.25 : 1) * (this.fxOn('temps') ? 2 : 1);
     return 0;
   }
   /** Un fourneau froid tourne à 15 %, brûlant à 100 %. */
@@ -1044,6 +1137,9 @@ export class Sim {
         if ((t.buf.charbon || 0) + (t.buf.coke || 0) >= 10) return false;
         add(t.buf, item, 1); return true;
       }
+      case 'portal': // ce qui entre part vers le jumeau (jamais par la flèche de sortie)
+        if (t.pl === undefined || (t.dir + 2) % 4 === from) return false; t.q ||= []; if (t.q.length >= 6) return false;
+        t.q.push(item); return true;
       case 'silo': if (item !== 'dechet' || (t.buf.dechet || 0) >= d.cap!) return false; add(t.buf, item, 1); return true;
       case 'mill': case 'gen': case 'reactor': { // moteur fixe, centrale : leur carburant, jusqu'à 20 en réserve
         if (!d.fuel || !d.fuel[item]) return false;
@@ -1107,14 +1203,15 @@ export class Sim {
   private stall(b: Building, dt: number, why: '' | 'full' | 'need') { if (why) { b.stall = (b.stall || 0) + dt; b.why = why; } else if (b.stall) { b.stall = 0; b.why = ''; } }
 
   tick(dt: number) {
-    const s = this.s, ext = this.mult('extract'), craft = this.mult('craft'), pathV = this.mult('path');
+    const s = this.s, ext = this.mult('extract'), craft = this.mult('craft') * (this.fxOn('temps') ? 2 : 1), pathV = this.mult('path'), harvest = this.fxOn('moisson') ? 3 : 1;
     for (const b of s.buildings) {
       if (b.job?.k === 'build' && !b.job.to) continue;
       const d = BUILDINGS[b.type];
       if (d.kind === 'extractor') {
         if (!b.res || !b.n) continue;
-        const r = b.n / d.period! * ext * this.digOf(b) * this.powerK(b) * this.steamK(b) * this.elecK(b);
-        if (!b.out) { b.prog += dt * r; if (b.prog >= 1) { b.prog -= 1; b.out = b.res; add(s.made, b.res, 1); } }
+        const r = b.n / d.period! * ext * this.digOf(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b) * harvest;
+        if (!b.out && b.ox) this.nextOut(b);
+        if (!b.out) { b.prog += dt * r; if (b.prog >= 1) { b.prog -= 1; b.out = b.res; add(s.made, b.res, 1); if (b.ru) { const x = this.runeBatch(b, 1).extra; if (x) { add(b.ox ||= {}, b.res, x); add(s.made, b.res, x); } } } }
         else b.prog = Math.min(b.prog + dt * r, 1);
         this.push(b);
         this.stall(b, dt, b.out && b.prog >= 1 ? 'full' : '');
@@ -1137,6 +1234,8 @@ export class Sim {
         if (on) b.prog = Math.max(0, b.prog - dt * load);
         b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / 6 : -dt / 3)));
         this.stall(b, dt, on ? '' : 'need');
+      } else if (d.kind === 'portal') {
+        this.tickPortal(b, dt);
       } else if (d.kind === 'reactor') {
         this.tickReactor(b, d, dt);
       } else if (d.kind === 'silo') {
@@ -1151,8 +1250,12 @@ export class Sim {
         if (free) {
           for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
           if (ready) {
-            b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b);
-            if (b.prog >= 1) { b.prog = 0; for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); } const ox = b.ox ||= {}; for (const [k, v] of outputsOf(r)) { add(ox, k, v); add(s.made, k, v); } this.nextOut(b); }
+            b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b);
+            if (b.prog >= 1) {
+              b.prog = 0; const ru = this.runeBatch(b, r.n), ox = b.ox ||= {};
+              if (!ru.free) for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); }
+              for (const [k, v] of outputsOf(r)) { const n = v + (k === r.output ? ru.extra : 0); add(ox, k, n); add(s.made, k, n); } this.nextOut(b);
+            }
           }
         }
         this.push(b);
@@ -1227,7 +1330,7 @@ export class Sim {
         }
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
     }
-    this.tickTrains(dt); this.tickChal(dt);
+    this.tickTrains(dt); this.tickChal(dt); this.tickMana(dt);
     this.elecT += dt; if (this.elecT >= 0.5) { this.computeElec(this.elecT); this.elecT = 0; }
     this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; } // la pression des chaudières change
     this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne
@@ -1584,14 +1687,14 @@ export class Sim {
   heroWading = false;
   /** Ce que le savoir donne au chef : vitesse, vue, eau profonde (vitesse sur l'eau, 0 = interdit), cheval. */
   heroStats() {
-    let speed = 1, sight = HERO.sight, deep = 0, horse = false, balloon = false, plane = false;
-    for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; balloon ||= !!h.balloon; plane ||= !!h.plane; }
+    let speed = 1, sight = HERO.sight, deep = 0, horse = false, balloon = false, plane = false, dragon = false;
+    for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; balloon ||= !!h.balloon; plane ||= !!h.plane; dragon ||= !!h.dragon; }
     // le cheval (et le ballon) débloqués, le joueur choisit sa monture : une seule à la fois
-    const hasHorse = horse, hasBalloon = balloon, hasPlane = plane; plane = plane && this.s.mount === 'avion'; balloon = balloon && this.s.mount === 'ballon'; horse = horse && !balloon && !plane && this.s.mount !== 'pied';
+    const hasHorse = horse, hasBalloon = balloon, hasPlane = plane, hasDragon = dragon; dragon = dragon && this.s.mount === 'dragon'; plane = plane && !dragon && this.s.mount === 'avion'; balloon = balloon && this.s.mount === 'ballon'; horse = horse && !balloon && !plane && !dragon && this.s.mount !== 'pied';
     // mode développeur : le chef vole, passe partout, très vite, et voit très loin
-    if (this.s.dev) return { speed: HERO.speed * speed * 7, sight: 36, deep: 1.25, horse: false, hasHorse: false, hasBalloon: false, balloon: false, hasPlane: false, plane: false, fly: true };
+    if (this.s.dev) return { speed: HERO.speed * speed * 7, sight: 36, deep: 1.25, horse: false, hasHorse: false, hasBalloon: false, balloon: false, hasPlane: false, plane: false, hasDragon: false, dragon: false, fly: true };
     // en ballon : il survole montagnes et eaux, un peu plus vite qu'à cheval, mais les cols fermés l'arrêtent toujours
-    return { speed: HERO.speed * speed * (plane ? HERO.horse * 2.2 : balloon ? HERO.horse * 1.2 : horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, hasBalloon, balloon, hasPlane, plane, fly: balloon || plane };
+    return { speed: HERO.speed * speed * (dragon ? HERO.horse * 3.2 : plane ? HERO.horse * 2.2 : balloon ? HERO.horse * 1.2 : horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, hasBalloon, balloon, hasPlane, plane, hasDragon, dragon, fly: balloon || plane || dragon };
   }
   heroBoat = false;
   private heroOk(x: number, y: number) {
@@ -1800,7 +1903,7 @@ export function catchUp(sim: Sim, seconds: number, budgetMs = 1500, onProgress?:
       if (popRate) s.pop.n = Math.max(1, Math.min(room, s.pop.n + popRate * dt));
       prog(t / sec);
     }
-    s.pop.n = Math.round(s.pop.n);
+    s.pop.n = Math.round(s.pop.n); s.fx = {}; if (sim.arcane) s.mana = Math.max(0, Math.min(sim.manaCap(), (s.mana || 0) + (sim.manaIn - sim.manaOut) * (sec - exactN)));
     for (const k of keys) if (s.stock[k]) s.stock[k] = Math.floor(s.stock[k]!);
     sim.tick(1); // une découverte payée pendant l'absence se termine
   }

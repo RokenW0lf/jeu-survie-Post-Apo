@@ -12,8 +12,13 @@ import { BiomeId, generate, setWorldSize, WORLD_SIZES, WorldKind, WorldSize } fr
 import { titleBanner } from './ui/title';
 import { Ui } from './ui/ui';
 
+/** Graine du monde : un nombre, ou n'importe quel mot (le même mot donne le même monde) ; vide = au hasard. */
+function seedOf(t: string): number {
+  t = t.trim(); if (!t) return Math.floor(Math.random() * 1e9); if (/^\d{1,9}$/.test(t)) return +t;
+  let h = 7; for (const c of t.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 999999937; return h;
+}
 /** Nouvelle partie : sorte de monde et taille (chaque monde est tiré au hasard). */
-function pickWorld(): Promise<{ kind: WorldKind; size: number }> {
+function pickWorld(): Promise<{ kind: WorldKind; size: number; seed?: string }> {
   return new Promise(res => {
     const ld = document.getElementById('loading'); if (ld) ld.style.display = 'none';
     const el = document.createElement('div'); el.id = 'newgame';
@@ -28,17 +33,19 @@ function pickWorld(): Promise<{ kind: WorldKind; size: number }> {
       ['grand', 'Grand', 'Des distances immenses : pour bâtir en grand.'],
       ['infini', 'Infini', 'Le monde s\'étend sans fin, généré au fil de l\'exploration.'],
     ];
+    let seed = '';
     let ban: HTMLCanvasElement | null = null;
     const render = () => {
-      el.innerHTML = `<div class="ngbox"><div class="ngban"></div><h1>FORGE DES ÂGES</h1><p>Du premier feu au cœur de l'atome : bâtis une usine qui traverse le temps. Chaque monde est tiré au hasard.</p>
+      el.innerHTML = `<div class="ngbox"><div class="ngban"></div><h1>FORGE DES ÂGES</h1><p>Du premier feu à la magie des atomes : bâtis une usine qui traverse le temps. Chaque monde est tiré au hasard.</p>
         <div class="ngkinds">${kinds.map(([k, n, d]) => `<button data-k="${k}" class="${k === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>
-        <p class="ngq">Quelle taille ?</p>
+        <p class="ngq">Quelle taille ? <label class="ngseed">Graine (facultatif) <input id="ngseed" maxlength="24" placeholder="au hasard" value="${seed}"></label></p>
         <div class="ngopts">${sizes.map(([k, n, d]) => { const off = k === 'infini' && kind === 'cercle'; return `<button data-s="${k}" ${off ? 'disabled' : ''}><b>${n}</b><small>${k === 'infini' ? (off ? 'monde procédural seulement' : 'sans bord') : `${WORLD_SIZES[k]} × ${WORLD_SIZES[k]} cases`}</small><span>${d}</span></button>`; }).join('')}</div></div>`;
+      const si = el.querySelector<HTMLInputElement>('#ngseed')!; si.oninput = () => { seed = si.value.replace(/["<>&]/g, ''); };
       ban ||= titleBanner(); el.querySelector('.ngban')!.appendChild(ban);
       el.querySelectorAll<HTMLButtonElement>('button[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k as WorldKind; render(); });
       el.querySelectorAll<HTMLButtonElement>('button[data-s]').forEach(b => b.onclick = () => {
         el.remove(); if (ld) { ld.style.display = ''; const e = document.getElementById('lerr'); if (e) e.textContent = ''; const r = document.getElementById('lreset'); if (r) r.style.display = 'none'; }
-        res({ kind, size: WORLD_SIZES[b.dataset.s as WorldSize] });
+        res({ kind, size: WORLD_SIZES[b.dataset.s as WorldSize], seed });
       });
     };
     render(); document.body.appendChild(el);
@@ -49,9 +56,9 @@ const fresh = !state;
 if (!state) {
   // ?taille=petit|moyen|grand|infini&monde=proc|cercle : pas de question (tests, liens)
   const q = new URLSearchParams(location.search), qs = q.get('taille') as WorldSize | null, qk = q.get('monde') as WorldKind | null;
-  const pick = qs && WORLD_SIZES[qs] ? { size: WORLD_SIZES[qs], kind: qk === 'proc' ? 'proc' as WorldKind : 'cercle' as WorldKind } : await pickWorld();
+  const pick: { size: number; kind: WorldKind; seed?: string } = qs && WORLD_SIZES[qs] ? { size: WORLD_SIZES[qs], kind: qk === 'proc' ? 'proc' as WorldKind : 'cercle' as WorldKind } : await pickWorld();
   setWorldSize(pick.size);
-  const seed = Math.floor(Math.random() * 1e9), w0 = generate(seed, pick.kind);
+  const seed = seedOf(q.get('graine') || pick.seed || ''), w0 = generate(seed, pick.kind);
   state = newState(seed, w0); state.size = pick.size; state.worldKind = pick.kind;
 } else setWorldSize(state.size || 576);
 const T0 = performance.now();

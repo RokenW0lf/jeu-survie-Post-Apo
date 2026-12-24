@@ -3,13 +3,13 @@
 Règle d'or : **chaque âge apporte une nouvelle mécanique**, pas seulement de nouveaux dessins (comme les planètes de Factorio Space Age, qui ont chacune leur contrainte). Les recettes s'allongent d'âge en âge, à la Satisfactory : produits intermédiaires, 2 à 4 entrées, sous-produits à recycler.
 
 Trois façons d'avancer :
-1. **Le tronc** : 18 âges obligatoires, chacun avec son grand projet visible sur la carte.
+1. **Le tronc** : 19 âges obligatoires, chacun avec son grand projet visible sur la carte.
 2. **La Voie des arcanes** : une seconde lignée, la magie, qui grandit à côté de la technique et la rejoint à la fin.
 3. **Les civilisations perdues** : des âges annexes facultatifs, ouverts en restaurant leurs ruines. Utiles, jamais indispensables.
 
 ---
 
-## 1. Le tronc (18 âges)
+## 1. Le tronc (19 âges)
 
 | # | Âge | Grand projet | Nouvelle mécanique |
 |---|-----|--------------|--------------------|
@@ -23,20 +23,23 @@ Trois façons d'avancer :
 | 8 | Pétrole (dieselpunk) ✅ (1.14) | la Raffinerie géante | **le raffinage** : un brut donne plusieurs produits à écouler (essence, goudron, plastique) ; camions, oléoducs, premiers avions |
 | 9 | Électricité (teslapunk) ✅ (1.14) | la Tour Tesla | **le réseau** : poteaux et pylônes, puissance à équilibrer, énergie sans fil autour des tours |
 | 10 | Atome (atompunk) ✅ (1.16) | le Cœur de l'atome | **la réaction** : chaleur énorme à refroidir, déchets à confiner ; style rétro-futur années 50 |
-| 11 | Numérique | le Grand Calculateur | **la logique** : programmer les machines (si… alors…), robots logistiques qui volent entre les coffres |
-| 12 | Ère néo (cyberpunk) | l'Arcologie | **la verticalité** : bâtir en étages, mégastructures, nanomatériaux, drones |
-| 13 | Espace | l'Ascenseur spatial | **l'orbite** : une plateforme en orbite, avec sa propre petite carte, et des lancements de fret |
-| 14 | Planètes | la Terraformation | **les mondes** : de nouvelles planètes, chacune avec sa règle (volcanique : tout chauffe ; glacée : tout gèle ; orageuse : énergie des éclairs ; organique : ce qu'on produit pourrit) |
-| 15 | Étoiles | la Sphère de Dyson | **l'énergie d'un soleil** (type II de Kardashev) : panneaux lancés en essaim autour de l'étoile, antimatière |
-| 16 | Galaxie | la Porte des étoiles | **les portails** : relier les mondes par des trous de ver, ressources d'autres systèmes |
-| 17 | L'Impossible | la Forge du temps | **le temps** : machines qui produisent « dans le passé » (le rattrapage hors ligne devient une arme), matière programmable, l'usine qui se construit seule |
-| 18 | Genèse | le Nouveau Feu | **allumer un nouvel univers** : on ouvre un second monde vierge, sans rien perdre de l'ancien, et la boucle recommence autrement. Le jeu reste ouvert ensuite. |
+| 11 | Arcanes (technologie magique) ✅ (1.17) | l'Arbre-Monde | **le mana et les runes** : en ouvrant l'atome, on découvre les lignes telluriques ; réserve commune sans tuyau, runes à graver sur les machines de tous les âges, sorts, portails, golems |
+| 12 | Numérique | le Grand Calculateur | **la logique** : programmer les machines (si… alors…), robots logistiques qui volent entre les coffres |
+| 13 | Ère néo (cyberpunk) | l'Arcologie | **la verticalité** : bâtir en étages, mégastructures, nanomatériaux, drones |
+| 14 | Espace | l'Ascenseur spatial | **l'orbite** : une plateforme en orbite, avec sa propre petite carte, et des lancements de fret |
+| 15 | Planètes | la Terraformation | **les mondes** : de nouvelles planètes, chacune avec sa règle (volcanique : tout chauffe ; glacée : tout gèle ; orageuse : énergie des éclairs ; organique : ce qu'on produit pourrit) |
+| 16 | Étoiles | la Sphère de Dyson | **l'énergie d'un soleil** (type II de Kardashev) : panneaux lancés en essaim autour de l'étoile, antimatière |
+| 17 | Galaxie | la Porte des étoiles | **les portails** : relier les mondes par des trous de ver, ressources d'autres systèmes |
+| 18 | L'Impossible | la Forge du temps | **le temps** : machines qui produisent « dans le passé » (le rattrapage hors ligne devient une arme), matière programmable, l'usine qui se construit seule |
+| 19 | Genèse | le Nouveau Feu | **allumer un nouvel univers** : on ouvre un second monde vierge, sans rien perdre de l'ancien, et la boucle recommence autrement. Le jeu reste ouvert ensuite. |
 
-Le chef change de véhicule au fil du tronc : à pied → radeau → cheval → voile (Moyen Âge) → ballon (vapeur) → avion (pétrole) → navette (espace) → vaisseau (étoiles) → il passe les portails (galaxie).
+Le chef change de véhicule au fil du tronc : à pied → radeau → cheval → voile (Moyen Âge) → ballon (vapeur) → avion (pétrole) → dragon (arcanes) → navette (espace) → vaisseau (étoiles) → il passe les portails (galaxie).
 
 ---
 
 ## 2. La Voie des arcanes (la magie)
+
+> **Décision du 24/12/2026 (demande du joueur)** : la magie est devenue un âge du tronc, juste après l'atome (comprendre l'atome mène à comprendre la magie). Le tableau ci-dessous reste une réserve d'idées pour enrichir cet âge ou les suivants.
 
 Une seconde lignée, facultative au début puis de plus en plus liée à la technique. La magie se récolte sur des **lignes telluriques** qui traversent la carte (comme des gisements, mais en traits lumineux) et circule en **mana**, comme un fluide.
 

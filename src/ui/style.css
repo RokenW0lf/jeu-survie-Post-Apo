@@ -382,3 +382,10 @@ body.ctx #hint { bottom: 140px; }
 .tool.off { opacity: .35; }
 
 .bar.hot > div { background: #e0442e !important; }
+
+/* mana et sorts */
+#bMana { width: auto; padding: 0 7px 0 5px; display: inline-flex; align-items: center; gap: 3px; } #bMana .mv { font-size: 12px; font-weight: 700; color: #a8dcff; } #bMana.low .mv { color: #ff8a7a; } #bMana.on { box-shadow: 0 0 0 1px #80c8ff inset, 0 0 10px rgba(120,190,255,.5); }
+button.chal { text-align: left; color: inherit; border: 1px solid transparent; cursor: pointer; font: inherit; font-size: 12px; } button.chal:hover { border-color: #80c8ff; } .spell .sc { color: #a8dcff; font-weight: 700; } .spell.lock { opacity: .5; } .spell .ci { grid-row: span 3; }
+.runes button { font-size: 12px; } .runes small { opacity: .75; }
+
+.ngseed { margin-left: 14px; font-size: 12px; opacity: .9; } .ngseed input { width: 120px; background: #14161a; color: inherit; border: 1px solid #5e4c36; border-radius: 8px; padding: 4px 8px; font: inherit; }

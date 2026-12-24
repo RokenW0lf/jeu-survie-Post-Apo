@@ -6,8 +6,10 @@ import { BuildingId, ItemId, NodeId } from './data';
 import { hash2, vnoise } from './rng';
 import { ITEM_DRAW2, modernDeposit } from './art2';
 import { ITEM_DRAW3 } from './art3';
+import { ITEM_DRAW4 } from './art4';
 export * from './art2';
 export * from './art3';
+export * from './art4';
 
 export type C = [number, number, number];
 const HEX = new Map<string, C>();
@@ -124,7 +126,7 @@ export class Spr {
 
 // ---------------------------------------------------------------------------------------------- objets
 const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
-  ...ITEM_DRAW2, ...ITEM_DRAW3,
+  ...ITEM_DRAW2, ...ITEM_DRAW3, ...ITEM_DRAW4,
   bois: g => { g.line(3, 17, 19, 11, 6, '#6a4a2c'); g.line(5, 12, 21, 6, 5, '#7a5634'); g.ell(20, 6, 2.5, 3, '#c8a070'); g.dot(20, 6, '#8a6a44'); g.ell(18, 11, 3, 3.5, '#b89060'); g.dot(18, 11, '#7a5a34'); },
   pierre: g => { g.ell(9, 14, 7, 5.5, '#76716a', true); g.ell(16.5, 16, 5, 4, '#88827a'); g.ell(13, 10, 4.5, 3.6, '#9a958c'); g.ell(7, 12, 2.4, 1.4, '#b0aba2'); g.ell(12, 8.6, 1.8, 1, '#bcb7ae'); g.dot(17, 17, '#5a564e'); g.dot(10, 16, '#5a564e'); },
   silex: g => { g.poly([5, 16, 10, 5, 17, 7, 20, 15, 13, 20], '#4a5460'); g.poly([10, 5, 17, 7, 14, 12], '#7a8490'); g.line(9, 15, 15, 9, 1, '#9aa4b0'); },
@@ -722,6 +724,8 @@ function modernPath(level: number, shape: 's' | 'l' | 'r', frame: number): HTMLC
     const [v, u] = at(x, y), av = Math.abs(v), n = 0.94 + 0.12 * hash(x, y, 23);
     if (level === 20) { if (av > 0.62) continue; const ring = Math.floor(u) % 8 === 0; g.set(x, y, hex(ring ? '#3a464e' : '#7e8e98'), (1.25 - 0.55 * (v + 0.62) / 1.24) * n); if (!ring && av < 0.14 && Math.floor(u + 16 - frame * 2) % 8 < 3) g.set(x, y, hex('#2a2434'), 1); continue; }
     if (av > 1) continue;
+    if (level === 10) { // rivière de lumière : une eau violette et bleue entre deux filets d'orichalque
+      const wv = Math.sin((u - frame * 2) * 0.785 + v * 2.2); g.set(x, y, hex(av > 0.86 ? '#e0944a' : wv > 0.75 ? '#ffffff' : wv > 0.2 ? '#80e0ff' : wv > -0.5 ? '#6a8af0' : '#6a5ad0'), av > 0.86 ? n : 1.05); continue; }
     if (level === 9) { // tapis magnétique : deux rails de bobines, un sillage bleu
       const rail = av > 0.72; g.set(x, y, hex(rail ? (Math.floor(u) % 4 < 2 ? '#c87a3a' : '#e4e8ea') : '#2a3440'), n); const w = ((Math.floor(u + 32 - frame * 2) % 8) + 8) % 8; if (!rail && w < 3) g.set(x, y, hex(w === 1 ? '#a0f0ff' : '#4ab0d0'), av < 0.4 ? 1.1 : 0.7); continue; }
     if (level === 8) { const roll = av > 0.78; g.set(x, y, hex(roll ? '#b8c0c8' : '#2c2c32'), roll ? n * (Math.floor(u) % 3 ? 1 : 0.7) : n); if (!roll && ((Math.floor(u + 32 - frame * 2 + av * 3) % 8) + 8) % 8 < 1) g.set(x, y, hex('#e8b030'), 1); continue; }

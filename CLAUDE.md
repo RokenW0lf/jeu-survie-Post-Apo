@@ -1,7 +1,7 @@
 # Consignes pour Claude
 
 - Langue : français (code commenté en français, messages de commit en français).
-- Jeu : **Forge des Âges** — jeu d'usine et d'automatisation en vue de dessus, à travers les âges (18 âges, de la préhistoire à la Genèse, plus la Voie des arcanes et des civilisations perdues facultatives : voir `AGES.md`, à lire avant de créer un âge ; chaque âge apporte une nouvelle mécanique).
+- Jeu : **Forge des Âges** — jeu d'usine et d'automatisation en vue de dessus, à travers les âges (19 âges, de la préhistoire à la Genèse, plus des civilisations perdues facultatives : voir `AGES.md`, à lire avant de créer un âge ; chaque âge apporte une nouvelle mécanique).
 - Avant toute tâche, lire `ROADMAP.md` (référence de ce qui est fait et de ce qui reste). Après chaque livraison, cocher ce qui est terminé et ajouter ce qui a été découvert.
 - Piliers non négociables :
   1. **De gros objectifs** : chaque âge a un grand projet en plusieurs étapes (jours/semaines), construit visiblement sur la carte. Pas de petites quêtes quotidiennes.
@@ -16,6 +16,7 @@
 - Mondes (1.8) : `worldKind` 'cercle' (vallée fermée) ou 'proc' (`procgen.ts`, calcul case par case, morceaux de 64) ; taille 65 536 = infini (`INFINITE`). Couches de la carte : toujours `w.ground.get(i)` / `.set(i, v)` (jamais d'index direct), cases découvertes `sim.isSeen` / `sim.seen.window`, index de case décodé avec `Math.floor(i / W)` (pas `| 0` : dépasse 2³¹ dans le monde infini).
 - Fils de calcul (1.7) : rattrapage hors ligne (`simWorker.ts` via `catchUpAsync`), brouillard (`fogWorker.ts`), sol (`groundWorker.ts`, 1 à 3 fils) ; toujours un repli sur le fil principal. L'affichage ne traite que les bâtiments visibles (`visB`, `cull`) ; changer une profondeur avec `dep()`.
 - Atome (1.16) : réacteurs `kind: 'reactor'` (réglage `b.lv` 0 à 4, chaleur `b.h`, part donnée `b.pw`, arrêt `b.scram` ; `reactorInfo`, `tickReactor`), `cooler` collées, `silo` à déchets, distance `away` (`awayWhy`). Dessins dans `art3.ts` (`draw3`, appelé par `modernSprite`).
+- Arcanes (1.17) : `arcane.ts` (lignes `leyAt`, `RUNES`, `SPELLS`), dans `sim.ts` `tickMana` / `manaK` (réserve commune `s.mana`), runes `b.ru` (`setRune`, `runeBatch`, `magicK`), sorts `cast` (effets qui durent dans `s.fx`), portails `b.pl` (`linkPortal`), golems (`builders()` = villageois + golems). Lignes dessinées par `leyLayer.ts`, dessins dans `art4.ts`.
 - Ambiance et défis (1.15) : `night.ts` (nuit selon `playTime`, lumières ajoutées dans `drawNight` de `GameScene.ts`), `music.ts` (gamme par âge), `challenges.ts` (défis gardés dans `s.chal`, fêtés seulement si `sim.onChal` existe, donc jamais pendant le rattrapage), décors `kind: 'decor'`, monuments ouverts par `chal`, écran titre `ui/title.ts`.
 - Contraintes : tout gratuit, monde déterministe (graine), sauvegardes versionnées avec migrations (ne jamais casser une ancienne partie).
 - Vérifier avec `npm run build` et `npm run progression` (aucun blocage dans la progression) avant chaque push.

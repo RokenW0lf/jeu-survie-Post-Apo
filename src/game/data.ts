@@ -13,7 +13,8 @@ export type ItemId = 'bois' | 'pierre' | 'silex' | 'baies' | 'fibres' | 'argile'
   | 'zinc' | 'laiton' | 'papier' | 'livre' | 'lentille' | 'rouage' | 'ressort' | 'horloge' | 'lunette'
   | 'coke' | 'tole' | 'rivet' | 'piston' | 'rail' | 'machvap' | 'loco1' | 'loco2' | 'wagon'
   | 'brut' | 'essence' | 'naphte' | 'goudron' | 'plastique' | 'caoutchouc' | 'moteur' | 'camion' | 'loco3' | 'bauxite' | 'alu' | 'fil' | 'bobine' | 'ampoule' | 'moteurel' | 'accu' | 'loco4'
-  | 'uranium' | 'concentre' | 'enrichi' | 'graphite' | 'beton' | 'combustible' | 'dechet' | 'plutonium' | 'silicium' | 'transistor' | 'robot' | 'loco5';
+  | 'uranium' | 'concentre' | 'enrichi' | 'graphite' | 'beton' | 'combustible' | 'dechet' | 'plutonium' | 'silicium' | 'transistor' | 'robot' | 'loco5'
+  | 'cristal' | 'poussiere' | 'orichalque' | 'runev' | 'runehate' | 'runeabond' | 'runesobre' | 'elixir' | 'golem';
 export interface ItemDef { id: ItemId; name: string; color: string }
 export const ITEMS: Record<ItemId, ItemDef> = {
   bois: { id: 'bois', name: 'Bois', color: '#8a6440' },
@@ -96,8 +97,17 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   transistor: { id: 'transistor', name: 'Transistor', color: '#3a3a40' },
   robot: { id: 'robot', name: 'Robot', color: '#d05a40' },
   loco5: { id: 'loco5', name: 'Locomotive atomique', color: '#c0d8e0' },
+  cristal: { id: 'cristal', name: 'Cristal d\'éther', color: '#80e0ff' },
+  poussiere: { id: 'poussiere', name: 'Poussière d\'étoile', color: '#e0c8ff' },
+  orichalque: { id: 'orichalque', name: 'Orichalque', color: '#f0a860' },
+  runev: { id: 'runev', name: 'Rune vierge', color: '#a8a498' },
+  runehate: { id: 'runehate', name: 'Rune de hâte', color: '#ff9a50' },
+  runeabond: { id: 'runeabond', name: 'Rune d\'abondance', color: '#8af070' },
+  runesobre: { id: 'runesobre', name: 'Rune de sobriété', color: '#70d0ff' },
+  elixir: { id: 'elixir', name: 'Élixir', color: '#ff70b0' },
+  golem: { id: 'golem', name: 'Golem', color: '#8a94a0' },
 };
-export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche', 'zinc', 'laiton', 'papier', 'livre', 'lentille', 'rouage', 'ressort', 'horloge', 'lunette', 'coke', 'tole', 'rivet', 'piston', 'rail', 'machvap', 'loco1', 'loco2', 'wagon', 'brut', 'essence', 'naphte', 'goudron', 'plastique', 'caoutchouc', 'moteur', 'camion', 'loco3', 'bauxite', 'alu', 'fil', 'bobine', 'ampoule', 'moteurel', 'accu', 'loco4', 'uranium', 'concentre', 'enrichi', 'graphite', 'beton', 'combustible', 'dechet', 'plutonium', 'silicium', 'transistor', 'robot', 'loco5'];
+export const ITEM_ORDER: ItemId[] = ['bois', 'pierre', 'silex', 'baies', 'fibres', 'argile', 'outil', 'corde', 'poterie', 'cuivre', 'etain', 'charbon', 'bronze', 'outilb', 'fer', 'loupe', 'barre', 'clous', 'outilf', 'planche', 'moellon', 'roue', 'ble', 'farine', 'pain', 'chaux', 'brique', 'mortier', 'acier', 'verre', 'vitrail', 'taille', 'cloche', 'zinc', 'laiton', 'papier', 'livre', 'lentille', 'rouage', 'ressort', 'horloge', 'lunette', 'coke', 'tole', 'rivet', 'piston', 'rail', 'machvap', 'loco1', 'loco2', 'wagon', 'brut', 'essence', 'naphte', 'goudron', 'plastique', 'caoutchouc', 'moteur', 'camion', 'loco3', 'bauxite', 'alu', 'fil', 'bobine', 'ampoule', 'moteurel', 'accu', 'loco4', 'uranium', 'concentre', 'enrichi', 'graphite', 'beton', 'combustible', 'dechet', 'plutonium', 'silicium', 'transistor', 'robot', 'loco5', 'cristal', 'poussiere', 'orichalque', 'runev', 'runehate', 'runeabond', 'runesobre', 'elixir', 'golem'];
 /** Les liquides : seuls ils passent dans un oléoduc. */
 export const LIQUIDS: ItemId[] = ['brut', 'essence', 'naphte', 'goudron'];
 
@@ -164,7 +174,8 @@ export type BuildingId = 'camp' | 'sentier' | 'sentier2' | 'sentier3' | 'carrefo
   | 'voieferree' | 'remblai' | 'percee' | 'garemarch' | 'atelierloco' | 'atelierloco2' | 'atelierwagon' | 'remise' | 'voieunique'
   | 'derrick' | 'derrick2' | 'oleoduc' | 'citerne' | 'raffinerie' | 'craqueur' | 'petrochimie' | 'moteurfixe' | 'ateliermoteur' | 'chaineauto' | 'asphalte' | 'relais' | 'aerodrome' | 'atelierloco3' | 'mine6' | 'tour' | 'raffgeante' | 'centrale' | 'eolienne' | 'turbine' | 'poteau' | 'pylone' | 'relaistesla' | 'batterie' | 'cablerie' | 'bobineuse' | 'electrolyse' | 'ampoulerie' | 'usinemoteur' | 'usineaccu' | 'fourarc' | 'usinelec' | 'tapis' | 'lampadaire' | 'atelierloco4' | 'gratteciel' | 'mine7' | 'tourtesla'
   | 'parterre' | 'haie' | 'banc' | 'sapin' | 'statue' | 'obelisque' | 'phare' | 'globe' | 'arctriomphe'
-  | 'betonniere' | 'graphiteur' | 'concentrateur' | 'centrifugeuse' | 'usinecombu' | 'reacteur' | 'surgenerateur' | 'refroid' | 'silodechet' | 'retraitement' | 'siliciere' | 'transistors' | 'usinerobot' | 'usinerobotisee' | 'mine8' | 'serre' | 'maglev' | 'citeatome' | 'atelierloco5' | 'coeuratome';
+  | 'betonniere' | 'graphiteur' | 'concentrateur' | 'centrifugeuse' | 'usinecombu' | 'reacteur' | 'surgenerateur' | 'refroid' | 'silodechet' | 'retraitement' | 'siliciere' | 'transistors' | 'usinerobot' | 'usinerobotisee' | 'mine8' | 'serre' | 'maglev' | 'citeatome' | 'atelierloco5' | 'coeuratome'
+  | 'harpe' | 'harpe2' | 'resonateur' | 'bassin' | 'cristalliere' | 'athanor' | 'forgeor' | 'graveur' | 'scriptorium' | 'alambic' | 'golemerie' | 'cairn' | 'portail' | 'riviere' | 'tourmage' | 'follets' | 'arbremonde';
 export type Category = 'recolte' | 'transport' | 'energie' | 'ateliers' | 'clan';
 export const CATEGORIES: { id: Category; name: string; icon: string }[] = [
   { id: 'recolte', name: 'Récolte', icon: '🪓' },
@@ -182,18 +193,19 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'vivres', cat: 'recolte', name: 'Cueillette et champs', list: ['cueilleur', 'cueilleur2', 'champ', 'serre'] },
   { id: 'mines', cat: 'recolte', name: 'Mines et argile', list: ['glaisiere', 'mine', 'mine2', 'mine3', 'mine4', 'mine5', 'mine6', 'mine7', 'mine8', 'tourbiere'] },
   { id: 'petrole', cat: 'recolte', name: 'Pétrole', list: ['derrick', 'derrick2'] },
-  { id: 'sentiers', cat: 'transport', name: 'Sentiers et routes', list: ['sentier', 'sentier2', 'sentier3', 'route', 'chaussee', 'voie', 'asphalte', 'tapis', 'maglev'] },
+  { id: 'sentiers', cat: 'transport', name: 'Sentiers et routes', list: ['sentier', 'sentier2', 'sentier3', 'route', 'chaussee', 'voie', 'asphalte', 'tapis', 'maglev', 'riviere'] },
   { id: 'liquides', cat: 'transport', name: 'Oléoducs et citernes', list: ['oleoduc', 'citerne'] },
   { id: 'aiguillages', cat: 'transport', name: 'Aiguillages', list: ['carrefour', 'croisement', 'trieur'] },
   { id: 'ponts', cat: 'transport', name: 'Ponts', list: ['pont', 'pontpierre'] },
   { id: 'ferre', cat: 'transport', name: 'Chemin de fer', list: ['voieferree', 'voieunique', 'garemarch', 'remise'] },
   { id: 'terrassement', cat: 'transport', name: 'Terrassement (eau, montagne)', list: ['remblai', 'percee'] },
-  { id: 'sorties', cat: 'transport', name: 'Sorties, réserves, comptoirs', list: ['porte', 'reserve', 'comptoir', 'relais', 'aerodrome'] },
+  { id: 'sorties', cat: 'transport', name: 'Sorties, réserves, comptoirs', list: ['porte', 'reserve', 'comptoir', 'relais', 'aerodrome', 'portail'] },
   { id: 'eau', cat: 'energie', name: 'Eau', list: ['noria', 'puits', 'canal', 'aqueduc'] },
   { id: 'force', cat: 'energie', name: 'Force des moulins', list: ['moulinvent', 'moulineau', 'arbre', 'ressortier', 'moteurfixe'] },
   { id: 'vapeur', cat: 'energie', name: 'Vapeur', list: ['chaudiere', 'tuyau'] },
   { id: 'elec', cat: 'energie', name: 'Électricité', list: ['centrale', 'turbine', 'eolienne', 'poteau', 'pylone', 'relaistesla', 'batterie'] },
   { id: 'atome', cat: 'energie', name: 'Atome', list: ['reacteur', 'surgenerateur', 'refroid', 'silodechet'] },
+  { id: 'mana', cat: 'energie', name: 'Mana', list: ['harpe', 'harpe2', 'resonateur', 'bassin'] },
   { id: 'fibres', cat: 'ateliers', name: 'Bois et fibres', list: ['tresseur', 'corderie', 'scierie', 'scierie2'] },
   { id: 'pierre', cat: 'ateliers', name: 'Pierre', list: ['taille', 'taille2', 'taillerie', 'loge'] },
   { id: 'metal', cat: 'ateliers', name: 'Métal', list: ['charbonniere', 'fonderie', 'fonderie2', 'forge', 'basfourneau', 'hautfourneau', 'affinerie', 'martinet', 'campanier', 'laitonnerie', 'trefilerie'] },
@@ -204,19 +216,20 @@ export const SUBCATS: { id: string; cat: Category; name: string; list: BuildingI
   { id: 'electrique', cat: 'ateliers', name: 'Usines électriques', list: ['cablerie', 'bobineuse', 'electrolyse', 'ampoulerie', 'usineaccu', 'fourarc', 'usinelec', 'usinerobotisee'] },
   { id: 'atomes', cat: 'ateliers', name: 'Uranium et béton', list: ['betonniere', 'graphiteur', 'concentrateur', 'centrifugeuse', 'usinecombu', 'retraitement'] },
   { id: 'electronique', cat: 'ateliers', name: 'Électronique et robots', list: ['siliciere', 'transistors', 'usinerobot'] },
+  { id: 'arcanes', cat: 'ateliers', name: 'Arcanes', list: ['cristalliere', 'athanor', 'forgeor', 'graveur', 'scriptorium', 'alambic', 'golemerie'] },
   { id: 'savoir', cat: 'ateliers', name: 'Papier, livres, optique', list: ['moulinpapier', 'imprimerie', 'optique', 'lunetier'] },
   { id: 'argile', cat: 'ateliers', name: 'Argile, chaux et verre', list: ['four', 'chaufour', 'briqueterie', 'gacheuse', 'verrerie', 'vitraux'] },
   { id: 'cuisine', cat: 'ateliers', name: 'Vivres', list: ['meule', 'minoterie', 'boulangerie'] },
-  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble', 'tour', 'gratteciel', 'citeatome'] },
+  { id: 'logements', cat: 'clan', name: 'Logements', list: ['hutte', 'maison', 'grandemaison', 'maisonpierre', 'insula', 'colombage', 'hotel', 'immeuble', 'tour', 'gratteciel', 'citeatome', 'tourmage'] },
   { id: 'greniers', cat: 'clan', name: 'Réserves du camp', list: ['grenier', 'grenier2', 'entrepot'] },
-  { id: 'village', cat: 'clan', name: 'Village', list: ['fontaine', 'lampadaire'] },
-  { id: 'embellir', cat: 'clan', name: 'Embellir', list: ['parterre', 'haie', 'sapin', 'banc', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'] },
-  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare', 'raffgeante', 'tourtesla', 'coeuratome'] },
+  { id: 'village', cat: 'clan', name: 'Village', list: ['fontaine', 'lampadaire', 'cairn'] },
+  { id: 'embellir', cat: 'clan', name: 'Embellir', list: ['parterre', 'haie', 'sapin', 'banc', 'follets', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'] },
+  { id: 'projets', cat: 'clan', name: 'Grands projets', list: ['cercle', 'grandeforge', 'remparts', 'grandaqueduc', 'cathedrale', 'observatoire', 'gare', 'raffgeante', 'tourtesla', 'coeuratome', 'arbremonde'] },
 ];
 export interface BuildingDef {
   id: BuildingId; name: string; desc: string; cost: Cost; cat: Category | null;
   kind: 'hub' | 'path' | 'split' | 'junction' | 'bridge' | 'sorter' | 'unloader' | 'store' | 'grenier' | 'extractor' | 'machine' | 'site' | 'house' | 'ruin'
-    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station' | 'terra' | 'remise' | 'pole' | 'gen' | 'accu' | 'lamp' | 'decor' | 'reactor' | 'cooler' | 'silo';
+    | 'canal' | 'well' | 'fountain' | 'axle' | 'mill' | 'gate' | 'depot' | 'spring' | 'boiler' | 'pipe' | 'rail' | 'station' | 'terra' | 'remise' | 'pole' | 'gen' | 'accu' | 'lamp' | 'decor' | 'reactor' | 'cooler' | 'silo' | 'harp' | 'pool' | 'golems' | 'portal';
   /** Logement : nombre de villageois qu'il abrite. */
   housing?: number;
   /** Se règle sur une ressource (sortie du camp, trieur). */
@@ -290,6 +303,8 @@ export interface BuildingDef {
    * demande plus que ce que donnent les centrales et les batteries, la tension chute et tout ralentit fortement.
    */
   elec?: number; elecOut?: number; wire?: number; reach?: number; store?: number;
+  /** Arcanes : mana bu (`mana`) ou donné (`manaOut`) par seconde, réserve ajoutée (`manaCap`), golems qui aident à bâtir. */
+  mana?: number; manaOut?: number; manaCap?: number; golems?: number;
   /** Atome : à cette distance au moins des maisons et du camp. */
   away?: number;
   /** Terrassement : se pose seulement sur ce terrain, l'eau (remblai) ou la montagne (percée) ; achevé, il change le sol pour toujours. */
@@ -477,6 +492,24 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   citeatome: B({ id: 'citeatome', name: 'Cité atomique', desc: 'Une soucoupe de verre au sommet d\'un pied de béton, comme on rêvait l\'an 2000 : abrite 480 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { beton: 600, verre: 300, alu: 160, robot: 6 }, cat: 'clan', kind: 'house', size: 3, housing: 480, family: 'maison', tier: 10, look: 10, build: 140, tech: 'cites' }),
   atelierloco5: B({ id: 'atelierloco5', name: 'Atelier ferroviaire atomique', desc: 'Le train du futur (⚡ 30) : en plus de tous les modèles d\'avant, il construit la locomotive atomique (20 cases/s, 12 wagons). Se pose par-dessus l\'atelier ferroviaire.', cost: { beton: 300, alu: 200, transistor: 60, robot: 6 }, cat: 'ateliers', kind: 'machine', shape: ['XXXO'], elec: 30, recipe: { inputs: { combustible: 4, moteurel: 8, alu: 20, transistor: 10 }, output: 'loco5', n: 1, seconds: 30 }, recipes: [{ inputs: { machvap: 1, tole: 6, rail: 2, rivet: 10 }, output: 'loco1', n: 1, seconds: 20 }, { inputs: { machvap: 2, tole: 8, piston: 4, horloge: 1 }, output: 'loco2', n: 1, seconds: 24 }, { inputs: { moteur: 3, tole: 10, rivet: 20 }, output: 'loco3', n: 1, seconds: 24 }, { inputs: { moteurel: 4, alu: 10, fil: 20 }, output: 'loco4', n: 1, seconds: 24 }, { inputs: { combustible: 4, moteurel: 8, alu: 20, transistor: 10 }, output: 'loco5', n: 1, seconds: 30 }, { inputs: { planche: 6, tole: 2, rail: 1, rivet: 8 }, output: 'wagon', n: 1, seconds: 8 }], family: 'atelierloco', tier: 5, look: 5, build: 90, tech: 'trainatome' }),
   coeuratome: B({ id: 'coeuratome', name: 'Cœur de l\'atome', desc: 'Le chantier du grand projet de l\'âge de l\'atome, sur 7 × 7 cases. Il se remplit seulement par des sentiers.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
+  // ---- Arcanes : le mana des lignes telluriques (réserve commune), cristaux, alchimie, runes à graver, portails, golems ; l'Arbre-Monde
+  harpe: B({ id: 'harpe', name: 'Harpe tellurique', desc: 'Des cordes d\'aluminium qui vibrent au passage des lignes telluriques et en tirent du mana. Pose-la SUR une ligne de lumière ; là où deux lignes se croisent, elle en tire bien plus. À 5 cases au moins d\'une autre harpe. (2 × 2 cases)', cost: { alu: 200, fil: 200, plutonium: 10 }, cat: 'energie', kind: 'harp', size: 2, manaOut: 4, build: 40, tech: 'telluriques' }),
+  harpe2: B({ id: 'harpe2', name: 'Grande harpe', desc: 'Des cordes d\'orichalque, tendues entre deux cristaux : deux fois et demie plus de mana. Se pose par-dessus une harpe. (2 × 2 cases)', cost: { orichalque: 120, cristal: 80 }, cat: 'energie', kind: 'harp', size: 2, manaOut: 10, family: 'harpe', tier: 2, look: 2, build: 60, tech: 'resonance' }),
+  resonateur: B({ id: 'resonateur', name: 'Résonateur', desc: 'L\'atome et la magie se répondent : il change le courant (⚡ 120) en mana (4 par seconde), même loin de toute ligne. (2 × 2 cases)', cost: { orichalque: 80, cristal: 60, transistor: 100, beton: 200 }, cat: 'energie', kind: 'harp', size: 2, manaOut: 4, elec: 120, build: 60, tech: 'resonance' }),
+  bassin: B({ id: 'bassin', name: 'Bassin de lune', desc: 'Une eau immobile où le mana s\'endort : +2 000 de réserve pour toute la vallée. (2 × 2 cases)', cost: { taille: 80, verre: 120, alu: 60 }, cat: 'energie', kind: 'pool', size: 2, manaCap: 2000, build: 36, tech: 'telluriques' }),
+  cristalliere: B({ id: 'cristalliere', name: 'Cristallière', desc: 'Le verre et le silicium chantent ensemble jusqu\'à devenir cristal (✨ 1) : 2 verres + 1 silicium → 1 cristal d\'éther. (2 × 2 cases)', cost: { beton: 120, alu: 100, verre: 100 }, cat: 'ateliers', kind: 'machine', size: 2, mana: 1, recipe: { inputs: { verre: 2, silicium: 1 }, output: 'cristal', n: 1, seconds: 3 }, build: 40, tech: 'cristaux' }),
+  athanor: B({ id: 'athanor', name: 'Athanor', desc: 'Le four des alchimistes (✨ 2) : il change une matière en une autre. Touche-le pour choisir : les déchets radioactifs deviennent de la poussière d\'étoile, la pierre devient du fer, le bois du charbon… (2 × 2 cases)', cost: { brique: 300, cristal: 30, laiton: 100 }, cat: 'ateliers', kind: 'machine', size: 2, mana: 2, recipe: { inputs: { dechet: 2 }, output: 'poussiere', n: 1, seconds: 3 }, recipes: [{ inputs: { dechet: 2 }, output: 'poussiere', n: 1, seconds: 3 }, { inputs: { plutonium: 1 }, output: 'poussiere', n: 6, seconds: 4 }, { inputs: { pierre: 6 }, output: 'fer', n: 3, seconds: 3 }, { inputs: { bois: 6 }, output: 'charbon', n: 4, seconds: 3 }, { inputs: { fer: 4 }, output: 'cuivre', n: 3, seconds: 3 }, { inputs: { cuivre: 4 }, output: 'zinc', n: 3, seconds: 3 }, { inputs: { argile: 6 }, output: 'bauxite', n: 3, seconds: 3 }, { inputs: { charbon: 6 }, output: 'uranium', n: 1, seconds: 4 }], build: 44, tech: 'alchimie' }),
+  forgeor: B({ id: 'forgeor', name: 'Forge d\'orichalque', desc: 'Le métal des légendes, qui garde le mana comme une éponge (✨ 2) : 2 laitons + 1 aluminium + 1 cristal → 2 orichalques. (2 × 2 cases)', cost: { brique: 300, acier: 200, cristal: 60 }, cat: 'ateliers', kind: 'machine', size: 2, mana: 2, recipe: { inputs: { laiton: 2, alu: 1, cristal: 1 }, output: 'orichalque', n: 2, seconds: 4 }, build: 50, tech: 'orichalques' }),
+  graveur: B({ id: 'graveur', name: 'Table des graveurs', desc: 'On taille la pierre et on y couche la poussière d\'étoile, sur 2 cases : 1 pierre sculptée + 1 poussière → 2 runes vierges.', cost: { taille: 60, planche: 80, cristal: 10 }, cat: 'ateliers', kind: 'machine', shape: ['XO'], recipe: { inputs: { taille: 1, poussiere: 1 }, output: 'runev', n: 2, seconds: 4 }, build: 30, tech: 'runes' }),
+  scriptorium: B({ id: 'scriptorium', name: 'Scriptorium', desc: 'Les moines-savants écrivent les runes (✨ 1), sur 3 cases. Touche-le pour choisir : hâte, abondance ou sobriété. Une rune se grave ensuite sur n\'importe quel atelier ou récolteur, même des premiers âges : touche-le.', cost: { taille: 100, cristal: 40, livre: 200 }, cat: 'ateliers', kind: 'machine', shape: ['XXO'], mana: 1, recipe: { inputs: { runev: 2, orichalque: 1, ressort: 1 }, output: 'runehate', n: 1, seconds: 6 }, recipes: [{ inputs: { runev: 2, orichalque: 1, ressort: 1 }, output: 'runehate', n: 1, seconds: 6 }, { inputs: { runev: 2, cristal: 1, ble: 20 }, output: 'runeabond', n: 1, seconds: 6 }, { inputs: { runev: 2, cristal: 1, livre: 2 }, output: 'runesobre', n: 1, seconds: 6 }], build: 44, tech: 'runes' }),
+  alambic: B({ id: 'alambic', name: 'Alambic', desc: 'Des baies et des herbes du premier jour, une pincée d\'étoile (✨ 1) : 6 baies + 4 fibres + 1 poussière → 2 élixirs. (2 × 2 cases)', cost: { verre: 200, laiton: 80, cristal: 20 }, cat: 'ateliers', kind: 'machine', size: 2, mana: 1, recipe: { inputs: { baies: 6, fibres: 4, poussiere: 1 }, output: 'elixir', n: 2, seconds: 4 }, build: 36, tech: 'elixirs' }),
+  golemerie: B({ id: 'golemerie', name: 'Atelier des golems', desc: 'On taille un corps, on y coule de l\'orichalque, on écrit la vie dessus (✨ 3) : 10 moellons + 3 orichalques + 1 rune de hâte + 4 transistors → 1 golem. (3 × 3 cases)', cost: { beton: 400, taille: 200, orichalque: 100 }, cat: 'ateliers', kind: 'machine', size: 3, mana: 3, recipe: { inputs: { moellon: 10, orichalque: 3, runehate: 1, transistor: 4 }, output: 'golem', n: 1, seconds: 12 }, build: 80, tech: 'golems' }),
+  cairn: B({ id: 'cairn', name: 'Cercle des golems', desc: 'Douze golems y dorment debout, et se lèvent dès qu\'il y a un chantier : 12 bâtisseurs de plus, qui ne mangent rien et ne logent nulle part (✨ 0,5). (2 × 2 cases)', cost: { golem: 12, taille: 60, cristal: 20 }, cat: 'clan', kind: 'golems', size: 2, golems: 12, mana: 0.5, build: 40, tech: 'golems' }),
+  portail: B({ id: 'portail', name: 'Portail', desc: 'Ce qui entre dans un portail sort aussitôt par la flèche de son jumeau, où qu\'il soit : montagnes, mers et distances n\'existent plus. Pose-en deux : ils se lient tout seuls (touche-les pour changer). ✨ 0,03 par objet.', cost: { orichalque: 30, cristal: 30, taille: 20 }, cat: 'transport', kind: 'portal', build: 30, tech: 'portails' }),
+  riviere: B({ id: 'riviere', name: 'Rivière de lumière', desc: 'Un ruisseau de mana où les objets voguent : 28 cases par seconde. Se pose par-dessus un sentier.', cost: { cristal: 1, poussiere: 1 }, cat: 'transport', kind: 'path', speed: 28, family: 'sentier', tier: 10, look: 10, build: 1.6, tech: 'rivieres' }),
+  tourmage: B({ id: 'tourmage', name: 'Tour des mages', desc: 'Une tour qui a oublié de toucher le sol : ses étages flottent les uns au-dessus des autres. Abrite 750 villageois. Se pose par-dessus une maison. (3 × 3 cases)', cost: { taille: 400, orichalque: 120, cristal: 200, elixir: 50 }, cat: 'clan', kind: 'house', size: 3, housing: 750, family: 'maison', tier: 11, look: 11, build: 160, tech: 'mages' }),
+  follets: B({ id: 'follets', name: 'Lanterne aux follets', desc: 'Des feux follets apprivoisés tournent dans un bocal. Pour la beauté des nuits.', cost: { verre: 4, poussiere: 1 }, cat: 'clan', kind: 'decor', build: 3, tech: 'elixirs' }),
+  arbremonde: B({ id: 'arbremonde', name: 'L\'Arbre-Monde', desc: 'Le chantier du grand projet de l\'âge des arcanes, sur 7 × 7 cases. Il se remplit seulement par des sentiers.', cost: {  }, cat: 'clan', kind: 'site', size: 7, build: 0 }),
   // ---- embellir : décor sans effet, et monuments débloqués par les grands défis (ils attirent des familles)
   parterre: B({ id: 'parterre', name: 'Parterre fleuri', desc: 'Des fleurs des champs, juste pour le plaisir des yeux.', cost: { fibres: 10 }, cat: 'clan', kind: 'decor', build: 2 }),
   haie: B({ id: 'haie', name: 'Haie', desc: 'Une haie bien taillée.', cost: { bois: 6, fibres: 4 }, cat: 'clan', kind: 'decor', build: 2 }),
@@ -502,6 +535,7 @@ export const BUILD_ORDER: BuildingId[] = ['bucheron', 'bucheron2', 'carriere', '
   'chaudiere', 'tuyau', 'cokerie', 'laminoir', 'riveterie', 'convertisseur', 'mecanique', 'lamrails', 'montage', 'mine5', 'immeuble', 'gare', 'voieferree', 'remblai', 'percee', 'garemarch', 'atelierloco', 'atelierloco2', 'remise', 'voieunique',
   'derrick', 'derrick2', 'oleoduc', 'citerne', 'raffinerie', 'craqueur', 'petrochimie', 'moteurfixe', 'ateliermoteur', 'chaineauto', 'asphalte', 'relais', 'aerodrome', 'atelierloco3', 'mine6', 'tour', 'raffgeante', 'centrale', 'eolienne', 'turbine', 'poteau', 'pylone', 'relaistesla', 'batterie', 'cablerie', 'bobineuse', 'electrolyse', 'ampoulerie', 'usinemoteur', 'usineaccu', 'fourarc', 'usinelec', 'tapis', 'lampadaire', 'atelierloco4', 'gratteciel', 'mine7', 'tourtesla',
   'betonniere', 'graphiteur', 'concentrateur', 'centrifugeuse', 'usinecombu', 'reacteur', 'surgenerateur', 'refroid', 'silodechet', 'retraitement', 'siliciere', 'transistors', 'usinerobot', 'usinerobotisee', 'mine8', 'serre', 'maglev', 'citeatome', 'atelierloco5', 'coeuratome',
+  'harpe', 'harpe2', 'resonateur', 'bassin', 'cristalliere', 'athanor', 'forgeor', 'graveur', 'scriptorium', 'alambic', 'golemerie', 'cairn', 'portail', 'riviere', 'tourmage', 'follets', 'arbremonde',
   'parterre', 'haie', 'sapin', 'banc', 'statue', 'obelisque', 'phare', 'globe', 'arctriomphe'];
 /** Le bâtiment `to` peut-il remplacer `from` sur place ? (même famille, rang différent) */
 /** Cases occupées par un bâtiment posé en (0, 0) tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), sa taille et sa case de sortie. */
@@ -554,6 +588,7 @@ export const CAMP_LEVELS: CampLevel[] = [
   { name: 'Métropole', radius: 150, base: 28000, housing: 60, project: 7, stage: 1, tech: ['raffinage', 'petrochimie'], cost: { plastique: 300, acier: 1500, goudron: 400 }, work: 700 },
   { name: 'Ville lumière', radius: 160, base: 40000, housing: 80, project: 8, stage: 1, tech: ['bauxite', 'ampoules'], cost: { alu: 400, ampoule: 400, moellon: 3000 }, work: 800 },
   { name: 'Cité du futur', radius: 175, base: 60000, housing: 120, project: 9, stage: 1, tech: ['betons', 'semicond'], cost: { beton: 5000, transistor: 800, alu: 2000 }, work: 900 },
+  { name: 'Cité des arcanes', radius: 190, base: 90000, housing: 180, project: 10, stage: 1, tech: ['orichalques', 'runes'], cost: { cristal: 1500, orichalque: 800, taille: 6000 }, work: 1000 },
 ];
 
 /** Grand projet de l'âge : étapes de livraison au camp, ou chantier à remplir par des sentiers. */
@@ -695,6 +730,19 @@ export const PROJECTS: Project[] = [{
       deliver: { plutonium: 250, robot: 300, combustible: 1200 }, unlocks: 'L\'âge des arcanes' },
   ],
   done: 'L\'atome s\'ouvre, et dedans il n\'y a pas de matière : seulement des fils de lumière, tressés comme une écriture. Les vieux du clan les reconnaissent. Leurs grands-parents appelaient ça la magie.',
+}, {
+  id: 'arbre', age: 'Âge des arcanes', name: 'L\'Arbre-Monde',
+  stages: [
+    { title: 'Les lignes de lumière', story: 'Depuis que l\'atome s\'est ouvert, on les voit : des lignes de lumière courent sous le sol, partout, depuis toujours. Pose des harpes dessus pour en tirer du mana. Le mana est à toute la vallée : pas de fil, pas de tuyau, juste une réserve commune.',
+      deliver: { cristal: 500, poussiere: 300, livre: 6000 }, unlocks: 'Rang 75 du savoir (orichalque, runes, élixirs, premiers sorts)' },
+    { title: 'L\'écriture du monde', story: 'La magie est une écriture, et on peut l\'apprendre. Une rune gravée sur une machine, même sur une vieille hutte des premiers jours, lui donne un pouvoir. Tes anciens ateliers valent soudain de l\'or.',
+      deliver: { orichalque: 1000, runev: 1500, elixir: 500 }, unlocks: 'Rang 76 du savoir (portails, golems, tours des mages, sorts de l\'usine), chantier de l\'Arbre-Monde' },
+    { title: 'Planter l\'Arbre-Monde', story: 'Au premier jour, le clan a coupé des arbres pour survivre. Aujourd\'hui il en plante un, dont les racines toucheront toutes les lignes à la fois. Sur 7 × 7 cases. Pose le chantier (catégorie Clan) et remplis-le PAR DES SENTIERS.',
+      site: { building: 'arbremonde', need: { bois: 30000, cristal: 4000, orichalque: 2500, poussiere: 2500, elixir: 1200 } }, unlocks: 'Rang 77 du savoir (sorts du monde, le dragon)' },
+    { title: 'Ce qui marche sans vivre', story: 'L\'Arbre respire. Pour veiller sur lui, il faut des gardiens qui ne dorment pas, et des runes de chaque sorte à ses branches.',
+      deliver: { golem: 80, runehate: 200, runeabond: 200, runesobre: 200 }, unlocks: 'L\'âge du numérique (bientôt)' },
+  ],
+  done: 'L\'Arbre-Monde touche les nuages, et la nuit ses feuilles éclairent toute la vallée. Un enfant remarque que les runes suivent des règles : si ceci, alors cela. Il se demande si une machine pourrait les lire toute seule.',
 }];
 
 // ------------------------------------------------------------------------------------------------ savoir du clan
@@ -719,11 +767,12 @@ export type TechId = 'chemins' | 'silex' | 'familles' | 'reserves' | 'ponts' | '
   | 'geologues' | 'derricks' | 'raffinage' | 'oleoducs' | 'petrochimie' | 'moteurs' | 'asphaltes' | 'craquage' | 'automobile' | 'diesel' | 'foreuses' | 'tours' | 'aerodromes' | 'chantier8' | 'autocars'
   | 'electricite' | 'cablage' | 'bauxite' | 'ampoules' | 'turbines' | 'moteursel' | 'accus' | 'arcs' | 'usines' | 'tapis' | 'tramways' | 'gratteciels' | 'tesla' | 'chantier9' | 'telegraphe'
   | 'radio' | 'betons' | 'enrichissement' | 'semicond' | 'fission' | 'retraitement' | 'robots' | 'magnetique' | 'trainatome' | 'cites' | 'serres' | 'surgen' | 'chantier10' | 'television' | 'jetpack'
+  | 'telluriques' | 'cristaux' | 'alchimie' | 'orichalques' | 'runes' | 'elixirs' | 'magie1' | 'portails' | 'rivieres' | 'golems' | 'mages' | 'resonance' | 'magie2' | 'magie3' | 'dragon' | 'chantier11' | 'benediction'
   | 'galeries' | 'chevalements' | 'laiton' | 'papier' | 'ressorts' | 'horlogerie' | 'imprimerie' | 'optique' | 'lunettes' | 'hotels' | 'cartes2' | 'chantier6' | 'caravanes2'
   | 'pas1' | 'regard1' | 'radeau' | 'pas2' | 'cheval' | 'pirogue' | 'regard2' | 'voile' | 'ballon' | 'avion' | 'vaisseau';
 export type Branch = 'transport' | 'recolte' | 'ateliers' | 'clan' | 'chef';
 /** Ce qu'une découverte apporte au chef : vitesse (+%), vue (+cases), eau profonde, cheval. */
-export interface HeroBonus { speed?: number; sight?: number; deepWater?: number; horse?: boolean; balloon?: boolean; plane?: boolean }
+export interface HeroBonus { speed?: number; sight?: number; deepWater?: number; horse?: boolean; balloon?: boolean; plane?: boolean; dragon?: boolean }
 export interface TechDef {
   id: TechId; name: string; desc: string; branch: Branch; rank: number; cost: Cost; req: TechId[]; hero?: HeroBonus; birth?: number; eat?: number;
   /** Bâtisseurs : travail plus rapide (+%), portée depuis le camp (+cases), marche plus rapide (+%). */
@@ -902,11 +951,30 @@ export const TECHS: TechDef[] = [
   { id: 'chantier10', name: 'Les robots bâtisseurs', desc: 'Les bâtisseurs travaillent deux fois plus vite et vont 100 cases plus loin.', branch: 'clan', rank: 69, cost: { robot: 150, beton: 10000 }, req: ['chantier9', 'robots'], build: 1, range: 100, walk: 0.5 },
   { id: 'television', name: 'La télévision', desc: 'Toute la vallée regarde le même rêve : naissances 60 % plus fréquentes.', branch: 'clan', rank: 69, cost: { transistor: 5000, verre: 6000, ampoule: 5000 }, req: ['cites'], birth: 0.6 },
   { id: 'jetpack', name: 'Le réacteur dorsal', desc: 'Ton chef va 60 % plus vite, quelle que soit sa monture, et voit 6 cases plus loin.', branch: 'chef', rank: 69, cost: { plutonium: 40, alu: 3000, transistor: 2000 }, req: ['telegraphe', 'retraitement'], hero: { speed: 0.6, sight: 6 } },
-  { id: 'vaisseau', name: 'Le vaisseau', desc: 'Ton chef quitte la planète.', branch: 'chef', rank: 90, cost: {}, req: ['telegraphe'] },
+  // --- âge des arcanes (rangs 74 à 77)
+  { id: 'telluriques', name: 'Les lignes telluriques', desc: 'Des LIGNES DE LUMIÈRE apparaissent sur le sol, partout dans le monde : le mana y coule. Débloque la Harpe tellurique et le Bassin de lune.', branch: 'recolte', rank: 74, cost: { plutonium: 100, livre: 8000, transistor: 4000 }, req: ['fission', 'surgen'] },
+  { id: 'cristaux', name: 'Les cristaux d\'éther', desc: 'Débloque la Cristallière.', branch: 'ateliers', rank: 74, cost: { silicium: 4000, verre: 10000, livre: 4000 }, req: ['telluriques', 'semicond'] },
+  { id: 'alchimie', name: 'L\'alchimie', desc: 'Débloque l\'Athanor : il change les déchets en poussière d\'étoile, la pierre en fer…', branch: 'ateliers', rank: 74, cost: { dechet: 400, cristal: 200, laiton: 3000 }, req: ['cristaux', 'retraitement'] },
+  { id: 'orichalques', name: 'L\'orichalque', desc: 'Débloque la Forge d\'orichalque.', branch: 'ateliers', rank: 75, cost: { cristal: 1000, laiton: 5000, alu: 5000 }, req: ['cristaux'] },
+  { id: 'runes', name: 'L\'écriture des runes', desc: 'Débloque la Table des graveurs et le Scriptorium. Une rune gravée sur une machine, de n\'importe quel âge, la rend plus rapide, plus généreuse ou plus sobre.', branch: 'ateliers', rank: 75, cost: { poussiere: 600, taille: 4000, livre: 6000 }, req: ['alchimie'] },
+  { id: 'elixirs', name: 'Les élixirs', desc: 'Débloque l\'Alambic et la Lanterne aux follets.', branch: 'clan', rank: 75, cost: { poussiere: 300, baies: 15000, fibres: 8000 }, req: ['alchimie'] },
+  { id: 'magie1', name: 'Premiers sorts', desc: 'Ton chef apprend deux sorts (bouton ✨) : revenir au camp d\'un coup, et l\'œil du ciel, qui dévoile la carte.', branch: 'chef', rank: 75, cost: { cristal: 500, livre: 5000 }, req: ['telluriques', 'jetpack'] },
+  { id: 'portails', name: 'Les portails', desc: 'Débloque le Portail : deux lieux qui n\'en font plus qu\'un.', branch: 'transport', rank: 76, cost: { orichalque: 1200, cristal: 2000, transistor: 5000 }, req: ['orichalques'] },
+  { id: 'rivieres', name: 'Les rivières de lumière', desc: 'Débloque la Rivière de lumière (28 cases/s).', branch: 'transport', rank: 76, cost: { cristal: 3000, poussiere: 2000 }, req: ['magnetique', 'cristaux', 'alchimie'] },
+  { id: 'golems', name: 'Les golems', desc: 'Débloque l\'Atelier et le Cercle des golems : des bâtisseurs qui ne mangent pas.', branch: 'clan', rank: 76, cost: { orichalque: 1000, runehate: 60, robot: 200 }, req: ['orichalques', 'runes'] },
+  { id: 'mages', name: 'Les tours des mages', desc: 'Débloque la Tour des mages (750 villageois).', branch: 'clan', rank: 76, cost: { elixir: 800, taille: 8000, cristal: 2000 }, req: ['cites', 'elixirs', 'orichalques'] },
+  { id: 'resonance', name: 'La résonance', desc: 'Débloque la Grande harpe et le Résonateur, qui change le courant en mana.', branch: 'recolte', rank: 76, cost: { orichalque: 1500, plutonium: 150, cristal: 2000 }, req: ['orichalques'] },
+  { id: 'magie2', name: 'Sorts de l\'usine', desc: 'Trois sorts : le souffle du temps (ateliers × 2), la grande moisson (récolteurs × 3), les mains invisibles (achève les chantiers).', branch: 'chef', rank: 76, cost: { elixir: 400, runev: 1000, cristal: 1500 }, req: ['magie1', 'runes', 'elixirs'] },
+  { id: 'magie3', name: 'Sorts du monde', desc: 'Trois sorts : le souffle de vie, la forêt soudaine, et fendre la montagne.', branch: 'chef', rank: 77, cost: { elixir: 1500, orichalque: 2000, poussiere: 3000 }, req: ['magie2'] },
+  { id: 'dragon', name: 'L\'ami des dragons', desc: 'Un dragon accepte ton chef sur son dos : la plus rapide des montures, il survole tout et voit 6 cases plus loin.', branch: 'chef', rank: 77, cost: { elixir: 1000, pain: 40000, cristal: 3000 }, req: ['magie1', 'avion'], hero: { sight: 6, dragon: true } },
+  { id: 'chantier11', name: 'La main qui pense', desc: 'Les bâtisseurs travaillent encore deux fois plus vite, et vont où tu veux, sans limite de distance.', branch: 'clan', rank: 77, cost: { golem: 40, elixir: 600 }, req: ['chantier10', 'golems'], build: 1.5, range: 9999, walk: 1 },
+  { id: 'benediction', name: 'La bénédiction de l\'Arbre', desc: 'Les villageois mangent 20 % de moins et les naissances sont 80 % plus fréquentes.', branch: 'clan', rank: 77, cost: { elixir: 2000, pain: 30000 }, req: ['mages', 'television'], birth: 0.8, eat: 0.2 },
+  { id: 'vaisseau', name: 'Le vaisseau', desc: 'Ton chef quitte la planète.', branch: 'chef', rank: 98, cost: {}, req: ['telegraphe'] },
 ];
 export const TECH: Record<TechId, TechDef> = Object.fromEntries(TECHS.map(t => [t.id, t])) as Record<TechId, TechDef>;
 /** Place de chaque découverte dans l'arbre affiché (son « parent » visuel) ; les autres prérequis sont en pointillés. */
 export const TECH_PARENT: Partial<Record<TechId, string>> = {
+  telluriques: 'fission', cristaux: 'semicond', alchimie: 'cristaux', orichalques: 'cristaux', runes: 'alchimie', elixirs: 'cites', magie1: 'jetpack', portails: 'magnetique', rivieres: 'magnetique', golems: 'cites', mages: 'cites', resonance: 'telluriques', magie2: 'magie1', magie3: 'magie2', dragon: 'magie1', chantier11: 'chantier10', benediction: 'television',
   radio: 'bauxite', betons: 'usines', enrichissement: 'radio', semicond: 'arcs', fission: 'turbines', retraitement: 'enrichissement', robots: 'semicond', magnetique: 'tapis', trainatome: 'tramways', cites: 'gratteciels', serres: 'assolement', surgen: 'fission', chantier10: 'chantier9', television: 'cites', jetpack: 'telegraphe',
   geologues: 'minesvap', derricks: 'geologues', raffinage: 'laminoir', oleoducs: 'rails', petrochimie: 'raffinage', moteurs: 'pistons', asphaltes: 'voies', craquage: 'raffinage', automobile: 'trains', diesel: 'compound', foreuses: 'derricks', tours: 'immeubles', avion: 'ballon', aerodromes: 'automobile', chantier8: 'chantier7', autocars: 'tours', electricite: 'machines', cablage: 'petrochimie', bauxite: 'geologues', ampoules: 'electricite', moteursel: 'moteurs', turbines: 'bauxite', accus: 'cablage', arcs: 'convertisseur', usines: 'moteursel', tapis: 'asphaltes', tramways: 'diesel', gratteciels: 'autocars', tesla: 'turbines', chantier9: 'chantier8', telegraphe: 'avion',
   galeries: 'etais', chevalements: 'galeries',
@@ -926,8 +994,8 @@ export const BRANCHES: { id: Branch; name: string }[] = [
 ];
 export const RANKS = 37;
 /** Rangs de chaque âge : la préhistoire a les rangs 1 à 5, l'âge du bronze 6 à 9, puis 8 rangs par âge (le fer : 10 à 17). */
-export const AGE_RANKS = [{ first: 1, last: 5 }, { first: 6, last: 9 }, ...Array.from({ length: 16 }, (_, i) => ({ first: 10 + i * 8, last: 17 + i * 8 }))];
-export const AGE_NAMES = ['la préhistoire', 'l\'âge du bronze', 'l\'âge du fer', 'l\'âge des empires', 'le Moyen Âge', 'la Renaissance', 'l\'âge de la vapeur', 'l\'âge du pétrole', 'l\'âge de l\'électricité', 'l\'âge de l\'atome', 'l\'âge du numérique', 'l\'ère néo', 'l\'âge de l\'espace', 'l\'âge des planètes', 'l\'âge des étoiles', 'l\'âge galactique', 'l\'âge de l\'impossible', 'la Genèse'];
+export const AGE_RANKS = [{ first: 1, last: 5 }, { first: 6, last: 9 }, ...Array.from({ length: 17 }, (_, i) => ({ first: 10 + i * 8, last: 17 + i * 8 }))];
+export const AGE_NAMES = ['la préhistoire', 'l\'âge du bronze', 'l\'âge du fer', 'l\'âge des empires', 'le Moyen Âge', 'la Renaissance', 'l\'âge de la vapeur', 'l\'âge du pétrole', 'l\'âge de l\'électricité', 'l\'âge de l\'atome', 'l\'âge des arcanes', 'l\'âge du numérique', 'l\'ère néo', 'l\'âge de l\'espace', 'l\'âge des planètes', 'l\'âge des étoiles', 'l\'âge galactique', 'l\'âge de l\'impossible', 'la Genèse'];
 export const ageOfRank = (rank: number) => AGE_RANKS.findIndex(a => rank >= a.first && rank <= a.last);
 /** Un rang du savoir s'ouvre avec l'étape correspondante du grand projet (rang 1 dès le début). */
 export const rankOpen = (rank: number, stage: number, project: number) => {

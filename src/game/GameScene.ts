@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  coeurSprite, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  arbreSprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
 import { setFire, sfx, startAmbience } from './sfx';
 import { setMood, startMusic } from './music';
 import { Light, NightLayer, nightAt } from './night';
+import { LeyLayer } from './leyLayer';
+import { RUNES, RUNE_IDS } from './arcane';
 import { Building, Dir, DX, DY, Job, PlanItem, Sim, haulOf, G_GALERIE, G_REMBLAI } from './sim';
 import { BiomeId, FlatGrid, H, isMountain, isWater, nodeAt, richAt, TILE, W, World } from './world';
 import type { ChunkSrc } from './procgen';
@@ -17,7 +19,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const FOG_SCALE = 2;
 const hash01 = (a: number, b: number) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
 /** Bâtiments qui ont une sortie orientée (flèche). */
-const HAS_DIR = (k: string) => k === 'extractor' || k === 'machine' || k === 'store' || k === 'unloader' || k === 'bridge' || k === 'station' || k === 'reactor';
+const HAS_DIR = (k: string) => k === 'extractor' || k === 'machine' || k === 'store' || k === 'unloader' || k === 'bridge' || k === 'station' || k === 'reactor' || k === 'portal';
 const CH = 32;   // tuiles par morceau de sol
 const TCH = 16;  // tuiles par morceau d'arbres (affichés seulement près de la caméra)
 export type Mode = { kind: 'harvest' } | { kind: 'build'; type: BuildingId } | { kind: 'remove' } | { kind: 'rotate' } | { kind: 'move'; id: number } | { kind: 'copy' } | { kind: 'paste' };
@@ -131,6 +133,8 @@ export class GameScene extends Phaser.Scene {
     this.syncBuildings();
     this.syncGates();
     sim.onReveal2 = () => { this.refreshGround(); this.host.toast('De nouveaux gisements apparaissent sur la carte !'); };
+    sim.onForest = () => { this.treeChunks.clear(); for (const [k, img] of this.trees) { img.setVisible(false).clearTint(); this.treePool.push(img); this.trees.delete(k); } this.streamTrees(true); };
+    sim.onPortal = (a, b) => { for (const p of [a, b]) if (this.near(p.x, p.y) && Math.random() < 0.3) { this.dust.setParticleTint(p === a ? 0x80e0ff : 0xc0a0ff); this.dust.explode(2, p.x * TILE + 8, p.y * TILE - 2); } };
     sim.onScram = b => { if (this.time.now - this.scramAt < 90000) return; this.scramAt = this.time.now; sfx.deny(); this.host.toast('Un réacteur a surchauffé : arrêt d\'urgence ! Baisse sa puissance, ou colle-lui une tour de refroidissement de plus.'); if (this.near(b.x, b.y)) this.floatText(b.x * TILE + 24, b.y * TILE, 'Arrêt d\'urgence', '#ff9080'); };
     if (this.plan.length) this.time.delayedCall(50, () => { this.drawPlan(); this.host.plan(this.plan.length); });
     // feu sacré
@@ -391,6 +395,7 @@ export class GameScene extends Phaser.Scene {
       case 'gare': { const p = Math.floor(this.sim.siteProgress('gare') * 8); return this.tex(`gare:${p}`, () => gareSprite(p)); }
       case 'raffgeante': { const p = Math.floor(this.sim.siteProgress('raffgeante') * 8); return this.tex(`rafg:${p}`, () => raffgeanteSprite(p)); }
       case 'tourtesla': { const p = Math.floor(this.sim.siteProgress('tourtesla') * 8), fr = p >= 8 ? Math.floor(this.time.now / 130) % 4 : 0; return this.tex(`tesla:${p}:${fr}`, () => teslaSprite(p, fr)); }
+      case 'arbremonde': { const p = Math.floor(this.sim.siteProgress('arbremonde') * 8), fr = p >= 8 ? Math.floor(this.time.now / 420) % 4 : 0; return this.tex(`arbm:${p}:${fr}`, () => arbreSprite(p, fr)); }
       case 'coeuratome': { const p = Math.floor(this.sim.siteProgress('coeuratome') * 8), fr = p >= 8 ? Math.floor(this.time.now / 160) % 8 : 0; return this.tex(`coeur:${p}:${fr}`, () => coeurSprite(p, fr / 2)); }
       case 'voieferree': case 'voieunique': { const m = this.railMask(b), g = this.sim.w.ground.get(b.y * W + b.x), v = g === G_REMBLAI ? 1 : g === G_GALERIE ? 2 : 0, o = b.type === 'voieunique' ? b.o8 ?? 0 : -1; return this.tex(`rl:${v}:${m}:${o}`, () => railSprite(m, v, o)); }
       case 'tuyau': { const m = this.pipeMask(b), on = this.sim.steamInfo(b).supply > 0, fr = on ? Math.floor(this.time.now / 300 + b.id) % 4 === 0 ? 1 : 0 : 0; return this.tex(`tu:${m}:${+on}:${fr}`, () => pipeSprite(m, on, fr)); }
@@ -419,6 +424,7 @@ export class GameScene extends Phaser.Scene {
     if (t === 'observatoire') return this.tex('obs:0', () => observatoireSprite(0));
     if (t === 'gare') return this.tex('gare:0', () => gareSprite(0));
     if (t === 'raffgeante') return this.tex('rafg:0', () => raffgeanteSprite(0));
+    if (t === 'arbremonde') return this.tex('arbm:0:0', () => arbreSprite(0));
     if (t === 'coeuratome') return this.tex('coeur:0:0', () => coeurSprite(0));
     if (t === 'tourtesla') return this.tex('tesla:0:0', () => teslaSprite(0));
     { const mk = `m:${t}:${f}:${d.shape ? dir : 0}`; if (this.textures.exists(mk)) return mk; const c = d.kind === 'path' ? null : modernSprite(t, f, d.shape ? dir : 0); if (c) return this.tex(mk, () => c); }
@@ -475,6 +481,11 @@ export class GameScene extends Phaser.Scene {
     const k = BUILDINGS[b.type].kind;
     if (k === 'extractor') return !!b.res && !b.out;
     if (k === 'gen') return this.sim.genOut(b) > 0.5;
+    if (k === 'harp') return this.sim.harpOut(b) > 0.05;
+    if (k === 'pool') return (this.sim.s.mana || 0) > 1;
+    if (k === 'golems') return this.sim.manaK > 0.3;
+    if (k === 'portal') return b.pl !== undefined;
+    if (b.type === 'follets') return true;
     if (k === 'reactor') return (b.pw || 0) > 0.03;
     if (k === 'cooler') return this.sim.waterSat(b) > 0.1 && [0, 1, 2, 3].some(d => { for (let q = 0; q < 2; q++) { const o = this.sim.at(b.x + (d === 0 ? 2 : d === 2 ? -1 : q), b.y + (d === 1 ? 2 : d === 3 ? -1 : q)); if (o && (o.h || 0) > 0.15 && BUILDINGS[o.type].kind === 'reactor') return true; } return false; });
     if (k === 'silo') return (b.buf.dechet || 0) > 0;
@@ -501,7 +512,7 @@ export class GameScene extends Phaser.Scene {
       const k = BUILDINGS[n.type].kind;
       if (k === 'split' || k === 'sorter') return true;
       if (k === 'junction') return d === (b.dir + 2) % 4;
-      return (k === 'path' || k === 'extractor' || k === 'reactor' || k === 'machine' || k === 'store' || k === 'bridge' || k === 'unloader') && n.x + DX[n.dir] === b.x && n.y + DY[n.dir] === b.y;
+      return (k === 'path' || k === 'extractor' || k === 'reactor' || k === 'portal' || k === 'machine' || k === 'store' || k === 'bridge' || k === 'unloader') && n.x + DX[n.dir] === b.x && n.y + DY[n.dir] === b.y;
     };
     if (feeds((b.dir + 2) % 4)) return 's';
     if (feeds((b.dir + 3) % 4)) return 'l';
@@ -655,6 +666,7 @@ export class GameScene extends Phaser.Scene {
     s.units.forEach((u, k) => {
       if (u.ph === 'idle') return;
       show('batisseur', u.x, u.y, u.ph !== 'work', (k % 2) === 1, 10 + u.y * TILE / 10000 + 0.00002, k);
+      if (k >= s.pop.n) { const f = step; this.unitPool[n - 1].setTexture(this.tex(`golem:${f}`, () => golemSprite(f))); } // les golems suivent les villageois dans la liste
     });
     for (let i = n; i < this.unitPool.length; i++) this.unitPool[i].setVisible(false);
   }
@@ -664,7 +676,7 @@ export class GameScene extends Phaser.Scene {
   private balloonImg?: Phaser.GameObjects.Image;
   private planeImg?: Phaser.GameObjects.Image;
   // ------------------------------------------------------------------------------------------ la nuit
-  private night?: NightLayer;
+  private night?: NightLayer; private leys?: LeyLayer;
   private drawNight() {
     const n = nightAt(this.sim.s.playTime); setMood(this.sim.s.project, n);
     this.night ||= new NightLayer(this);
@@ -677,6 +689,7 @@ export class GameScene extends Phaser.Scene {
         else if (k === 'lamp') { if (this.working(b)) out.push({ x: x + 5, y: y + 2, r: 74, warm: 0.7 }); }
         else if (k === 'house') out.push({ x, y: y - 4, r: 22 + fp * 15, warm: 0.5 });
         else if (d.heat || k === 'boiler' || k === 'gen') { if (this.working(b)) out.push({ x, y, r: (30 + fp * 16) * fl(b.id), warm: 1 }); }
+        else if (k === 'harp' || k === 'portal' || k === 'pool' || b.type === 'follets') { if (this.working(b)) out.push({ x, y: y - 8, r: (b.type === 'follets' ? 46 : 34 + fp * 12) * (1 + 0.08 * Math.sin(t / 380 + b.id)), warm: b.type === 'follets' ? 0.6 : 0 }); }
         else if (k === 'reactor') { if (this.working(b)) out.push({ x, y: y - 10, r: 74 + 6 * Math.sin(t / 500) }); }
         else if (k === 'machine') { if (this.working(b)) out.push({ x, y, r: 26 + fp * 9, warm: 0.35 }); }
         else if (k === 'site') { const p = this.sim.siteProgress(b.type); if (p >= 1) out.push({ x, y: y - 10, r: (60 + fp * 14) * (b.type === 'cercle' || b.type === 'raffgeante' ? fl(b.id) : 1), warm: 0.8 }); }
@@ -753,6 +766,10 @@ export class GameScene extends Phaser.Scene {
       const fr = Math.floor(this.time.now / 90) % 2, key = this.tex(`avion:${fr}`, () => planeSprite(fr, true));
       if (!this.planeImg) this.planeImg = this.add.image(0, 0, key).setOrigin(0.5, 0.5);
       this.planeImg.setTexture(key).setVisible(true).setFlipX(this.hero.flipX).setPosition(h.x * TILE, this.hero.y - 12).setRotation(this.hero.rotation).setDepth(this.hero.depth); this.hero.setVisible(false);
+    } else if (this.sim.heroStats().dragon) { // à dos de dragon : les ailes battent plus vite quand il avance
+      const fr = Math.floor(this.time.now / (moving ? 170 : 320)) % 2, key = this.tex(`dragon:${fr}`, () => dragonSprite(fr));
+      if (!this.planeImg) this.planeImg = this.add.image(0, 0, key).setOrigin(0.5, 0.5);
+      this.planeImg.setTexture(key).setVisible(true).setFlipX(this.hero.flipX).setPosition(h.x * TILE, this.hero.y - 14 + (fr ? 1.5 : 0)).setRotation(this.hero.rotation * 0.5).setDepth(this.hero.depth); this.hero.setVisible(false);
     } else { this.planeImg?.setVisible(false); this.hero.setVisible(true); }
     if ((this.sim.heroWading || this.sim.heroBoat) && moving && Math.random() < dt * 6) {
       if (!this.textures.exists('ripple')) { const c = document.createElement('canvas'); c.width = 12; c.height = 6; const g = c.getContext('2d')!; g.strokeStyle = 'rgba(216,238,244,0.85)'; g.lineWidth = 1; g.beginPath(); g.ellipse(6, 3, 5.5, 2.5, 0, 0, 7); g.stroke(); this.textures.addCanvas('ripple', c); }
@@ -771,6 +788,13 @@ export class GameScene extends Phaser.Scene {
     // le chef entre dans une région : on la présente (une fois)
     const reg = this.sim.regionOf(h.x, h.y);
     if (reg !== this.lastRegion) { if (this.lastRegion !== undefined && reg) this.host.region(reg); this.lastRegion = reg; }
+  }
+  /** Un sort est lancé : un anneau de lumière part du chef, et la vue saute au camp s'il y est revenu. */
+  castFx(id: string) {
+    const h = this.sim.s.hero; if (id === 'porte') this.cameras.main.centerOn(h.x * TILE, h.y * TILE - 24);
+    const key = this.tex('ring', () => { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d')!; for (const [r, w, col] of [[42, 6, 'rgba(120,200,255,.35)'], [42, 2, 'rgba(230,250,255,.95)']] as const) { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.arc(48, 48, r, 0, 7); g.stroke(); } return c; });
+    for (let k = 0; k < 3; k++) { const im = this.add.image(h.x * TILE, h.y * TILE - 6, key).setScale(0.1).setDepth(8500).setBlendMode(1); this.tweens.add({ targets: im, scaleX: 3.4 - k * 0.6, scaleY: 2.4 - k * 0.4, alpha: 0, delay: k * 130, duration: 900, ease: 'Cubic.out', onComplete: () => im.destroy() }); }
+    this.dust.setParticleTint(0xc0e8ff); this.dust.explode(24, h.x * TILE, h.y * TILE - 8); this.syncBuildings(); this.fogDirty = true;
   }
   private bumpT = 0;
   private helpAt = 0;
@@ -822,7 +846,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'coeuratome' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'coeuratome' || b.type === 'arbremonde' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
@@ -832,12 +856,13 @@ export class GameScene extends Phaser.Scene {
       for (const b of this.visB) if (this.isPath(b)) { const e = this.bImgs.get(b.id); if (e) { const k = this.keyOf(b, 0); if (k !== e.key) { e.img.setTexture(k); e.key = k; } } }
     }
     this.drawItems();
+    { const m = this.mode, L = this.leys ||= new LeyLayer(this, this.world.seed, TILE); L.draw(sim.arcane, m.kind === 'build' && BUILDINGS[m.type].kind === 'harp'); }
     this.drawCaravans(); this.drawTrains(); this.drawWires(); this.drawNight();
     this.drawPeople(dt);
     this.drawHero(dt);
     this.drawTerritory();
     // moins souvent : pastilles, barres de chantier, arbres, brouillard, ambiance
-    if (this.time.now - this.lastSlow > 120) { this.lastSlow = this.time.now; this.drawStatus(); if (this.plan.length) this.drawPlan(); }
+    if (this.time.now - this.lastSlow > 120) { this.lastSlow = this.time.now; this.drawStatus(); this.drawRunes(); if (this.plan.length) this.drawPlan(); }
     this.drawJobs();
     this.streamTrees();
     this.fogFollow();
@@ -924,6 +949,17 @@ export class GameScene extends Phaser.Scene {
       }
     }
     for (const [id, img] of this.trainImgs) if (!used.has(id)) img.setVisible(false);
+  }
+  /** Runes gravées : une petite marque lumineuse au coin des machines qu'on voit. */
+  private runePool: Phaser.GameObjects.Image[] = [];
+  private drawRunes() {
+    let n = 0;
+    for (const b of this.visB) {
+      if (!b.ru) continue; const r = b.ru, fp = footprint(b.type, b.dir), key = this.tex(`rune:${r}`, () => runeMark(RUNES[r].color, RUNE_IDS.indexOf(r)));
+      let img = this.runePool[n++]; if (!img) { img = this.add.image(0, 0, key).setDepth(1308); this.runePool.push(img); }
+      img.setTexture(key).setVisible(true).setScale(0.72).setPosition((b.x + fp.w) * TILE - 4, (b.y + fp.h) * TILE - 5).setAlpha(this.sim.manaK > 0.3 ? 0.85 + 0.15 * Math.sin(this.time.now / 300 + b.id) : 0.35);
+    }
+    for (let i = n; i < this.runePool.length; i++) this.runePool[i].setVisible(false);
   }
   /** Pastilles au-dessus des bâtiments à l'arrêt (sortie pleine, il manque quelque chose) ou marqués. */
   private drawStatus() {
