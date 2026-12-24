@@ -8,6 +8,7 @@ import {
   RESERVE_CAP, Recipe, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP, HIDDEN_BY, LIQUIDS, BuildingDef,
 } from './data';
 import { CHALLENGES } from './challenges';
+import { nightAt } from './night';
 import { leyAround, leyAt, RUNE_MANA, RuneId, RUNES, SpellId, SPELLS } from './arcane';
 import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, INFINITE, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World, WorldKind } from './world';
 const AW = 256; // fenêtre de recherche du chemin du chef
@@ -47,14 +48,28 @@ export interface Building {
   scram?: number;                      // réacteur : arrêt d'urgence, secondes qui restent
   ri?: number;                         // atelier à plusieurs modèles : le modèle choisi
   o8?: number;                         // voie à sens unique : sens de la flèche (0 = est, sens des aiguilles d'une montre)          // gare de marchandises : chargement (par défaut) ou déchargement
+  lg?: Rule;                           // programme : règle de marche
+  dr?: boolean;                        // servi par les drones d'une ruche
+  au?: boolean;                        // choisit seul son modèle (servi par drones)
+  off?: boolean;                       // mis en veille par son programme
   stall?: number; why?: '' | 'full' | 'need'; // bâtiment à l'arrêt, et pourquoi (pour l'afficher)
 }
+/** Programme d'une machine : elle travaille seulement si le camp a moins (ou plus) de `p` % de sa place en `i`. */
+export interface Rule { i: ItemId; w: '<' | '>'; p: number }
+/** Vol d'un drone : de (x0, y0) à (x1, y1) puis retour à vide. `to` : bâtiment servi, ou 0 pour le camp. */
+export interface Flight { h: number; x0: number; y0: number; x1: number; y1: number; to: number; it: ItemId; n: number; t: number; d: number; ok?: 1 }
+/** Réglages d'un bâtiment qu'une copie garde. */
+export interface Cfg { lg?: Rule; dr?: boolean; au?: boolean }
+export const cfgOf = (b: Building): Cfg | undefined => b.lg || b.dr || b.au ? { ...(b.lg ? { lg: { ...b.lg } } : {}), ...(b.dr ? { dr: true } : {}), ...(b.au ? { au: true } : {}) } : undefined;
+const TK = Symbol('tick'); // dernier pas où un objet est entré sur une case (un symbole n'est pas sauvegardé)
+/** Étages d'un bâtiment (ère néo) : son niveau ; le camp a les siens à part. */
+export const floors = (b: Building) => b.type === 'camp' ? 1 : b.level || 1;
 /** Objet de passage dans un croisement. */
 export interface Slot { i: ItemId; t: number; d: Dir; v?: number } // v : vitesse héritée de ce qui l'a apporté
 /** Bâtisseur : marche jusqu'à un chantier, y travaille, puis passe au suivant ou rentre au camp. */
 export interface Unit { x: number; y: number; job: number | null; ph: 'idle' | 'go' | 'work' | 'home' }
 /** Un élément du schéma : ce que le joueur prévoit de construire, avant de lancer les travaux. */
-export interface PlanItem { type: BuildingId; x: number; y: number; dir: Dir; f?: ItemId; ff?: (ItemId | null)[]; o8?: number; ri?: number }
+export interface PlanItem { type: BuildingId; x: number; y: number; dir: Dir; f?: ItemId; ff?: (ItemId | null)[]; o8?: number; ri?: number; cfg?: Cfg }
 export interface GameState {
   version: number; seed: number; created: number; lastSeen: number; playTime: number;
   dev?: boolean; devInf?: boolean; // mode développeur : tout débloqué ; ressources toujours pleines
@@ -65,6 +80,7 @@ export interface GameState {
   felled: number[];                          // arbres abattus (index de tuile)
   mana?: number;                             // réserve commune de mana (arcanes)
   fx?: Partial<Record<SpellId, number>>;     // sorts en cours : secondes restantes
+  fl?: Flight[];                             // drones en vol
   chal?: string[];                           // grands défis accomplis
   far?: number;                              // plus grande distance du chef au camp
   trains?: Train[];                          // les trains (un par remise)
@@ -281,7 +297,7 @@ export class Sim {
   fountains() { return this.count().fountains; }
   private countHousing(lamps: number, fountains: number) {
     let n = CAMP_LEVELS[this.campLevel() - 1].housing;
-    for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'house' && !(b.job?.k === 'build' && !b.job.to)) n += BUILDINGS[b.type].housing || 0;
+    for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'house' && !(b.job?.k === 'build' && !b.job.to)) n += (BUILDINGS[b.type].housing || 0) * floors(b);
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'decor' && this.active(b)) n += BUILDINGS[b.type].housing || 0;
     for (const p of this.s.restored) n += PLACES[p].housing || 0;
     n += fountains * 8 + lamps * 10;
@@ -333,7 +349,7 @@ export class Sim {
         }
         for (const o of near) if (!seen.has(o)) { seen.add(o); todo.push(o); }
       }
-      let supply = 0, demand = 0; for (const b of comp) { supply += BUILDINGS[b.type].waterOut || 0; demand += BUILDINGS[b.type].water || 0; }
+      let supply = 0, demand = 0; for (const b of comp) { supply += BUILDINGS[b.type].waterOut || 0; demand += (BUILDINGS[b.type].water || 0) * floors(b); }
       const sat = demand > 0 ? Math.min(1, supply / demand) : supply > 0 ? 1 : 0;
       for (const b of comp) this.waterNet.set(b.id, { sat, supply, demand });
     }
@@ -354,7 +370,7 @@ export class Sim {
   /** Force que fournit un moulin en ce moment. */
   millOut(b: Building) {
     const d = BUILDINGS[b.type]; if (!d.powerOut || !this.active(b)) return 0;
-    return d.powerOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1);
+    return d.powerOut * (d.wind ? this.wind() : 1) * (d.sun ? this.sunK() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1);
   }
   private computePower() {
     this.powerDirty = false; this.powerNet.clear();
@@ -371,7 +387,7 @@ export class Sim {
           if (kb === 'axle' || ko === 'axle' || kb === 'mill' || ko === 'mill' || kb === 'spring' || ko === 'spring') { seen.add(o); todo.push(o); }
         }
       }
-      let supply = 0, demand = 0; for (const b of comp) { supply += this.millOut(b); demand += BUILDINGS[b.type].power || 0; }
+      let supply = 0, demand = 0; for (const b of comp) { supply += this.millOut(b); if (!b.off) demand += (BUILDINGS[b.type].power || 0) * floors(b); }
       // grands ressorts : le surplus des moulins les remonte ; quand il manque de la force, ils la rendent
       const springs = comp.filter(b => BUILDINGS[b.type].kind === 'spring');
       let extra = 0;
@@ -427,11 +443,14 @@ export class Sim {
   }
   /** Courant que donne une centrale en ce moment. */
   genOut(b: Building) { const d = BUILDINGS[b.type]; if (!d.elecOut) return 0; const sun = 1 + this.cityBonus('elec'); if (d.kind === 'reactor') return this.active(b) ? d.elecOut * (b.pw || 0) * sun : 0; return d.elecOut && this.active(b) ? sun * d.elecOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
+  /** Soleil : 1 en plein jour, 5 % la nuit ; sa moyenne pendant un long rattrapage. */
+  sunAvg = false;
+  sunK() { return this.sunAvg ? 0.7 : 1 - 0.95 * nightAt(this.s.playTime); }
   private computeElec(dt: number) {
     if (this.elecTopoVer !== this.routeVer) this.elecTopo();
     for (const n of this.elecNets) {
       n.supply = 0; n.demand = 0; n.extra = 0; let stored = 0, room = 0; const acc: Building[] = [];
-      for (const b of n.devs) { const d = BUILDINGS[b.type]; n.supply += this.genOut(b); if (d.elec && b.why !== 'full' && b.why !== 'need') n.demand += d.elec; else if (d.elec) n.demand += d.elec * 0.1; if (d.store) { acc.push(b); stored += b.prog || 0; room += d.store - (b.prog || 0); } }
+      for (const b of n.devs) { const d = BUILDINGS[b.type]; n.supply += this.genOut(b); if (d.elec) n.demand += d.elec * floors(b) * (b.off || b.why === 'full' || b.why === 'need' ? 0.1 : 1); if (d.store) { acc.push(b); stored += b.prog || 0; room += d.store - (b.prog || 0); } }
       if (dt > 0 && acc.length) {
         if (n.supply > n.demand && room > 0) { const k = Math.min(1, (n.supply - n.demand) * dt / room); for (const b of acc) b.prog += (BUILDINGS[b.type].store! - (b.prog || 0)) * k; }
         else if (n.demand > n.supply && stored > 0) { const use = Math.min(stored, (n.demand - n.supply) * dt); n.extra = use / dt; for (const b of acc) b.prog = Math.max(0, b.prog - use * b.prog / stored); }
@@ -453,13 +472,13 @@ export class Sim {
   /** Ce qu'une harpe tire du sol à cet endroit (1 = en plein sur une ligne). */
   ley(type: BuildingId, x: number, y: number) { return BUILDINGS[type].elec ? 1 : leyAround(x, y, BUILDINGS[type].size || 1, this.s.seed); }
   leyCell(x: number, y: number) { return leyAt(x, y, this.s.seed); }
-  harpOut(b: Building) { const d = BUILDINGS[b.type]; return d.manaOut && this.active(b) ? d.manaOut * (d.elec ? this.elecK(b) : (b.n ??= this.ley(b.type, b.x, b.y))) : 0; }
+  harpOut(b: Building) { const d = BUILDINGS[b.type]; return d.manaOut && this.active(b) && !b.off ? d.manaOut * (d.elec ? this.elecK(b) : (b.n ??= this.ley(b.type, b.x, b.y))) : 0; }
   private cells(b: Building) { return footprint(b.type, 0).cells.length; }
   /** Mana que boit un bâtiment en ce moment. */
   manaUse(b: Building) {
     const d = BUILDINGS[b.type]; if (!this.active(b)) return 0;
-    const on = d.kind !== 'machine' && d.kind !== 'extractor' ? true : b.why !== 'full' && b.why !== 'need';
-    return on ? (d.mana || 0) + (b.ru ? RUNE_MANA * this.cells(b) : 0) : 0;
+    const on = d.kind !== 'machine' && d.kind !== 'extractor' ? !b.off : !b.off && b.why !== 'full' && b.why !== 'need';
+    return on ? ((d.mana || 0) + (b.ru ? RUNE_MANA * this.cells(b) : 0)) * floors(b) : 0;
   }
   private tickMana(dt: number) {
     const s = this.s; if (s.fx) for (const k of Object.keys(s.fx) as SpellId[]) { s.fx[k]! -= dt; if (s.fx[k]! <= 0) delete s.fx[k]; }
@@ -521,6 +540,122 @@ export class Sim {
   }
   onForest: (() => void) | null = null;
 
+  // ------------------------------------------------------------------------------------------ le numérique (calcul, programmes, drones)
+  /** Calcul donné par les serveurs et pris par les programmes, les machines servies et les ruches. */
+  calcIn = 0; calcOut = 0; private logicT = 0; private autoT = 0;
+  get calcK() { return this.calcOut <= 0 ? 1 : Math.min(1, this.calcIn / this.calcOut); }
+  /** Reste-t-il de quoi programmer une machine de plus ? */
+  calcFree() { return Math.floor(this.calcIn - this.calcOut); }
+  calcOf(b: Building) { const d = BUILDINGS[b.type]; return d.calcOut && this.active(b) ? d.calcOut * Math.min(1, this.elecK(b)) * (0.2 + 0.8 * this.waterSat(b)) : 0; }
+  /** Bâtiments qu'on peut programmer (ce qui travaille, ce qui brûle, ce qui sort du camp). */
+  canProgram(b: Building) { const d = BUILDINGS[b.type]; return this.has('logique') && this.active(b) && (d.kind === 'extractor' || d.kind === 'machine' || d.kind === 'unloader' || (d.kind === 'gen' && !!d.fuel) || (d.kind === 'harp' && !!d.elec)); }
+  /** Bâtiments que des drones peuvent servir : ce qui consomme ou produit des objets. */
+  canServe(b: Building) { const d = BUILDINGS[b.type]; return this.has('drones') && this.active(b) && (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor' || d.kind === 'boiler' || ((d.kind === 'gen' || d.kind === 'mill') && !!d.fuel)); }
+  setRule(b: Building, r: Rule | null): string {
+    if (r && !b.lg && this.calcFree() < 1) return 'Plus de calcul libre : pose une Salle des serveurs (💧 Énergie → Calcul).';
+    if (r) b.lg = r; else { delete b.lg; delete b.off; } this.logicT = 1; this.tickLogic(0); return '';
+  }
+  setServed(b: Building, on: boolean): string {
+    if (on && !this.netOf(b)) return 'Aucune ruche à drones assez proche : pose-en une (👣 Transport → Drones).';
+    if (on && !b.dr && this.calcFree() < 1) return 'Plus de calcul libre : pose une Salle des serveurs (💧 Énergie → Calcul).';
+    if (on) b.dr = true; else { delete b.dr; delete b.au; } this.netVer = -1; this.logicT = 1; this.tickLogic(0); return '';
+  }
+  private tickLogic(dt: number) {
+    if (!this.has('logique')) return;
+    this.logicT += dt; if (this.logicT < 0.5) return; this.autoT += this.logicT; this.logicT = 0; const auto = this.autoT >= 4; if (auto) this.autoT = 0;
+    let inn = this.s.project > 11 || this.siteProgress('calculateur') >= 1 ? 400 : 0, out = 0; const cap = this.cap(), st = this.s.stock;
+    for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (d.calcOut) inn += this.calcOf(b); if (d.calc) out += d.calc; if (b.lg) out++; if (b.dr) out++; }
+    this.calcIn = inn; this.calcOut = out;
+    for (const b of this.s.buildings) {
+      if (b.lg) { const k = (st[b.lg.i] || 0) / cap * 100, slack = b.off ? 3 : 0, go = b.lg.w === '<' ? k < b.lg.p - slack : k > b.lg.p + slack; if (go || this.calcK < 0.5) delete b.off; else b.off = true; } // un peu de marge : elle ne clignote pas
+      if (auto && b.au && b.dr && this.has('autochoix')) this.autoPick(b, cap);
+    }
+  }
+  /** Modèle dont le camp manque le plus, parmi ceux dont il a les matières. */
+  private autoPick(b: Building, cap: number) {
+    const rs = BUILDINGS[b.type].recipes; if (!rs) return; const st = this.s.stock, cur = b.ri ?? 0, lvl = (r: Recipe) => (st[r.output] || 0) / cap; let best = -1;
+    rs.forEach((r, k) => { if (k !== cur && !entries(r.inputs).every(([i, n]) => (st[i] || 0) >= n * 4)) return; if (k === cur && b.why === 'need' && (b.stall || 0) > 8) return; if (best < 0 || lvl(r) < lvl(rs[best])) best = k; });
+    if (best >= 0 && best !== cur && (lvl(rs[cur]) > lvl(rs[best]) * 1.4 + 60 / cap || (b.why === 'need' && (b.stall || 0) > 8))) this.setRecipe(b, best);
+  }
+  /** Réseaux de drones : les ruches dont les zones se touchent, ce qu'elles servent, et le camp s'il est dans la zone. */
+  private nets: { hives: Building[]; camp: boolean; jobs: Building[]; offers: Building[]; rr: number }[] = []; private netVer = -1;
+  private hiveOf = new Map<number, number>();
+  private rect(b: Building, r = 0): [number, number, number, number] { const f = footprint(b.type, b.dir); return [b.x - r, b.y - r, b.x + f.w + r, b.y + f.h + r]; }
+  private droneNets() {
+    if (this.netVer === this.routeVer) return this.nets; this.netVer = this.routeVer; this.nets = []; this.hiveOf.clear();
+    const hs = this.s.buildings.filter(b => BUILDINGS[b.type].kind === 'hive' && this.active(b)), up = hs.map((_, i) => i), find = (i: number): number => { while (up[i] !== i) i = up[i]; return i; };
+    const hit = (a: number[], b: number[]) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3], R = hs.map(h => this.rect(h, BUILDINGS[h.type].reach!));
+    for (let i = 0; i < hs.length; i++) for (let j = 0; j < i; j++) if (hit(R[i], R[j])) up[find(i)] = find(j);
+    const of = new Map<number, number>(); hs.forEach((h, i) => { const r = find(i); let n = of.get(r); if (n === undefined) { of.set(r, n = this.nets.length); this.nets.push({ hives: [], camp: false, jobs: [], offers: [], rr: 0 }); } this.nets[n].hives.push(h); this.hiveOf.set(h.id, n); });
+    if (!hs.length) return this.nets;
+    const inNet = (b: Building) => { const q = this.rect(b), i = R.findIndex(r => q[0] < r[2] && r[0] < q[2] && q[1] < r[3] && r[1] < q[3]); return i < 0 ? -1 : of.get(find(i))!; };
+    const cq = this.rect(this.camp); R.forEach((r, i) => { if (cq[0] < r[2] && r[0] < cq[2] && cq[1] < r[3] && r[1] < cq[3]) this.nets[of.get(find(i))!].camp = true; });
+    for (const b of this.s.buildings) { const k = BUILDINGS[b.type].kind; if (!(b.dr || k === 'offer' || k === 'ask') || !this.active(b)) continue; const n = inNet(b); if (n < 0) continue; this.nets[n].jobs.push(b); if (k === 'offer') this.nets[n].offers.push(b); }
+    return this.nets;
+  }
+  /** La ruche qui couvre un bâtiment, s'il y en a une. */
+  netOf(b: Building): Building | null { const q = this.rect(b); for (const h of this.s.buildings) { const d = BUILDINGS[h.type]; if (d.kind !== 'hive' || !this.active(h)) continue; const r = this.rect(h, d.reach!); if (q[0] < r[2] && r[0] < q[2] && q[1] < r[3] && r[1] < q[3]) return h; } return null; }
+  /** État du réseau d'une ruche (fiche). */
+  hiveInfo(b: Building) { const n = this.droneNets()[this.hiveOf.get(b.id) ?? -1]; if (!n) return null; const ids = new Set(n.hives.map(h => h.id)); return { hives: n.hives.length, camp: n.camp, served: n.jobs.length, busy: (this.s.fl || []).filter(f => ids.has(f.h)).length, total: this.dronesOf(n.hives) }; }
+  private dronesOf(hs: Building[]) { let t = 0; for (const h of hs) t += BUILDINGS[h.type].drones! * Math.min(1, this.elecK(h)); return Math.floor(t * this.calcK); }
+  droneLoad() { return this.has('volrapide') ? 8 : 4; }
+  private droneT = 0;
+  private tickDrones(dt: number) {
+    const s = this.s; if (s.fl?.length) {
+      let end = false; for (const f of s.fl) { f.t += dt; if (!f.ok && f.t >= f.d) { f.ok = 1; this.landDrone(f); } if (f.t >= f.d * 2) end = true; }
+      if (end) s.fl = s.fl.filter(f => f.t < f.d * 2);
+    }
+    if (!this.has('drones')) return;
+    this.droneT += dt; if (this.droneT < 0.2) return; this.droneT = 0;
+    const nets = this.droneNets(); if (!nets.length) return;
+    const LOAD = this.droneLoad(), V = this.has('volrapide') ? 18 : 12, cap = this.cap(), cp = this.camp, st = s.stock, fl = s.fl ||= [];
+    const inc = new Map<string, number>(), busy = nets.map(() => 0);
+    for (const f of fl) { if (!f.ok) inc.set(`${f.to}:${f.it}`, (inc.get(`${f.to}:${f.it}`) || 0) + f.n); const n = this.hiveOf.get(f.h); if (n !== undefined) busy[n]++; }
+    const mid = (b: Building): [number, number] => { const f = footprint(b.type, b.dir); return [b.x + f.w / 2, b.y + f.h / 2]; };
+    nets.forEach((net, ni) => {
+      let free = this.dronesOf(net.hives) - busy[ni]; if (free <= 0 || !net.jobs.length) return;
+      const send = (a: Building, b: Building | null, it: ItemId, n: number) => { const [x0, y0] = mid(a), [x1, y1] = mid(b || cp), to = b ? b.id : 0; fl.push({ h: net.hives[fl.length % net.hives.length].id, x0, y0, x1, y1, to, it, n, t: 0, d: 0.5 + Math.hypot(x1 - x0, y1 - y0) / V }); inc.set(`${to}:${it}`, (inc.get(`${to}:${it}`) || 0) + n); free--; };
+      /** Apporter à `b` jusqu'à `want` de `it` : d'un coffre d'offre proche, sinon du camp. */
+      const bring = (b: Building, it: ItemId, want: number, min: number) => {
+        want -= inc.get(`${b.id}:${it}`) || 0; let sent = false;
+        while (free > 0 && want >= min) {
+          let src: Building | null = null, bd = 1e9; for (const o of net.offers) if ((o.buf[it] || 0) >= 1) { const q = Math.hypot(o.x - b.x, o.y - b.y); if (q < bd) { bd = q; src = o; } }
+          const from = src ? src.buf : net.camp ? st : null, have = Math.floor(from?.[it] || 0); if (!from || have < 1) break;
+          const n = Math.min(LOAD, want, have); from[it]! -= n; if (src && !from[it]) delete from[it]; send(src || cp, b, it, n); want -= n; sent = true;
+        }
+        return sent;
+      };
+      /** Emporter ce qui attend dans `b` : vers un coffre de demande qui en veut, sinon vers le camp. */
+      const take = (b: Building, src: Cost, k: ItemId, all: number) => {
+        let sent = false; while (free > 0 && all >= 1) {
+          let to: Building | null = null; for (const a of net.jobs) if (BUILDINGS[a.type].kind === 'ask' && a.f === k && BUILDINGS[a.type].cap! - (a.buf[k] || 0) - (inc.get(`${a.id}:${k}`) || 0) >= 1) { to = a; break; }
+          if (!to && (!net.camp || (st[k] || 0) + (inc.get(`0:${k}`) || 0) >= cap && !this.wanted(k))) break;
+          const n = Math.min(LOAD, all, to ? BUILDINGS[to.type].cap! - (to.buf[k] || 0) - (inc.get(`${to.id}:${k}`) || 0) : LOAD); let left = n;
+          if (b.out === k) { b.out = null; left--; } if (left > 0) { src[k] = (src[k] || 0) - left; if (!(src[k]! > 0)) delete src[k]; }
+          send(b, to, k, n); all -= n; sent = true;
+        }
+        return sent;
+      };
+      const J = net.jobs, start = net.rr % J.length;
+      for (let q = 0; q < J.length && free > 0; q++) {
+        const b = J[(start + q) % J.length], d = BUILDINGS[b.type]; net.rr = (start + q + 1) % J.length;
+        if (d.kind === 'ask') { if (b.f) bring(b, b.f, d.cap! - (b.buf[b.f] || 0), LOAD); continue; }
+        if (d.kind === 'offer') { for (const [k, v] of entries(b.buf)) take(b, b.buf, k, Math.floor(v)); continue; }
+        if (d.kind === 'machine' && !b.off) { const m = 2 + 2 * floors(b); for (const [k, v] of entries(this.rec(b).inputs)) bring(b, k, v * m + LOAD - (b.buf[k] || 0), Math.min(LOAD, v)); }
+        else if (d.fuel && !b.off) { for (const k of Object.keys(d.fuel) as ItemId[]) { if (!(b.buf[k]! >= 1) && !((st[k] || 0) >= 1)) continue; bring(b, k, 16 - (b.buf[k] || 0), LOAD); break; } }
+        else if (d.kind === 'boiler') bring(b, (st.coke || 0) >= 20 ? 'coke' : 'charbon', 8 - (b.buf.charbon || 0) - (b.buf.coke || 0), LOAD);
+        if (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor') { const ox = b.ox ||= {}, ks = new Set(Object.keys(ox) as ItemId[]); if (b.out) ks.add(b.out); for (const k of ks) { const n = (ox[k] || 0) + (b.out === k ? 1 : 0); if (n >= Math.min(LOAD, 2) || (b.stall || 0) > 1) take(b, ox, k, n); } if (!Object.keys(ox).length) delete b.ox; }
+      }
+    });
+  }
+  /** Le camp est plein : la découverte choisie en veut-elle encore ? */
+  private wanted(k: ItemId) { const id = this.s.research; return !!id && !this.has(id) && ((this.s.rpaid[id] || {})[k] || 0) < (this.techCost(id)[k] || 0); }
+  private landDrone(f: Flight) {
+    const b = f.to ? this.byId.get(f.to) : null;
+    if (b) { const d = BUILDINGS[b.type]; if ((d.kind === 'machine' && this.rec(b).inputs[f.it]) || (d.kind === 'ask' && b.f === f.it) || (d.fuel && d.fuel[f.it]) || d.kind === 'boiler') { add(b.buf, f.it, f.n); return; } add(this.s.stock, f.it, f.n); return; }
+    const got = f.to ? 0 : this.store(f.it, f.n); if (got < f.n) add(this.s.stock, f.it, f.n - got); // rien ne se perd
+  }
+
   // ------------------------------------------------------------------------------------------ l'atome (réacteurs)
   private reacVer = -1;
   private reacOf = new Map<number, { near: Building[]; cool: [Building, number][] }>();
@@ -581,7 +716,7 @@ export class Sim {
           if (kb === 'pipe' || ko === 'pipe' || kb === 'boiler' || ko === 'boiler') { seen.add(o); todo.push(o); }
         }
       }
-      let supply = 0, demand = 0; for (const b of comp) { supply += this.boilerOut(b); demand += BUILDINGS[b.type].steam || 0; }
+      let supply = 0, demand = 0; for (const b of comp) { supply += this.boilerOut(b); if (!b.off) demand += (BUILDINGS[b.type].steam || 0) * floors(b); }
       const sat = demand > 0 ? supply / demand : supply > 0 ? 1 : 0; // au-delà de 1 : surpression
       for (const b of comp) this.steamNet.set(b.id, { sat, supply, demand });
     }
@@ -862,7 +997,7 @@ export class Sim {
   rotate(b: Building) {
     if (!this.canRotate(b).ok) return false;
     if (BUILDINGS[b.type].oneway) { b.o8 = ((b.o8 ?? 0) + 1) % 8; this.routeVer++; return true; } // la flèche tourne d'un huitième
-    b.dir = ((b.dir + 1) % 4) as Dir; if (BUILDINGS[b.type].shape) this.reindex(); return true;
+    b.dir = ((b.dir + 1) % 4) as Dir; this.routeVer++; if (BUILDINGS[b.type].shape) this.reindex(); return true;
   }
   moveBuilding(b: Building, x: number, y: number) {
     if (!this.canMove(b, x, y).ok) return false;
@@ -937,10 +1072,12 @@ export class Sim {
     this.jobsDirty = true; this.waterDirty = true; this.powerDirty = true; this.steamDirty = true; this.routeVer++;
     return b;
   }
+  /** Ce qu'a coûté un bâtiment, étages compris. */
+  bodyCost(b: Building): Cost { return { ...BUILDINGS[b.type].cost }; }
   /** Ce que rend un bâtiment démoli : tout ce qu'il a coûté (améliorations comprises) et ce qu'il contient. */
   refundOf(b: Building): Cost {
     const out: Cost = {}, d = BUILDINGS[b.type];
-    for (const [k, v] of entries(d.cost)) add(out, k, v);
+    for (const [k, v] of entries(this.bodyCost(b))) add(out, k, v); void d;
     if (b.job?.to) for (const [k, v] of entries(BUILDINGS[b.job.to].cost)) add(out, k, v);
     if (b.out) add(out, b.out, 1);
     if (b.ox) for (const [k, v] of entries(b.ox)) if (v > 0) add(out, k, v);
@@ -1074,7 +1211,12 @@ export class Sim {
     if (k === 'up') { b.level = (b.level || 1) + 1; delete b.job; this.jobsDirty = true; this.invalidateCap(); this.onBuilt?.(b, k); return; }
     if (BUILDINGS[b.type].kind === 'terra') { this.terraform(b); this.onBuilt?.(b, k); return; }
     const to = b.job!.to;
-    if (to) { for (const [kk, v] of entries(BUILDINGS[b.type].cost)) add(this.s.stock, kk, v); b.type = to; this.reindex(); } // l'ancienne machine est rendue
+    if (to) {
+      const model = BUILDINGS[b.type].recipes ? this.rec(b).output : null;
+      for (const [kk, v] of entries(this.bodyCost(b))) add(this.s.stock, kk, v); b.type = to; b.level = 1;
+      const rs = BUILDINGS[to].recipes; if (rs) { const k = rs.findIndex(r => r.output === model); b.ri = k < 0 ? 0 : k; } // le modèle choisi reste le même
+      this.reindex();
+    } // l'ancienne machine est rendue
     delete b.job; this.jobsDirty = true; this.invalidateCap();
     if (BUILDINGS[b.type].kind === 'extractor') this.recount(b);
     if (BUILDINGS[b.type].kind === 'portal' && b.pl === undefined) { const o = this.portals().find(p => p !== b && p.pl === undefined); if (o) this.linkPortal(b, o.id); } // il se lie au dernier portail seul
@@ -1085,8 +1227,9 @@ export class Sim {
   /** Production par seconde d'un extracteur ou d'un atelier (à plein régime). */
   rate(b: Building): number {
     const d = BUILDINGS[b.type];
-    if (d.kind === 'extractor') return (b.n || 0) / d.period! * this.mult('extract') * this.digOf(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b) * (b.ru === 'abond' ? 1.25 : 1) * (this.fxOn('moisson') ? 3 : 1);
-    if (d.kind === 'machine') return this.rec(b).n / this.rec(b).seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b) * (b.ru === 'abond' ? 1.25 : 1) * (this.fxOn('temps') ? 2 : 1);
+    if (b.off) return 0;
+    if (d.kind === 'extractor') return floors(b) * (b.n || 0) / d.period! * this.mult('extract') * this.digOf(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b) * (b.ru === 'abond' ? 1.25 : 1) * (this.fxOn('moisson') ? 3 : 1);
+    if (d.kind === 'machine') return floors(b) * this.rec(b).n / this.rec(b).seconds * this.mult('craft') * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b) * (b.ru === 'abond' ? 1.25 : 1) * (this.fxOn('temps') ? 2 : 1);
     return 0;
   }
   /** Un fourneau froid tourne à 15 %, brûlant à 100 %. */
@@ -1103,6 +1246,7 @@ export class Sim {
    * Donner un objet à la case (x, y), arrivant dans la direction `from`. `v` : vitesse de ce qui l'apporte. Les pièces de
    * logistique (carrefour, trieur, croisement, passerelle) la reprennent : elles vont toujours au rythme de leur entrée.
    */
+  private carry = 0; private tickN = 0;
   private accept(x: number, y: number, item: ItemId, from: Dir, v = 0): boolean {
     const t = this.at(x, y); if (!t || !this.active(t)) return false;
     const d = BUILDINGS[t.type];
@@ -1124,10 +1268,10 @@ export class Sim {
       case 'path':
         if (d.liquid && !LIQUIDS.includes(item)) return false; // oléoduc : les liquides seulement
         if (t.item || (t.dir + 2) % 4 === from) return false; // pas d'entrée par la sortie
-        t.item = item; t.t = 0; return true;
+        t.item = item; t.t = this.carry; (t as any)[TK] = this.tickN; return true; // eslint-disable-line @typescript-eslint/no-explicit-any
       case 'split': case 'sorter':
         if (t.item) return false;
-        t.item = item; t.t = 0; t.from = from; t.v = v; return true;
+        t.item = item; t.t = this.carry; (t as any)[TK] = this.tickN; t.from = from; t.v = v; return true; // eslint-disable-line @typescript-eslint/no-explicit-any
       case 'junction': {
         const k = from % 2 === 0 ? 'ja' : 'jb'; if (t[k]) return false;
         t[k] = { i: item, t: 0, d: from, v }; return true;
@@ -1153,6 +1297,7 @@ export class Sim {
         if ((t.buf.charbon || 0) + (t.buf.coke || 0) >= 10) return false;
         add(t.buf, item, 1); return true;
       }
+      case 'offer': { let n = 0; for (const k in t.buf) n += t.buf[k as ItemId] || 0; if (n >= d.cap!) return false; add(t.buf, item, 1); return true; }
       case 'portal': // ce qui entre part vers le jumeau (jamais par la flèche de sortie)
         if (t.pl === undefined || (t.dir + 2) % 4 === from) return false; t.q ||= []; if (t.q.length >= 6) return false;
         t.q.push(item); return true;
@@ -1165,7 +1310,7 @@ export class Sim {
       }
       case 'machine': {
         const need = this.rec(t).inputs[item]; if (!need) return false;
-        if ((t.buf[item] || 0) >= need * 3) return false;
+        if ((t.buf[item] || 0) >= need * (2 + floors(t))) return false;
         add(t.buf, item, 1); return true;
       }
       case 'ruin': {
@@ -1218,116 +1363,35 @@ export class Sim {
   onBridge: ((from: Building, to: Building, item: ItemId) => void) | null = null;
   private stall(b: Building, dt: number, why: '' | 'full' | 'need') { if (why) { b.stall = (b.stall || 0) + dt; b.why = why; } else if (b.stall) { b.stall = 0; b.why = ''; } }
 
+  /** Sentiers et aiguillages, de l'aval vers l'amont (refait quand un bâtiment change). */
+  private flowL: Building[] = []; private flowVer = -1;
+  private flow() {
+    if (this.flowVer === this.routeVer) return this.flowL; this.flowVer = this.routeVer;
+    const out: Building[] = [], state = new Map<Building, number>(), is = (b?: Building) => !!b && ['path', 'split', 'sorter'].includes(BUILDINGS[b.type].kind);
+    const next = (b: Building) => BUILDINGS[b.type].kind === 'path' ? [b.dir] : [0, 1, 2, 3];
+    for (const r of this.s.buildings) {
+      if (!is(r) || state.has(r)) continue; const st: [Building, number[]][] = [[r, [...next(r)]]]; state.set(r, 1);
+      while (st.length) { const [b, ds] = st[st.length - 1], d = ds.pop(); if (d === undefined) { out.push(b); st.pop(); continue; } const o = this.at(b.x + DX[d as Dir], b.y + DY[d as Dir]); if (o && is(o) && !state.has(o)) { state.set(o, 1); st.push([o, [...next(o)]]); } }
+    }
+    return this.flowL = out;
+  }
+  /** Cadence qu'il faut pour que rien ne soit bridé : le sentier (ou la machine) le plus rapide de la partie. */
+  private fastV = 1; private fastVer = -1;
+  fastest() { if (this.fastVer !== this.routeVer) { this.fastVer = this.routeVer; let v = 1; for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (d.kind === 'path') v = Math.max(v, d.speed || 1); else if (d.kind === 'extractor' && !b.dr) v = Math.max(v, Math.min(30, floors(b) * (b.n || 0) / d.period! * 1.2)); else if (d.kind === 'machine') v = Math.max(v, Math.min(30, floors(b) * this.rec(b).n / this.rec(b).seconds * 1.2)); } this.fastV = v * this.mult('path'); } return this.fastV; }
+  /** Avance d'une image : en plusieurs pas si l'image est trop longue pour les sentiers rapides. */
+  step(dt: number) { const n = Math.min(4, Math.max(1, Math.ceil(dt * this.fastest() * 1.05))); for (let k = 0; k < n; k++) this.tick(dt / n); }
   tick(dt: number) {
     const s = this.s, ext = this.mult('extract'), craft = this.mult('craft') * (this.fxOn('temps') ? 2 : 1), pathV = this.mult('path'), harvest = this.fxOn('moisson') ? 3 : 1;
-    for (const b of s.buildings) {
-      if (b.job?.k === 'build' && !b.job.to) continue;
-      const d = BUILDINGS[b.type];
-      if (d.kind === 'extractor') {
-        if (!b.res || !b.n) continue;
-        const r = b.n / d.period! * ext * this.digOf(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b) * harvest;
-        if (!b.out && b.ox) this.nextOut(b);
-        if (!b.out) { b.prog += dt * r; if (b.prog >= 1) { b.prog -= 1; b.out = b.res; add(s.made, b.res, 1); if (b.ru) { const x = this.runeBatch(b, 1).extra; if (x) { add(b.ox ||= {}, b.res, x); add(s.made, b.res, x); } } } }
-        else b.prog = Math.min(b.prog + dt * r, 1);
-        this.push(b);
-        this.stall(b, dt, b.out && b.prog >= 1 ? 'full' : '');
-      } else if (d.kind === 'station') {
-        this.unloadStation(b, dt);
-      } else if (d.kind === 'boiler') {
-        // chaudière : elle brûle ce qu'on lui apporte (le coke dure 2,5 fois plus), et monte en pression s'il y a de l'eau
-        if (b.prog <= 0) {
-          if ((b.buf.coke || 0) >= 1) { b.buf.coke! -= 1; if (!b.buf.coke) delete b.buf.coke; add(s.used, 'coke', 1); b.prog += d.burn! * 2.5; }
-          else if ((b.buf.charbon || 0) >= 1) { b.buf.charbon! -= 1; if (!b.buf.charbon) delete b.buf.charbon; add(s.used, 'charbon', 1); b.prog += d.burn!; }
-        }
-        const wet = this.waterSat(b), burning = b.prog > 0;
-        if (burning) b.prog = Math.max(0, b.prog - dt);
-        b.h = burning && wet > 0 ? Math.min(1, (b.h || 0) + dt / 30) : Math.max(0, (b.h || 0) - dt / 15);
-        this.stall(b, dt, burning ? '' : 'need');
-      } else if ((d.kind === 'mill' || d.kind === 'gen') && d.fuel) {
-        // moteur ou centrale : brûle son carburant selon la charge du réseau (au ralenti, presque rien), et prend 6 s à se lancer
-        if (b.prog <= 0) for (const [k, sec] of entries(d.fuel)) if ((b.buf[k] || 0) >= 1) { b.buf[k]! -= 1; if (!b.buf[k]) delete b.buf[k]; add(s.used, k, 1); b.prog += sec; break; }
-        const on = b.prog > 0, ni = d.kind === 'gen' ? this.elecInfo(b) : this.powerInfo(b), load = ni.supply > 0 ? Math.min(1, Math.max(0.05, ni.demand / ni.supply)) : 0.05;
-        if (on) b.prog = Math.max(0, b.prog - dt * load);
-        b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / 6 : -dt / 3)));
-        this.stall(b, dt, on ? '' : 'need');
-      } else if (d.kind === 'portal') {
-        this.tickPortal(b, dt);
-      } else if (d.kind === 'reactor') {
-        this.tickReactor(b, d, dt);
-      } else if (d.kind === 'silo') {
-        // les déchets s'éteignent très lentement (un toutes les 2 min)
-        const n = b.buf.dechet || 0; if (n > 0) { b.prog += dt / 120; while (b.prog >= 1) { b.prog -= 1; b.buf.dechet = Math.max(0, (b.buf.dechet || 0) - 1); } if (!b.buf.dechet) delete b.buf.dechet; }
-        this.stall(b, dt, n >= d.cap! ? 'full' : '');
-      } else if (d.kind === 'machine') {
-        const r = this.rec(b);
-        let ready = true;
-        // il attaque la fournée suivante tant qu'il reste moins d'une fournée à sortir
-        const batch = batchOf(r), free = this.waiting(b) < batch;
-        if (free) {
-          for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
-          if (ready) {
-            b.prog += dt * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b);
-            if (b.prog >= 1) {
-              b.prog = 0; const ru = this.runeBatch(b, r.n), ox = b.ox ||= {};
-              if (!ru.free) for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); }
-              for (const [k, v] of outputsOf(r)) { const n = v + (k === r.output ? ru.extra : 0); add(ox, k, n); add(s.made, k, n); } this.nextOut(b);
-            }
-          }
-        }
-        this.push(b);
-        // fourneau : il chauffe en travaillant, refroidit à l'arrêt (deux fois plus vite qu'il ne chauffe)
-        if (d.heat) { const on = free && ready; b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / d.heat : -dt * 2 / d.heat))); }
-        this.stall(b, dt, !free ? 'full' : !ready ? 'need' : '');
-      } else if (d.kind === 'depot') {
-        this.caravan(b, dt);
-      } else if (d.kind === 'store') {
-        let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
-        if (n > 0) {
-          b.prog = Math.min(1, b.prog + dt * (d.cap ? 8 : 2));
-          if (b.prog >= 1) {
-            const rr = b.rr || 0;
-            for (let k = 0; k < ITEM_ORDER.length; k++) {
-              const it = ITEM_ORDER[(rr + k) % ITEM_ORDER.length];
-              if ((b.buf[it] || 0) > 0 && this.accept(b.x + DX[b.dir], b.y + DY[b.dir], it, b.dir)) { b.buf[it]!--; b.prog = 0; b.rr = (rr + k + 1) % ITEM_ORDER.length; break; }
-            }
-          }
-        }
-        this.stall(b, dt, n >= (d.cap || RESERVE_CAP) ? 'full' : '');
-      }
-    }
-    // sorties du camp, croisements, passerelles
-    for (const b of s.buildings) {
-      if (b.job?.k === 'build' && !b.job.to) continue;
-      const d = BUILDINGS[b.type];
-      if (d.kind === 'unloader') {
-        const f = b.f, front = this.at(b.x + DX[b.dir], b.y + DY[b.dir]);
-        const ok = !!f && this.touchesCamp(b) && (s.stock[f] || 0) >= 1 && !(front && (front.type === 'camp' || BUILDINGS[front.type].kind === 'grenier'));
-        if (!ok) { this.stall(b, dt, 'need'); continue; }
-        const uv = this.outSpeed(b); // la sortie du camp suit le sentier qu'elle remplit
-        b.prog = Math.min(1, b.prog + dt * uv);
-        if (b.prog >= 1) { if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], f!, b.dir, uv)) { s.stock[f!]! -= 1; b.prog = 0; this.stall(b, dt, ''); } else this.stall(b, dt, 'full'); }
-      } else if (d.kind === 'junction') {
-        for (const k of ['ja', 'jb'] as const) {
-          const sl = b[k]; if (!sl) continue;
-          const sv = sl.v || d.speed!;
-          sl.t = Math.min(1, sl.t + dt * sv * pathV);
-          if (sl.t >= 1 && this.accept(b.x + DX[sl.d], b.y + DY[sl.d], sl.i, sl.d, sv)) b[k] = null;
-        }
-      } else if (d.kind === 'bridge' && b.q?.length) {
-        const bv = b.v || d.speed!; // la passerelle va au rythme du sentier qui l'alimente
-        b.prog = Math.min(1, b.prog + dt * bv * pathV);
-        if (b.prog < 1) continue;
-        const to = this.bridgeLink(b);
-        if (to) { to.q = to.q || []; if (to.q.length < 4) { to.q.push(b.q.shift()!); to.v = bv; b.prog = 0; this.onBridge?.(b, to, to.q[to.q.length - 1]); } }
-        else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.q[0], b.dir, bv)) { b.q.shift(); b.prog = 0; }
-      }
-    }
-    // sentiers et carrefours : les objets avancent, et passent à la case suivante quand ils arrivent au bout
-    for (const b of s.buildings) {
+    this.tickN++;
+    // sentiers et carrefours : les objets avancent, et passent à la case suivante quand ils arrivent au bout. Du bout de la ligne vers
+    // son début : une case se libère juste avant que l'objet de derrière n'arrive, et la file avance d'un seul bloc
+    for (const b of this.flow()) {
       if (!b.item || (b.job?.k === 'build' && !b.job.to)) continue;
       const pv = BUILDINGS[b.type].kind === 'path' ? BUILDINGS[b.type].speed || 1 : b.v || BUILDINGS[b.type].speed || 1; // carrefour et trieur : vitesse de leur entrée
-      b.t = Math.min(1, (b.t || 0) + dt * pathV * pv);
-      if (b.t < 1) continue;
+      if ((b as any)[TK] === this.tickN) continue; // arrivé pendant ce pas : il repart au suivant (eslint-disable-line @typescript-eslint/no-explicit-any)
+      const inc = dt * pathV * pv, raw = Math.min(1 + inc, (b.t || 0) + inc); b.t = raw; // (un pas d'attente derrière un objet qui part est rattrapé)
+      if (raw < 1) continue;
+      this.carry = Math.min(0.95, raw - 1); // ce qui dépasse n'est pas perdu : la vitesse reste juste à toute cadence d'image
       if (b.type === 'trieur') { // la ressource choisie va tout droit, le reste sur les côtés (à tour de rôle)
         const f = b.from ?? 0, rr = b.rr || 0;
         const outs = (b.item === b.f ? [f] : [(f + 1) % 4, (f + 3) % 4]) as Dir[];
@@ -1349,7 +1413,117 @@ export class Sim {
         }
       } else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.item, b.dir, pv)) { b.item = null; b.t = 0; }
     }
-    this.tickTrains(dt); this.tickChal(dt); this.tickMana(dt);
+    this.carry = 0;
+    for (const b of s.buildings) {
+      if (b.job?.k === 'build' && !b.job.to) continue;
+      const d = BUILDINGS[b.type];
+      if (b.off && (d.kind === 'extractor' || d.kind === 'machine')) { this.push(b); if (d.heat) b.h = Math.max(0, (b.h || 0) - dt * 2 / d.heat); this.stall(b, dt, ''); continue; } // en veille : il vide seulement sa sortie
+      if (d.kind === 'extractor') {
+        if (!b.res || !b.n) continue;
+        const r = floors(b) * b.n / d.period! * ext * this.digOf(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b) * harvest;
+        if (!b.out && b.ox) this.nextOut(b);
+        if (b.dr) { b.prog += dt * r; const room = 12 * floors(b) + 4 - this.waiting(b), n = Math.min(Math.floor(b.prog), Math.max(0, room)); if (n > 0) { b.prog -= n; const x = b.ru ? this.runeBatch(b, n).extra : 0; add(b.ox ||= {}, b.res, n + x); add(s.made, b.res, n + x); } b.prog = Math.min(b.prog, 1.5); }
+        else if (!b.out) { b.prog += dt * r; if (b.prog >= 1) { b.prog -= 1; b.out = b.res; add(s.made, b.res, 1); if (b.ru) { const x = this.runeBatch(b, 1).extra; if (x) { add(b.ox ||= {}, b.res, x); add(s.made, b.res, x); } } } }
+        else b.prog = Math.min(b.prog + dt * r, 1);
+        this.push(b);
+        this.stall(b, dt, b.out && b.prog >= 1 ? 'full' : '');
+      } else if (d.kind === 'station') {
+        this.unloadStation(b, dt);
+      } else if (d.kind === 'boiler') {
+        // chaudière : elle brûle ce qu'on lui apporte (le coke dure 2,5 fois plus), et monte en pression s'il y a de l'eau
+        if (b.prog <= 0) {
+          if ((b.buf.coke || 0) >= 1) { b.buf.coke! -= 1; if (!b.buf.coke) delete b.buf.coke; add(s.used, 'coke', 1); b.prog += d.burn! * 2.5; }
+          else if ((b.buf.charbon || 0) >= 1) { b.buf.charbon! -= 1; if (!b.buf.charbon) delete b.buf.charbon; add(s.used, 'charbon', 1); b.prog += d.burn!; }
+        }
+        const wet = this.waterSat(b), burning = b.prog > 0;
+        if (burning) b.prog = Math.max(0, b.prog - dt);
+        b.h = burning && wet > 0 ? Math.min(1, (b.h || 0) + dt / 30) : Math.max(0, (b.h || 0) - dt / 15);
+        this.stall(b, dt, burning ? '' : 'need');
+      } else if ((d.kind === 'mill' || d.kind === 'gen') && d.fuel) {
+        // moteur ou centrale : brûle son carburant selon la charge du réseau (au ralenti, presque rien), et prend 6 s à se lancer
+        if (b.prog <= 0 && !b.off) for (const [k, sec] of entries(d.fuel)) if ((b.buf[k] || 0) >= 1) { b.buf[k]! -= 1; if (!b.buf[k]) delete b.buf[k]; add(s.used, k, 1); b.prog += sec; break; }
+        const on = b.prog > 0 && !b.off, ni = d.kind === 'gen' ? this.elecInfo(b) : this.powerInfo(b), load = ni.supply > 0 ? Math.min(1, Math.max(0.05, ni.demand / ni.supply)) : 0.05;
+        if (on) b.prog = Math.max(0, b.prog - dt * load);
+        b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / 6 : -dt / 3)));
+        this.stall(b, dt, on || b.off ? '' : 'need');
+      } else if (d.kind === 'portal') {
+        this.tickPortal(b, dt);
+      } else if (d.kind === 'reactor') {
+        this.tickReactor(b, d, dt);
+      } else if (d.kind === 'silo') {
+        // les déchets s'éteignent très lentement (un toutes les 2 min)
+        const n = b.buf.dechet || 0; if (n > 0) { b.prog += dt / 120; while (b.prog >= 1) { b.prog -= 1; b.buf.dechet = Math.max(0, (b.buf.dechet || 0) - 1); } if (!b.buf.dechet) delete b.buf.dechet; }
+        this.stall(b, dt, n >= d.cap! ? 'full' : '');
+      } else if (d.kind === 'machine') {
+        const r = this.rec(b);
+        let ready = true;
+        // il attaque la fournée suivante tant qu'il reste moins d'une fournée à sortir
+        const batch = batchOf(r), free = this.waiting(b) < batch;
+        if (free) {
+          for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
+          if (ready) {
+            b.prog += dt * floors(b) * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b);
+            if (b.prog >= 1) {
+              b.prog = Math.min(0.95, b.prog - 1); const ru = this.runeBatch(b, r.n), ox = b.ox ||= {};
+              if (!ru.free) for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); }
+              for (const [k, v] of outputsOf(r)) { const n = v + (k === r.output ? ru.extra : 0); add(ox, k, n); add(s.made, k, n); } this.nextOut(b);
+            }
+          }
+        }
+        this.push(b);
+        // fourneau : il chauffe en travaillant, refroidit à l'arrêt (deux fois plus vite qu'il ne chauffe)
+        if (d.heat) { const on = free && ready; b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / d.heat : -dt * 2 / d.heat))); }
+        this.stall(b, dt, !free ? 'full' : !ready ? 'need' : '');
+      } else if (d.kind === 'depot') {
+        this.caravan(b, dt);
+      } else if (d.kind === 'ask') {
+        b.prog = Math.min(2, b.prog + dt * this.outSpeed(b)); const f = b.f;
+        while (b.prog >= 1 && f && (b.buf[f] || 0) >= 1 && this.accept(b.x + DX[b.dir], b.y + DY[b.dir], f, b.dir, this.outSpeed(b))) { b.buf[f]! -= 1; b.prog -= 1; }
+        b.prog = Math.min(1, b.prog); this.stall(b, dt, !f || !(b.buf[f]! >= 1) ? 'need' : '');
+      } else if (d.kind === 'store') {
+        let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
+        if (n > 0) {
+          b.prog = Math.min(1, b.prog + dt * (d.cap ? 8 : 2));
+          if (b.prog >= 1) {
+            const rr = b.rr || 0;
+            for (let k = 0; k < ITEM_ORDER.length; k++) {
+              const it = ITEM_ORDER[(rr + k) % ITEM_ORDER.length];
+              if ((b.buf[it] || 0) > 0 && this.accept(b.x + DX[b.dir], b.y + DY[b.dir], it, b.dir)) { b.buf[it]!--; b.prog = 0; b.rr = (rr + k + 1) % ITEM_ORDER.length; break; }
+            }
+          }
+        }
+        this.stall(b, dt, n >= (d.cap || RESERVE_CAP) ? 'full' : '');
+      }
+    }
+    // sorties du camp, croisements, passerelles
+    for (const b of s.buildings) {
+      if (b.job?.k === 'build' && !b.job.to) continue;
+      const d = BUILDINGS[b.type];
+      if (d.kind === 'unloader') {
+        if (b.off) { this.stall(b, dt, ''); continue; }
+        const f = b.f, front = this.at(b.x + DX[b.dir], b.y + DY[b.dir]);
+        const ok = !!f && this.touchesCamp(b) && (s.stock[f] || 0) >= 1 && !(front && (front.type === 'camp' || BUILDINGS[front.type].kind === 'grenier'));
+        if (!ok) { this.stall(b, dt, 'need'); continue; }
+        const uv = this.outSpeed(b); // la sortie du camp suit le sentier qu'elle remplit
+        b.prog = Math.min(1 + Math.min(0.95, dt * uv), b.prog + dt * uv);
+        if (b.prog >= 1) { this.carry = Math.min(0.95, b.prog - 1); if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], f!, b.dir, uv)) { s.stock[f!]! -= 1; b.prog -= 1; this.stall(b, dt, ''); } else this.stall(b, dt, 'full'); }
+      } else if (d.kind === 'junction') {
+        for (const k of ['ja', 'jb'] as const) {
+          const sl = b[k]; if (!sl) continue;
+          const sv = sl.v || d.speed!;
+          sl.t = Math.min(1, sl.t + dt * sv * pathV);
+          if (sl.t >= 1 && this.accept(b.x + DX[sl.d], b.y + DY[sl.d], sl.i, sl.d, sv)) b[k] = null;
+        }
+      } else if (d.kind === 'bridge' && b.q?.length) {
+        const bv = b.v || d.speed!; // la passerelle va au rythme du sentier qui l'alimente
+        b.prog = Math.min(1, b.prog + dt * bv * pathV);
+        if (b.prog < 1) continue;
+        const to = this.bridgeLink(b);
+        if (to) { to.q = to.q || []; if (to.q.length < 4) { to.q.push(b.q.shift()!); to.v = bv; b.prog = 0; this.onBridge?.(b, to, to.q[to.q.length - 1]); } }
+        else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.q[0], b.dir, bv)) { b.q.shift(); b.prog = 0; }
+      }
+    }
+    this.carry = 0; this.tickTrains(dt); this.tickChal(dt); this.tickMana(dt); this.tickLogic(dt); this.tickDrones(dt);
     this.elecT += dt; if (this.elecT >= 0.5) { this.computeElec(this.elecT); this.elecT = 0; }
     this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; } // la pression des chaudières change
     this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne
@@ -1859,7 +2033,7 @@ export class Sim {
    */
   buildPlan(plan: PlanItem[]): { placed: number; left: PlanItem[] } {
     let placed = 0; const left: PlanItem[] = [];
-    for (const p of plan) { const b = this.place(p.type, p.x, p.y, p.dir); if (b) { placed++; if (p.f) b.f = p.f; if (p.ff) b.ff = [...p.ff]; if (p.ri) b.ri = p.ri; if (BUILDINGS[p.type].oneway) b.o8 = p.o8 ?? p.dir * 2; } else left.push(p); } // une copie garde ses réglages
+    for (const p of plan) { const b = this.place(p.type, p.x, p.y, p.dir); if (b) { placed++; if (p.f) b.f = p.f; if (p.ff) b.ff = [...p.ff]; if (p.ri) b.ri = p.ri; if (p.cfg) { b.lg = p.cfg.lg && { ...p.cfg.lg }; b.dr = p.cfg.dr; b.au = p.cfg.au; if (!b.lg) delete b.lg; if (!b.dr) delete b.dr; if (!b.au) delete b.au; this.netVer = -1; } if (BUILDINGS[p.type].oneway) b.o8 = p.o8 ?? p.dir * 2; } else left.push(p); } // une copie garde ses réglages
     return { placed, left };
   }
 
@@ -1888,16 +2062,19 @@ export function catchUp(sim: Sim, seconds: number, budgetMs = 1500, onProgress?:
   const t0 = performance.now(); let i = 0, lastP = 0;
   const prog = (f: number) => { if (onProgress && f - lastP > 0.01) { lastP = f; onProgress(f); } };
   // combien coûte une seconde de simulation ? (sur les 30 premières)
-  for (; i < Math.min(sec, 30); i++) sim.tick(1);
+  // le pas suit le sentier le plus rapide : à un pas d'une seconde, une route rapide ne livrerait qu'un objet par seconde
+  const sub = Math.max(1, Math.min(40, Math.ceil(sim.fastest()))), one = () => { for (let k = 0; k < sub; k++) sim.tick(1 / sub); };
+  for (; i < Math.min(sec, 20); i++) one();
   const per = (performance.now() - t0) / Math.max(1, i);
   let exactN = sec;
-  if (per * sec > budgetMs) exactN = Math.min(sec, Math.max(600, Math.floor(budgetMs / Math.max(per, 1e-3))));
+  if (per * sec > budgetMs) { exactN = Math.min(sec, Math.max(150, Math.floor(budgetMs / Math.max(per, 1e-3)))); sim.sunAvg = exactN < sec; }
   const win = Math.min(300, Math.floor(exactN / 2)), winStart = exactN - win;
   let snap: { stock: Cost; made: Cost; used: Cost; pop: number } | null = null;
   for (; i < exactN; i++) {
     if (i === winStart) { sim.meter = { offered: {}, kept: {} }; snap = { stock: { ...s.stock }, made: { ...s.made }, used: { ...s.used }, pop: s.pop.n }; }
-    sim.tick(1); if (i % 50 === 0) prog(i / sec);
+    one(); if (i % 10 === 0) prog(i / sec);
   }
+  sim.sunAvg = false;
   const m = sim.meter; sim.meter = null;
   if (exactN < sec && m && snap && win > 0) {
     // rythmes mesurés en régime (par seconde)

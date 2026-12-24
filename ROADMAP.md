@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.20.0 — Équilibre**
+Version en ligne : **1.21.0 — L'âge du numérique**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -251,4 +251,13 @@ Version en ligne : **1.20.0 — Équilibre**
 - [x] Versions modernes des ateliers qui bouchaient tout : tuilerie, papeterie, rotative, four à bassin, cimenterie, scie à pierre, boulangerie industrielle
 - [x] Simulation deux fois plus légère sur une usine de 8 000 bâtiments (logements comptés deux fois par seconde, plus à chaque image)
 - [ ] Vérifier le rythme avec de vraies parties
-- [ ] Âge du numérique : le Grand Calculateur (logique, robots volants)
+- [x] Âge du numérique (1.21)
+
+## 1.21 — L'âge du numérique (le Grand Calculateur, 7 × 7)
+- [x] Calcul 🖥 : salle des serveurs (courant + eau), centre de calcul ; le Grand Calculateur achevé en donne 400
+- [x] Programmes : toute machine, récolteur, sortie du camp ou centrale travaille « si le camp a moins (plus) de N % de… » ; en veille, elle ne consomme presque rien
+- [x] Drones : ruches (zones qui se rejoignent), machines servies sans sentiers, coffres d'offre et de demande, choix automatique du modèle qui manque le plus
+- [x] Puces, cartes, écrans, ordinateurs, drones, noyaux pensants ; champ solaire (suit le jour) ; fabrique numérique (12 modèles) ; tour connectée (1 200) ; camp « Cité numérique »
+- [x] CORRIGÉ : hors ligne, un sentier ne livrait jamais plus d'un objet par seconde (une rivière de lumière produisait 28 fois moins pendant l'absence)
+- [x] CORRIGÉ : les sentiers très rapides n'atteignaient pas leur vitesse (20 cases/s au lieu de 28) ; ils sont maintenant exacts à toute cadence d'image
+- [x] CORRIGÉ : une usine remplacée par une plus moderne garde le modèle qu'on lui avait choisi

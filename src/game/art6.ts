@@ -3,6 +3,7 @@ import { BuildingId, footprint, ItemId, NodeId } from './data';
 import { B_FOOT, B_H, B_W, gableRoof, shadeHex, shapeBase, sideWall, Spr } from './art';
 import { door, hall, puff, stack, tank } from './art2';
 import { crystal } from './art4';
+import { draw7 } from './art7';
 import { hash2 } from './rng';
 
 const CO = '#bcbab2', ST = '#8a949e', YE = '#e0a830', BR = '#9a5640', SC = '#cfc6ae', OR = '#e0944a';
@@ -53,7 +54,7 @@ export function draw6(t: BuildingId, f: number, dir = 0): HTMLCanvasElement | nu
     case 'briqueterie2': case 'imprimerie2': return line6(t, f, dir);
     case 'geothermie': { const g = new Spr(48, 68), by = 64; g.shadow(30, 65, 22, 6, 0.38); g.box(3, by - 5, 38, 5, '#5a5050', 'h'); hall(g, 4, 22, by - 4, 15, 6, '#c8c0b4', 'flat', f); tank(g, 33, by - 4, 7, 12, ST); for (const x of [28, 37]) { g.box(x, by - 38, 4, 22, '#b8c0c8', 'cyl'); if (f) puff(g, x + 2, by - 41, 4); } g.line(22, by - 10, 27, by - 10, 1.8, '#c84a3a'); g.line(8, by - 22, 8, by - 28, 1, ST); g.line(8, by - 28, 30, by - 28, 1.6, '#c84a3a'); g.ell(33, by - 17, 3.4, 1.4, f ? '#ffb050' : '#5a3a2a'); door(g, 9, by - 4, 6, 7); return g.canvas(); }
   }
-  return null;
+  return draw7(t, f, dir);
 }
 // ---------------------------------------------------------------------------------------------- cités perdues
 const CW = 104, CH = 124;

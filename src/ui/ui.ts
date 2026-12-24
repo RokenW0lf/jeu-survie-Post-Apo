@@ -3,7 +3,7 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
     ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, LIQUIDS, TECH, TECH_PARENT, TECHS, TechId,
@@ -16,7 +16,7 @@ import { musicOn, setMusic } from '../game/music';
 import { nightOn, setNight } from '../game/night';
 import { lifeOn, setLife } from '../game/life';
 import { AGE_INTRO, AGE_RANKS, BRANCHES, HIDDEN_BY, NodeId, LOCOS, Recipe, WAGON_CAP } from '../game/data';
-import { Building, Dir, haulOf, outputsOf, STATION_CAP, hasAll, Sim } from '../game/sim';
+import { Rule, Building, Dir, haulOf, outputsOf, STATION_CAP, hasAll, Sim } from '../game/sim';
 import { BIOMES, BIOME_ORDER, BiomeId, H as MH, NODE_IDS, W as MW } from '../game/world';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -80,6 +80,21 @@ export class Ui {
       if (sto) { if (this.sim.storeTrain(b)) { sfx.click(); this.toast('Le train est rangé : sa locomotive et ses wagons retournent au camp.'); } else sfx.deny(); this.renderInfo(true); return; }
       const ru = q('button[data-ru]'), ra = q('button[data-ruall]');
       if (ru) { const r = (ru.dataset.ru || null) as RuneId | null; if (this.sim.setRune(b, r)) { this.sim.s.hints.rune = true; sfx.upgrade(); this.toast(r ? `Rune gravée : ${RUNES[r].desc}` : 'Rune effacée : elle retourne au camp.'); } else { sfx.deny(); this.toast('Aucune rune de cette sorte au camp (Scriptorium).'); } this.renderInfo(true); return; }
+      const lg = q('button[data-lg]');
+      if (lg) {
+        const v = lg.dataset.lg!, cur = b.lg || this.defRule(b); let why = '';
+        if (v === 'off') this.sim.setRule(b, null); else if (v === 'on') why = this.sim.setRule(b, cur);
+        else if (v === 'w') why = this.sim.setRule(b, { ...cur, w: cur.w === '<' ? '>' : '<' }); else if (v[0] === 'p') why = this.sim.setRule(b, { ...cur, p: +v.slice(1) });
+        else if (v === 'pick') { this.rulePick = !this.rulePick; } else if (v === 'all' && b.lg) { let n = 0; for (const o of this.sim.s.buildings) if (o !== b && o.type === b.type && (o.res === b.res) && (o.ri ?? 0) === (b.ri ?? 0) && this.sim.canProgram(o)) { why = this.sim.setRule(o, { ...b.lg }); if (why) break; n++; } this.toast(`${n} machine${n > 1 ? 's' : ''} pareille${n > 1 ? 's' : ''} programmée${n > 1 ? 's' : ''}.${why ? ' ' + why : ''}`); why = ''; }
+        else if (v[0] === 'i') { why = this.sim.setRule(b, { ...cur, i: v.slice(1) as ItemId }); this.rulePick = false; }
+        if (why) { sfx.deny(); this.toast(why); } else { sfx.click(); this.sim.s.hints.rule = true; } this.renderInfo(true); return;
+      }
+      const dr = q('button[data-dr]');
+      if (dr) {
+        if (dr.dataset.dr === 'au') { if (b.au) delete b.au; else b.au = true; sfx.click(); this.toast(b.au ? 'Elle fabriquera ce dont le camp manque le plus.' : 'Elle garde le modèle choisi.'); }
+        else if (dr.dataset.dr === 'all') { let n = 0, why = ''; for (const o of this.sim.s.buildings) if (o.type === b.type && !o.dr && this.sim.canServe(o) && this.sim.netOf(o)) { why = this.sim.setServed(o, true); if (why) break; n++; } sfx.click(); this.toast(`${n} de plus servie${n > 1 ? 's' : ''} par drones.${why ? ' ' + why : ''}`); }
+        else { const why = this.sim.setServed(b, !b.dr); if (why) { sfx.deny(); this.toast(why); } else { sfx.upgrade(); this.sim.s.hints.served = true; } } this.renderInfo(true); return;
+      }
       if (ra && b.ru) { const r = b.ru; let n = 0; for (const o of this.sim.s.buildings) if (o.type === b.type && o.ru !== r && this.sim.setRune(o, r)) n++; if (n) sfx.upgrade(); else sfx.deny(); this.toast(n ? `${n} machine${n > 1 ? 's' : ''} gravée${n > 1 ? 's' : ''} de plus.` : 'Plus de rune au camp, ou elles l\'ont déjà toutes.'); this.renderInfo(true); return; }
       const lv = q('button[data-lv]'); if (lv) { b.lv = +lv.dataset.lv!; sfx.click(); this.renderInfo(true); return; }
       if (ri) { if (this.sim.setRecipe(b, +ri.dataset.ri!)) { sfx.click(); this.toast('Nouveau modèle : ce qui attendait pour l\'ancien retourne au camp.'); } this.renderInfo(true); return; }
@@ -244,6 +259,7 @@ export class Ui {
       else if (t === 'tourtesla') c = teslaSprite(8);
       else if (t === 'coeuratome') c = coeurSprite(8);
       else if (t === 'arbremonde') c = arbreSprite(8);
+      else if (t === 'calculateur') c = calculateurSprite(8);
       else if (modernSprite(t, 0)) c = modernSprite(t, 0)!;
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
       else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot' || d.kind === 'boiler' || d.kind === 'station')) c = bigSprite(t, 1);
@@ -368,6 +384,20 @@ export class Ui {
     m.querySelectorAll<HTMLButtonElement>('[data-sp]').forEach(e => e.onclick = () => { const id = e.dataset.sp as typeof SPELLS[number]['id'], sp = SPELLS.find(x => x.id === id)!, why = sim.cast(id); if (why) { sfx.deny(); this.toast(why); return; } sfx.stage(); this.closeModal(); this.scene.castFx(id); this.toast(`${sp.icon} ${sp.name}`); this.changed(); });
     this.modalTick = tick; tick(); const iv = setInterval(() => { if (this.modalTick !== tick) { clearInterval(iv); return; } tick(); }, 300);
   }
+  /** Règle proposée d'emblée : s'arrêter quand le camp a déjà la moitié de sa place de ce qu'elle donne. */
+  private rulePick = false;
+  private defRule(b: Building): Rule { const d = BUILDINGS[b.type], i = d.kind === 'extractor' ? b.res : d.kind === 'machine' ? this.sim.rec(b).output : d.kind === 'unloader' ? b.f : undefined; return d.kind === 'unloader' ? { i: i || 'bois', w: '>', p: 25 } : { i: i || 'charbon', w: i ? '<' : '>', p: i ? 50 : 10 }; }
+  /** Programme et drones d'un bâtiment. */
+  private logicHtml(b: Building) {
+    const sim = this.sim; let h = ''; const s = sim.s, low = sim.calcK < 1 ? `<p class="warn tiny">Le calcul manque (${fmt(Math.floor(sim.calcIn))} pour ${sim.calcOut} demandés) : les drones ralentissent${sim.calcK < 0.5 ? ' et les programmes dorment' : ''}.</p>` : '';
+    if (sim.canServe(b)) { const near = !!sim.netOf(b); h += near || b.dr ? `<div class="filt"><button data-dr="1" class="${b.dr ? 'on' : ''}">🛸 Servie par drones${b.dr ? ' ✓' : ''}</button>${b.dr && BUILDINGS[b.type].recipes && sim.has('autochoix') ? `<button data-dr="au" class="${b.au ? 'on' : ''}">🧠 Choix automatique${b.au ? ' ✓' : ''}</button>` : ''}${b.dr ? '<button data-dr="all">→ toutes les pareilles</button>' : ''}</div>${b.dr && !near ? '<p class="warn tiny">Hors de portée des ruches.</p>' : ''}` : ''; }
+    if (sim.canProgram(b)) {
+      const r = b.lg;
+      h += r ? `<div class="filt rule"><span class="muted">Travaille si le camp a</span><button data-lg="w" class="on">${r.w === '<' ? 'moins de' : 'plus de'}</button>${[10, 25, 50, 75, 90].map(p => `<button data-lg="p${p}" class="${r.p === p ? 'on' : ''}">${p} %</button>`).join('')}<span class="muted">de</span><button data-lg="pick" class="on"><i data-ic="${r.i}"></i> ▾</button><button data-lg="all">→ toutes les pareilles</button><button data-lg="off">✕</button></div>${this.rulePick ? `<div class="filt">${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0).map(k => `<button data-lg="i${k}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>` : ''}<p class="muted tiny">${ITEMS[r.i].name} au camp : ${Math.floor((s.stock[r.i] || 0) / sim.cap() * 100)} % de la place. ${b.off ? '<b class="warn2">En veille</b> : elle ne consomme presque rien.' : 'Elle travaille.'}</p>`
+        : `<div class="filt"><button data-lg="on">⟨⟩ Programmer</button><span class="muted tiny">1 🖥 · ${Math.max(0, sim.calcFree())} libre${sim.calcFree() > 1 ? 's' : ''}</span></div>`;
+    }
+    return h + (h ? low : '');
+  }
   /** Runes : ce qu'une machine porte, et ce qu'on peut y graver. */
   private runeHtml(b: Building) {
     if (!this.sim.has('runes')) return ''; const st = this.sim.s.stock, fp = footprint(b.type, 0).cells.length;
@@ -477,6 +507,9 @@ export class Ui {
     else if (s.project === 10 && !this.sim.arcane && !s.dev && !s.research) h = 'Âge des arcanes : ouvre ✦ Savoir → 🪓 Récolte et découvre « Les lignes telluriques » : des lignes de lumière apparaîtront au sol.';
     else if (this.sim.arcane && !placed('harpe') && !s.dev) h = 'Suis les lignes de lumière au sol : pose une Harpe tellurique (💧 Eau, force → Mana) dessus. Là où deux lignes se croisent, elle donne bien plus.';
     else if (this.sim.has('runes') && !s.hints.rune && RUNE_IDS.some(r => (s.stock[RUNES[r].item] || 0) >= 1)) h = 'Tu as des runes ! Touche n\'importe quel atelier ou récolteur et grave-lui une rune : hâte, abondance ou sobriété.';
+    else if (this.sim.has('logique') && !placed('serveur') && !s.dev) h = 'Pose une Salle des serveurs (💧 Eau, force → Calcul), avec du courant et de l\'eau : elle donne du calcul 🖥, qu\'il faut pour programmer.';
+    else if (this.sim.has('logique') && !s.hints.rule && this.sim.calcFree() >= 1 && !s.dev) h = 'Programme une machine : touche-la, puis « ⟨⟩ Programmer ». Elle s\'arrêtera seule quand le camp aura assez de ce qu\'elle donne.';
+    else if (this.sim.has('drones') && placed('ruche') && !s.hints.served && !s.dev) h = 'Ta ruche est prête : touche une machine de sa zone, puis « 🛸 Servie par drones ». Plus besoin de sentiers.';
     else if (s.project === 9 && !s.tech.includes('radio') && !s.dev && !s.research) h = 'Âge de l\'atome : ouvre ✦ Savoir → 🪓 Récolte et découvre « La radioactivité » pour voir les veines d\'uranium (elles luisent en vert), puis creuse-les avec une Mine électrique.';
     else if (s.project === 9 && this.sim.has('fission') && !placed('reacteur') && !s.dev) h = 'Pose un Réacteur nucléaire à plus de 10 cases des maisons, colle-lui des Tours de refroidissement, donne de l\'eau à tous, amène-lui des barres de combustible, et relie sa flèche à une Casemate à déchets.';
     else if (s.project >= 8 && this.sim.has('electricite') && !placed('centrale') && !s.dev) h = 'Électricité : pose une Centrale thermique (💧 Eau, force → Électricité), donne-lui de l\'eau et du charbon (ou de l\'essence), puis des Poteaux : ils se relient tout seuls et branchent ce qui est à moins de 3 cases.';
@@ -528,12 +561,13 @@ export class Ui {
     }
     if (!b) { el.style.display = 'none'; this.infoKey = ''; return; }
     const d = BUILDINGS[b.type];
-    const key = `${b.id}|${b.type}|${b.ru || ''}|${b.level}|${s.stage}|${b.job?.k || ''}|${b.job?.to || ''}|${s.tech.length}|${b.f || ''}|${b.h !== undefined ? Math.round(b.h * 20) : ''}|${b.why || ''}|${b.type === 'camp' ? this.sim.campNeeds().lines.map(l => +l.ok).join('') : ''}`;
+    const key = `${b.id}|${b.type}|${b.ru || ''}|${b.off ? 1 : 0}|${b.level}|${s.stage}|${b.job?.k || ''}|${b.job?.to || ''}|${s.tech.length}|${b.f || ''}|${b.h !== undefined ? Math.round(b.h * 20) : ''}|${b.why || ''}|${b.type === 'camp' ? this.sim.campNeeds().lines.map(l => +l.ok).join('') : ''}`;
     if (force || key !== this.infoKey) {
       this.infoKey = key;
       const lvl = b.type === 'camp' ? `<span class="lv">${CAMP_LEVELS[this.sim.campLevel() - 1].name} · territoire ${this.sim.territory()} cases</span>` : d.tier > 1 ? `<span class="lv">${'★'.repeat(d.tier)}</span>` : '';
       // machines plus performantes de la même famille, déjà découvertes : on peut les poser par-dessus
-      const better = BUILD_ORDER.filter(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier && this.sim.unlocked(t));
+      const better = BUILD_ORDER.filter(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier && this.sim.unlocked(t)).sort((x, y) => BUILDINGS[y].tier - BUILDINGS[x].tier).slice(0, 2);
+      if (better.length > 1 && hasAll(s.stock, BUILDINGS[better[0]].cost)) better.length = 1; // la meilleure est à portée : inutile de montrer l'autre
       let up = b.job ? '' : better.map(t => `<div class="uprow"><button class="main" data-rep="${t}">↑ Remplacer par : ${BUILDINGS[t].name}</button>${costHtml(BUILDINGS[t].cost, s.stock)}</div>`).join('');
       if (!up && !b.job) { const next = BUILD_ORDER.find(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier); if (next) up = `<p class="muted">Plus tard : ${BUILDINGS[next].name} (savoir rang ${TECH[BUILDINGS[next].tech!].rank}).</p>`; }
       if (b.type === 'camp') {
@@ -545,7 +579,7 @@ export class Ui {
       }
       const canDel = this.sim.canRemove(b);
       // ressource choisie (sortie du camp, trieur)
-      const filt = d.filter ? `<div class="filt"><span class="muted">${b.type === 'porte' ? 'Sortir :' : 'Tout droit :'}</span>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || k === b!.f).map(k => `<button data-f="${k}" class="${b!.f === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>` : '';
+      const filt = d.filter ? `<div class="filt"><span class="muted">${b.type === 'porte' ? 'Sortir :' : d.kind === 'ask' ? 'Demander :' : 'Tout droit :'}</span>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || k === b!.f).map(k => `<button data-f="${k}" class="${b!.f === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>` : '';
       let cross = '';
       if (b.type === 'carrefour') { // une ressource par sortie (sens absolus : → ↓ ← ↑)
         const ff = b.ff || [null, null, null, null], sd = this.crossDir, ARW = ['→', '↓', '←', '↑'];
@@ -626,6 +660,10 @@ export class Ui {
     if (d.mana) rows.push(['Mana', `boit ${dec(d.mana)} ✨ par seconde quand elle travaille (réserve commune)`]);
     if (d.manaOut) rows.push(['Mana', d.elec ? `donne ${dec(d.manaOut)} ✨ par seconde` : `donne jusqu'à ${dec(d.manaOut)} ✨ par seconde sur une ligne, bien plus à un croisement`]);
     if (d.manaCap) rows.push(['Mana', `+${fmt(d.manaCap)} ✨ de réserve`]);
+    if (d.calcOut) rows.push(['Calcul', `+${d.calcOut} 🖥 pour toute la vallée (1 par machine programmée ou servie par drones)`]);
+    if (d.calc) rows.push(['Calcul', `demande ${d.calc} 🖥`]);
+    if (d.drones) rows.push(['Drones', `${d.drones}, qui servent tout à ${d.reach} cases à la ronde`]);
+    if (d.sun) rows.push(['Soleil', 'plein courant le jour, 5 % la nuit']);
     if (d.golems) rows.push(['Bâtisseurs', `+${d.golems}, sans nourriture ni logement`]);
     if (d.onNode) rows.push(['Se pose', `sur une ${NODES[d.onNode].name.toLowerCase()}, dans les Terres de feu`]);
     if (d.kind === 'cooler') rows.push(['Refroidit', 'les réacteurs collés à elle (partagée s\'il y en a plusieurs)']);
@@ -705,6 +743,10 @@ export class Ui {
         <p class="muted">Barres : ${b.buf.combustible || 0} <i data-ic="combustible"></i> ${b.buf.plutonium || 0} <i data-ic="plutonium"></i>${b.prog > 0 ? ` · celle qui brûle : encore ${dur(b.prog / Math.max(0.25, i.p))}` : ' — <b>amène-lui des barres de combustible par sentier</b>'} · déchets à sortir : ${this.sim.waiting(b)}</p>
         <p class="muted">Eau ${ws} % · ${i.towers} tour${i.towers > 1 ? 's' : ''} de refroidissement collée${i.towers > 1 ? 's' : ''}. ${e.linked ? `Réseau : ${dec(e.supply)} ⚡ pour ${dec(e.demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>${b.why === 'full' ? '<p class="warn">Les déchets s\'entassent : relie sa flèche à une casemate, une usine de retraitement ou au camp.</p>' : ''}`;
     }
+    if (d.kind === 'server') { const w = Math.round(this.sim.waterSat(b) * 100); return `<p>Donne <b>${dec(this.sim.calcOf(b))}</b> / ${d.calcOut} 🖥${w < 100 ? ` · <span class="warn">eau ${w} % : il chauffe, relie-le à une source</span>` : ''}</p>${this.elecHtml(b)}<p class="muted">Toute la vallée : <b>${fmt(Math.floor(this.sim.calcIn))}</b> 🖥 pour ${this.sim.calcOut} demandés (1 par programme, 1 par machine servie, ${BUILDINGS.ruche.calc} par ruche).</p>`; }
+    if (d.kind === 'hive') { const h = this.sim.hiveInfo(b); return `${h ? `<p><b>${h.busy}</b> / ${h.total} drones en vol · ${h.served} bâtiment${h.served > 1 ? 's' : ''} servi${h.served > 1 ? 's' : ''}${h.hives > 1 ? ` · ${h.hives} ruches ensemble` : ''}</p><p class="${h.camp ? 'muted' : 'warn2'}">${h.camp ? `Le camp est dans la zone : tout part de ses réserves et y revient. Chaque drone porte ${this.sim.droneLoad()} objets.` : 'Le camp est hors de la zone : les drones vont seulement des coffres d\'offre aux coffres de demande et aux machines. Pose des ruches de proche en proche pour le rejoindre.'}</p>${h.total && h.busy >= h.total ? '<p class="warn2 tiny">Tous les drones sont pris : une ruche de plus irait plus vite.</p>' : ''}` : ''}${this.elecHtml(b)}<p class="muted tiny">Touche une machine de la zone, puis « 🛸 Servie par drones ».</p>`; }
+    if (d.kind === 'ask' || d.kind === 'offer') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${d.cap} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${!this.sim.netOf(b) ? '<p class="warn">Hors de portée d\'une ruche à drones.</p>' : d.kind === 'ask' && !b.f ? '<p class="warn">Choisis la ressource à demander.</p>' : ''}`; }
+    if (d.sun) return `<p>Donne <b>${dec(this.sim.genOut(b))}</b> / ${d.elecOut} ⚡ · soleil ${Math.round(this.sim.sunK() * 100)} %</p><p class="muted">${this.sim.elecInfo(b).linked ? `Réseau : ${dec(this.sim.elecInfo(b).supply)} ⚡ pour ${dec(this.sim.elecInfo(b).demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>`;
     if (d.kind === 'harp') return `<p>Donne <b>${dec(this.sim.harpOut(b))}</b> ✨ par seconde${d.elec ? '' : ` · ligne captée : ${Math.round((b.n ?? this.sim.ley(b.type, b.x, b.y)) * 100)} %`}</p>${this.elecHtml(b)}<p class="muted">Réserve de la vallée : ${fmt(Math.floor(s.mana || 0))} / ${fmt(this.sim.manaCap())}.</p>`;
     if (d.kind === 'pool') return `<p>Réserve de la vallée : <b>${fmt(Math.floor(s.mana || 0))}</b> / ${fmt(this.sim.manaCap())} ✨ (dont +${fmt(d.manaCap!)} ici).</p>`;
     if (d.kind === 'golems') return `<p>${this.sim.manaK > 0.3 ? `<span class="unl">Éveillés : +${d.golems} bâtisseurs qui ne mangent rien.</span>` : '<span class="warn">Endormis : le mana manque.</span>'}</p>`;
@@ -738,23 +780,23 @@ export class Ui {
       const dk = this.sim.digOf(b), pi = d.power ? this.sim.powerInfo(b) : null;
       const dig = d.dig && b.res ? `<p class="${dk < 1 ? 'warn' : 'muted'}">${dk < 1 ? `Veine trop dure pour cette mine : ×${dec(dk)}. Remplace-la par une mine plus forte (elle se pose par-dessus).` : `Vitesse selon la dureté : ×${dec(dk)}`}</p>` : '';
       const pw = pi ? `<p class="${pi.sat < 1 ? 'warn' : 'muted'}">Force : ${Math.round(pi.sat * 100)} %${pi.sat < 1 ? ' — relie-la à un moulin par des arbres de transmission' : ''}</p>` : '';
-      return `<p>${d.family === 'bucheron' ? `${b.n || 0} arbre${(b.n || 0) > 1 ? 's' : ''} autour` : d.radius ? `${b.n || 0} case${(b.n || 0) > 1 ? 's' : ''} de gisement` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${dig}${pw}${this.steamHtml(b)}${this.elecHtml(b)}${this.runeHtml(b)}${why}`;
+      return `<p>${d.family === 'bucheron' ? `${b.n || 0} arbre${(b.n || 0) > 1 ? 's' : ''} autour` : d.radius ? `${b.n || 0} case${(b.n || 0) > 1 ? 's' : ''} de gisement` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${dig}${pw}${this.steamHtml(b)}${this.elecHtml(b)}${this.runeHtml(b)}${this.logicHtml(b)}${why}`;
     }
     if (d.kind === 'machine') {
       const r = this.sim.rec(b), h = Math.round((b.h || 0) * 100);
-      const pick = d.recipes ? `<div class="filt"><span class="muted">Modèle</span>${d.recipes.map((x, k) => `<button data-ri="${k}" class="${(b.ri ?? 0) === k ? 'on' : ''}"><i data-ic="${x.output}"></i> ${ITEMS[x.output].name}</button>`).join('')}</div>` : '';
+      const pick = d.recipes ? `<div class="filt"><span class="muted">Modèle</span>${d.recipes.map((x, k) => `<button data-ri="${k}" class="${(b.ri ?? 0) === k ? 'on' : ''}" title="${ITEMS[x.output].name}"><i data-ic="${x.output}"></i>${d.recipes!.length <= 6 || (b.ri ?? 0) === k ? ` ${ITEMS[x.output].name}` : ''}</button>`).join('')}</div>` : '';
       const heat = d.heat ? `<div class="req heat"><span>🔥 Chaleur</span><div class="bar"><div style="width:${h}%"></div><span>${h} %${h < 100 ? (b.why === 'need' || b.why === 'full' ? ' · refroidit' : ' · chauffe') : ' · brûlant'}</span></div></div><p class="muted tiny">Froid, il tourne à 15 %. Ne le laisse jamais manquer de minerai ni de charbon.</p>` : '';
       const wi = d.water ? this.sim.waterInfo(b) : null, ws = wi ? Math.round(wi.sat * 100) : 0;
       const water = wi ? `<div class="req heat water"><span>💧 Eau</span><div class="bar"><div style="width:${ws}%"></div><span>${ws} %${wi.demand ? ` · réseau ${dec(wi.supply)}/s pour ${dec(wi.demand)}/s` : ' · pas relié'}</span></div></div>${ws < 100 ? `<p class="muted tiny">${wi.demand ? 'Pas assez d\'eau : ajoute une noria ou un puits sur ce réseau.' : 'Relie-le à une noria ou un puits par des canaux.'} Sans eau, il tourne à 10 %.</p>` : ''}` : '';
       const pi = d.power ? this.sim.powerInfo(b) : null, ps = pi ? Math.round(pi.sat * 100) : 0;
       const power = pi ? `<div class="req heat power"><span>⚙ Force</span><div class="bar"><div style="width:${ps}%"></div><span>${ps} %${pi.demand ? ` · réseau ${dec(pi.supply)} pour ${dec(pi.demand)}` : ' · pas relié'}</span></div></div>${ps < 100 ? `<p class="muted tiny">${pi.demand ? 'Pas assez de force : ajoute un moulin sur ce réseau.' : 'Relie-la à un moulin par des arbres de transmission.'} Sans force, elle s'arrête.</p>` : ''}` : '';
-      return `${pick}${this.recipeHtml(b.type, r)}${heat}${water}${power}${this.steamHtml(b)}${this.elecHtml(b)}${d.mana ? `<p class="${this.sim.manaK < 1 ? 'warn' : 'muted'}">✨ Boit ${dec(d.mana)} de mana par seconde${this.sim.manaK < 1 ? ' : il en manque, elle ralentit' : ''}.</p>` : ''}${this.runeHtml(b)}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
+      return `${pick}${this.recipeHtml(b.type, r)}${heat}${water}${power}${this.steamHtml(b)}${this.elecHtml(b)}${d.mana ? `<p class="${this.sim.manaK < 1 ? 'warn' : 'muted'}">✨ Boit ${dec(d.mana)} de mana par seconde${this.sim.manaK < 1 ? ' : il en manque, elle ralentit' : ''}.</p>` : ''}${this.runeHtml(b)}${this.logicHtml(b)}<p class="muted">${dec(this.sim.rate(b) * 60)} / min${Object.keys(r.inputs).length ? ` · en attente : ${(Object.keys(r.inputs) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}` : ''}</p>${why}`;
     }
     const lv = d.kind === 'split' || d.kind === 'sorter' || d.kind === 'junction' || d.kind === 'bridge'
       ? `<p class="muted">Va toujours au rythme du sentier qui l'alimente : ${dec(((d.kind === 'junction' ? (b.ja?.v || b.jb?.v) : b.v) || this.sim.outSpeed(b)) * this.sim.mult('path'))} case/s.</p>` : '';
     if (d.kind === 'path') return `<p>Vitesse : ${dec((d.speed || 1) * this.sim.mult('path'))} case/s${b.item ? ` · porte <i data-ic="${b.item}"></i>` : ''}</p>`;
     if (d.kind === 'split') return `<p>Répartit à tour de rôle entre les 3 autres côtés.${b.item ? ` Porte <i data-ic="${b.item}"></i>` : ''}</p>${lv}`;
-    if (d.kind === 'unloader') return `<p>${!this.sim.touchesCamp(b) ? '<span class="warn">Pas collée au camp (ni à un grenier relié).</span>' : !b.f ? '<span class="warn">Choisis la ressource à sortir.</span>' : `Sort <i data-ic="${b.f}"></i> au rythme du sentier qu'elle remplit : ${dec(this.sim.outSpeed(b) * 60)} / min au plus.`}</p>${why}`;
+    if (d.kind === 'unloader') return `<p>${!this.sim.touchesCamp(b) ? '<span class="warn">Pas collée au camp (ni à un grenier relié).</span>' : !b.f ? '<span class="warn">Choisis la ressource à sortir.</span>' : `Sort <i data-ic="${b.f}"></i> au rythme du sentier qu'elle remplit : ${dec(this.sim.outSpeed(b) * 60)} / min au plus.`}</p>${this.logicHtml(b)}${why}`;
     if (d.kind === 'junction') return `<p>Ce qui entre ressort tout droit en face.</p>${lv}`;
     if (b.type === 'tropplein') return `<p>Tout va tout droit ; si la voie est bouchée, le surplus part sur les côtés.</p>${lv}`;
     if (d.kind === 'sorter') return `<p>${b.f ? `<i data-ic="${b.f}"></i> tout droit, le reste sur les côtés.` : '<span class="warn">Choisis la ressource qui va tout droit (sinon tout part sur les côtés).</span>'}</p>${lv}`;
