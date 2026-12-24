@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.21.0 — L'âge du numérique**
+Version en ligne : **1.22.0 — L'ère néo**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -261,3 +261,10 @@ Version en ligne : **1.21.0 — L'âge du numérique**
 - [x] CORRIGÉ : hors ligne, un sentier ne livrait jamais plus d'un objet par seconde (une rivière de lumière produisait 28 fois moins pendant l'absence)
 - [x] CORRIGÉ : les sentiers très rapides n'atteignaient pas leur vitesse (20 cases/s au lieu de 28) ; ils sont maintenant exacts à toute cadence d'image
 - [x] CORRIGÉ : une usine remplacée par une plus moderne garde le modèle qu'on lui avait choisi
+
+## 1.22 — L'ère néo (l'Arcologie, 7 × 7)
+- [x] Étages : ateliers, maisons et serveurs montent sur place (3, 6 puis 10 niveaux), dessinés empilés ; chaque niveau travaille, consomme et loge autant que le premier ; tout est rendu
+- [x] Nanotubes, eau lourde, supraconducteurs, hologrammes, androïdes ; tokamak (4 × 4, 6 000 ⚡), foreuse laser, ferme verticale, tube à vide (40 cases/s), mégabloc (2 000 par niveau), dortoir des androïdes, camp « Mégapole »
+- [x] Pendant la construction, les hautes tours deviennent transparentes
+- [x] Au-delà de 300 bâtisseurs, ils travaillent plus vite au lieu d'être suivis un par un
+- [ ] Vérifier la lisibilité d'une ville très haute sur téléphone

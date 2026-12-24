@@ -6,6 +6,7 @@ import { BuildingId, footprint } from './data';
 import { B_FOOT, B_H, B_W, shadeHex, shapeBase, sideWall, Spr } from './art';
 import { door, hall, hallMini, tank } from './art2';
 import { crystal } from './art4';
+import { draw8 } from './art8';
 
 type Draw = (g: Spr) => void;
 const WH = '#e4e8ec', CO = '#bcbab2', ST = '#8a949e', PCB = '#2e7a4e', LED = '#60f0d0', DK = '#2a3038', SK = '#4ab0e8', PK = '#ff70e0';
@@ -48,7 +49,7 @@ export function draw7(t: BuildingId, f: number, dir: number): HTMLCanvasElement 
     case 'ecrangeant': { const g = two(66), by = 63; for (const x of [10, 32]) g.box(x, by - 24, 4, 24, ST, 'cyl'); g.box(2, by - 54, 42, 32, '#20262e', 'h'); g.box(4, by - 52, 38, 28, f ? '#2a6ac8' : '#c84a8a'); g.ell(16, by - 34, 7, 7, f ? '#f8d060' : '#ffe0a0'); g.poly([4, by - 24, 16, by - 36, 26, by - 28, 34, by - 38, 42, by - 28, 42, by - 24], f ? '#3a9a5a' : '#5a3a8a', false); g.line(7, by - 48, f ? 34 : 24, by - 48, 1.8, '#ffffff'); g.line(7, by - 44, f ? 20 : 30, by - 44, 1.3, '#c8f0ff'); return g.canvas(); }
     case 'etireuse': case 'usinecarte': case 'montageordi': return line7(t, f, dir);
   }
-  return null;
+  return draw8(t, f, dir);
 }
 function line7(t: BuildingId, f: number, dir: number): HTMLCanvasElement {
   const fp = footprint(t, dir), { g, C } = shapeBase(fp.cells, fp.w, fp.h), [ox, oy] = C(fp.out[0], fp.out[1]), cs = [...fp.cells].sort((a, b) => Math.hypot(b[0] - fp.out[0], b[1] - fp.out[1]) - Math.hypot(a[0] - fp.out[0], a[1] - fp.out[1])), [sx, sy] = C(cs[0][0], cs[0][1]);

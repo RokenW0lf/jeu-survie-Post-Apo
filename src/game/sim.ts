@@ -7,6 +7,7 @@ import {
   BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, placeSize, PROJECTS, rankOpen,
   RESERVE_CAP, Recipe, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP, HIDDEN_BY, LIQUIDS, BuildingDef,
 } from './data';
+import { canRise, FLOOR_NANO } from './data';
 import { CHALLENGES } from './challenges';
 import { nightAt } from './night';
 import { leyAround, leyAt, RUNE_MANA, RuneId, RUNES, SpellId, SPELLS } from './arcane';
@@ -120,6 +121,8 @@ export interface Train {
 }
 /** Sols créés par le terrassement : galerie creusée dans la montagne, remblai de pierre sur l'eau. */
 export const G_GALERIE = 15, G_REMBLAI = 16;
+/** Bâtisseurs suivis un par un au plus. */
+export const UNIT_MAX = 300;
 export const BUILDER_SPEED = 2.6; // cases par seconde
 export const CUT_WORK = 2.5, CUT_WOOD = 3;
 /** Applique à la carte ce que la partie y a changé (arbres abattus). */
@@ -300,6 +303,7 @@ export class Sim {
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'house' && !(b.job?.k === 'build' && !b.job.to)) n += (BUILDINGS[b.type].housing || 0) * floors(b);
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'decor' && this.active(b)) n += BUILDINGS[b.type].housing || 0;
     for (const p of this.s.restored) n += PLACES[p].housing || 0;
+    if (this.s.project > 12 || this.siteProgress('arcologie') >= 1) n += 10000;
     n += fountains * 8 + lamps * 10;
     if (this.s.dev) n += 200; // mode développeur : de la place pour un grand clan
     return n;
@@ -1073,7 +1077,17 @@ export class Sim {
     return b;
   }
   /** Ce qu'a coûté un bâtiment, étages compris. */
-  bodyCost(b: Building): Cost { return { ...BUILDINGS[b.type].cost }; }
+  bodyCost(b: Building): Cost { const n = floors(b) + (b.type !== 'camp' && b.job?.k === 'up' ? 1 : 0), c: Cost = {}; for (const [k, v] of entries(BUILDINGS[b.type].cost)) c[k] = v * n; if (n > 1) add(c, 'nanotube', FLOOR_NANO * this.cells(b) * (n - 1)); return c; }
+  /** Étages (ère néo) : combien de niveaux au plus, ce que coûte le suivant, et pourquoi il ne peut pas se poser. */
+  maxFloors() { return this.has('sansfin') ? 10 : this.has('hauteur') ? 6 : this.has('ossature') ? 3 : 1; }
+  floorCost(b: Building): Cost { const c = { ...BUILDINGS[b.type].cost }; add(c, 'nanotube', FLOOR_NANO * this.cells(b)); return c; }
+  canFloor(b: Building) { return canRise(b.type) && this.active(b) && !b.job && this.maxFloors() > 1; }
+  addFloor(b: Building): string {
+    if (!this.canFloor(b)) return b.job ? 'Un chantier est déjà en cours ici.' : 'Ce bâtiment ne peut pas monter.';
+    if (floors(b) >= this.maxFloors()) return `Déjà ${floors(b)} niveaux : ${this.maxFloors() >= 10 ? 'c\'est le maximum' : 'il faut une découverte pour monter plus haut'}.`;
+    const c = this.floorCost(b); if (!hasAll(this.s.stock, c)) return 'Pas assez de ressources';
+    pay(this.s.stock, c); const w = Math.max(10, BUILDINGS[b.type].build); b.job = { k: 'up', w, total: w }; this.jobsDirty = true; return '';
+  }
   /** Ce que rend un bâtiment démoli : tout ce qu'il a coûté (améliorations comprises) et ce qu'il contient. */
   refundOf(b: Building): Cost {
     const out: Cost = {}, d = BUILDINGS[b.type];
@@ -1116,6 +1130,7 @@ export class Sim {
     if (!this.canRemove(b) || b.job?.k === 'del') return;
     if (b.job?.to) { this.cancelReplace(b); return; }
     if (b.job?.k === 'build') { this.removeNow(b); return; }
+    if (b.job?.k === 'up') { for (const [k, v] of entries(this.floorCost(b))) add(this.s.stock, k, v); delete b.job; this.claimed.delete(b.id); } // l'étage en chantier est rendu
     const w = Math.max(0.5, BUILDINGS[b.type].build * 0.4);
     b.job = { k: 'del', w, total: w }; this.jobsDirty = true;
   }
@@ -1154,7 +1169,7 @@ export class Sim {
   pendingJobs() { return this.jobList().length; }
   private home(): [number, number] { const c = this.camp; return [c.x + 1.5, c.y + 2.6]; }
   private tickUnits(dt: number) {
-    const s = this.s, want = this.builders();
+    const s = this.s, all = Math.floor(this.builders()), want = Math.min(UNIT_MAX, all); // au-delà, ils travaillent plus vite plutôt que d'être dessinés un par un
     while (s.units.length > want) { const u = s.units.pop()!; if (u.job !== null) this.claimed.delete(u.job); }
     while (s.units.length < want) { const [hx, hy] = this.home(); s.units.push({ x: hx + (Math.random() - 0.5), y: hy, job: null, ph: 'idle' }); }
     const bs = this.builderStats(), speed = BUILDER_SPEED * bs.walk * dt, jobs = this.jobList();
@@ -1191,7 +1206,7 @@ export class Sim {
         } else {
           const b = this.byId.get(key);
           if (!b || !b.job) { this.claimed.delete(key); u.job = null; u.ph = 'home'; continue; }
-          b.job.w -= dt * bs.build;
+          b.job.w -= dt * bs.build * Math.max(1, all / UNIT_MAX);
           if (b.job.w <= 0) { this.finish(b); this.claimed.delete(key); u.job = null; u.ph = 'home'; }
         }
       }
@@ -1208,7 +1223,7 @@ export class Sim {
   private finish(b: Building) {
     const k = b.job!.k;
     if (k === 'del') { this.removeNow(b); this.onBuilt?.(b, k); return; }
-    if (k === 'up') { b.level = (b.level || 1) + 1; delete b.job; this.jobsDirty = true; this.invalidateCap(); this.onBuilt?.(b, k); return; }
+    if (k === 'up') { b.level = (b.level || 1) + 1; delete b.job; this.jobsDirty = true; this.powerDirty = true; this.waterDirty = true; this.invalidateCap(); this.onBuilt?.(b, k); return; }
     if (BUILDINGS[b.type].kind === 'terra') { this.terraform(b); this.onBuilt?.(b, k); return; }
     const to = b.job!.to;
     if (to) {
@@ -1444,7 +1459,7 @@ export class Sim {
         if (b.prog <= 0 && !b.off) for (const [k, sec] of entries(d.fuel)) if ((b.buf[k] || 0) >= 1) { b.buf[k]! -= 1; if (!b.buf[k]) delete b.buf[k]; add(s.used, k, 1); b.prog += sec; break; }
         const on = b.prog > 0 && !b.off, ni = d.kind === 'gen' ? this.elecInfo(b) : this.powerInfo(b), load = ni.supply > 0 ? Math.min(1, Math.max(0.05, ni.demand / ni.supply)) : 0.05;
         if (on) b.prog = Math.max(0, b.prog - dt * load);
-        b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / 6 : -dt / 3)));
+        b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / (d.slow || 6) : -dt / 3)));
         this.stall(b, dt, on || b.off ? '' : 'need');
       } else if (d.kind === 'portal') {
         this.tickPortal(b, dt);
@@ -1458,7 +1473,7 @@ export class Sim {
         const r = this.rec(b);
         let ready = true;
         // il attaque la fournée suivante tant qu'il reste moins d'une fournée à sortir
-        const batch = batchOf(r), free = this.waiting(b) < batch;
+        const batch = batchOf(r), free = this.waiting(b) < batch * floors(b);
         if (free) {
           for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
           if (ready) {
