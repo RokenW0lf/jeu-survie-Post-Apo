@@ -2193,6 +2193,8 @@ export class Sim {
   }
 }
 
+/** Part de la production normale quand le jeu est fermé : l'usine tourne au ralenti (choix du joueur : 10 à 20 %). */
+export const OFFLINE_RATE = 0.15;
 /** Avance la simulation du temps passé hors ligne (12 h au plus) et renvoie ce qui est arrivé au camp. */
 /**
  * Production pendant l'absence (12 h au plus).
@@ -2201,8 +2203,9 @@ export class Sim {
  * minutes (par pas d'une minute : réserves pleines, surplus vers la découverte, nourriture, population).
  * `budgetMs` : temps de calcul accordé ; `onProgress` reçoit l'avancement (0 à 1).
  */
-export function catchUp(sim: Sim, seconds: number, budgetMs = 1500, onProgress?: (f: number) => void): { seconds: number; gained: Cost; exact: number } {
-  const sec = Math.min(Math.floor(seconds), (12 + sim.cityBonus('offline')) * 3600), before: Cost = { ...sim.s.produced }, s = sim.s;
+export function catchUp(sim: Sim, seconds: number, budgetMs = 1500, onProgress?: (f: number) => void, rate = OFFLINE_RATE): { seconds: number; gained: Cost; exact: number } {
+  // au ralenti, c'est le temps lui-même qui est réduit : récoltes, repas, chantiers et carburant restent en proportion
+  const away = Math.min(Math.floor(seconds), (12 + sim.cityBonus('offline')) * 3600), sec = Math.floor(away * rate), before: Cost = { ...sim.s.produced }, s = sim.s;
   const t0 = performance.now(); let i = 0, lastP = 0;
   const prog = (f: number) => { if (onProgress && f - lastP > 0.01) { lastP = f; onProgress(f); } };
   // combien coûte une seconde de simulation ? (sur les 30 premières)
@@ -2250,6 +2253,6 @@ export function catchUp(sim: Sim, seconds: number, budgetMs = 1500, onProgress?:
   onProgress?.(1);
   const gained: Cost = {};
   for (const k of Object.keys(sim.s.produced) as ItemId[]) { const d = (sim.s.produced[k] || 0) - (before[k] || 0); if (d > 0) gained[k] = d; }
-  return { seconds: sec, gained, exact: exactN };
+  return { seconds: away, gained, exact: exactN };
 }
 export const itemName = (k: ItemId) => ITEMS[k].name;

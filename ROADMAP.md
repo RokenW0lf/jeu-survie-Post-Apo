@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.24.1 — L'âge des planètes**
+Version en ligne : **1.24.2 — L'âge des planètes**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -281,5 +281,6 @@ Version en ligne : **1.24.1 — L'âge des planètes**
 - [x] Iridium, hélium 3, éclairs en bouteille, biogel, graines de monde ; biodôme (12 000 par niveau), tokamak à hélium 3 (30 000 ⚡), bouteille à foudre, camp « Port des mondes »
 - [x] Un camp plein ne bloque ni les convois ni les fusées qui apportent quelque chose de demandé
 - [x] Menu de construction : une famille « ★ De cet âge » en tête de chaque catégorie
+- [x] Hors ligne, l'usine tourne au ralenti : 15 % de sa production (avant : 100 %)
 - [ ] Âge des étoiles (la Sphère de Dyson), galaxie, impossible, Genèse
 - [ ] Vérifier l'équilibre des âges 11 à 15 avec de vraies parties

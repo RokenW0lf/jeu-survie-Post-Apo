@@ -19,7 +19,7 @@ import { musicOn, setMusic } from '../game/music';
 import { nightOn, setNight } from '../game/night';
 import { lifeOn, setLife } from '../game/life';
 import { AGE_INTRO, AGE_RANKS, BRANCHES, HIDDEN_BY, NodeId, LOCOS, Recipe, WAGON_CAP } from '../game/data';
-import { Rule, Building, Dir, haulOf, floors, outputsOf, STATION_CAP, hasAll, Sim } from '../game/sim';
+import { OFFLINE_RATE, Rule, Building, Dir, haulOf, floors, outputsOf, STATION_CAP, hasAll, Sim } from '../game/sim';
 import { BIOMES, BIOME_ORDER, BiomeId, H as MH, NODE_IDS, W as MW } from '../game/world';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -885,7 +885,7 @@ export class Ui {
     if (seconds < 60) return;
     const list = (Object.entries(gained) as [ItemId, number][]), cap = this.sim.cap(), s = this.sim.s;
     const full = ITEM_ORDER.filter(k => (s.stock[k] || 0) >= cap);
-    this.modal(`<h2>Pendant ton absence</h2><p class="muted">Ton clan a travaillé ${dur(seconds)}${seconds >= (12 + this.sim.cityBonus('offline')) * 3600 ? ` (au plus ${12 + this.sim.cityBonus('offline')} h comptées)` : ''}.</p>
+    this.modal(`<h2>Pendant ton absence</h2><p class="muted">Tu es parti ${dur(seconds)}${seconds >= (12 + this.sim.cityBonus('offline')) * 3600 ? ` (au plus ${12 + this.sim.cityBonus('offline')} h comptées)` : ''}. Sans toi, l'usine tourne au ralenti : ${Math.round(OFFLINE_RATE * 100)} % de sa production.</p>
       ${list.length ? `<div class="gain">${list.slice(0, 12).map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${fmt(v)}</span>`).join('')}</div>` : '<p>Rien n\'est arrivé au camp : relie tes bâtiments au camp par des sentiers.</p>'}
       ${full.length && !s.devInf ? `<p class="warn">Réserves pleines : ${full.slice(0, 5).map(k => ITEMS[k].name.toLowerCase()).join(', ')}${full.length > 5 ? ` et ${full.length - 5} autres` : ''}. Des greniers collés au camp donnent plus de place.</p>` : ''}
       ${s.research ? `<p>✦ Découverte choisie : <b>${TECH[s.research].name}</b> (${Math.floor(this.sim.techProgress(s.research) * 100)} %) — le surplus du camp lui est allé.</p>` : full.length ? '<p class="muted">Astuce : choisis une découverte dans ✦ Savoir, le surplus du camp ira vers elle au lieu d\'être perdu.</p>' : ''}`,
@@ -1230,7 +1230,7 @@ export class Ui {
   }
   private stallAt = 0;
   private openMenu() {
-    this.modal(`<h2>Menu</h2><p class="muted">La partie se sauvegarde toute seule sur cet appareil. Ton usine continue de produire quand tu ne joues pas (jusqu'à ${12 + this.sim.cityBonus('offline')} h rattrapées), dans la limite de la place des réserves.</p><p class="muted">Version ${__APP_VERSION__} · graine de ce monde : <b>${this.sim.s.seed}</b></p>`, [
+    this.modal(`<h2>Menu</h2><p class="muted">La partie se sauvegarde toute seule sur cet appareil. Quand tu ne joues pas, ton usine tourne au ralenti (${Math.round(OFFLINE_RATE * 100)} % de sa production, jusqu'à ${12 + this.sim.cityBonus('offline')} h rattrapées), dans la limite de la place des réserves.</p><p class="muted">Version ${__APP_VERSION__} · graine de ce monde : <b>${this.sim.s.seed}</b></p>`, [
       [muted ? 'Activer le son' : 'Couper le son', () => { setMuted(!muted); }],
       [musicOn ? 'Couper la musique' : 'Mettre la musique', () => setMusic(!musicOn)],
       [nightOn ? 'Toujours le jour' : 'Jour et nuit', () => setNight(!nightOn)],
