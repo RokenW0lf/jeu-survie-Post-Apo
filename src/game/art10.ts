@@ -5,7 +5,7 @@ import { door, tank } from './art2';
 import { crystal } from './art4';
 import { draw11 } from './art11';
 import { fbm, hash2 } from './rng';
-import { pCell, PH, PlanetId, PLANETS, PMId, PW } from './planets';
+import { WORLDS, WorldId } from './worlds';
 
 type Draw = (g: Spr) => void;
 const WH = '#eef0f4', GR = '#a8b0bc', DK = '#2a3040', IR = '#c8d0e0', HE = '#80f0ff', EC = '#fff080', BG = '#ff90d0', GN = '#90ff90', OR = '#f08040';
@@ -44,44 +44,9 @@ export function terraSiteSprite(p: number, fr = 0): HTMLCanvasElement {
   return g.canvas();
 }
 // ---------------------------------------------------------------------------------------------- colonies (cases de 32 px)
-export function pmodSprite(p: PlanetId, t: PMId, f: number): HTMLCanvasElement {
-  const g = new Spr(32, 40), by = 36, c = PLANETS[p].colors[2]; g.shadow(18, by, 12, 4, 0.4);
-  switch (t) {
-    case 'base': g.box(4, by - 8, 24, 8, '#b8bec8', 'h'); g.ell(16, by - 9, 11, 9, WH, true); g.ell(16, by - 11, 7, 5.6, '#5ab0d8'); g.ell(13.6, by - 13, 2.4, 1.6, '#ffffff'); door(g, 13, by, 6, 6); g.line(25, by - 8, 25, by - 25, 1.2, GR); g.poly([25, by - 25, 31, by - 23, 25, by - 20], '#e05a40'); g.dot(5, by - 9, f ? '#ff6050' : '#7a2a20', 1.6); break;
-    case 'foreuse': g.ell(16, by - 3, 11, 4, shadeHex(PLANETS[p].colors[0], 0.7)); g.ell(16, by - 3.6, 6, 2.2, c); for (const x of [5, 27]) g.line(x, by - 1, 16 + (x - 16) * 0.3, by - 26, 2, GR); g.box(10, by - 31, 12, 7, OR, 'h'); g.box(14.4, by - 24, 3.4, 15 + f * 2, '#d8dee8', 'cyl'); g.poly([13.4, by - 9 + f * 2, 18.8, by - 9 + f * 2, 16, by - 3 + f], '#8a94a4'); if (f) { g.dot(10, by - 6, c, 1.8); g.dot(22, by - 8, '#ffffff', 1.6); } g.dot(12, by - 28, f ? '#60ff90' : '#2a6a40', 1.5); break;
-    case 'soute': g.box(3, by - 13, 25, 13, '#c0a070', 'h'); for (let k = 0; k < 6; k++) { const a = Math.PI * k / 6, b = Math.PI * (k + 1) / 6; g.poly([15.5 - Math.cos(a) * 12.5, by - 13 - Math.sin(a) * 9, 15.5 - Math.cos(b) * 12.5, by - 13 - Math.sin(b) * 9, 15.5, by - 13], k % 2 ? '#d8c090' : '#c8b080', false); } g.box(8, by - 11, 15, 11, '#3a3428'); g.box(10, by - 5, 5, 5, '#4a8ad0', 'h'); g.box(16, by - 6, 5, 6, '#d05a40', 'h'); break;
-    case 'dome': g.ell(16, by - 5, 14, 5, '#c8ced8', true); for (let y = 0; y < 17; y++) { const w = 13 * Math.sqrt(1 - (y / 17) ** 2); g.box(16 - w, by - 6 - y, w * 2, 1.3, '#a8e0ec', 'cyl'); } g.box(9, by - 13, 5, 7, '#c86a4a', 'h'); g.box(17, by - 16, 5, 10, '#e8dcb8', 'h'); for (const [x, y] of [[11, 10], [19, 13], [19, 9]] as const) g.dot(x, by - y, f ? '#ffe890' : '#ffc850', 1.6); g.ell(15, by - 7, 5, 1.8, '#5aa048'); g.line(8, by - 14, 12, by - 20, 1.2, '#ffffff'); break;
-    case 'source':
-      if (p === 'cendre') { g.box(7, by - 12, 18, 12, '#6a5a58', 'h'); g.ell(16, by - 12, 9, 3.4, '#3a2a28', true); g.ell(16, by - 12.4, 6.4, 2.2, f ? '#ffd060' : '#ff7a30'); g.box(20, by - 26, 5, 14, GR, 'cyl'); if (f) { g.ell(23, by - 29, 3, 2.4, '#e8e4e0', false, 0); g.ell(26, by - 33, 3.6, 2.8, '#d8d4d0', false, 0); } }
-      else if (p === 'givre') { g.line(16, by - 1, 16, by - 14, 2, GR); g.poly([2, by - 12, 12, by - 28, 30, by - 28, 20, by - 12], '#1e3c88'); g.line(7, by - 20, 25, by - 20, 0.7, '#a8c4f8'); g.line(11, by - 12, 21, by - 28, 0.7, '#a8c4f8'); g.poly([7, by - 16, 12, by - 25, 17, by - 25, 11, by - 14], f ? '#7aa8ff' : '#4a78d8', false); }
-      else if (p === 'foudre') { g.poly([9, by, 23, by, 18, by - 26, 14, by - 26], '#5a5a78'); for (let y = 5; y < 25; y += 5) g.line(11 + y * 0.12, by - y, 21 - y * 0.12, by - y - 3, 0.8, '#a8a8c8'); g.line(16, by - 26, 16, by - 32, 1.4, '#e0c060'); g.ell(16, by - 27, 5, 1.8, '#c8a040', true); if (f) { zig(g, 21, by - 32, 0.8, '#ffffff'); g.dot(16, by - 33, '#ffffff', 2.4); } }
-      else { g.line(16, by, 16, by - 15, 4, '#7a5a40'); g.line(16, by - 9, 8, by - 15, 2, '#7a5a40'); g.line(16, by - 11, 24, by - 17, 2, '#7a5a40'); for (const [x, y, r] of [[8, 18, 5.4], [24, 20, 5.4], [16, 25, 7]] as const) { g.ell(x, by - y, r, r * 0.9, '#3a8a78', false, 0.4); g.ell(x, by - y, r * 0.5, r * 0.45, f ? '#d0fff0' : '#70d8b8', false, 0.3); } } break;
-    case 'garde':
-      if (p === 'cendre') { g.box(13, by - 6, 6, 6, '#5a5a68', 'h'); g.poly([4, by - 25, 28, by - 25, 27, by - 13, 16, by - 4, 5, by - 13], '#e0944a'); g.poly([8, by - 22, 24, by - 22, 23, by - 14, 16, by - 8, 9, by - 14], f ? '#a8e8ff' : '#70b8d8'); g.line(16, by - 22, 16, by - 9, 1, '#ffffff'); }
-      else if (p === 'givre') { g.box(6, by - 6, 20, 6, '#8a5a40', 'h'); g.box(8, by - 17, 16, 11, '#5a4a48', 'cyl'); g.ell(16, by - 17, 8, 3, '#3a2a28'); const k = f ? 1.6 : 0; g.poly([10, by - 17, 15 + k, by - 32, 22, by - 17], '#ff8030', false); g.poly([12.4, by - 17, 16 - k, by - 27, 20, by - 17], '#ffe080', false); g.box(11, by - 13, 10, 5, f ? '#ffb050' : '#e08030'); }
-      else if (p === 'foudre') { for (const x of [5, 11, 16, 21, 27]) g.line(x, by - 2, 16 + (x - 16) * 0.7, by - 26, 1.4, '#e0944a'); for (const [y, w] of [[3, 12], [13, 10.4], [24, 8.6]] as const) g.ell(16, by - y, w, 2.6, y === 24 ? '#e8b070' : '#a86a34', y === 24); g.dot(16, by - 28, f ? '#ffffff' : EC, 2.2); g.ell(16, by - 11, 3.4, 4.4, f ? '#c8c8ff' : '#8a8ac8', true); }
-      else { g.box(6, by - 20, 20, 20, '#d8f0f8', 'h'); g.box(9, by - 17, 14, 14, '#5aa8c8'); for (const [x, y] of [[12, 13], [18, 9], [13, 6], [19, 15]] as const) g.ell(x, by - y, 2.4, 2, BG); g.box(5, by - 23, 22, 4, '#a8c8d8', 'h'); for (const x of [8, 14, 20, 25]) g.poly([x, by - 19, x + 2, by - 19, x + 1, by - 14 + f], '#f4fcff', false); } break;
-  }
-  return g.canvas();
-}
-/** Le sol d'une colonie : grain du monde, gisements, lave, crevasses… (PW × PH cases de 32 px). */
-export function planetGround(p: PlanetId, seed: number): HTMLCanvasElement {
-  const g = new Spr(PW * 32, PH * 32), c = PLANETS[p].colors, z = PLANETS[p].id.length * 13;
-  const at = (x: number, y: number) => pCell(p, Math.floor(x / 32), Math.floor(y / 32), seed);
-  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
-    const wob = (fbm(x / 9 + z, y / 9, seed, 2) - 0.5) * 13, k = at(Math.max(0, Math.min(g.w - 1, x + wob)), Math.max(0, Math.min(g.h - 1, y + wob * 0.8))), n = fbm(x / 26 + z, y / 26, seed + 3, 3), h = hash2(x, y, 3);
-    if (k === 2) { const edge = at(Math.max(0, Math.min(g.w - 1, x + wob + 4)), y) !== 2 || at(Math.max(0, Math.min(g.w - 1, x + wob - 4)), y) !== 2, v = fbm(x / 7 + z, y / 5, 8, 2); const col = p === 'cendre' ? (edge ? '#5a1a10' : v > 0.56 ? '#ffd060' : v > 0.46 ? c[3] : '#c83a18') : p === 'givre' ? (edge ? '#6a90b8' : v > 0.5 ? '#2a4870' : '#1a3050') : p === 'foudre' ? (edge ? '#4a4a70' : v > 0.55 ? '#2c2c50' : c[3]) : (edge ? '#2a6a6a' : v > 0.56 ? '#58b8b0' : '#2a7a88'); g.set(x, y, hex(col), 0.95 + h * 0.1); }
-    else g.set(x, y, hex(n > 0.52 ? c[1] : c[0]), 0.86 + h * 0.18 + (n - 0.5) * 0.5);
-  }
-  for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) {
-    const k = pCell(p, i, j, seed), X = i * 32, Y = j * 32; if (k === 1) for (let q = 0; q < 6; q++) { const x = X + 6 + hash2(i * 7 + q, j, 5) * 20, y = Y + 12 + hash2(i, j * 7 + q, 6) * 15; if (p === 'verdance') { g.ell(x, y, 2.6, 2.2, c[2], true); g.dot(x - 1, y - 1, '#ffffff', 1.3); } else crystal(g, x, y + 3, 1.8, 5 + hash2(q, i + j, 8) * 5, c[2]); }
-    else if (k === 0) for (let q = 0; q < 2; q++) { const x = X + hash2(i + q * 9, j, 15) * 30, y = Y + hash2(i, j + q * 9, 16) * 30; if (p === 'verdance') { g.line(x, y, x - 1, y - 4, 0.9, '#7ac860'); g.line(x, y, x + 2, y - 3, 0.9, '#8ad870'); } else g.ell(x, y, 1.8, 1.2, shadeHex(c[1], 1.15), true); }
-  }
-  return g.canvas(false);
-}
-/** Une planète vue de loin (menu des colonies). */
-export function planetBall(p: PlanetId, r = 26): HTMLCanvasElement {
-  const n = r * 2 + 4, c = document.createElement('canvas'); c.width = c.height = n; const x0 = c.getContext('2d')!, im = x0.createImageData(n, n), P = PLANETS[p].colors.map(h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16))), z = p.length * 7;
+/** La boule d'un monde, vue de loin. */
+export function planetBall(p: WorldId, r = 26): HTMLCanvasElement {
+  const n = r * 2 + 4, c = document.createElement('canvas'); c.width = c.height = n; const x0 = c.getContext('2d')!, im = x0.createImageData(n, n), P = WORLDS[p].colors.map(h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16))), z = p.length * 7;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = x - n / 2 + 0.5, j = y - n / 2 + 0.5, d = Math.hypot(i, j); if (d > r) continue; const w = Math.sqrt(1 - (d / r) ** 2), v = fbm(i / (8 + w * 5) + z, j / 8, 4, 4), q = v > 0.6 ? P[3] : v > 0.5 ? P[1] : v > 0.44 ? P[0] : P[1].map(e => e * 0.86), l = Math.max(0.16, 0.25 + 0.95 * (w * 0.6 + (-i - j) / r * 0.42)), o = (y * n + x) * 4; for (let e = 0; e < 3; e++) im.data[o + e] = Math.min(255, q[e] * l); im.data[o + 3] = d > r - 1 ? 150 : 255; }
   x0.putImageData(im, 0, 0); return c;
 }

@@ -2,7 +2,7 @@
 import { ardor, LUM, ringLight, RINGS, sails, shiftSails } from '../game/dyson';
 import { hash2 } from '../game/rng';
 import { sfx } from '../game/sfx';
-import type { OrbitHost } from './orbit';
+import type { OrbitHost } from './host';
 const CW = 380, CH = 236, CX = CW / 2, CY = CH / 2;
 export function openDyson(h: OrbitHost) {
   const sim = h.sim, m = document.getElementById('modal')!, d = sim.dyson(); if (!d) return;

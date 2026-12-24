@@ -4,6 +4,7 @@ import { shadeHex, sideWall, Spr } from './art';
 import { door } from './art2';
 import { swirl } from './art12';
 import { hash2 } from './rng';
+import { draw15 } from './art15';
 
 type Draw = (g: Spr) => void;
 const BO = '#8a5a34', BC = '#b07a48', PI = '#a89e8c', PD = '#6e665a', FE = '#ff7a28', FJ = '#ffc850', NU = '#14122a';
@@ -17,7 +18,7 @@ export const ITEM_DRAW14 = {
   braise: g => { g.poly([4, 13, 8, 6, 15, 4, 21, 10, 20, 18, 12, 21, 5, 19], '#3a2420'); g.poly([7, 13, 10, 8, 15, 7, 18, 11, 17, 16, 12, 18, 8, 17], '#c83a18', false); g.poly([10, 13, 12, 10, 15, 10, 15, 14, 12, 16], '#ffa040', false); g.dot(13, 12.5, '#fff4c0', 2.4); g.line(6, 16, 9, 11, 0.8, FE); g.line(18, 8, 16, 11, 0.8, FE); },
 } satisfies Record<string, Draw> as Record<'loi' | 'etincelle' | 'braise', Draw>;
 const hut = (g: Spr, x0: number, xr: number, by: number, h: number, d: number) => { const top = by - h; sideWall(g, xr, by, top, d, PD); g.box(x0, top, xr - x0, h, PI, 'h'); for (let y = by - 4, r = 0; y > top + 2; y -= 5, r++) for (let x = x0 + (r % 2) * 4; x < xr - 1; x += 8) g.line(x, y, x, y + 4, 0.7, '#7e7464'); g.poly([x0 - 1, top, xr, top, xr + d, top - d * 0.55, x0 + d - 1, top - d * 0.55], BC, false); g.line(x0 - 1, top + 0.8, xr, top + 0.8, 2, BO); };
-export function draw14(t: BuildingId, f: number, _dir: number): HTMLCanvasElement | null {
+export function draw14(t: BuildingId, f: number, dir: number): HTMLCanvasElement | null {
   const three = (h = 84) => { const g = new Spr(66, h); g.shadow(40, h - 4, 30, 8, 0.38); return g; };
   switch (t) {
     case 'tablelois': { const g = three(88), by = 84; g.ell(29, by - 7, 27, 9, PD, true); g.ell(29, by - 9.6, 25, 7.6, PI); for (const [x, h, k] of [[8, 44, 0], [22, 58, 1], [38, 50, 2]] as const) { sideWall(g, x + 13, by - 10, by - 10 - h, 5, PD); g.box(x, by - 10 - h, 13, h, k === 1 ? '#bcb09a' : PI, 'h'); g.ell(x + 6.5, by - 10 - h, 6.5, 3, '#c8bca4'); for (let q = 0; q < h / 6 - 1; q++) g.line(x + 2.5, by - 5 - h + q * 6, x + 5 + hash2(q, k, 3) * 6, by - 5 - h + q * 6, 1.3, (q * 3 + k * 2 + f * 2) % 7 ? '#6a6052' : FE); } g.line(49, by - 13, 55, by - 27, 1.6, BO); g.dot(49, by - 13, '#e0e0e0', 2); return g.canvas(); }
@@ -27,7 +28,7 @@ export function draw14(t: BuildingId, f: number, _dir: number): HTMLCanvasElemen
     case 'foyer19': { const g = three(112), by = 108; hut(g, 4, 51, by, 30, 10); g.poly([1, by - 29, 28, by - 66, 56, by - 29], '#c8a050'); g.poly([28, by - 66, 38, by - 71, 66, by - 34, 56, by - 29], '#9a7636'); for (let k = 0; k < 7; k++) g.line(4 + k * 3.7, by - 31 - k * 5, 53 - k * 3.7, by - 31 - k * 5, 0.8, '#a88238'); g.box(41, by - 82, 8, 24, PI, 'cyl'); g.ell(45, by - 82, 5, 2, PD); for (let k = 0; k < 9; k++) { const y = by - 86 - k * 2.3; g.ell(45 + Math.sin(k * 0.8 + f) * 2.6, y, 2 + k * 0.45, 1.8 + k * 0.4, NU, false, 0.5); if (k % 2) g.dot(45 + Math.sin(k * 0.8 + f) * 3, y, '#ffffff', 1.1); } door(g, 23, by, 10, 16); for (const x of [8, 39]) { g.box(x, by - 20, 9, 9, BO); g.box(x + 1, by - 19, 7, 7, f ? '#ffd870' : '#ffb850'); g.line(x + 4.5, by - 19, x + 4.5, by - 12, 0.8, BO); } g.ell(28, by - 44, 6, 6, BO, true); g.ell(28, by - 44, 4.4, 4.4, FJ); g.box(4, by - 4, 6, 4, BC, 'h'); g.ell(58, by - 3, 4, 3, '#5a8a3a', false, 0.5); g.dot(58, by - 4, '#d04060', 1.4); return g.canvas(); }
     case 'galets': { const g = new Spr(48, 52), by = 49; g.shadow(26, by - 2, 21, 6, 0.3); g.ell(22, by - 13, 20, 12, '#a08a62'); g.ell(22, by - 13, 15, 8.4, '#b89e72'); for (let k = 0; k < 19; k++) { const a = -1.57 + k / 19 * 6.283, x = 22 + Math.cos(a) * 18.4, y = by - 13 + Math.sin(a) * 10.6; g.ell(x, y - 1, 3, 2.5, GAL[k], true); if (k === (f ? 0 : 18)) g.dot(x - 0.6, y - 2, '#ffffff', 1.2); } g.ell(22, by - 12, 4, 2.4, '#5a4a3c'); g.dot(22, by - 13, f ? FE : '#c84a20', 2); return g.canvas(); }
   }
-  return null;
+  return draw15(t, f, dir);
 }
 /** Le Nouveau Feu (7 × 7 cases) : dix-neuf pierres, une par âge, et un feu de camp ; achevé, sa fumée est une galaxie. */
 export function nouveaufeuSprite(p: number, fr = 0): HTMLCanvasElement {

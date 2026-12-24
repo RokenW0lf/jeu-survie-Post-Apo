@@ -216,7 +216,7 @@ class Gen {
 export class ChunkSrc {
   map = new Map<number, Uint8Array[]>();
   mods = new Map<number, Map<number, number>>();
-  constructor(public gen: Gen) {}
+  constructor(public gen: { chunk(cx: number, cy: number): Uint8Array[] }) {}
   chunk(cx: number, cy: number) {
     const key = cy * 4096 + cx;
     let c = this.map.get(key);
@@ -248,7 +248,7 @@ export class ChunkSrc {
     }
   }
 }
-class ChunkGrid implements Grid {
+export class ChunkGrid implements Grid {
   constructor(private src: ChunkSrc, private L: number) {}
   get(i: number) { const x = i % W, y = (i - x) / W; return this.src.chunk(x >> 6, y >> 6)[this.L][((y & 63) << 6) | (x & 63)]; }
   set(i: number, v: number) { const x = i % W, y = (i - x) / W; this.src.set(x >> 6, y >> 6, ((y & 63) << 6) | (x & 63), this.L, v); }

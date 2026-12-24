@@ -3,7 +3,7 @@ import { Cost, ITEMS, ItemId } from '../game/data';
 import { boostCost, GH, GW, linkCap, openCost, PEOPLES } from '../game/galaxy';
 import { hash2 } from '../game/rng';
 import { sfx } from '../game/sfx';
-import type { OrbitHost } from './orbit';
+import type { OrbitHost } from './host';
 export function openGalaxy(h: OrbitHost) {
   const sim = h.sim, m = document.getElementById('modal')!, g0 = sim.galaxy(); if (!g0) return; const map = sim.stars, S = map.stars; let sel = 0, last = '';
   m.innerHTML = `<div class="mbox wide orb"><h2>🌌 La galaxie <span class="x" id="uClose">✕</span></h2><div class="orbw"><div class="orbl"><canvas id="orbC" width="${GW * 2}" height="${GH * 2}" style="image-rendering:auto"></canvas><p id="orbS" class="tiny"></p></div><div class="orbr" id="gaI"></div></div></div>`;

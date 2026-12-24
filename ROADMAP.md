@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **2.0.0 — La Genèse**
+Version en ligne : **3.0.0 — De vrais mondes**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -309,3 +309,15 @@ Version en ligne : **2.0.0 — La Genèse**
 - [x] Le jeu prévient si l'appareil n'a plus de place pour enregistrer.
 - [ ] À voir en jouant : rythme des âges 12 à 19 (calculé, jamais joué), force de la résonance dans un second univers.
 - [ ] Signaux et lignes à plusieurs arrêts pour les trains ; petits décors des cités perdues.
+
+## 3.0 — De vrais mondes
+Demande du joueur (24/12/2026) : sur une autre planète, on explore et on bâtit comme sur Terre, avec d'autres contraintes et des ressources qui circulent entre les mondes ; même la station ; et un gros problème à gérer par monde.
+- [x] La station et les quatre planètes sont de vraies cartes (même moteur que la Terre) : chef, brouillard, gisements, sentiers, drones, courant, villageois, avant-poste en cinq niveaux. Tous les mondes tournent en même temps, et pendant l'absence (15 %).
+- [x] Une règle par monde : la lave (Cendre), le gel (Givre), la foudre et les îles (Foudre), le vivant (Verdance), la chaleur dans le vide (Station) ; 21 bâtiments propres à ces mondes.
+- [x] Routes de vaisseaux entre deux mondes quelconques, avec un niveau à tenir par ressource ; la Terre envoie d'elle-même ce qu'un schéma demande ; l'Ascenseur porte la route de la station.
+- [x] La station sert à tous : satellites (récolte, sentiers, découvertes), miroirs, œil du ciel.
+- [x] Un grand péril par monde (débris, éruption, blizzard, œil de l'orage, Ronce) : annoncé 90 s avant, plus fort à chaque retour, il arrête sans rien détruire. Sa source, loin sur la carte, se dompte pour toujours et devient un bienfait. Jamais pendant l'absence.
+- [x] Une merveille à restaurer par monde : son don vaut partout.
+- [x] Les stations et colonies d'avant la 3.0 sont converties : tout ce qu'elles avaient coûté est dans les réserves du nouvel avant-poste.
+- [ ] À voir en jouant : force et rythme des périls, difficulté des premiers jours sur un monde, taille des sauvegardes avec cinq grandes usines.
+- [ ] Idée : se poser aussi sur quelques systèmes de la galaxie.

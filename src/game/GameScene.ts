@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_W, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, dysonSprite, forgetempsSprite, nouveaufeuSprite, porteSprite, starshipSprite, rocketSprite, shuttleSprite, stackSprite, droneSprite, progMark, beamSprite, citySprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, dysonSprite, outpostSprite, setTheme, forgetempsSprite, nouveaufeuSprite, porteSprite, starshipSprite, rocketSprite, shuttleSprite, stackSprite, droneSprite, progMark, beamSprite, citySprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, canRise, PLACES, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
@@ -12,6 +12,7 @@ import { LeyLayer } from './leyLayer';
 import { Life, lifeOn, rainAt } from './life';
 import { RUNES, RUNE_IDS } from './arcane';
 import { Building, Dir, DX, DY, Job, PlanItem, Sim, floors, Cfg, cfgOf, haulOf, G_GALERIE, G_REMBLAI } from './sim';
+import { PERILS } from './worlds';
 import { BIOME_ORDER, BiomeId, FlatGrid, H, isMountain, isWater, nodeAt, richAt, TILE, W, World } from './world';
 import type { ChunkSrc } from './procgen';
 import { drawFog as drawFogTo, FogCache } from './fogDraw';
@@ -27,6 +28,8 @@ export type Mode = { kind: 'harvest' } | { kind: 'build'; type: BuildingId } | {
 
 /** Ce que la scène demande à l'interface. */
 export interface SceneHost {
+  /** Fait avancer tous les mondes. */
+  play(dt: number): void;
   select(b: Building | null): void;
   toast(msg: string): void;
   changed(): void;
@@ -81,7 +84,7 @@ export class GameScene extends Phaser.Scene {
 
   create() {
     const w = this.world, sim = this.sim;
-    this.cameras.main.setBackgroundColor('#2e3a22');
+    setTheme(w.planet); this.cameras.main.setBackgroundColor(w.planet ? { orbite: '#070812', cendre: '#2a1c1a', givre: '#8ea6bc', foudre: '#0e0e22', verdance: '#1e4a3a' }[w.planet] : '#2e3a22');
     this.setupGround();
     this.textures.addCanvas('arrow', arrowSprite());
     for (const it of ITEM_ORDER) this.textures.addCanvas(`i:${it}`, itemMini(it));
@@ -99,6 +102,7 @@ export class GameScene extends Phaser.Scene {
       if (k !== 'del' && this.near(b.x, b.y)) { sfx.built(); this.dust.setParticleTint(0xc8b48a); this.dust.explode(8, b.x * TILE + 8, b.y * TILE + 14); }
       this.host.changed();
     };
+    sim.onStrike = (x, y, rod) => this.strike(x, y, rod);
     sim.onReveal = () => { this.fogDirty = true; };
     // terrassement achevé : la case change de sol (on repeint son morceau, et ses voisins si elle est au bord)
     sim.onTerra = (x, y) => {
@@ -117,7 +121,7 @@ export class GameScene extends Phaser.Scene {
     sim.onRestored = id => { sfx.stage(); this.syncBuildings(); this.host.restored(id); };
     sim.onPop = k => {
       const c = sim.camp;
-      if (k === 'naissance') { sfx.deliver(); this.floatText(c.x * TILE + 24, c.y * TILE - 6, '+1 villageois', '#a8e890'); }
+      if (k === 'naissance') { if (this.time.now - this.bornAt < 1600) return; this.bornAt = this.time.now; sfx.deliver(); this.floatText(c.x * TILE + 24, c.y * TILE - 6, '+1 villageois', '#a8e890'); }
       else if (k === 'mort') { sfx.deny(); this.floatText(c.x * TILE + 24, c.y * TILE - 6, 'Un villageois est mort de faim', '#f08070'); this.host.toast('Famine : un villageois est mort. Il faut des baies au camp !'); }
       this.host.changed();
     };
@@ -183,7 +187,7 @@ export class GameScene extends Phaser.Scene {
   private setupGround() {
     const cores = navigator.hardwareConcurrency || 2, n = Math.max(1, Math.min(3, cores - 2));
     const w = this.world, raw = (g: unknown) => (g as FlatGrid).a;
-    const world = w.infinite ? { infinite: true, seed: w.seed, hidden: w.hidden } : { seed: w.seed, kind: w.kind, ground: raw(w.ground), node: raw(w.node), rich: raw(w.rich), camp: w.camp, places: w.places, hidden: w.hidden };
+    const world = w.infinite ? { infinite: true, planet: w.planet, seed: w.seed, hidden: w.hidden } : { seed: w.seed, kind: w.kind, ground: raw(w.ground), node: raw(w.node), rich: raw(w.rich), camp: w.camp, places: w.places, hidden: w.hidden };
     for (let k = 0; k < n; k++) try {
       const wk = new Worker(new URL('./groundWorker.ts', import.meta.url), { type: 'module' }), slot = { w: wk, busy: false };
       wk.postMessage({ size: W, world });
@@ -242,7 +246,7 @@ export class GameScene extends Phaser.Scene {
   }
   /** Des gisements cachés viennent d'apparaître : le sol est repeint (l'ancien reste affiché en attendant). */
   refreshGround() {
-    this.groundGen++; setGroundSig(`${this.world.kind}${W}:${this.world.hidden.join(',')}`);
+    this.groundGen++; setGroundSig(`${this.world.planet || this.world.kind}${W}:${this.world.hidden.join(',')}`);
     for (const o of this.workers) o.w.postMessage({ hidden: this.world.hidden });
     for (const k of [...this.chunkWait]) this.chunkWait.delete(k);
     this.paintQ = []; this.streamGround(false); this.lastGround = 0;
@@ -326,13 +330,13 @@ export class GameScene extends Phaser.Scene {
         const v2 = Math.floor((x * 7 + y * 13 + (x >> 2) * 5) % 6), key = this.tex(`n:arbre:${v2}`, () => nodeSprite('arbre', v2));
         const img = (this.treePool.pop() || this.add.image(0, 0, key)).setTexture(key).setVisible(true)
           .setPosition(x * TILE + 8 + (((x * 31 + y * 17) % 5) - 2), y * TILE + 16).setOrigin(0.5, 37 / 40).setDepth(10 + (y + 1) * TILE / 10000);
-        if (this.sim.isCut(y * W + x) || this.remSel.t.has(y * W + x)) img.setTint(0xff8a7a);
+        if (this.sim.isCut(y * W + x) || this.remSel.t.has(y * W + x)) img.setTint(0xff8a7a); else if (w.planet === 'verdance') img.setTint((x * 7 + y * 3) % 5 < 2 ? 0xd890ff : 0x80ffd0);
         this.trees.set(y * W + x, img);
       }
       this.treeChunks.add(k);
     }
   }
-  private tintTree(i: number) { const img = this.trees.get(i); if (!img) return; if (this.sim.isCut(i) || this.remSel.t.has(i)) img.setTint(0xff8a7a); else img.clearTint(); }
+  private tintTree(i: number) { const img = this.trees.get(i); if (!img) return; if (this.sim.isCut(i) || this.remSel.t.has(i)) img.setTint(0xff8a7a); else if (this.world.planet === 'verdance') img.setTint(0x80ffd0); else img.clearTint(); }
 
   // ------------------------------------------------------------------------------------------ brouillard
   /** Brouillard : la carte des cases vues (1 pixel par case), agrandie 4 fois avec un flou pour des bords doux. */
@@ -388,7 +392,7 @@ export class GameScene extends Phaser.Scene {
   /** Texture d'un bâtiment pour l'image d'animation f (0 repos, 1 travail). */
   private keyOf(b: Building, f: number) {
     switch (b.type) {
-      case 'camp': { const st = this.stageVisual(), l = this.sim.campLevel(); return this.tex(`camp:${st}:${f}:${l}`, () => buildingSprite('camp', l, f, st)); }
+      case 'camp': { const wd = this.sim.s.wid; if (wd) { const l = this.sim.campLevel(); return this.tex(`op:${wd}:${l}:${f}`, () => outpostSprite(wd, l, f)); } const st = this.stageVisual(), l = this.sim.campLevel(); return this.tex(`camp:${st}:${f}:${l}`, () => buildingSprite('camp', l, f, st)); }
       case 'cercle': { const p = Math.floor(this.sim.siteProgress('cercle') * 8); return this.tex(`cercle:${p}`, () => cercleSprite(p)); }
       case 'grandeforge': { const p = Math.floor(this.sim.siteProgress('grandeforge') * 8); return this.tex(`gforge:${p}`, () => grandeForgeSprite(p)); }
       case 'grandaqueduc': { const p = Math.floor(this.sim.siteProgress('grandaqueduc') * 8); return this.tex(`gaq:${p}`, () => aqueducSiteSprite(p)); }
@@ -717,8 +721,9 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------------------------------ la nuit
   private night?: NightLayer; private life?: Life; private leys?: LeyLayer;
   private drawNight() {
-    const n0 = this.sim.law('night') ? 0.86 : nightAt(this.sim.s.playTime), rain = lifeOn ? rainAt(this.sim.s.playTime) : 0, n = Math.max(n0, rain * 0.34); setMood(this.sim.s.project, n0); sfxRain(rain);
-    { const L = this.life ||= new Life(this), cam = this.cameras.main.midPoint, w = this.world; L.draw(this.game.loop.delta, n0, this.sim.wind(), rain, BIOME_ORDER[w.region.get(Math.floor(cam.y / TILE) * W + Math.floor(cam.x / TILE)) - 1] === 'toundra', (x, y) => { const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), g = w.ground.get(ty * W + tx); return this.sim.isSeen(tx, ty) && (g === 0 || g === 5 || g === 9 || g === 13) && !this.sim.at(tx, ty); }); }
+    const wd = this.sim.s.wid, n0 = wd === 'orbite' ? 0 : wd === 'cendre' ? 0.22 : wd === 'givre' ? 0.04 : wd === 'foudre' ? 0.42 : this.sim.law('night') ? 0.86 : nightAt(this.sim.s.playTime), rain = !lifeOn ? 0 : wd === 'givre' ? 0.42 : wd && wd !== 'verdance' ? 0 : rainAt(this.sim.s.playTime), n = Math.max(n0, rain * 0.34); setMood(this.sim.s.project, n0); sfxRain(wd === 'givre' ? 0 : rain);
+    if (wd && wd !== 'verdance' && wd !== 'givre') this.life?.hide(); else
+    { const L = this.life ||= new Life(this), cam = this.cameras.main.midPoint, w = this.world; L.draw(this.game.loop.delta, n0, this.sim.wind(), rain, wd === 'givre' || BIOME_ORDER[w.region.get(Math.floor(cam.y / TILE) * W + Math.floor(cam.x / TILE)) - 1] === 'toundra', (x, y) => { const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), g = w.ground.get(ty * W + tx); return this.sim.isSeen(tx, ty) && (g === 0 || g === 5 || g === 9 || g === 13) && !this.sim.at(tx, ty); }); }
     this.night ||= new NightLayer(this);
     this.night.draw(n, () => {
       const out: Light[] = [], t = this.time.now, T = TILE, fl = (id: number) => 1 + 0.06 * Math.sin(t / 110 + id * 1.7) + 0.04 * Math.sin(t / 47 + id);
@@ -875,7 +880,7 @@ export class GameScene extends Phaser.Scene {
     const campBefore = s.produced;
     for (const k of ITEM_ORDER) this.prevMade.set(k, campBefore[k] || 0);
     const jobsBefore = sim.pendingJobs();
-    sim.play(dt);
+    this.host.play(dt); this.drawPeril();
     if (sim.pendingJobs() !== jobsBefore) this.syncBuildings();
     // objets arrivés au camp : petit chiffre qui monte (de temps en temps)
     if (Math.random() < 0.5) for (const k of ITEM_ORDER) {
@@ -1010,6 +1015,7 @@ export class GameScene extends Phaser.Scene {
     if (d.radius && d.kind === 'extractor') box(d.radius, 0x8ad060);
     if (d.kind === 'pole') { box(d.reach!, 0x70c8ff); g.lineStyle(1, 0xf8e060, 0.35).strokeCircle(x * TILE + 8, y * TILE + 8, d.wire! * TILE); }
     if (d.away) box(d.away, 0xe07050);
+    if (d.radius && (d.kind === 'aura' || t === 'paratonnerre')) box(d.radius, 0xffc060);
     if (d.kind === 'hive') box(d.reach!, 0x60f0d0);
     if (d.kind === 'bridge' && d.range) { g.lineStyle(1, 0xc8b890, 0.7).lineBetween(x * TILE + 8, y * TILE + 8, (x + DX[dir] * d.range) * TILE + 8, (y + DY[dir] * d.range) * TILE + 8); }
   }
@@ -1029,6 +1035,26 @@ export class GameScene extends Phaser.Scene {
     for (const [id, img] of this.rkImgs) if (!used.has(id)) img.setVisible(false);
     const g = this.cable ||= this.add.graphics().setDepth(8800); g.clear();
     if (lift && this.sim.elevator) { const x = lift.x * TILE - 20 + 71, y = (lift.y + 7) * TILE - 222, t = this.time.now / 1000; if (x > v.x - 20 && x < v.right + 20 && y > v.y) { g.lineStyle(3, 0xe8f0f8, 0.9).lineBetween(x, y, x, v.y - 10); g.lineStyle(1, 0x60e0ff, 0.8).lineBetween(x, y, x, v.y - 10); for (let q = 0; q < 3; q++) { const u = ((t * 0.09 + q / 3) % 1) * 900, up = q % 2 === 0, cy = y + 40 - (up ? u : 900 - u); if (cy < y) { g.fillStyle(0x3a4660, 1).fillRect(x - 6, cy - 9, 12, 16); g.fillStyle(0xf8dc88, 1).fillRect(x - 4, cy - 6, 8, 4); g.fillStyle(0xf08040, 1).fillRect(x - 6, cy + 4, 12, 3); } } } }
+  }
+  /** Le péril se voit : l'air change de couleur, et des cendres, des flocons, des feuilles ou des éclats traversent la vue. */
+  private bornAt = 0; private perilG?: Phaser.GameObjects.Graphics;
+  private drawPeril() {
+    const wd = this.sim.s.wid, st = wd ? this.sim.storm : 0; if (!st || !wd) { this.perilG?.clear(); return; }
+    const g = this.perilG ||= this.add.graphics().setDepth(8990), v = this.cameras.main.worldView, t = this.time.now / 1000, C = { orbite: 0xd8dee8, cendre: 0x3a2c28, givre: 0xffffff, foudre: 0xb0a0ff, verdance: 0xd060b0 }[wd]; g.clear(); g.fillStyle(PERILS[wd].color, 0.05 + 0.025 * st + 0.03 * Math.sin(t * 1.7)).fillRect(v.x, v.y, v.width, v.height);
+    const n = Math.min(260, Math.floor(v.width * v.height / 2600)) * (0.5 + st * 0.12); for (let k = 0; k < n; k++) { const a = Math.sin(k * 127.1) * 43758.5, b = Math.sin(k * 311.7) * 24634.6, r1 = a - Math.floor(a), r2 = b - Math.floor(b), sp = wd === 'givre' ? 190 : wd === 'orbite' ? 420 : wd === 'foudre' ? 260 : 46, dx = wd === 'givre' ? 1.5 : wd === 'orbite' ? 0.7 : wd === 'foudre' ? -0.4 : 0.35, d = t * sp * (0.7 + r2 * 0.6), x = v.x + ((r1 * v.width + d * dx) % v.width + v.width) % v.width, y = v.y + (r2 * v.height + d) % v.height; if (wd === 'givre' || wd === 'foudre' || wd === 'orbite') g.lineStyle(wd === 'orbite' ? 1.6 : 1, C, wd === 'orbite' ? 0.35 : 0.5).lineBetween(x, y, x - dx * 7, y - 7); else g.fillStyle(C, 0.75).fillRect(x + Math.sin(t * 2 + k) * 4, y, 1 + r1 * 2, 1 + r1 * 1.6); }
+    if (wd === 'cendre' && Math.random() < 0.02) this.cameras.main.shake(260, 0.0016 * st);
+  }
+  /** La foudre tombe : un éclair, et l'écran qui blanchit un instant. */
+  private strike(tx: number, ty: number, rod: boolean) {
+    if (this.sim.s.wid === 'orbite') { this.debris(tx, ty, rod); return; }
+    const x = tx * TILE, y = ty * TILE - (rod ? 66 : 4), v = this.cameras.main.worldView; if (!v.contains(x, y)) return; const g = this.add.graphics().setDepth(9500); let px = x + (Math.random() - 0.5) * 60, py = v.y - 10; const pts: [number, number][] = [[px, py]]; for (let k = 1; k <= 9; k++) { const u = k / 9; px += (x - px) * (k === 9 ? 1 : 0.3) + (k === 9 ? 0 : (Math.random() - 0.5) * 26); py = v.y - 10 + (y - v.y + 10) * u; pts.push([px, py]); }
+    for (const [w, c, a] of [[5, 0x9080ff, 0.35], [1.8, 0xffffff, 1]] as const) { g.lineStyle(w, c, a).beginPath(); g.moveTo(...pts[0]); for (const q of pts.slice(1)) g.lineTo(...q); g.strokePath(); } this.tweens.add({ targets: g, alpha: 0, duration: 260, onComplete: () => g.destroy() });
+    this.cameras.main.flash(90, 150, 150, 220); this.dust.setParticleTint(rod ? 0xfff080 : 0xff9060); this.dust.explode(rod ? 8 : 16, x, y);
+  }
+  /** Un débris tombe ; un Gardien le touche avant le sol. */
+  private debris(tx: number, ty: number, shot: boolean) {
+    const x = tx * TILE, y = ty * TILE, v = this.cameras.main.worldView; if (!v.contains(x, y)) return; const im = this.add.image(x + 150, y - 210, 'dot').setScale(4).setTint(0xffc080).setDepth(9500), stop = shot ? 0.62 : 1;
+    this.tweens.add({ targets: im, x: x + 150 * (1 - stop), y: y - 210 * (1 - stop), angle: 300, duration: 520 * stop, ease: 'Quad.in', onComplete: () => { this.dust.setParticleTint(shot ? 0x80f0ff : 0xffa060); this.dust.explode(18, im.x, im.y); if (shot) { const g = this.add.graphics().setDepth(9499).lineStyle(1.6, 0x80f0ff, 0.9).lineBetween(x, y - 20, im.x, im.y); this.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() }); } else this.cameras.main.shake(120, 0.002); im.destroy(); } });
   }
   /** Une voile quitte un canon : un trait d'or vers le ciel. */
   sailShot(b: Building) { const v = this.cameras.main.worldView, x = (b.x + 2.9) * TILE, y = (b.y + 3) * TILE - 82; if (!v.contains(x, y)) return; const key = this.tex('sailfx', () => { const c = document.createElement('canvas'); c.width = 9; c.height = 9; const g = c.getContext('2d')!; g.fillStyle = '#ffe8a0'; g.beginPath(); g.moveTo(4.5, 0); g.lineTo(9, 4.5); g.lineTo(4.5, 9); g.lineTo(0, 4.5); g.fill(); g.fillStyle = '#fff'; g.fillRect(4, 3, 2, 2); return c; }); const i = this.add.image(x, y, key).setDepth(8995); this.tweens.add({ targets: i, x: x + 190, y: y - 560, scale: 0.4, alpha: 0.2, duration: 900, ease: 'Quad.easeIn', onComplete: () => i.destroy() }); }

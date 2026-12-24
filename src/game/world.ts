@@ -11,6 +11,7 @@
  * carte de 576 × 576. Une ceinture de montagnes la ferme ; au-delà, six régions, chacune avec son biome et ses
  * ressources. On y passe par des cols, bouchés par des éboulis qu'on dégage quand l'âge de la région est venu.
  */
+import type { WorldId } from './worlds';
 import { CITY_IDS, NodeId, PLACE_IDS, PlaceId, placeSize } from './data';
 import { fbm, hash2, vnoise } from './rng';
 import { bauxiteAt, farDeposit, freeSpot, Nappes, uraniumAt } from './deposits';
@@ -44,7 +45,7 @@ export function setWorldSize(n: number) { W = H = n; VALLEY_OFF = (n - VW) / 2; 
 export type Ground = number;
 /** Rayon de la vallée de la préhistoire : au-delà, des montagnes qu'on ne franchira qu'aux âges suivants. */
 export const VALLEY_R = 84;
-export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille', 'vzinc', 'nappe', 'vbauxite', 'vuranium', 'pgaz', 'solfatare', 'coulee', 'fumerolle'];
+export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille', 'vzinc', 'nappe', 'vbauxite', 'vuranium', 'pgaz', 'solfatare', 'coulee', 'fumerolle', 'viridium', 'vhelium', 'veclair', 'vbiogel', 'vorichalque', 'vsilice', 'vglace'];
 /** Gisements posés au sol (tout sauf l'arbre). */
 export const isDeposit = (n: NodeId | null) => !!n && n !== 'arbre';
 
@@ -63,6 +64,8 @@ export const BIOME_ORDER: BiomeId[] = ['collines', 'foret', 'marais', 'steppe', 
 export interface Col { id: BiomeId; x: number; y: number } // éboulis 3 × 3 (coin haut-gauche) qui bouche le col
 export interface World {
   seed: number; kind: WorldKind; infinite: boolean;
+  /** Un autre monde que la Terre (station, planète). */
+  planet?: WorldId;
   ground: Grid;
   node: Grid;   // 0 = rien, sinon index+1 dans NODE_IDS
   rich: Grid;   // richesse d'un gisement : 1 à 3

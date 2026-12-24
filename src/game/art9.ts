@@ -3,7 +3,6 @@ import { BuildingId } from './data';
 import { shadeHex, sideWall, Spr } from './art';
 import { door, tank } from './art2';
 import { draw10 } from './art10';
-import type { ModId } from './orbit';
 
 type Draw = (g: Spr) => void;
 const WH = '#eef0f4', GR = '#a8b0bc', DK = '#2a3040', OR = '#f08040', CY = '#60e0ff', GO = '#f0c860', BL = '#2a56a8';
@@ -51,20 +50,3 @@ export function ascenseurSprite(p: number, fr = 0): HTMLCanvasElement {
 /** Navette du chef, nez vers la droite. */
 export function shuttleSprite(f: number): HTMLCanvasElement { const g = new Spr(50, 30); const y = 17; if (f >= 0) { g.poly([8, y - 3, 8, y + 3, f ? -2 : 1, y], '#80d8ff', false); g.poly([8, y - 1.6, 8, y + 1.6, f ? 2 : 4, y], '#ffffff', false); } g.poly([10, y - 4, 4, y - 13, 12, y - 13, 20, y - 5], OR); g.poly([12, y + 1, 4, y + 10, 16, y + 10, 32, y + 3], shadeHex(WH, 0.86)); g.poly([8, y - 5, 34, y - 6, 43, y - 2, 47, y + 1, 42, y + 4, 8, y + 5], WH); g.poly([8, y + 2, 44, y + 1.6, 42, y + 4, 8, y + 5], DK, false); g.poly([32, y - 5, 38, y - 3.6, 40, y - 1.4, 33, y - 1.6], '#2a5a80'); g.dot(35, y - 3.4, CY, 1.5); g.line(12, y - 2, 28, y - 2.4, 1, OR); g.box(6, y - 4, 4, 8, '#5a6270', 'h'); return g.canvas(); }
 
-// ---------------------------------------------------------------------------------------------- modules de la station (32 × 32)
-export function modSprite(t: ModId, f: number): HTMLCanvasElement {
-  const g = new Spr(32, 32), c = 16; const hub = (r: number, col = WH) => { g.ell(c, c, r, r, col, true); g.ell(c, c, r * 0.8, r * 0.8, shadeHex(col, 1.06)); };
-  const tubes = () => { g.box(0, 14, 32, 4, '#8a94a4', 'h'); g.box(14, 0, 4, 32, '#7a8494', 'cyl'); };
-  switch (t) {
-    case 'coeur': tubes(); hub(12); g.ell(c, c, 7.6, 7.6, '#3a4660'); g.ell(c, c, 5.6, 5.6, f ? '#ffb040' : '#e88a30'); g.ell(c, c, 2.6, 2.6, '#fff4c0'); for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; g.dot(c + Math.cos(a) * 9.8, c + Math.sin(a) * 9.8, k % 2 ? CY : OR, 1.5); } break;
-    case 'panneau': g.box(14, 0, 4, 32, '#8a94a4', 'cyl'); g.box(0, 14.6, 32, 3, '#8a94a4', 'h'); for (const x of [1, 19]) { g.box(x, 3, 12, 26, '#1e3c88', 'flat'); g.poly([x, 3, x + 12, 3, x, 20], f ? '#4a7ad8' : '#3a62b8', false); for (let y = 6; y < 29; y += 4) g.line(x, y, x + 11, y, 0.5, '#a8c4f8'); g.line(x + 6, 3, x + 6, 28, 0.5, '#a8c4f8'); } break;
-    case 'soute': tubes(); g.box(4, 5, 24, 22, '#c8ced8', 'h'); for (const y of [8, 15, 22]) g.box(4, y, 24, 1.6, '#8a94a4'); for (const [x, y, q] of [[7, 10, OR], [15, 10, '#4a8ad0'], [21, 17, '#6ab860'], [9, 17, GO]] as const) g.box(x, y, 5, 4, q, 'h'); break;
-    case 'radia': tubes(); g.box(12, 4, 8, 24, '#a8b0bc', 'cyl'); for (let y = 5; y < 28; y += 3.4) { g.line(2, y, 30, y, 1.7, f ? '#ffb090' : '#f4f6fa'); g.line(2, y + 1.3, 30, y + 1.3, 0.6, '#8a94a4'); } break;
-    case 'forge': tubes(); g.box(4, 6, 24, 20, '#5a6478', 'h'); g.ell(c, c, 8.4, 8.4, '#2a3040'); g.ell(c, c, 6.4, 6.4, f ? '#ff9040' : '#7a4a30'); g.ell(c + (f ? 1 : -1), c, 3, 3, f ? '#c8fff0' : '#6aa898', true); for (const [x, y] of [[6, 8], [24, 8], [6, 22], [24, 22]] as const) g.dot(x + 1, y + 1, GO, 1.7); break;
-    case 'labo': tubes(); g.box(4, 9, 24, 14, WH, 'h'); g.box(4, 12, 24, 3, '#a0a8ff'); for (const x of [8, 16, 24]) g.ell(x, 19, 2.2, 2.2, f ? '#fff0a0' : '#3a4a78'); g.line(22, 9, 26, 3, 1.4, GR); g.ell(26, 4, 4.4, 2.6, '#f4f6fa', true); g.dot(26, 3, CY, 1.4); break;
-    case 'four': tubes(); g.box(5, 5, 22, 22, '#4a4468', 'h'); g.poly([16, 7, 22, 14, 16, 25, 10, 14], f ? '#ffffff' : '#a8c8e8'); g.poly([16, 7, 16, 25, 10, 14], f ? '#e0f0ff' : '#c8dcf0', false); for (const [x, y] of [[7, 7], [24, 7], [7, 24], [24, 24]] as const) g.dot(x, y, f ? '#ff80e0' : '#6a4a78', 1.8); break;
-    case 'miroir': g.box(14, 14, 4, 18, '#8a94a4', 'cyl'); g.box(0, 15, 32, 2.6, '#8a94a4', 'h'); g.ell(c, 14, 14, 12.6, GO, true); g.ell(c, 13.6, 12.4, 11, '#fff4d0'); g.ell(c - 4, 9.6, 5, 3.4, '#ffffff'); g.line(c, 14, c, 6, 1.1, '#8a7030'); g.dot(c, 6, f ? '#ffffff' : OR, 2); break;
-    case 'oeil': tubes(); hub(12.4, '#d8dce8'); g.ell(c, c, 9, 6.6, '#ffffff'); g.ell(c + (f ? 1 : -1), c, 5, 5, '#3a8ad0'); g.ell(c + (f ? 1 : -1), c, 2.4, 2.4, '#101828'); g.dot(c - 1, c - 2, '#ffffff', 1.6); break;
-  }
-  return g.canvas();
-}

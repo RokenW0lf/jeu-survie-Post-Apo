@@ -3,7 +3,7 @@ import { PROJECTS } from '../game/data';
 import { hash2 } from '../game/rng';
 import { sfx } from '../game/sfx';
 import { ECHO, LAW_IDS, LawId, LAWS, MAX_LAWS, MAX_UNI, MY, registry, uniName } from '../game/universe';
-import type { OrbitHost } from './orbit';
+import type { OrbitHost } from './host';
 const W = 380, H = 236, POS = [[96, 128], [276, 76], [300, 178], [190, 50], [182, 196]];
 export function openUniverses(h: OrbitHost, go: (cmd: `uni:${string}`) => void) {
   const sim = h.sim, m = document.getElementById('modal')!, r = registry(), room = r.list.length < MAX_UNI, able = sim.s.dev || (sim.s.project >= 18 && sim.projectDone); let sel = r.list.findIndex(u => u.id === MY); const laws: LawId[] = [];

@@ -1,7 +1,7 @@
 /** Le temps (bouton ⏳) : la vitesse de la vallée, payée en instants ; la matière programmable et les Germes d'usine. */
 import { sfx } from '../game/sfx';
 import { SPEEDS, timeCost } from '../game/time';
-import type { OrbitHost } from './orbit';
+import type { OrbitHost } from './host';
 const W = 380, H = 236;
 export function openTime(h: OrbitHost) {
   const sim = h.sim, m = document.getElementById('modal')!, t = sim.time(); if (!t) return; let last = '', ang = 0, prev = performance.now();

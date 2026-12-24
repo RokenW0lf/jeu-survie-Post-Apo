@@ -3,7 +3,7 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, dysonSprite, forgetempsSprite, nouveaufeuSprite, porteSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, groundRgb, dysonSprite, forgetempsSprite, nouveaufeuSprite, porteSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
     ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, LIQUIDS, TECH, TECH_PARENT, TECHS, TechId,
@@ -11,15 +11,16 @@ import {
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
 import { CHALLENGES } from '../game/challenges';
-import { openOrbit, OrbitHost } from './orbit';
-import { openColonies } from './colonies';
+import type { OrbitHost } from './host';
+import { openWorlds } from './worlds';
+import type { Cosmos } from '../game/cosmos';
+import { PERIL_WARN, perilDur, perilLv, PERILS, WORLDS } from '../game/worlds';
 import { openDyson } from './dyson';
 import { openGalaxy } from './galaxy';
 import { openTime } from './time';
 import { openUniverses } from './universe';
 import { curKey, MY, registry } from '../game/universe';
 import { RINGS } from '../game/dyson';
-import { orbOrder } from '../game/orbit';
 import { RUNES, RUNE_IDS, RUNE_MANA, RuneId, SPELLS } from '../game/arcane';
 import { musicOn, setMusic } from '../game/music';
 import { nightOn, setNight } from '../game/night';
@@ -44,14 +45,19 @@ const markCosts = (root: HTMLElement, stock: Cost) => root.querySelectorAll<HTML
 export const dur = (s: number) => { s = Math.max(0, Math.ceil(s)); if (s < 60) return `${s} s`; const m = Math.floor(s / 60); if (m < 60) return `${m} min${s % 60 && m < 10 ? ` ${s % 60} s` : ''}`; const h = Math.floor(m / 60); return `${h} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`; };
 const setHtml = (el: HTMLElement | null, html: string) => { if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; fillIcons(el); } };
 
+const DIRS = ['l\'est', 'le sud-est', 'le sud', 'le sud-ouest', 'l\'ouest', 'le nord-ouest', 'le nord', 'le nord-est'];
 export class Ui {
+  /** La Terre : elle tient le grand projet, le savoir et les panneaux du ciel, où qu'on soit. */
+  private home: Sim;
   private sel: Building | null = null;
   private projOpen = window.innerWidth > 900;
   private cat: Category | null = null;
-  constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset' | 'dev' | 'devinf' | 'undev' | `uni:${string}`) => void) {
+  constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset' | 'dev' | 'devinf' | 'undev' | `uni:${string}` | `monde:${string}`) => void, private cosmos: Cosmos) {
+    this.home = cosmos.home;
     $('hud').innerHTML = `
-      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bChal" title="Grands défis">🏆</button><button class="mb" id="bMana" title="Mana et sorts" style="display:none">✨</button><button class="mb" id="bOrb" title="La station en orbite" style="display:none">🛰</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
+      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bChal" title="Grands défis">🏆</button><button class="mb" id="bMana" title="Mana et sorts" style="display:none">✨</button><button class="mb" id="bOrb" title="Les autres mondes" style="display:none">🌍</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
       <div id="proj"></div>
+      <div id="peril"></div>
       <div id="hint"></div>
       <div id="toasts"></div>
       <div id="info"></div>
@@ -111,7 +117,7 @@ export class Ui {
       if (ri) { if (this.sim.setRecipe(b, +ri.dataset.ri!)) { sfx.click(); this.toast('Nouveau modèle : ce qui attendait pour l\'ancien retourne au camp.'); } this.renderInfo(true); return; }
     });
     $('bChal').onclick = () => this.openChal(); $('bMana').onclick = () => this.openMana(); $('bOrb').onclick = () => this.openSky(); 
-    this.sim.onChal = id => { const c = CHALLENGES.find(x => x.id === id)!; sfx.stage(); const n = (this.sim.s.chal || []).length, mon = BUILD_ORDER.filter(t => BUILDINGS[t].chal === n); if ($('modal').style.display === 'flex') { this.toast(`${c.icon} Grand défi accompli : ${c.name} !`); return; } this.modal(`<h2>${c.icon} Grand défi accompli !</h2><p><b>${c.name}</b> — ${c.desc}</p><p class="unl">Tous tes ateliers vont 2 % plus vite, pour toujours (${n} défi${n > 1 ? 's' : ''} : +${n * 2} %).</p>${mon.map(t => `<p class="unl">Nouveau monument à poser : <b>${BUILDINGS[t].name}</b> (Clan → Embellir).</p>`).join('')}`, [['Continuer', () => {}, true]]); };
+    this.home.onChal = id => { const c = CHALLENGES.find(x => x.id === id)!; sfx.stage(); const n = (this.home.s.chal || []).length, mon = BUILD_ORDER.filter(t => BUILDINGS[t].chal === n); if ($('modal').style.display === 'flex') { this.toast(`${c.icon} Grand défi accompli : ${c.name} !`); return; } this.modal(`<h2>${c.icon} Grand défi accompli !</h2><p><b>${c.name}</b> — ${c.desc}</p><p class="unl">Tous tes ateliers vont 2 % plus vite, pour toujours (${n} défi${n > 1 ? 's' : ''} : +${n * 2} %).</p>${mon.map(t => `<p class="unl">Nouveau monument à poser : <b>${BUILDINGS[t].name}</b> (Clan → Embellir).</p>`).join('')}`, [['Continuer', () => {}, true]]); };
     $('bStock').onclick = () => { this.stockOpen = !this.stockOpen; try { localStorage.setItem('ages-stock', this.stockOpen ? '1' : '0'); } catch { /* rien */ } this.renderStock(); };
     this.renderTools(); this.renderCats(); this.renderBuilds(); this.refresh();
     setInterval(() => this.refresh(), 250);
@@ -173,12 +179,13 @@ export class Ui {
   }
   /** Sous-catégories d'une catégorie, avec les bâtiments déjà de cet âge (« Autres » pour ceux qui ne sont rangés nulle part). */
   private subsOf(c: Category) {
-    const shown = (t: BuildingId) => BUILDINGS[t].cat === c && !this.future(t) && !(BUILDINGS[t].kind === 'site' && this.sim.lockReason(t) === 'Achevé');
+    const shown = (t: BuildingId) => BUILDINGS[t].cat === c && this.sim.worldHas(t) && !this.future(t) && !(BUILDINGS[t].kind === 'site' && this.sim.lockReason(t) === 'Achevé');
     const subs = SUBCATS.filter(x => x.cat === c).map(x => ({ id: x.id, name: x.name, list: x.list.filter(shown) })).filter(x => x.list.length);
     const ranged = new Set(SUBCATS.flatMap(x => x.list)), rest = BUILD_ORDER.filter(t => shown(t) && !ranged.has(t));
     if (rest.length) subs.push({ id: 'autres', name: 'Autres', list: rest });
     // en tête : ce que l'âge en cours apporte (à partir de l'âge du fer, quand les familles se multiplient)
-    const pj = this.sim.s.project; if (pj >= 2) { const now = BUILD_ORDER.filter(t => shown(t) && ((BUILDINGS[t].tech && ageOfRank(TECH[BUILDINGS[t].tech!].rank) === pj) || (BUILDINGS[t].kind === 'site' && this.sim.unlocked(t)))); if (now.length) subs.unshift({ id: 'age', name: '★ De cet âge', list: now }); }
+    const pj = this.sim.s.project; if (pj >= 2) { const now = BUILD_ORDER.filter(t => shown(t) && ((BUILDINGS[t].tech && ageOfRank(TECH[BUILDINGS[t].tech!].rank) === pj) || (BUILDINGS[t].kind === 'site' && this.sim.unlocked(t)))); if (now.length && !this.sim.s.wid) subs.unshift({ id: 'age', name: '★ De cet âge', list: now }); }
+    if (this.sim.s.wid) { const own = BUILD_ORDER.filter(t => shown(t) && BUILDINGS[t].worlds); if (own.length) subs.unshift({ id: 'ici', name: `★ ${WORLDS[this.sim.s.wid].name}`, list: own }); }
     return subs;
   }
   private renderBuilds() {
@@ -327,7 +334,7 @@ export class Ui {
       on('cClr', () => { this.scene.clearRemove(); this.renderCtx(); });
       on('cBuild', () => {
         const r = this.scene.buildPlan();
-        if (!r.placed) this.toast('Rien n\'a pu être lancé : il manque des ressources (ou la place est prise).');
+        if (!r.placed) this.toast(this.sim.s.wid ? 'Il manque des ressources ici : garde le schéma, la Terre t\'envoie ce qu\'il lui faut par la prochaine route.' : 'Rien n\'a pu être lancé : il manque des ressources (ou la place est prise).', 5000);
         else this.toast(r.left ? `${r.placed} chantier${r.placed > 1 ? 's' : ''} lancé${r.placed > 1 ? 's' : ''} ; ${r.left} restent dans le schéma (ressources insuffisantes).` : `${r.placed} chantier${r.placed > 1 ? 's' : ''} lancé${r.placed > 1 ? 's' : ''} : les bâtisseurs arrivent.`);
         this.renderCtx();
       });
@@ -372,14 +379,14 @@ export class Ui {
 
   // -------------------------------------------------------------------------------------- rafraîchissement
   refresh() {
-    this.renderMount();
+    this.renderMount(); this.renderPeril();
     this.renderStock();
     this.renderBuilds(); this.renderCats(); this.renderTools();
     this.renderProject(); this.renderHint(); this.renderInfo(); this.renderCtx();
-    const r = this.sim.s.research;
-    setHtml($('techBadge'), r ? `<span class="tb">${Math.floor(this.sim.techProgress(r) * 100)} %</span>` : this.anyResearchable() ? '<span class="tb dot"></span>' : '');
+    const r = this.home.s.research;
+    setHtml($('techBadge'), r ? `<span class="tb">${Math.floor(this.home.techProgress(r) * 100)} %</span>` : this.anyResearchable() ? '<span class="tb dot"></span>' : '');
   }
-  private anyResearchable() { return TECHS.some(t => this.sim.canContribute(t.id)); }
+  private anyResearchable() { return TECHS.some(t => this.home.canContribute(t.id)); }
   private renderPop() {
     const s = this.sim.s, p = s.pop, food = this.sim.meals(), eat = p.n * this.sim.eatRate() * 60;
     const starving = food < 1, low = !starving && food < eat * 3;
@@ -388,25 +395,25 @@ export class Ui {
   }
   /** Mana : la réserve sur le bouton ✨. */
   private renderMana() {
-    { const T = this.skyTabs(); const k = this.sim.s.tm?.k || 1; if (T.length) $('bOrb').textContent = T[T.length - 1][1] + (k > 1 ? ` ×${Math.min(k, this.sim.tkMax)}` : ''); }
+    { const T = this.skyTabs(); const k = this.home.s.tm?.k || 1; if (T.length) $('bOrb').textContent = T[T.length - 1][1] + (k > 1 ? ` ×${Math.min(k, this.home.tkMax)}` : ''); }
     $('bOrb').style.display = this.skyTabs().length ? '' : 'none';
     const el = $('bMana'), on = this.sim.arcane; el.style.display = on ? '' : 'none'; if (!on) return;
     const m = this.sim.s.mana || 0, fx = Object.keys(this.sim.s.fx || {}).length; setHtml(el, `✨<span class="mv">${fmt(Math.floor(m))}</span>`); el.classList.toggle('low', this.sim.manaK < 1); el.classList.toggle('on', fx > 0);
   }
   /** La station en orbite. */
-  private openOrb() { this.openSky('orb'); }
+  private openOrb() { this.openSky('wo'); }
   /** Tout ce qui se passe au-delà du ciel, sous un seul bouton : station, colonies, essaim, galaxie (onglets). */
   private sky = '';
-  private skyTabs(): [string, string, string, (h: OrbitHost) => void][] { const s = this.sim, T: [string, string, string, (h: OrbitHost) => void, TechId][] = [['orb', '🛰', 'Station', openOrbit, 'fusees'], ['col', '🪐', 'Colonies', openColonies, 'navires'], ['dys', '☀', 'Essaim', openDyson, 'canons'], ['gal', '🌌', 'Galaxie', openGalaxy, 'clefs'], ['tm', '⏳', 'Temps', openTime, 'sabliers']]; const R = T.filter(t => s.has(t[4])).map(t => [t[0], t[1], t[2], t[3]] as [string, string, string, (h: OrbitHost) => void]); if (this.uniOpen()) R.push(['uni', '🔥', 'Univers', h => openUniverses(h, this.menu)]); return R; }
+  private skyTabs(): [string, string, string, (h: OrbitHost) => void][] { const s = this.home, T: [string, string, string, (h: OrbitHost) => void, TechId][] = [['wo', '🌍', 'Mondes', openWorlds, 'fusees'], ['dys', '☀', 'Essaim', openDyson, 'canons'], ['gal', '🌌', 'Galaxie', openGalaxy, 'clefs'], ['tm', '⏳', 'Temps', openTime, 'sabliers']]; const R = T.filter(t => s.has(t[4])).map(t => [t[0], t[1], t[2], t[3]] as [string, string, string, (h: OrbitHost) => void]); if (this.uniOpen()) R.push(['uni', '🔥', 'Univers', h => openUniverses(h, this.menu)]); return R; }
   /** Les autres univers : après la Genèse, et partout dès qu'il y en a deux. */
-  private uniOpen() { return (this.sim.s.project >= 18 && (this.sim.projectDone || !!this.sim.s.dev)) || registry().list.length > 1; }
+  private uniOpen() { return (this.home.s.project >= 18 && (this.home.projectDone || !!this.home.s.dev)) || registry().list.length > 1; }
   openSky(k?: string) {
     const T = this.skyTabs(); if (!T.length) return; const t = T.find(x => x[0] === (k || this.sky)) || T[T.length - 1]; this.sky = t[0]; sfx.click(); t[3](this.orbHost());
     const h2 = $('modal').querySelector('h2'); if (!h2 || T.length < 2) return; const n = h2.firstChild; if (n?.nodeType === 3) n.remove();
     const sp = document.createElement('span'); sp.className = 'sky'; sp.innerHTML = T.map(x => `<button data-sky="${x[0]}" class="${x === t ? 'on' : ''}" title="${x[2]}">${x[1]}${x === t ? ` ${x[2]}` : ''}</button>`).join(''); h2.prepend(sp);
     sp.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.onclick = () => this.openSky(b.dataset.sky));
   }
-  private orbHost() { return { sim: this.sim, toast: t => this.toast(t), close: () => this.closeModal(), icons: el => fillIcons(el), fmt, tick: fn => { this.modalTick = fn; const iv = setInterval(() => { if (this.modalTick !== fn) { clearInterval(iv); return; } fn(); }, 400); } } as OrbitHost; }
+  private orbHost() { return { sim: this.home, cosmos: this.cosmos, travel: p => this.menu(`monde:${p}`), toast: t => this.toast(t), close: () => this.closeModal(), icons: el => fillIcons(el), fmt, tick: fn => { this.modalTick = fn; const iv = setInterval(() => { if (this.modalTick !== fn) { clearInterval(iv); return; } fn(); }, 400); } } as OrbitHost; }
   /** Le mana de la vallée et les sorts du chef. */
   private openMana() {
     const m = $('modal'), sim = this.sim; sfx.click();
@@ -468,16 +475,16 @@ export class Ui {
   changed() { this.refresh(); }
   private projSig = '';
   private renderProject() {
-    const s = this.sim.s, p = PROJECTS[s.project], el = $('proj');
+    const s = this.home.s, p = PROJECTS[s.project], el = $('proj');
     if (!p) { el.innerHTML = ''; return; }
-    const done = this.sim.projectDone, st = p.stages[s.stage];
+    const done = this.home.projectDone, st = p.stages[s.stage];
     const siteB = st?.site ? s.buildings.find(b => b.type === st.site!.building) : undefined;
     const sig = `${s.project}|${s.stage}|${this.projOpen}|${!!siteB}`;
     if (sig !== this.projSig) {
       this.projSig = sig;
       let body = '';
       const reqs = (c: Cost) => (Object.entries(c) as [ItemId, number][]).map(([k, v]) => `<div class="req" data-k="${k}" data-v="${v}"><i data-ic="${k}"></i><div class="bar"><div></div><span></span></div><span class="muted have"></span></div>`).join('');
-      if (done) body = `<p>${p.done}</p>${this.sim.canNextAge() ? `<button id="pAge" class="main">Entrer dans : ${PROJECTS[s.project + 1].age}</button>` : '<button id="pUni" class="main">🔥 Allumer un autre univers</button><p class="muted">C\'était le dernier âge. Cette vallée reste ouverte aussi longtemps que tu veux.</p>'}`;
+      if (done) body = `<p>${p.done}</p>${this.home.canNextAge() ? `<button id="pAge" class="main">Entrer dans : ${PROJECTS[s.project + 1].age}</button>` : '<button id="pUni" class="main">🔥 Allumer un autre univers</button><p class="muted">C\'était le dernier âge. Cette vallée reste ouverte aussi longtemps que tu veux.</p>'}`;
       else if (st.deliver) body = `<p class="story">${st.story}</p>${reqs(st.deliver)}<button id="pDeliver" class="main">Livrer depuis le camp</button>`;
       else if (st.site) body = `<p class="story">${st.story}</p>${reqs(st.site.need)}${siteB ? '<button id="pSee">Voir le chantier</button>' : '<button id="pPlace" class="main">Poser le chantier</button>'}`;
       const dots = p.stages.map((_, i) => `<i class="${i < s.stage || done ? 'd' : i === s.stage ? 'c' : ''}"></i>`).join('');
@@ -486,21 +493,21 @@ export class Ui {
       $('pHead').onclick = () => { this.projOpen = !this.projOpen; this.projSig = ''; this.renderProject(); };
       const btn = document.getElementById('pDeliver');
       if (btn) btn.onclick = () => {
-        const before = s.stage, got = this.sim.deliver();
+        const before = s.stage, got = this.home.deliver();
         const n = Object.values(got).reduce((a, b) => a + (b || 0), 0);
         if (s.stage > before) return; // l'étape suivante est annoncée par onStage
         if (n) { sfx.deliver(); this.toast(`Livré : ${(Object.entries(got) as [ItemId, number][]).map(([k, v]) => `${v} ${ITEMS[k].name.toLowerCase()}`).join(', ')}`); } else { sfx.deny(); this.toast('Rien à livrer : le camp n\'a pas encore ce qu\'il faut.'); }
         this.refresh();
       };
       const pu = document.getElementById('pUni'); if (pu) pu.onclick = () => this.openSky('uni');
-      const pa = document.getElementById('pAge'); if (pa) pa.onclick = () => { if (this.sim.nextAge()) { this.projSig = ''; this.changed(); } };
-      const pp = document.getElementById('pPlace'); if (pp) pp.onclick = () => { this.cat = 'clan'; this.setMode({ kind: 'build', type: st.site!.building }); this.toast('Choisis un endroit dégagé près du camp (3 × 3 cases).'); };
-      const ps = document.getElementById('pSee'); if (ps && siteB) ps.onclick = () => this.scene.centerOn(siteB.x + 1, siteB.y + 1);
+      const pa = document.getElementById('pAge'); if (pa) pa.onclick = () => { if (this.home.nextAge()) { this.projSig = ''; this.changed(); } };
+      const pp = document.getElementById('pPlace'); if (pp) pp.onclick = () => { if (this.sim !== this.home) { this.toast('Le grand projet se bâtit sur Terre : ouvre 🌍 pour y retourner.'); return; } this.cat = 'clan'; this.setMode({ kind: 'build', type: st.site!.building }); this.toast('Choisis un endroit dégagé près du camp (3 × 3 cases).'); };
+      const ps = document.getElementById('pSee'); if (ps && siteB) ps.onclick = () => this.sim !== this.home ? this.toast('Le chantier est sur Terre : ouvre 🌍 pour y retourner.') : this.scene.centerOn(siteB.x + 1, siteB.y + 1);
       fillIcons(el);
     }
     el.querySelectorAll<HTMLElement>('.req[data-k]').forEach(r => { r.onclick = () => this.openItem(r.dataset.k as ItemId); r.title = `${ITEMS[r.dataset.k as ItemId].name} : d'où ça vient, à quoi ça sert`; });
     const eta = document.getElementById('pEta');
-    if (eta && st && this.projOpen && Date.now() - this.etaAt > 2000) {
+    if (eta && st && this.projOpen && this.sim === this.home && Date.now() - this.etaAt > 2000) {
       this.etaAt = Date.now(); const need = st.deliver || st.site!.need, rt = this.rates(); let worst = 0, who: ItemId | null = null, none: ItemId | null = null;
       for (const [k, v] of Object.entries(need) as [ItemId, number][]) { const miss = v - (s.delivered[k] || 0) - (st.deliver ? s.stock[k] || 0 : 0); if (miss <= 0) continue; const per = st.deliver ? rt[k][2] : this.siteRate(k); if (per < 0.05) { none ||= k; continue; } const t = miss / per * 60; if (t > worst) { worst = t; who = k; } }
       const txt = none ? `Rien n'arrive encore : ${ITEMS[none].name.toLowerCase()}` : who ? `À ce rythme : encore ${dur(worst)} (le plus long : ${ITEMS[who].name.toLowerCase()})` : st.deliver ? 'Tout est prêt : livre !' : '';
@@ -517,11 +524,34 @@ export class Ui {
   private etaAt = 0; private siteHist: { t: number; d: Cost }[] = [];
   /** Ce qui arrive au chantier, par minute (sur la dernière minute). */
   private siteRate(k: ItemId) { const a = this.siteHist[0], b = this.siteHist[this.siteHist.length - 1]; return a && b.t > a.t ? Math.max(0, ((b.d[k] || 0) - (a.d[k] || 0)) / (b.t - a.t) * 60) : 0; }
+  /** Conseils sur les autres mondes : l'essentiel de chaque règle, au bon moment. */
+  /** L'alerte du péril, en haut de l'écran : combien de temps il reste pour se préparer, puis pour tenir. */
+  private renderPeril() {
+    const s = this.sim.s, el = $('peril'), p = s.peril; if (!s.wid || !p || (p.on <= 0 && !p.warned)) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
+    const d = PERILS[s.wid], on = p.on > 0, left = on ? p.on : p.t, tot = on ? perilDur(p.n) : PERIL_WARN; el.style.display = 'block'; el.className = on ? 'now' : '';
+    setHtml(el, `<b>${on ? '⚠' : '⏳'} ${on ? d.now : d.soon}</b><span class="tiny">force ${perilLv(p.n)} / 5 · ${on ? 'encore' : 'dans'} ${Math.ceil(left)} s</span><div class="pbar"><i style="width:${Math.max(0, Math.min(100, left / tot * 100)).toFixed(1)}%"></i></div><span class="tiny">${d.how}</span>`);
+  }
+  private worldHint(): string {
+    const s = this.sim.s, w = s.wid!, on = (t: BuildingId) => s.buildings.some(b => b.type === t), bad = s.buildings.find(b => { const k = BUILDINGS[b.type].kind; return (k === 'machine' || k === 'extractor') && b.job?.k !== 'build' && this.sim.env(b).k < 0.1; }), pain = this.sim.meals();
+    if (pain < 1) return 'Le clan a faim ici ! Ouvre 🌍 et fais venir du pain ou des baies par la route de la Terre.';
+    if (this.scene.plan.length && !hasAll(s.stock, this.sim.planCost(this.scene.plan))) return 'Il manque de quoi bâtir ce schéma : la Terre l\'envoie par la prochaine route (🌍). Laisse-le en place.';
+    if (bad) return `${BUILDINGS[bad.type].name} : ${this.sim.env(bad).why}`;
+    if (w === 'orbite' && !on('plateforme') && !(s.dug || []).length) return 'Tu flottes ! Pose des Plateformes (👣 Transport → ★ La Station) pour agrandir la station et rejoindre les astéroïdes : ils sont pleins de métal.';
+    if (!s.buildings.some(b => BUILDINGS[b.type].kind === 'gen')) return w === 'cendre' ? 'Commence par un Puits de magma, contre la lave : il donnera tout le courant qu\'il faut.' : w === 'foudre' ? 'Commence par un Paratonnerre : il protège, et il donne le courant.' : w === 'verdance' ? 'Du courant d\'abord : un Arbre-pile, ou une Grande voilure.' : 'Du courant d\'abord : une Grande voilure, et des poteaux.';
+    if (w === 'givre' && !on('foyerg')) return 'Tout gèle à 12 cases de l\'avant-poste : pose un Foyer de glace près des gisements, et nourris-le de glace lourde (deutérium).';
+    if (w === 'cendre' && !on('bouclier')) return 'Le bel iridium est au bord de la lave. Sous un Bouclier thermique, les foreuses n\'y fondent plus : elles vont deux fois plus vite.';
+    if (w === 'verdance' && !on('jardinerie')) return 'Les lianes montent déjà sur les murs : pose une Jardinerie à 9 cases de tes machines.';
+    if (this.sim.has('apesanteur') && !on('foreuse') && !on('excavatrice')) return 'Pose une Foreuse de monde sur un gisement, et relie-la à l\'avant-poste. Ce qu\'elle donne part vers la Terre par la route.';
+    if (s.peril && s.peril.n >= 1 && !this.sim.tamed) { const q = this.sim.w.places.find(p => PLACES[p.id].source), c = this.sim.camp; if (q && !s.found.includes(q.id)) return `${PERILS[w].name} a une source, vers ${DIRS[((Math.round(Math.atan2(q.y - c.y, q.x - c.x) / (Math.PI / 4)) % 8) + 8) % 8]}, à ${Math.round(Math.hypot(q.x - c.x, q.y - c.y) / 10) * 10} cases. Trouve-la : on peut y mettre fin pour toujours.`; if (q) return `${PLACES[q.id].name} : apporte-lui ce qu\'elle attend par des sentiers (touche-la pour voir). ${PERILS[w].name} s\'arrêtera pour toujours.`; }
+    if (!s.found.length && s.buildings.length > 6) return 'Quelque chose d\'ancien attend sur ce monde, au-delà du brouillard. Déplace la vue : ton chef volera jusque-là.';
+    return '';
+  }
   private twoTimer = 0;
   private renderHint() {
     const s = this.sim.s, fam = (b: Building, t: BuildingId) => BUILDINGS[b.type].family === BUILDINGS[t].family, has = (t: BuildingId) => s.buildings.some(b => fam(b, t) && !(b.job?.k === 'build' && !b.job.to)), placed = (t: BuildingId) => s.buildings.some(b => fam(b, t));
     const m = this.scene.mode;
     let h = '';
+    if (s.wid) { h = this.worldHint(); const el = $('hint'); if (el.textContent !== h) el.textContent = h; el.style.display = h ? 'block' : 'none'; return; }
     if (m.kind === 'build' && !s.hints.twoFingers) h = 'Tu dessines un schéma : rien n\'est construit avant « ▶ Construire ». Déplace la carte avec DEUX doigts (ou clic droit).';
     else if (this.scene.plan.length && !s.hints.planned) h = 'Quand le schéma te plaît, touche « ▶ Construire » : les bâtisseurs partent du camp.';
     else if (this.sim.meals() < 1 && s.buildings.length > 4) h = 'Le village a faim ! Les villageois mangent des baies (ou du pain, à partir des empires) : pose un Abri de cueilleur sur des buissons et relie-le au camp.';
@@ -547,9 +577,9 @@ export class Ui {
     else if (this.sim.has('sabliers') && (s.stock.instant || 0) >= 20 && !s.tm?.saved && !s.dev) h = 'Tu as des instants : ouvre ⏳ et choisis une vitesse. Toute la vallée la suivra, tant qu\'il en reste.';
     else if (this.sim.has('clefs') && !Object.keys(s.gal?.open || {}).length && (s.stock.cle || 0) >= 1 && !s.dev) h = 'Tu as une clé stellaire : ouvre 🌌, touche un système voisin du Foyer, et ouvre ton premier trou de ver.';
     else if (this.sim.has('canons') && !placed('canonvoile') && !s.dev) h = 'Pose un Canon à voiles (👣 Transport → Orbite) et nourris-le de voiles solaires, puis ouvre ☀ pour choisir leur orbite.';
-    else if (this.sim.has('cendre') && !s.cols2 && (s.stock.cargo || 0) >= 1 && !s.dev) h = 'Tu as un cargo : ouvre 🪐 et fonde ta première colonie, sur Cendre. Lis bien la règle de ce monde avant de poser tes modules.';
-    else if (this.sim.has('fusees') && !placed('pasdetir') && !s.dev) h = 'Pose un Pas de tir (👣 Transport → Orbite) : amène-lui de l\'ergol et ce que demande la station, puis ouvre 🛰 pour choisir les modules.';
-    else if (this.sim.has('fusees') && s.orb && !s.orb.seen && s.orb.m[0].w <= 0 && !s.dev) h = 'Le cœur de la station est en place ! Ouvre 🛰 et accroche-lui des panneaux solaires : ils donnent plus quand le vide les entoure.';
+    else if (this.sim.has('cendre') && !s.worlds?.cendre && (s.stock.cargo || 0) >= 1 && !s.dev) h = 'Tu as un cargo : ouvre 🌍 et pose un avant-poste sur Cendre. C\'est un monde entier, avec sa règle : lis-la avant de bâtir.';
+    else if (this.sim.has('fusees') && !placed('pasdetir') && !s.dev) h = 'Pose un Pas de tir (👣 Transport → Orbite) : c\'est lui qui ouvre la route de l\'orbite.';
+    else if (this.sim.has('fusees') && !s.worlds?.orbite && !s.dev) h = 'Ton pas de tir est prêt : ouvre 🌍 et fonde la Station. Tu pourras y aller, et y bâtir.';
     else if (this.sim.has('ossature') && !s.hints.floor && (s.stock.nanotube || 0) >= 100 && !s.dev) h = 'La ville peut monter : touche un atelier, une maison ou une salle des serveurs, puis « ＋ Un étage ». Il fera deux fois plus, sur les mêmes cases.';
     else if (this.sim.has('logique') && !placed('serveur') && !s.dev) h = 'Pose une Salle des serveurs (💧 Eau, force → Calcul), avec du courant et de l\'eau : elle donne du calcul 🖥, qu\'il faut pour programmer.';
     else if (this.sim.has('logique') && !s.hints.rule && this.sim.calcFree() >= 1 && !s.dev) h = 'Programme une machine : touche-la, puis « ⟨⟩ Programmer ». Elle s\'arrêtera seule quand le camp aura assez de ce qu\'elle donne.';
@@ -569,6 +599,8 @@ export class Ui {
     if (m.kind === 'build' && !s.hints.twoFingers && !this.twoTimer) this.twoTimer = setTimeout(() => { s.hints.twoFingers = true; }, 6000);
   }
 
+  /** Ce que la règle du monde fait à ce bâtiment. */
+  private envHtml(b: Building) { const k = BUILDINGS[b.type].kind; if (!this.sim.s.wid || (k !== 'machine' && k !== 'extractor') || b.job?.k === 'build') return ''; const e = this.sim.env(b); return e.why ? `<p class="${e.k < 0.35 ? 'warn' : 'warn2'}">${e.why}</p>` : Math.abs(e.k - 1) > 0.04 ? `<p class="${e.k > 1 ? 'unl' : 'warn2'}">Ce monde : vitesse × ${dec(e.k)}</p>` : ''; }
   /** Barre de tension d'une machine électrique (rien pour les autres). */
   private elecHtml(b: Building) {
     const d = BUILDINGS[b.type]; if (!d.elec) return '';
@@ -608,7 +640,7 @@ export class Ui {
     const key = `${b.id}|${b.type}|${b.ru || ''}|${b.off ? 1 : 0}|${b.level}|${s.stage}|${b.job?.k || ''}|${b.job?.to || ''}|${s.tech.length}|${b.f || ''}|${b.h !== undefined ? Math.round(b.h * 20) : ''}|${b.why || ''}|${b.type === 'camp' ? this.sim.campNeeds().lines.map(l => +l.ok).join('') : ''}`;
     if (force || key !== this.infoKey) {
       this.infoKey = key;
-      const lvl = b.type === 'camp' ? `<span class="lv">${CAMP_LEVELS[this.sim.campLevel() - 1].name} · territoire ${this.sim.territory()} cases</span>` : d.tier > 1 ? `<span class="lv">${d.tier > 5 ? `★ ${d.tier}` : '★'.repeat(d.tier)}</span>` : '';
+      const lvl = b.type === 'camp' ? `<span class="lv">${this.sim.campDefs[this.sim.campLevel() - 1].name}${this.sim.s.wid ? '' : ` · territoire ${this.sim.territory()} cases`}</span>` : d.tier > 1 ? `<span class="lv">${d.tier > 5 ? `★ ${d.tier}` : '★'.repeat(d.tier)}</span>` : '';
       // machines plus performantes de la même famille, déjà découvertes : on peut les poser par-dessus
       const better = BUILD_ORDER.filter(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier && this.sim.unlocked(t)).sort((x, y) => BUILDINGS[y].tier - BUILDINGS[x].tier).slice(0, 2);
       if (better.length > 1 && hasAll(s.stock, BUILDINGS[better[0]].cost)) better.length = 1; // la meilleure est à portée : inutile de montrer l'autre
@@ -616,7 +648,7 @@ export class Ui {
       if (!up && !b.job) { const next = BUILD_ORDER.find(t => canReplace(b!.type, t) && BUILDINGS[t].tier > d.tier); if (next) up = `<p class="muted">Plus tard : ${BUILDINGS[next].name} (savoir rang ${TECH[BUILDINGS[next].tech!].rank}).</p>`; }
       if (b.type === 'camp') {
         const cn = this.sim.campNeeds(), nx = cn.next;
-        up = nx ? `<div class="campup"><b>Agrandir en ${nx.name}</b><span class="muted"> : territoire ${nx.radius} cases, réserves ${nx.base} de base, ${nx.housing} logements au camp</span>
+        up = nx ? `<div class="campup"><b>Agrandir en ${nx.name}</b><span class="muted"> : ${this.sim.s.wid ? '' : `territoire ${nx.radius} cases, `}réserves ${fmt(nx.base)} de base, ${nx.housing} logements au camp</span>
           <ul class="treq2">${cn.lines.map(l => `<li class="${l.ok ? 'ok' : 'no'}">${l.ok ? '✓' : '✗'} ${l.text}</li>`).join('')}</ul>
           <div class="uprow"><button id="iCamp" class="main">Agrandir le camp</button>${costHtml(nx.cost, s.stock)}</div></div>` : '<p class="muted">Le camp est au plus grand pour cet âge.</p>';
         up += `<p class="muted">${this.sim.has('grenier') ? 'Des Greniers collés au camp (⛺ Clan) donnent encore plus de place.' : 'Plus tard : des greniers pour agrandir les réserves.'}</p>`;
@@ -632,7 +664,7 @@ export class Ui {
         cross = `<div class="filt"><span class="muted">Sortie</span>${[3, 0, 1, 2].map(k => `<button data-cd="${k}" class="${sd === k ? 'on' : ''}">${ARW[k]} ${ff[k] ? `<i data-ic="${ff[k]}"></i>` : '<span class="tiny">reste</span>'}</button>`).join('')}</div>
           <div class="filt"><span class="muted">${ARW[sd]} reçoit :</span><button data-cf="" class="${!ff[sd] ? 'on' : ''}">le reste</button>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || ff.includes(k)).map(k => `<button data-cf="${k}" class="${ff[sd] === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>`;
       }
-      el.innerHTML = `<div class="ih"><b>${b.ruin ? `${PLACES[b.ruin].city ? 'Cité perdue' : 'Ruine'} : ${PLACES[b.ruin].name}` : d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}${cross}<div id="iJob"></div><div id="iDetail"></div>${up}
+      el.innerHTML = `<div class="ih"><b>${b.ruin ? `${PLACES[b.ruin].city ? 'Cité perdue' : PLACES[b.ruin].source ? 'Source du péril' : PLACES[b.ruin].wonder ? 'Merveille' : 'Ruine'} : ${PLACES[b.ruin].name}` : d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}${cross}<div id="iJob"></div><div id="iDetail"></div>${up}
         ${canDel ? `<div class="row">${b.job?.k === 'del' ? '<button id="iKeep">↺ Garder</button>' : '<button id="iDel">✖ Démolir</button>'}${this.sim.unlocked(b.type) && d.kind !== 'site' ? '<button id="iAgain">＋ Un autre</button>' : ''}</div>` : ''}${d.kind === 'site' ? (this.sim.s.tech.includes('rouleaux') ? '<div class="row"><button id="iMove">✥ Déplacer</button><span class="muted">rien n\'est perdu</span></div>' : '<p class="muted">Pour le déplacer : découverte « Rondins et leviers » (✦ Savoir, Clan).</p>') : ''}`;
       el.style.display = 'block';
       $('iClose').onclick = () => this.scene.select(null);
@@ -664,11 +696,11 @@ export class Ui {
     if (b.job) {
       const f = Math.floor((1 - b.job.w / b.job.total) * 100), busy = s.units.some(u => u.job === b!.id && u.ph === 'work');
       const fp2 = footprint(b.type, b.dir), farAway = !this.sim.inBuilderRange(b.x + fp2.w / 2, b.y + fp2.h / 2);
-      job = `<p class="job">${b.job.to ? `Remplacement par ${BUILDINGS[b.job.to].name}` : b.job.k === 'up' && b.type !== 'camp' ? `Étage ${floors(b) + 1}` : b.job.k === 'up' ? `Agrandissement en ${CAMP_LEVELS[this.sim.campLevel()]?.name}` : b.job.k === 'build' ? 'Chantier' : 'Démolition'} : ${f} % · ${busy ? 'un bâtisseur travaille' : farAway ? 'trop loin de chez les bâtisseurs : emmène ton chef (il construit là où il voit), ou bâtis une hutte près d\'ici comme avant-poste' : 'en attente d\'un bâtisseur'}</p>${b.job.to ? '<button id="iCancelRep">Annuler le remplacement</button>' : ''}`;
+      job = `<p class="job">${b.job.to ? `Remplacement par ${BUILDINGS[b.job.to].name}` : b.job.k === 'up' && b.type !== 'camp' ? `Étage ${floors(b) + 1}` : b.job.k === 'up' ? `Agrandissement en ${this.sim.campDefs[this.sim.campLevel()]?.name}` : b.job.k === 'build' ? 'Chantier' : 'Démolition'} : ${f} % · ${busy ? 'un bâtisseur travaille' : farAway ? 'trop loin de chez les bâtisseurs : emmène ton chef (il construit là où il voit), ou bâtis une hutte près d\'ici comme avant-poste' : 'en attente d\'un bâtisseur'}</p>${b.job.to ? '<button id="iCancelRep">Annuler le remplacement</button>' : ''}`;
     }
     setHtml(document.getElementById('iJob'), job);
     const icr = document.getElementById('iCancelRep'); if (icr) icr.onclick = () => { this.sim.cancelReplace(b!); this.scene.syncBuildings(); this.changed(); this.renderInfo(true); };
-    setHtml(document.getElementById('iDetail'), this.detailHtml(b) + (['gen', 'mill', 'reactor', 'boiler', 'harp'].includes(d.kind) ? this.logicHtml(b) : ''));
+    setHtml(document.getElementById('iDetail'), this.envHtml(b) + this.detailHtml(b) + (['gen', 'mill', 'reactor', 'boiler', 'harp'].includes(d.kind) ? this.logicHtml(b) : ''));
     markCosts(el, s.stock);
   }
   /**
@@ -793,13 +825,10 @@ export class Ui {
     if (d.kind === 'germe') { const t = this.sim.time(); return `<p>${t?.gn ? `Il a déjà amélioré <b>${fmt(t.gn)}</b> bâtiments.` : 'Il prend racine…'}</p><p class="muted">Rangs : ${t?.rang ? 'oui' : 'non'} · étages : ${t?.et ? 'oui' : 'non'} (à régler dans ⏳).</p>`; }
     if (d.kind === 'launcher') { const i = this.sim.sailRing(), o = this.sim.dyson(); return `<p>${b.buf.voile || 0} / ${d.cap} <i data-ic="voile"></i> prêtes · ${dec(60 / d.period! * (this.sim.has('salve') ? 4 : 1) * this.sim.elecK(b))} / min</p><p class="muted">${i < 0 ? 'Toutes les orbites sont pleines.' : `Vise l'orbite <b>${RINGS[i].name}</b> : ${o!.r[i]} / ${RINGS[i].cap}.`}</p>${this.elecHtml(b)}<button data-dys="1">☀ Voir l'essaim</button>${this.logicHtml(b)}`; }
     if (d.kind === 'gen' && d.lum) return `<p>Donne <b>${fmt(Math.round(this.sim.genOut(b)))}</b> / ${fmt(d.elecOut!)} ⚡</p><p class="${this.sim.lumUse(0) ? 'muted' : 'warn'}">${this.sim.lumUse(0) ? 'Selon la lumière envoyée vers le sol.' : 'Aucune lumière vers le sol : lance des voiles et partage-la.'}</p><button data-dys="1">☀ Partager la lumière</button><p class="muted">${this.sim.elecInfo(b).linked ? `Réseau : ${dec(this.sim.elecInfo(b).supply)} ⚡ pour ${dec(this.sim.elecInfo(b).demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>`;
-    if (d.kind === 'pad') {
-      const r = b.rk, n = this.sim.padLoad(b), L = this.sim.rocketCap(), E = this.sim.rocketFuel(), o = this.sim.orbit(), ord = o ? orbOrder(o).filter(k => this.sim.orbNeed(k) > 0) : [], list = (c?: Cost) => (Object.entries(c || {}) as [ItemId, number][]).filter(([k, v]) => v > 0 && k !== 'ergol').map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ');
-      return `<p>${!r || r.ph === 'sol' ? `La fusée attend : <b>${n}</b> / ${L} à bord ${list(b.buf)}` : r.ph === 'monte' ? `Elle monte vers la station avec ${list(r.load) || 'une soute vide'} (${Math.ceil(12 - r.t)} s)` : `Elle redescend avec ${list(r.load) || 'une soute vide'} (${Math.ceil(12 - r.t)} s)`}</p>
-        <p class="${(b.buf.ergol || 0) < E ? 'warn2' : 'muted'}">Ergol : ${b.buf.ergol || 0} <i data-ic="ergol"></i>, il en faut ${E} par voyage.</p>${b.ob ? '<p class="warn">Le camp est plein : la soute attend de la place pour se vider.</p>' : ''}
-        <p class="muted">${ord.length ? `La station demande : ${ord.map(k => `<i data-ic="${k}"></i> ${this.sim.orbNeed(k)}`).join(' ')}` : 'La station n\'attend rien de plus : ouvre 🛰 pour prévoir des modules.'}</p><button data-orb="1">🛰 Ouvrir la station</button>${this.logicHtml(b)}`;
-    }
-    if (d.beam) return `<p>Reçoit <b>${dec(this.sim.genOut(b))}</b> / ${fmt(d.elecOut!)} ⚡ du ciel${this.sim.genOut(b) < 1 ? ' — <span class="warn">aucun Miroir solaire en orbite (🛰)</span>' : ''}</p><p class="muted">${this.sim.elecInfo(b).linked ? `Réseau : ${dec(this.sim.elecInfo(b).supply)} ⚡ pour ${dec(this.sim.elecInfo(b).demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>`;
+    if (d.kind === 'pad') { const p = this.sim.s.wid || 'terre'; return `<p>Quais de ce monde : <b>${this.cosmos.usedDocks(p)}</b> vaisseaux pour ${this.cosmos.docks(p)} places.</p><p class="muted">Ergol en réserve ici : ${fmt(Math.floor(this.sim.s.stock.ergol || 0))} <i data-ic="ergol"></i>. Les vaisseaux prennent leur chargement droit dans les réserves.</p><button data-orb="1">🌍 Régler les routes</button>`; }
+    if (d.kind === 'aura') { const on = this.sim.auraOn(b); return `<p class="${on ? 'unl' : 'warn'}">${on ? `En marche : ${d.radius} cases tout autour.` : d.fuel ? 'Éteint : apporte-lui son carburant (sentier ou drones).' : 'Arrêté : il lui faut du courant.'}</p>${d.fuel ? `<p class="muted">Réserve : ${(Object.keys(d.fuel) as ItemId[]).map(k => `${b.buf[k] || 0} <i data-ic="${k}"></i>`).join(' ')}</p>` : ''}${d.elec ? this.elecHtml(b) : ''}`; }
+    if (d.kind === 'sat') { const n = this.sim.s.buildings.filter(o => o.type === b.type).length; return `<p class="${!d.elec || this.sim.elecK(b) > 0.5 ? 'unl' : 'warn'}">${!d.elec || this.sim.elecK(b) > 0.5 ? 'Il veille, pour tous tes mondes.' : 'Il lui faut du courant.'}</p>${d.sat === 'beam' ? `<p>Envoie 4 000 ⚡ aux Rectennas de la Terre.</p>` : d.sat === 'eye' ? '' : `<p class="muted">${n} en orbite ; trois au plus comptent.</p>`}${d.elec ? this.elecHtml(b) : ''}`; }
+    if (d.beam) return `<p>Reçoit <b>${dec(this.sim.genOut(b))}</b> / ${fmt(d.elecOut!)} ⚡ du ciel${this.sim.genOut(b) < 1 ? ' — <span class="warn">aucun Miroir solaire en orbite (🌍)</span>' : ''}</p><p class="muted">${this.sim.elecInfo(b).linked ? `Réseau : ${dec(this.sim.elecInfo(b).supply)} ⚡ pour ${dec(this.sim.elecInfo(b).demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>`;
     if (d.kind === 'server') { const w = Math.round(this.sim.waterSat(b) * 100); return `<p>Donne <b>${dec(this.sim.calcOf(b))}</b> / ${d.calcOut} 🖥${w < 100 ? ` · <span class="warn">eau ${w} % : il chauffe, relie-le à une source</span>` : ''}</p>${this.elecHtml(b)}<p class="muted">Toute la vallée : <b>${fmt(Math.floor(this.sim.calcIn))}</b> 🖥 pour ${this.sim.calcOut} demandés (1 par programme, 1 par machine servie, ${BUILDINGS.ruche.calc} par ruche).</p>`; }
     if (d.kind === 'hive') { const h = this.sim.hiveInfo(b); return `${h ? `<p><b>${h.busy}</b> / ${h.total} drones en vol · ${h.served} bâtiment${h.served > 1 ? 's' : ''} servi${h.served > 1 ? 's' : ''}${h.hives > 1 ? ` · ${h.hives} ruches ensemble` : ''}</p><p class="${h.camp ? 'muted' : 'warn2'}">${h.camp ? `Le camp est dans la zone : tout part de ses réserves et y revient. Chaque drone porte ${this.sim.droneLoad()} objets.` : 'Le camp est hors de la zone : les drones vont seulement des coffres d\'offre aux coffres de demande et aux machines. Pose des ruches de proche en proche pour le rejoindre.'}</p>${h.total && h.busy >= h.total ? '<p class="warn2 tiny">Tous les drones sont pris : une ruche de plus irait plus vite.</p>' : ''}` : ''}${this.elecHtml(b)}<p class="muted tiny">Touche une machine de la zone, puis « 🛸 Servie par drones ».</p>`; }
     if (d.kind === 'ask' || d.kind === 'offer') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${d.cap} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${!this.sim.netOf(b) ? '<p class="warn">Hors de portée d\'une ruche à drones.</p>' : d.kind === 'ask' && !b.f ? '<p class="warn">Choisis la ressource à demander.</p>' : ''}`; }
@@ -926,7 +955,7 @@ export class Ui {
   }
   found(id: PlaceId) {
     const p = PLACES[id];
-    this.modal(`<h2>${p.city ? '🌟 Cité perdue' : 'Ruine découverte'} : ${p.name}</h2><p class="muted">${p.city ? `Œuvre d'un autre monde : ${p.era}.` : `Vestige d'${p.era}.`}</p><p>${p.desc}</p><p>Pour la restaurer, amène-lui par des sentiers : ${(Object.entries(p.need) as [ItemId, number][]).map(([k, v]) => `<span class="cost"><i data-ic="${k}"></i>${v}</span>`).join(' ')}</p><p class="unl">Une fois restaurée : ${p.done}</p>`, [['Compris', () => {}, true]]);
+    this.modal(`<h2>${p.city ? '🌟 Cité perdue' : p.source ? '⚠ La source du péril' : p.wonder ? '★ Merveille' : 'Ruine découverte'} : ${p.name}</h2><p class="muted">${p.city ? `Œuvre d'un autre monde : ${p.era}.` : `Vestige d'${p.era}.`}</p><p>${p.desc}</p><p>Pour ${p.source ? 'la dompter' : 'la restaurer'}, amène-lui par des sentiers : ${(Object.entries(p.need) as [ItemId, number][]).map(([k, v]) => `<span class="cost"><i data-ic="${k}"></i>${v}</span>`).join(' ')}</p><p class="unl">Une fois ${p.source ? 'domptée' : 'restaurée'} : ${p.done}</p>`, [['Compris', () => {}, true]]);
   }
   /** Bouton de monture : visible dès que le cheval est débloqué ; montre ce qu'on choisirait en le touchant. */
   renderMount() {
@@ -968,7 +997,7 @@ export class Ui {
     if (w.kind === 'cercle') { x0 = 0; y0 = 0; x1 = MW; y1 = MH; }
     const wide = Math.min(768, MW), cx0 = x1 - x0 > wide ? h.x : (x0 + x1) / 2, cy0 = y1 - y0 > wide ? h.y : (y0 + y1) / 2, nw = Math.floor(Math.min(wide, x1 - x0)), nh = Math.floor(Math.min(wide, y1 - y0));
     const ox = Math.round(Math.max(0, Math.min(MW - nw, cx0 - nw / 2))), oy = Math.round(Math.max(0, Math.min(MH - nh, cy0 - nh / 2)));
-    const pal: Record<number, number[]> = { 0: [85, 105, 47], 1: [134, 118, 74], 2: [194, 176, 128], 3: [62, 116, 134], 4: [36, 80, 106], 5: [66, 90, 40], 6: [120, 110, 94], 7: [176, 172, 164], 8: [154, 90, 58], 9: [62, 74, 42], 10: [210, 184, 120], 11: [226, 232, 236], 12: [62, 58, 58], 13: [46, 68, 32], 14: [160, 154, 90], 15: [70, 62, 54], 16: [150, 146, 136] };
+    const pal: Record<number, number[]> = w.planet ? Object.fromEntries(Array.from({ length: 17 }, (_, k) => [k, groundRgb(k)])) : { 0: [85, 105, 47], 1: [134, 118, 74], 2: [194, 176, 128], 3: [62, 116, 134], 4: [36, 80, 106], 5: [66, 90, 40], 6: [120, 110, 94], 7: [176, 172, 164], 8: [154, 90, 58], 9: [62, 74, 42], 10: [210, 184, 120], 11: [226, 232, 236], 12: [62, 58, 58], 13: [46, 68, 32], 14: [160, 154, 90], 15: [70, 62, 54], 16: [150, 146, 136] };
     const seen = sim.seen.window(ox, oy, nw, nh), hex3 = (c: string) => [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16));
     const nodeCol: number[][] = [[]]; for (const n of Object.keys(NODES) as NodeId[]) nodeCol[NODE_IDS.indexOf(n) + 1] = hex3(ITEMS[NODES[n].gives].color).map(v => Math.min(255, v * 1.2 + 24));
     const c = document.createElement('canvas'); c.width = nw; c.height = nh; const g = c.getContext('2d')!;
@@ -995,7 +1024,7 @@ export class Ui {
     const marks = [
       `<span class="mk camp" style="${pct(camp.x + 1.5, camp.y + 1.5)}" title="Camp">🔥</span>`, `<span class="mk hero" style="${pct(h.x, h.y)}" title="Ton chef"></span>`,
       site ? `<span class="mk" style="${pct(site.x + 2, site.y + 2)}" title="Grand chantier">🏗️</span>` : '',
-      ...sim.s.buildings.filter(b => b.ruin && inWin(b.x, b.y)).map(b => `<span class="mk" style="${pct(b.x + 1.5, b.y + 1.5)}" title="${PLACES[b.ruin!].name}">${sim.s.restored.includes(b.ruin!) ? '🏛️' : PLACES[b.ruin!].city ? '🌟' : '🗿'}</span>`),
+      ...sim.s.buildings.filter(b => b.ruin && inWin(b.x, b.y)).map(b => `<span class="mk" style="${pct(b.x + 1.5, b.y + 1.5)}" title="${PLACES[b.ruin!].name}">${PLACES[b.ruin!].source && !sim.s.restored.includes(b.ruin!) ? '⚠️' : sim.s.restored.includes(b.ruin!) ? '🏛️' : PLACES[b.ruin!].city ? '🌟' : '🗿'}</span>`),
       ...sim.rumors().filter(p => inWin(p.x, p.y)).map(p => `<span class="mk rumor" style="${pct(p.x + 2.5, p.y + 2.5)}" title="Une rumeur : quelque chose d'immense dort ici">❓</span>`),
       ...w.cols.filter(k => inWin(k.x, k.y)).map(k => `<span class="mk col" style="${pct(k.x + 1.5, k.y + 1.5)}" title="Col vers ${BIOMES[k.id].name}">${sim.colOpen(k.id) ? '⛰' : '🔒'}</span>`),
     ];
@@ -1011,7 +1040,7 @@ export class Ui {
     }
     labs.sort((a, b) => b.n - a.n); const kept: typeof labs = [];
     for (const l of labs) { for (let t = 0; t < 6 && kept.some(o => Math.abs(o.x - l.x) < nw * 0.2 && Math.abs(o.y - l.y) < nh * 0.06); t++) l.y += nh * 0.065; if (inWin(l.x, l.y)) kept.push(l); }
-    m.innerHTML = `<div class="mapv"><div class="tthead"><b>Carte du monde</b><div class="ttabs">${([['terrain', 'Terrain'], ['gisements', 'Gisements'], ['usine', 'Mon usine']] as const).map(([k, n]) => `<button data-lay="${k}">${n}</button>`).join('')}</div><button id="mHome">🔥 Camp</button><button id="mHero">● Chef</button><span class="x" id="uClose">✕</span></div>
+    m.innerHTML = `<div class="mapv"><div class="tthead"><b>${w.planet ? WORLDS[w.planet].name : 'Carte du monde'}</b><div class="ttabs">${([['terrain', 'Terrain'], ['gisements', 'Gisements'], ['usine', 'Mon usine']] as const).map(([k, n]) => `<button data-lay="${k}">${n}</button>`).join('')}</div><button id="mHome">🔥 Camp</button><button id="mHero">● Chef</button><span class="x" id="uClose">✕</span></div>
       <div class="mview" id="mView"><div class="mworld" id="mWorld" style="width:${nw}px;height:${nh}px">${marks.join('')}${kept.map(l => `<span class="mlab" style="${pct(l.x, l.y)}">${l.html}</span>`).join('')}</div></div><div class="mleg" id="mapLeg"></div></div>`;
     m.style.display = 'flex'; m.onclick = null; $('uClose').onclick = () => this.closeModal();
     const view = $('mView'), world = $('mWorld'); world.prepend(c);
@@ -1034,9 +1063,9 @@ export class Ui {
   }
   restored(id: PlaceId) {
     const p = PLACES[id];
-    const ru = p.city ? null : this.sim.rumors().pop(), c = this.sim.camp; // chaque vestige restauré met sur la piste d'une cité perdue
+    const ru = p.city || p.source || p.wonder ? null : this.sim.rumors().pop(), c = this.sim.camp; // chaque vestige restauré met sur la piste d'une cité perdue
     const dir = ru ? ['l\'est', 'le sud-est', 'le sud', 'le sud-ouest', 'l\'ouest', 'le nord-ouest', 'le nord', 'le nord-est'][((Math.round(Math.atan2(ru.y - c.y, ru.x - c.x) / (Math.PI / 4)) % 8) + 8) % 8] : '';
-    this.modal(`<h2>${p.name} : ${p.city ? 'la cité revit !' : 'restauré !'}</h2><p>${p.done}</p>${ru ? `<p class="warn2">Sur un mur, une carte gravée montre quelque chose d'immense vers <b>${dir}</b>, à ${Math.round(Math.hypot(ru.x - c.x, ru.y - c.y) / 10) * 10} cases du camp. Un ❓ est apparu sur la carte du monde.</p>` : ''}${p.gift ? `<div class="gain">${(Object.entries(p.gift) as [ItemId, number][]).map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${v}</span>`).join('')}</div>` : ''}`, [['Magnifique', () => {}, true]]);
+    this.modal(`<h2>${p.name} : ${p.city ? 'la cité revit !' : p.source ? 'domptée, pour toujours !' : 'restauré !'}</h2><p>${p.done}</p>${ru ? `<p class="warn2">Sur un mur, une carte gravée montre quelque chose d'immense vers <b>${dir}</b>, à ${Math.round(Math.hypot(ru.x - c.x, ru.y - c.y) / 10) * 10} cases du camp. Un ❓ est apparu sur la carte du monde.</p>` : ''}${p.gift ? `<div class="gain">${(Object.entries(p.gift) as [ItemId, number][]).map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${v}</span>`).join('')}</div>` : ''}`, [['Magnifique', () => {}, true]]);
   }
   tech(id: TechId) {
     const t = TECH[id], b = BUILD_ORDER.find(x => BUILDINGS[x].tech === id);
@@ -1050,7 +1079,7 @@ export class Ui {
    * Ce qui est découvert est en couleur ; ce qu'on peut chercher a un cadre doré ; le reste est dans l'ombre.
    */
   private openTech() {
-    const m = $('modal'), s = this.sim.s;
+    const m = $('modal'), s = this.home.s;
     type Node = { id: string; req: string[]; tech?: TechId; build?: BuildingId; age: number; col: number; row: number; x: number; y: number };
     const cur = s.project, nodes: Node[] = [{ id: 'root', req: [], age: 0, col: 0, row: 2, x: 0, y: 0 }];
     (['sentier', 'porte', 'bucheron', 'carriere', 'cueilleur'] as BuildingId[]).forEach((t, k) => nodes.push({ id: 'b:' + t, req: ['root'], build: t, age: 0, col: 1, row: k, x: 0, y: 0 }));
@@ -1080,13 +1109,13 @@ export class Ui {
       return `<div class="tband ${a === cur ? 'now' : ''}" style="left:${x0}px;width:${cols[a] * DX + GAP}px;height:${H}px"></div><div class="tage ${a === cur ? 'now' : ''}" style="left:${bandX[a]}px">${ageName(a)}</div>${heads}`;
     }).join('') + (AGE_NAMES[cur + 1] ? `<div class="tage lock" style="left:${bx - 10}px">🔒 ${ageName(cur + 1)}<br><span>se dévoilera quand le clan y entrera</span></div>` : '');
     const iconOf = (n: Node): HTMLCanvasElement => {
-      if (n.id === 'root') return buildingSprite('camp', this.sim.campLevel(), 0, 0);
+      if (n.id === 'root') return buildingSprite('camp', this.home.campLevel(), 0, 0);
       const b = n.build || BUILD_ORDER.find(t => BUILDINGS[t].tech === n.tech);
       if (b) return this.spriteOf(b);
       const t = TECH[n.tech!], h = t.hero, e = SPELLS.some(x => x.tech === t.id) ? '✨' : h?.shuttle ? '🚀' : h?.dragon ? '🐉' : h?.plane ? '✈️' : h?.balloon ? '🎈' : h?.horse ? '🐎' : h?.deepWater ? '🛶' : h?.speed ? '👢' : h?.sight ? '👁' : t.build ? '🔨' : t.range ? '🧭' : t.birth ? '👶' : t.eat ? '🍲' : Object.values(HIDDEN_BY).includes(t.id) ? '⛏' : '💡';
       const c = document.createElement('canvas'); c.width = c.height = 44; const g = c.getContext('2d')!; g.font = '28px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e8dcc0'; g.fillText(e, 22, 26); return c;
     };
-    const nameOf = (n: Node) => n.id === 'root' ? CAMP_LEVELS[this.sim.campLevel() - 1].name : n.tech ? TECH[n.tech].name : BUILDINGS[n.build!].name;
+    const nameOf = (n: Node) => n.id === 'root' ? CAMP_LEVELS[this.home.campLevel() - 1].name : n.tech ? TECH[n.tech].name : BUILDINGS[n.build!].name;
     const lines = nodes.flatMap(n => n.req.map(r => {
       const p = byId.get(r)!, far = p.age !== n.age || p.col >= n.col, x0 = p.x + 26, x1 = n.x - 26, mx = far ? (x0 + x1) / 2 : x1 - 22 - (p.row % 4) * 5;
       return `<path d="${far ? `M${x0},${p.y} C${x0 + 60},${p.y} ${x1 - 60},${n.y} ${x1},${n.y}` : `M${x0},${p.y} H${mx} V${n.y} H${x1}`}" class="ln ${far ? 'far' : ''}" data-from="${p.id}" data-to="${n.id}"/>`;
@@ -1122,20 +1151,20 @@ export class Ui {
     let sel: Node | null = null;
     m.querySelectorAll<HTMLButtonElement>('.tn').forEach(el => el.onclick = () => { if (moved > 8) return; sel = byId.get(el.dataset.n!)!; sfx.click(); infoKey = ''; tick(); });
     let infoKey = '';
-    const stateOf = (n: Node) => n.tech ? this.sim.techState(n.tech) : 'done';
+    const stateOf = (n: Node) => n.tech ? this.home.techState(n.tech) : 'done';
     const tick = () => {
       // cases et traits
       m.querySelectorAll<HTMLElement>('.tn').forEach(el => {
         const n = byId.get(el.dataset.n!)!, st = stateOf(n);
         const hidden = st === 'locked' && n.tech && !rankOpen(TECH[n.tech].rank, s.stage, s.project);
-        el.className = `tn ${st} ${hidden ? 'hid' : ''} ${sel === n ? 'sel' : ''} ${st === 'ok' && n.tech && !this.sim.canResearch(n.tech).ok ? 'cant' : ''}`;
-        const bar = el.querySelector('.tp i') as HTMLElement; bar.style.width = n.tech && st !== 'done' ? `${this.sim.techProgress(n.tech) * 100}%` : '0';
+        el.className = `tn ${st} ${hidden ? 'hid' : ''} ${sel === n ? 'sel' : ''} ${st === 'ok' && n.tech && !this.home.canResearch(n.tech).ok ? 'cant' : ''}`;
+        const bar = el.querySelector('.tp i') as HTMLElement; bar.style.width = n.tech && st !== 'done' ? `${this.home.techProgress(n.tech) * 100}%` : '0';
       });
       m.querySelectorAll<SVGPathElement>('path[data-to]').forEach(p => { const n = byId.get(p.dataset.to!)!; p.classList.toggle('on', stateOf(n) === 'done'); p.classList.toggle('lit', !!sel && (p.dataset.to === sel.id || p.dataset.from === sel.id)); });
       m.querySelectorAll<HTMLElement>('[data-nm]').forEach(e => { const n = byId.get(e.dataset.nm!)!, hid = stateOf(n) === 'locked' && n.tech && !rankOpen(TECH[n.tech].rank, s.stage, s.project); e.className = `tnm ${stateOf(n)} ${hid ? 'hid' : ''}`; });
       // fiche de la case choisie
       const info = $('ttInfo');
-      if (!sel) { const r = s.research; setHtml(info, (r ? `<div class="ttrun">✦ Choisie : <b>${TECH[r].name}</b> · ${Math.floor(this.sim.techProgress(r) * 100)} %<div class="bar"><div style="width:${this.sim.techProgress(r) * 100}%"></div></div><span class="muted">Le surplus que le camp ne peut plus garder va vers elle, même quand tu ne joues pas.</span></div>` : '') + '<p class="muted">Touche une case : une découverte se paie en ressources, en une ou plusieurs fois, sans attente.</p>'); return; }
+      if (!sel) { const r = s.research; setHtml(info, (r ? `<div class="ttrun">✦ Choisie : <b>${TECH[r].name}</b> · ${Math.floor(this.home.techProgress(r) * 100)} %<div class="bar"><div style="width:${this.home.techProgress(r) * 100}%"></div></div><span class="muted">Le surplus que le camp ne peut plus garder va vers elle, même quand tu ne joues pas.</span></div>` : '') + '<p class="muted">Touche une case : une découverte se paie en ressources, en une ou plusieurs fois, sans attente.</p>'); return; }
       const n = sel, st = stateOf(n);
       const key = `${n.id}|${st}|${s.research || ''}`;
       if (key !== infoKey) {
@@ -1147,7 +1176,7 @@ export class Ui {
           const t = TECH[n.tech], unl = BUILD_ORDER.filter(b => BUILDINGS[b].tech === t.id);
           html += `<p class="muted">${t.desc}</p>${unl.length ? `<div class="tunl">${unl.map(b => `<span>${BUILDINGS[b].name}</span>`).join('')}</div>` : ''}`;
           if (st !== 'done') {
-            const req = [{ text: `Rang ${t.rank} : ${rankLabel(t.rank)}`, ok: rankOpen(t.rank, s.stage, s.project) }, ...t.req.map(r => ({ text: TECH[r].name, ok: this.sim.has(r) }))];
+            const req = [{ text: `Rang ${t.rank} : ${rankLabel(t.rank)}`, ok: rankOpen(t.rank, s.stage, s.project) }, ...t.req.map(r => ({ text: TECH[r].name, ok: this.home.has(r) }))];
             html += `<ul class="treq2">${req.map(r => `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? '✓' : '✗'} ${r.text}</li>`).join('')}</ul>
               ${!Object.keys(t.cost).length ? `<p class="muted">Arrive avec ${AGE_NAMES[Math.max(0, ageOfRank(t.rank))]}.</p>` : `<div class="tpay" id="ttPay"></div>
               <div class="bar" id="ttBar"><div></div></div>
@@ -1157,20 +1186,20 @@ export class Ui {
         }
         info.innerHTML = html; fillIcons(info);
         const go = document.getElementById('ttGo'); if (go) go.onclick = () => {
-          const c = this.sim.canResearch(n.tech!);
+          const c = this.home.canResearch(n.tech!);
           if (!c.ok) { sfx.deny(); this.toast(c.why || ''); return; }
-          const moved = this.sim.contribute(n.tech!), k = Object.keys(moved).length;
-          if (!this.sim.has(n.tech!)) { if (k) { sfx.deliver(); } else { sfx.deny(); this.toast('Les réserves n\'ont rien de ce qu\'il faut pour l\'instant.'); } }
+          const moved = this.home.contribute(n.tech!), k = Object.keys(moved).length;
+          if (!this.home.has(n.tech!)) { if (k) { sfx.deliver(); } else { sfx.deny(); this.toast('Les réserves n\'ont rien de ce qu\'il faut pour l\'instant.'); } }
           this.changed(); infoKey = ''; tick();
         };
-        const fo = document.getElementById('ttFocus'); if (fo) fo.onclick = () => { const c = this.sim.canResearch(n.tech!); if (!c.ok) { sfx.deny(); this.toast(c.why || ''); return; } this.sim.focus(n.tech!); sfx.click(); this.changed(); infoKey = ''; tick(); };
+        const fo = document.getElementById('ttFocus'); if (fo) fo.onclick = () => { const c = this.home.canResearch(n.tech!); if (!c.ok) { sfx.deny(); this.toast(c.why || ''); return; } this.home.focus(n.tech!); sfx.click(); this.changed(); infoKey = ''; tick(); };
       }
       if (n.tech && st !== 'done') {
-        const bar = document.querySelector('#ttBar > div') as HTMLElement | null; if (bar) bar.style.width = `${this.sim.techProgress(n.tech) * 100}%`;
-        const c = this.sim.techCost(n.tech), p = s.rpaid[n.tech] || {};
+        const bar = document.querySelector('#ttBar > div') as HTMLElement | null; if (bar) bar.style.width = `${this.home.techProgress(n.tech) * 100}%`;
+        const c = this.home.techCost(n.tech), p = s.rpaid[n.tech] || {};
         setHtml(document.getElementById('ttPay'), (Object.entries(c) as [ItemId, number][]).map(([k, v]) => `<div class="tpr ${(p[k] || 0) >= v ? 'ok' : ''}"><i data-ic="${k}"></i><span>${fmt(Math.min(v, p[k] || 0))} / ${fmt(v)}</span><em>réserve ${fmt(s.stock[k] || 0)}</em></div>`).join(''));
       }
-      document.getElementById('ttGo')?.classList.toggle('dim', !(n.tech && this.sim.canContribute(n.tech)));
+      document.getElementById('ttGo')?.classList.toggle('dim', !(n.tech && this.home.canContribute(n.tech)));
       markCosts(info, s.stock);
     };
     this.modalTick = tick; tick();
@@ -1224,10 +1253,10 @@ export class Ui {
   }
   /** Grands défis facultatifs : où on en est de chacun. */
   private openChal() {
-    const s = this.sim.s, done = s.chal || [], n = done.length, m = $('modal'), next = BUILD_ORDER.filter(t => BUILDINGS[t].chal && BUILDINGS[t].chal! > n)[0];
+    const s = this.home.s, done = s.chal || [], n = done.length, m = $('modal'), next = BUILD_ORDER.filter(t => BUILDINGS[t].chal && BUILDINGS[t].chal! > n)[0];
     m.innerHTML = `<div class="mbox wide"><h2>🏆 Grands défis <span class="x" id="uClose">✕</span></h2>
       <p class="chalp">Facultatifs, sans limite de temps. Chaque défi accompli rend tous tes ateliers <b>2 % plus rapides</b> pour toujours (${n} / ${CHALLENGES.length} : +${n * 2} %).${next ? ` Prochain monument, <b>${BUILDINGS[next].name}</b>, à ${BUILDINGS[next].chal} défi${BUILDINGS[next].chal! > 1 ? 's' : ''}.` : ''}${s.dev ? ' <b>En mode développeur, ils ne comptent pas.</b>' : ''}</p>
-      <div class="chals">${CHALLENGES.map(c => { const ok = done.includes(c.id), v = Math.min(c.target, c.val(this.sim)); return `<div class="chal ${ok ? 'done' : ''}"><span class="ci">${c.icon}</span><b>${c.name}</b><span class="muted">${c.desc}</span><div class="bar"><div style="width:${ok ? 100 : v / c.target * 100}%"></div><span>${ok ? 'Accompli' : `${fmt(v)} / ${fmt(c.target)}`}</span></div></div>`; }).join('')}</div></div>`;
+      <div class="chals">${CHALLENGES.map(c => { const ok = done.includes(c.id), v = Math.min(c.target, c.val(this.home)); return `<div class="chal ${ok ? 'done' : ''}"><span class="ci">${c.icon}</span><b>${c.name}</b><span class="muted">${c.desc}</span><div class="bar"><div style="width:${ok ? 100 : v / c.target * 100}%"></div><span>${ok ? 'Accompli' : `${fmt(v)} / ${fmt(c.target)}`}</span></div></div>`; }).join('')}</div></div>`;
     m.style.display = 'flex'; $('uClose').onclick = () => this.closeModal(); m.onclick = e => { if (e.target === m) this.closeModal(); }; sfx.click();
   }
   /** Encyclopédie : d'où vient une ressource, et à quoi elle sert. */

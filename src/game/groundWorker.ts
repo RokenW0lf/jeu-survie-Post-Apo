@@ -1,5 +1,6 @@
 // Peintre du sol en tâche de fond : le jeu reste fluide pendant que la carte se dessine.
-import { paintGround } from './art';
+import { paintGround, setTheme } from './art';
+import { planetWorld } from './planetgen';
 import { ChunkSrc, generateProc } from './procgen';
 import { FlatGrid, H, nodeAt, richAt, setWorldSize, W, World } from './world';
 
@@ -10,7 +11,9 @@ self.onmessage = (e: MessageEvent) => {
     setWorldSize(m.size);
     const o = m.world;
     // monde infini : ce fil recalcule lui-même les morceaux (même graine, même résultat)
-    if (o.infinite) w = generateProc(o.seed);
+    setTheme(o.planet);
+    if (o.planet) w = planetWorld(o.planet, o.seed);
+    else if (o.infinite) w = generateProc(o.seed);
     else w = { ...o, ground: new FlatGrid(o.ground), node: new FlatGrid(o.node), rich: new FlatGrid(o.rich) };
     w!.hidden = o.hidden;
     return;

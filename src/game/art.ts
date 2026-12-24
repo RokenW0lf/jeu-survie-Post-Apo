@@ -2,7 +2,7 @@
  * Pixel art dessiné par le code : formes simples ombrées (lumière du nord-ouest), contour sombre teinté.
  * Sert aux icônes d'objets, aux bâtiments, aux ressources et au sol.
  */
-import { BuildingId, ItemId, NodeId } from './data';
+import { BuildingId, ItemId, NodeId, SOURCE_IDS, SourceId, WONDER_IDS, WonderId } from './data';
 import { hash2, vnoise } from './rng';
 import { ITEM_DRAW2, modernDeposit } from './art2';
 import { ITEM_DRAW3 } from './art3';
@@ -15,6 +15,8 @@ import { ITEM_DRAW11 } from './art11';
 import { ITEM_DRAW12 } from './art12';
 import { ITEM_DRAW13 } from './art13';
 import { ITEM_DRAW14 } from './art14';
+import { sourceSpr, wonderSpr, worldDeposit } from './art15';
+import { WorldId } from './worlds';
 import { campModern } from './art5';
 import { farGround, ITEM_DRAW6 } from './art6';
 export * from './art2';
@@ -30,6 +32,7 @@ export * from './art11';
 export * from './art12';
 export * from './art13';
 export * from './art14';
+export * from './art15';
 
 export type C = [number, number, number];
 const HEX = new Map<string, C>();
@@ -251,6 +254,7 @@ export function nodeSprite(n: NodeId, v: number): HTMLCanvasElement {
 export function depositStamp(n: NodeId, rich: number, v: number): Uint8ClampedArray<ArrayBuffer> {
   const g = new Spr(16, 16), r = (k: number) => hash(v, k, 77);
   const cnt = 1 + rich * 2;
+  if (worldDeposit(g, n, rich, r)) return g.pixels();
   if (modernDeposit(g, n, rich, r) || farGround(g, n, rich, r)) return g.pixels();
   if (n === 'rocher') {
     for (let k = 0; k < cnt; k++) { const x = 3 + r(k) * 10, y = 4 + r(k + 9) * 9, s = 1.8 + r(k + 3) * (1 + rich * 0.4); g.ell(x, y, s * 1.2, s, k % 2 ? '#7a766c' : '#8e8a80', true); }
@@ -799,11 +803,25 @@ export function arrowSprite(): HTMLCanvasElement {
 const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1: ['#86764a', '#988656'], 2: ['#c2b080', '#d2c094'], 3: ['#3e7486', '#4a8494'], 4: ['#24506a', '#2e5e78'], 5: ['#425a28', '#4e6a30'], 6: ['#6a6152', '#857a68'], 7: ['#8a867e', '#a6a198'],
   8: ['#8a5a3c', '#a46e4a'], 9: ['#3e4a2a', '#52582e'], 10: ['#c8ae74', '#dcc28a'], 11: ['#d6dee4', '#eef2f5'], 12: ['#3a3634', '#55504c'], 13: ['#2a4020', '#3a5228'], 14: ['#9a9456', '#b0a866'],
   15: ['#4a4238', '#5a5044'], 16: ['#8e8a80', '#a29d92'] }; // 15 : galerie creusée (percée), 16 : remblai de pierre
+/** Couleurs de chaque monde : mêmes sols, autre palette (le liquide en 3 et 4). */
+const THEMES: Record<WorldId, Record<number, [string, string]>> = {
+  orbite: { 0: ['#4e4a46', '#6a645e'], 1: ['#3e3c40', '#5a5658'], 3: ['#070812', '#0a0c18'], 4: ['#070812', '#0a0c18'], 16: ['#6a7488', '#7e889c'] },
+  cendre: { 0: ['#4a3430', '#5e443c'], 1: ['#5e4038', '#74524a'], 2: ['#3a2826', '#4a3430'], 3: ['#d8481c', '#ff8a30'], 4: ['#f06a20', '#ffb848'], 5: ['#3e2c2a', '#4e3834'], 12: ['#2a2224', '#3c3232'], 16: ['#7a7480', '#8e8894'] },
+  givre: { 0: ['#a8bccc', '#bccede'], 1: ['#8ea6bc', '#a2b8cc'], 2: ['#c0d4e2', '#d4e4ee'], 3: ['#5a9ac4', '#78b4d8'], 4: ['#142c54', '#1e3e6c'], 5: ['#98b0c4', '#acc2d4'], 16: ['#7a8898', '#8e9cac'] },
+  foudre: { 0: ['#46466a', '#565680'], 1: ['#5a5478', '#6c668c'], 2: ['#7a7498', '#8e88ac'], 3: ['#14142c', '#1c1c3a'], 4: ['#0e0e22', '#181834'], 5: ['#383858', '#48486a'], 16: ['#8a8a9e', '#9e9eb2'] },
+  verdance: { 0: ['#2f7a5a', '#3e9068'], 1: ['#5a6a4a', '#6c7c58'], 2: ['#c8b8a0', '#dcccb4'], 3: ['#2aa0a4', '#40bcb8'], 4: ['#146a80', '#1e8094'], 5: ['#246650', '#30785c'], 13: ['#4a3a78', '#5c4a8e'], 16: ['#8a8e98', '#9ea2ac'] },
+};
+const ROCKS: Record<WorldId, [string, string]> = { orbite: ['#6a645e', '#8a847c'], cendre: ['#5a4640', '#7a6058'], givre: ['#c0d2e0', '#e8f2f8'], foudre: ['#6a6490', '#8a84b0'], verdance: ['#5a7a6a', '#7a9a84'] };
+let theme: WorldId | undefined;
+/** Le monde qu'on peint (absent : la Terre). */
+export function setTheme(w?: WorldId) { theme = w; }
+/** Couleur moyenne d'un sol, pour la carte. */
+export function groundRgb(g: number): number[] { const G = theme && THEMES[theme][g] || GROUND[g] || GROUND[0], a = hex(G[0]), b = hex(G[1]); if (theme && (g === 6 || g === 7)) return [...hex(ROCKS[theme][g - 6])]; return [0, 1, 2].map(k => (a[k] + b[k]) / 2); }
 /** Couleur des touffes d'herbe selon le sol. */
 const TUFT: Record<number, string> = { 0: '#66803a', 5: '#4e6a30', 8: '#7e7a3c', 9: '#5e7030', 13: '#40602c', 14: '#b8ae64' };
 /** Roche par palier (du pied au sommet) et neige. */
 const ROCK = ['#8d8473', '#9a907e', '#a69c89', '#b2a894', '#bdb39f'], SNOW = ['#dde3e8', '#e8edf1', '#f1f4f6'];
-const DEPOSIT_TINT: Record<Exclude<NodeId, 'arbre'>, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94', vfer: '#7a4a36', tourbe: '#3a2c1e', vhouille: '#2a2626', vzinc: '#7a8890', nappe: '#1e1a24', vbauxite: '#8a4a2c', vuranium: '#4a6a34', pgaz: '#b8d8e4', solfatare: '#7a6c2c', coulee: '#2a2432', fumerolle: '#4a3a34' };
+const DEPOSIT_TINT: Record<Exclude<NodeId, 'arbre'>, string> = { viridium: '#7a7480', vhelium: '#6ab0c8', veclair: '#8a8250', vbiogel: '#8a4a78', vorichalque: '#7a4a30', vsilice: '#7a7a98', vglace: '#a8d0e4', rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94', vfer: '#7a4a36', tourbe: '#3a2c1e', vhouille: '#2a2626', vzinc: '#7a8890', nappe: '#1e1a24', vbauxite: '#8a4a2c', vuranium: '#4a6a34', pgaz: '#b8d8e4', solfatare: '#7a6c2c', coulee: '#2a2432', fumerolle: '#4a3a34' };
 /**
  * Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux).
  * node(x, y) / rich(x, y) : gisements à peindre au sol.
@@ -818,7 +836,8 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
   const inT = (x: number, y: number) => x >= x0 - M && y >= y0 - M && x < x0 - M + S && y < y0 - M + S;
   const ground = (x: number, y: number) => inT(x, y) ? gT[(y - y0 + M) * S + x - x0 + M] : ground0(x, y);
   const node = (x: number, y: number) => inT(x, y) ? nT[(y - y0 + M) * S + x - x0 + M] : node0(x, y);
-  const G: C[][] = []; for (const k in GROUND) G[+k] = [hex(GROUND[+k][0]), hex(GROUND[+k][1])];
+  const G: C[][] = []; for (const k in GROUND) { const q = theme && THEMES[theme][+k] || GROUND[+k]; G[+k] = [hex(q[0]), hex(q[1])]; }
+  const th = theme, dry = th && th !== 'verdance';
   // altitude dans la montagne = distance au bord (en cases), par paliers : la montagne se dessine en terrasses vues
   // du dessus, chaque palier plus clair avec une petite falaise au sud (comme les falaises des jeux en pixel art)
   const EM = 12, ES = n + 2 * EM, el = new Float32Array(ES * ES);
@@ -839,7 +858,16 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
     const gx = x0 * 16 + Math.min(px, n * 16 - 1), gy = y0 * 16 + Math.min(py, n * 16 - 1);
     // position légèrement « tordue » pour lire le type de sol : bords organiques au lieu d'escaliers de tuiles
     const wxp = gx + (vnoise(gx / 11, gy / 11, seed + 70) - 0.5) * 15, wyp = gy + (vnoise(gx / 11, gy / 11, seed + 71) - 0.5) * 15;
-    const tx = Math.floor(wxp / 16), ty = Math.floor(wyp / 16);
+    let tx = Math.floor(wxp / 16), ty = Math.floor(wyp / 16);
+    if (th) { // plateformes d'acier : bords droits, tôles et rivets
+      const sx = Math.floor(gx / 16), sy = Math.floor(gy / 16);
+      if (ground(sx, sy) === 16) {
+        const ix = gx & 15, iy = gy & 15, n1 = hash(gx >> 3, gy >> 3, seed + 95); let c = mixC(G[16][0], G[16][1], n1); if (ix % 8 === 0 || iy % 8 === 0) c = mul(c, 0.74); else if (ix % 8 === 1 || iy % 8 === 1) c = mul(c, 1.12); if ((ix % 8 === 2 || ix % 8 === 6) && (iy % 8 === 2 || iy % 8 === 6)) c = mul(c, 0.66);
+        for (const [ox, oy] of N4) if (ground(sx + ox, sy + oy) !== 16) { const e = ox > 0 ? 15 - ix : ox < 0 ? ix : oy > 0 ? 15 - iy : iy; if (e < 2) c = e ? hex('#3a4254') : hex('#c8d0dc'); else if (e < 4 && water(ground(sx + ox, sy + oy)) && ((ix + iy) >> 2) % 2) c = hex('#e0a830'); }
+        const node16 = node(sx, sy); if (node16) c = mul(c, 0.9); const o = (py * P + px) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; continue;
+      }
+      if (ground(tx, ty) === 16) { tx = sx; ty = sy; }
+    }
     const g = ground(tx, ty), [ca, cb] = G[g];
     const nz = vnoise(gx / 7, gy / 7, seed + 50) * 0.55 + vnoise(gx / 23, gy / 23, seed + 51) * 0.45;
     let c = mixC(ca, cb, nz);
@@ -847,7 +875,7 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
     const fx = ((wxp % 16) + 16) % 16 / 16, fy = ((wyp % 16) + 16) % 16 / 16;
     for (let q = 0; q < 4; q++) {
       const w = q === 0 ? 1 - fx : q === 1 ? fx : q === 2 ? 1 - fy : fy; if (w <= 0.6) continue;
-      const g2 = ground(tx + N4[q][0], ty + N4[q][1]); if (g2 === g) continue;
+      const g2 = ground(tx + N4[q][0], ty + N4[q][1]); if (g2 === g || (th && (g2 === 16 || ((th === 'orbite' || th === 'foudre') && water(g) !== water(g2))))) continue;
       const k = (w - 0.6) / 0.4 * 0.55 * (0.7 + 0.6 * hash(gx >> 1, gy >> 1, seed + 52));
       c = mixC(c, mixC(G[g2][0], G[g2][1], nz), k);
     }
@@ -877,13 +905,13 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
       const lv = (px: number, py: number) => Math.max(mount(ground(Math.floor(px / 16), Math.floor(py / 16))) ? 1 : 0, levelAt(px, py));
       // la falaise d'un palier occupe les 12 px au-dessus de sa limite basse : on cherche si le palier se termine juste en dessous
       let drop = 0; for (let k = 1; k <= 12; k++) if (lv(wxp, wyp + k) < L) { drop = k; break; }
-      const snow = L >= 4;
+      const snow = !th && L >= 4;
       if (drop) {
         // face de falaise : liseré clair en haut, dégradé vers le sombre, fissures verticales, pied très sombre
         const t = 1 - drop / 12; // 0 en haut de la face, 1 au pied
-        if (t < 0.12) c = hex(snow ? '#f4f7f9' : '#c2b8a4');
+        if (t < 0.12) c = th ? mul(hex(ROCKS[th][1]), 1.15) : hex(snow ? '#f4f7f9' : '#c2b8a4');
         else {
-          c = mixC(hex(snow ? '#9aa2a8' : '#7a6f5f'), hex(snow ? '#59606a' : '#3b342c'), t);
+          c = th ? mixC(mul(hex(ROCKS[th][0]), 0.85), mul(hex(ROCKS[th][0]), 0.4), t) : mixC(hex(snow ? '#9aa2a8' : '#7a6f5f'), hex(snow ? '#59606a' : '#3b342c'), t);
           const crack = (gx + Math.floor(hash(gx >> 2, Math.floor(gy / 6), seed + 83) * 4)) % 6 === 0;
           if (crack && t > 0.2) c = mul(c, 0.72);
           if (drop <= 2) c = hex('#231e19');
@@ -891,7 +919,7 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
       } else {
         // dessus du palier : roche claire et presque unie, quelques cailloux
         const base = snow ? SNOW[Math.min(2, L - 4)] : ROCK[Math.min(ROCK.length - 1, L - 1)];
-        c = hex(base);
+        c = th ? mixC(hex(ROCKS[th][0]), hex(ROCKS[th][1]), Math.min(1, (L - 1) / 4)) : hex(base);
         const tone = vnoise(gx / 14, gy / 14, seed + 80);
         if (tone > 0.6) c = mul(c, snow ? 1.02 : 1.05); else if (tone < 0.38) c = mul(c, 0.95);
         const hp = hash(gx, gy, seed + 81);
@@ -900,7 +928,14 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
       }
     } else if (!water(g)) {
       // grandes nappes de teintes (herbe jaunie, herbe drue) et brins d'herbe au pixel
-      if (g === 0 || g === 5 || g === 14) {
+      if (th && (g === 0 || g === 5 || g === 1 || g === 2 || g === 13)) { // sols d'ailleurs : plaques, fissures (elles rougeoient sur Cendre), givre, veines
+        const m = vnoise(gx / 26, gy / 26, seed + 72), v = Math.abs(vnoise(gx / 13, gy / 13, seed + 73) - 0.5); c = mul(c, 0.88 + m * 0.24);
+        if (th === 'cendre') { if (v < 0.013 && m > 0.6) c = mixC(c, hex('#ff7a30'), 0.75); else if (v < 0.03) c = mul(c, 0.72); }
+        else if (th === 'givre') { if (v < 0.013 && m > 0.55) c = mixC(c, hex('#ffffff'), 0.5); else if (hash(gx, gy, seed + 74) > 0.985) c = hex('#ffffff'); }
+        else if (th === 'foudre') { if (v < 0.01 && m > 0.6) c = mixC(c, hex('#b0a0ff'), 0.5); else if (v < 0.02) c = mul(c, 0.86); }
+        else if (th === 'orbite') { const k = vnoise(gx / 6, gy / 6, seed + 75); c = mul(c, 0.8 + k * 0.4); if (k > 0.8) c = mul(c, 0.7); }
+        else { const b = hash(gx, Math.floor(gy / 3), seed + 73); if (b > 0.86) c = mul(c, 0.8); else if (b < 0.07) c = mixC(c, hex(m > 0.5 ? '#70e0b0' : '#a080e0'), 0.45); }
+      } else if (g === 0 || g === 5 || g === 14) {
         const m = vnoise(gx / 70, gy / 70, seed + 72);
         c = mixC(c, m > 0.5 ? hex('#7a8a3a') : hex('#3e5a26'), Math.abs(m - 0.5) * 0.7);
         const blade = hash(gx, Math.floor(gy / 3), seed + 73);
@@ -920,6 +955,14 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
       if (fy < 0.3 && mount(ground(tx, ty - 1))) c = mul(c, 0.62 + fy);
       if (fx < 0.15 && water(ground(tx - 1, ty))) c = mul(c, 0.8);
     } else {
+      if (th && th !== 'verdance') {
+        const m = vnoise(gx / 30, gy / 30, seed + 54), v = vnoise(gx / 7, gy / 7, seed + 55); let land = 0; for (let q = 0; q < 4; q++) { const w = q === 0 ? 1 - fx : q === 1 ? fx : q === 2 ? 1 - fy : fy; if (!water(ground(tx + N4[q][0], ty + N4[q][1]))) land = Math.max(land, w); }
+        if (th === 'orbite') { c = mixC([7, 8, 18], [26, 20, 52], Math.max(0, m - 0.45) * 1.3); const st = hash(gx, gy, seed + 96); if (st > 0.9975) c = st > 0.9993 ? [255, 255, 255] : st > 0.9985 ? [190, 205, 255] : [120, 124, 150]; if (fy < 0.36 && !water(ground(tx, ty - 1))) c = mixC(hex('#2a2624'), c, fy / 0.36); } // l'espace, et la tranche des rochers
+        else if (th === 'foudre') { c = mixC([10, 10, 28], [58, 46, 104], Math.max(0, m * 0.7 + v * 0.3 - 0.34) * 1.35); if (fy < 0.6 && !water(ground(tx, ty - 1))) { const s2 = fy / 0.6; c = mixC(mul(hex('#4a4468'), 0.9 - s2 * 0.4 + ((gx >> 1) % 3 ? 0 : 0.1)), c, s2 * s2); } } // l'abîme et ses nuages, sous les îles
+        else if (th === 'cendre') { const crust = Math.abs(vnoise(gx / 10, gy / 10, seed + 97) - 0.5) + (v - 0.5) * 0.12; c = crust > 0.2 ? mixC(c, hex('#5a1e14'), 0.8) : mixC(c, hex('#ffe890'), Math.max(0, 0.16 - crust) * 4); if (land > 0.8) c = mixC(c, hex('#3a1814'), 0.7); } // la lave et ses croûtes
+        else { if (g === 4) { c = mixC([16, 34, 66], [40, 90, 140], v * 0.6); if (land > 0.72) c = mixC(hex('#9ac8e4'), c, 0.35); } else { if (Math.abs(vnoise(gx / 17, gy / 17, seed + 98) - 0.5) < 0.02) c = hex('#d8f0fc'); else c = mul(c, 0.92 + v * 0.2); if (land > 0.86) c = hex('#e8f4fa'); } } // crevasses bleues, lacs gelés et fendus
+        const o = (py * P + px) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; continue;
+      }
       const wave = Math.sin(gx * 0.3 + gy * 0.18 + vnoise(gx / 9, gy / 9, seed + 54) * 6);
       if (wave > 0.94) c = mul(c, 1.18);
       for (let q = 0; q < 4; q++) { const w = q === 0 ? 1 - fx : q === 1 ? fx : q === 2 ? 1 - fy : fy;
@@ -938,12 +981,12 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
   for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
     const X = x0 + tx, Y = y0 + ty, g = ground(X, Y), dn = node(X, Y), h = hash(X, Y, seed + 60);
     if (dn && dn !== 'arbre') { stamp(depositStamp(dn, rich(X, Y), Math.floor(h * 6)), tx * 16, ty * 16); continue; }
-    if (water(g) || g === 2 || mount(g) || g === 11) continue;
+    if (water(g) || g === 2 || mount(g) || g === 11 || g === 16 || dry) continue;
     if (g === 10 || g === 12) { if (h < 0.12) { const px = tx * 16 + Math.floor(hash(X, Y, seed + 66) * 13), py = ty * 16 + Math.floor(hash(X, Y, seed + 67) * 13), o = (py * P + px) * 4, cc = hex(g === 10 ? '#a08a5a' : '#6a6460'); for (const [ax, ay] of [[0, 0], [1, 0], [0, 1]]) { const oo = o + (ay * P + ax) * 4; d[oo] = cc[0]; d[oo + 1] = cc[1]; d[oo + 2] = cc[2]; } } continue; } // cailloux
     const dots = (k: number, col: string) => { for (let j = 0; j < k; j++) { const px = tx * 16 + Math.floor(hash(X, Y * 7 + j, seed + 61) * 15), py = ty * 16 + Math.floor(hash(X * 3 + j, Y, seed + 62) * 15), o = (py * P + px) * 4; const cc = hex(col); d[o] = cc[0]; d[o + 1] = cc[1]; d[o + 2] = cc[2]; } };
     if (h < 0.34 && g !== 1) { // touffe d'herbe
       const bx = tx * 16 + 3 + Math.floor(hash(X, Y, seed + 63) * 9), by = ty * 16 + 12;
-      for (let k = 0; k < 5; k++) for (let j = 0; j < 3 + ((k * 7 + X) % 3); j++) { if (k % 2 && j === 0) continue; const o = ((by - j) * P + bx + k - (j > 2 ? 1 : 0)) * 4; const cc = mul(hex(TUFT[g] || GROUND[g][1]), 0.7 + j * 0.13); d[o] = cc[0]; d[o + 1] = cc[1]; d[o + 2] = cc[2]; }
+      for (let k = 0; k < 5; k++) for (let j = 0; j < 3 + ((k * 7 + X) % 3); j++) { if (k % 2 && j === 0) continue; const o = ((by - j) * P + bx + k - (j > 2 ? 1 : 0)) * 4; const cc = mul(hex(th ? (h < 0.1 ? '#ff90d0' : '#50d0a0') : TUFT[g] || GROUND[g][1]), 0.7 + j * 0.13); d[o] = cc[0]; d[o + 1] = cc[1]; d[o + 2] = cc[2]; }
     } else if (h < 0.42 && g !== 1 && vnoise(X / 6, Y / 6, seed + 65) > 0.6) dots(3, ['#e8e0c0', '#e8c850', '#b890d8', '#e07a5a'][Math.floor(vnoise(X / 9, Y / 9, seed + 64) * 4)]); // fleurs en massifs
     else if (h < 0.3 && g === 1) dots(2, '#6a604a');
   }
@@ -1888,6 +1931,8 @@ export function houseSprite(t: 'hutte' | 'maison', look: number, frame: number):
 }
 /** Monument restauré d'une civilisation perdue (64 × 64). */
 function monument(id: string): Spr {
+  if ((WONDER_IDS as string[]).includes(id)) return wonderSpr(id as WonderId);
+  if ((SOURCE_IDS as string[]).includes(id)) return sourceSpr(id as SourceId);
   const g = new Spr(64, 64), cx = 32, by = 61;
   g.shadow(cx + 6, by, 28, 7, 0.35);
   if (id === 'grotte') { // sanctuaire : butte rocheuse, entrée encadrée de piliers sculptés, peintures rouges
