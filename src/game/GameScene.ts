@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_W, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, rocketSprite, shuttleSprite, stackSprite, droneSprite, progMark, beamSprite, citySprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, dysonSprite, porteSprite, starshipSprite, rocketSprite, shuttleSprite, stackSprite, droneSprite, progMark, beamSprite, citySprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, canRise, PLACES, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
@@ -398,6 +398,8 @@ export class GameScene extends Phaser.Scene {
       case 'raffgeante': { const p = Math.floor(this.sim.siteProgress('raffgeante') * 8); return this.tex(`rafg:${p}`, () => raffgeanteSprite(p)); }
       case 'tourtesla': { const p = Math.floor(this.sim.siteProgress('tourtesla') * 8), fr = p >= 8 ? Math.floor(this.time.now / 130) % 4 : 0; return this.tex(`tesla:${p}:${fr}`, () => teslaSprite(p, fr)); }
       case 'arbremonde': { const p = Math.floor(this.sim.siteProgress('arbremonde') * 8), fr = p >= 8 ? Math.floor(this.time.now / 420) % 4 : 0; return this.tex(`arbm:${p}:${fr}`, () => arbreSprite(p, fr)); }
+      case 'porteetoiles': { const p = Math.floor(this.sim.siteProgress('porteetoiles') * 8), fr = p >= 8 ? Math.floor(this.time.now / 130) % 24 : 0; return this.tex(`pte:${p}:${fr}`, () => porteSprite(p, fr)); }
+      case 'dyson': { const p = Math.floor(this.sim.siteProgress('dyson') * 8), fr = p >= 8 ? Math.floor(this.time.now / 160) % 24 : 0; return this.tex(`dys:${p}:${fr}`, () => dysonSprite(p, fr)); }
       case 'terraformeur': { const p = Math.floor(this.sim.siteProgress('terraformeur') * 8), fr = p >= 8 ? Math.floor(this.time.now / 300) % 4 : 0; return this.tex(`terra7:${p}:${fr}`, () => terraSiteSprite(p, fr)); }
       case 'ascenseur': { const p = Math.floor(this.sim.siteProgress('ascenseur') * 8), fr = p >= 8 ? Math.floor(this.time.now / 200) % 4 : 0; return this.tex(`asc:${p}:${fr}`, () => ascenseurSprite(p, fr)); }
       case 'arcologie': { const p = Math.floor(this.sim.siteProgress('arcologie') * 8), fr = p >= 8 ? Math.floor(this.time.now / 350) % 8 : 0; return this.tex(`arco:${p}:${fr}`, () => arcologieSprite(p, fr)); }
@@ -433,6 +435,8 @@ export class GameScene extends Phaser.Scene {
     if (t === 'gare') return this.tex('gare:0', () => gareSprite(0));
     if (t === 'raffgeante') return this.tex('rafg:0', () => raffgeanteSprite(0));
     if (t === 'arbremonde') return this.tex('arbm:0:0', () => arbreSprite(0));
+    if (t === 'porteetoiles') return this.tex('pte:0:0', () => porteSprite(0));
+    if (t === 'dyson') return this.tex('dys:0:0', () => dysonSprite(0));
     if (t === 'terraformeur') return this.tex('terra7:0:0', () => terraSiteSprite(0));
     if (t === 'ascenseur') return this.tex('asc:0:0', () => ascenseurSprite(0));
     if (t === 'arcologie') return this.tex('arco:0:0', () => arcologieSprite(0));
@@ -799,7 +803,7 @@ export class GameScene extends Phaser.Scene {
       if (!this.planeImg) this.planeImg = this.add.image(0, 0, key).setOrigin(0.5, 0.5);
       this.planeImg.setTexture(key).setVisible(true).setFlipX(this.hero.flipX).setPosition(h.x * TILE, this.hero.y - 12).setRotation(this.hero.rotation).setDepth(this.hero.depth); this.hero.setVisible(false);
     } else if (this.sim.heroStats().shuttle) { // la navette
-      const fr = moving ? Math.floor(this.time.now / 80) % 2 : -1, key = this.tex(`navette:${fr}`, () => shuttleSprite(fr));
+      const fr = moving ? Math.floor(this.time.now / 80) % 2 : -1, big = this.sim.has('grandvaisseau'), key = this.tex(`navette:${fr}:${big}`, () => big ? starshipSprite(fr) : shuttleSprite(fr));
       if (!this.planeImg) this.planeImg = this.add.image(0, 0, key).setOrigin(0.5, 0.5);
       this.planeImg.setTexture(key).setVisible(true).setFlipX(this.hero.flipX).setPosition(h.x * TILE, this.hero.y - 14 + Math.sin(this.time.now / 400) * 1.2).setRotation(this.hero.rotation * 0.4).setDepth(this.hero.depth); this.hero.setVisible(false);
     } else if (this.sim.heroStats().dragon) { // à dos de dragon : les ailes battent plus vite quand il avance
@@ -882,7 +886,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'coeuratome' || b.type === 'arbremonde' || b.type === 'calculateur' || b.type === 'arcologie' || b.type === 'ascenseur' || b.type === 'terraformeur' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'coeuratome' || b.type === 'arbremonde' || b.type === 'calculateur' || b.type === 'arcologie' || b.type === 'ascenseur' || b.type === 'terraformeur' || b.type === 'dyson' || b.type === 'porteetoiles' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
@@ -1022,6 +1026,8 @@ export class GameScene extends Phaser.Scene {
     const g = this.cable ||= this.add.graphics().setDepth(8800); g.clear();
     if (lift && this.sim.elevator) { const x = lift.x * TILE - 20 + 71, y = (lift.y + 7) * TILE - 222, t = this.time.now / 1000; if (x > v.x - 20 && x < v.right + 20 && y > v.y) { g.lineStyle(3, 0xe8f0f8, 0.9).lineBetween(x, y, x, v.y - 10); g.lineStyle(1, 0x60e0ff, 0.8).lineBetween(x, y, x, v.y - 10); for (let q = 0; q < 3; q++) { const u = ((t * 0.09 + q / 3) % 1) * 900, up = q % 2 === 0, cy = y + 40 - (up ? u : 900 - u); if (cy < y) { g.fillStyle(0x3a4660, 1).fillRect(x - 6, cy - 9, 12, 16); g.fillStyle(0xf8dc88, 1).fillRect(x - 4, cy - 6, 8, 4); g.fillStyle(0xf08040, 1).fillRect(x - 6, cy + 4, 12, 3); } } } }
   }
+  /** Une voile quitte un canon : un trait d'or vers le ciel. */
+  sailShot(b: Building) { const v = this.cameras.main.worldView, x = (b.x + 2.9) * TILE, y = (b.y + 3) * TILE - 82; if (!v.contains(x, y)) return; const key = this.tex('sailfx', () => { const c = document.createElement('canvas'); c.width = 9; c.height = 9; const g = c.getContext('2d')!; g.fillStyle = '#ffe8a0'; g.beginPath(); g.moveTo(4.5, 0); g.lineTo(9, 4.5); g.lineTo(4.5, 9); g.lineTo(0, 4.5); g.fill(); g.fillStyle = '#fff'; g.fillRect(4, 3, 2, 2); return c; }); const i = this.add.image(x, y, key).setDepth(8995); this.tweens.add({ targets: i, x: x + 190, y: y - 560, scale: 0.4, alpha: 0.2, duration: 900, ease: 'Quad.easeIn', onComplete: () => i.destroy() }); }
   /** Drones en vol : la caisse pend dessous à l'aller, ils rentrent à vide ; leur ombre court au sol. */
   private dronePool: { d: Phaser.GameObjects.Image; i: Phaser.GameObjects.Image; s: Phaser.GameObjects.Image }[] = [];
   private drawDrones() {

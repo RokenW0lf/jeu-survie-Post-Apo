@@ -428,3 +428,11 @@ button.chal { text-align: left; color: inherit; border: 1px solid transparent; c
 .pcard { display: flex; gap: 18px; align-items: center; padding: 10px 6px; } .pcard .pn { font-size: 18px; } .pcard p { margin: 7px 0; } #pBall canvas { width: 168px; height: 168px; image-rendering: pixelated; } .prule { margin: 0 0 6px; } .pship button { font: inherit; width: 26px; height: 24px; border-radius: 6px; border: 0; background: rgba(255,255,255,.12); color: inherit; cursor: pointer; }
 .osp canvas { height: auto; } .prule + #orbI { min-height: 0; }
 @media (max-height: 460px) { #orbC { max-height: 57vh; width: auto; max-width: 100%; margin: 0 auto; } }
+
+/* essaim de Dyson */
+.dyr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 8px; margin-bottom: 4px; border-radius: 8px; background: rgba(255,255,255,.05); border: 1px solid transparent; cursor: pointer; } .dyr.on { border-color: var(--acc); background: rgba(242,184,75,.12); } .dyr b { min-width: 62px; } .dyl { margin-left: auto; font-size: 12px; } .pship button[disabled] { opacity: .25; }
+.dyu { margin: 8px 0 0; line-height: 1.7; font-size: 12.5px; letter-spacing: 0; }
+
+/* ciel : onglets, galaxie */
+.sky button { font: inherit; font-size: 14px; padding: 3px 9px; margin-right: 5px; border-radius: 9px; border: 1px solid transparent; background: rgba(255,255,255,.07); color: inherit; cursor: pointer; } .sky button.on { border-color: var(--acc); background: rgba(242,184,75,.14); font-weight: 700; }
+.gb { font: inherit; font-size: 11.5px; padding: 4px 9px; border-radius: 8px; border: 0; background: rgba(96,240,224,.18); color: inherit; cursor: pointer; margin-left: auto; } .peuple { margin: 8px 0; padding: 8px 10px; border-radius: 9px; background: rgba(242,184,75,.09); } .peuple p { margin: 5px 0; } [data-go] { cursor: pointer; } #gaI .pn { font-size: 16px; }

@@ -3,7 +3,7 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, dysonSprite, porteSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
     ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, LIQUIDS, TECH, TECH_PARENT, TECHS, TechId,
@@ -13,6 +13,9 @@ import { muted, setMuted, sfx } from '../game/sfx';
 import { CHALLENGES } from '../game/challenges';
 import { openOrbit, OrbitHost } from './orbit';
 import { openColonies } from './colonies';
+import { openDyson } from './dyson';
+import { openGalaxy } from './galaxy';
+import { RINGS } from '../game/dyson';
 import { orbOrder } from '../game/orbit';
 import { RUNES, RUNE_IDS, RUNE_MANA, RuneId, SPELLS } from '../game/arcane';
 import { musicOn, setMusic } from '../game/music';
@@ -44,7 +47,7 @@ export class Ui {
   private cat: Category | null = null;
   constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset' | 'dev' | 'devinf' | 'undev') => void) {
     $('hud').innerHTML = `
-      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bChal" title="Grands défis">🏆</button><button class="mb" id="bMana" title="Mana et sorts" style="display:none">✨</button><button class="mb" id="bOrb" title="La station en orbite" style="display:none">🛰</button><button class="mb" id="bCol" title="Les colonies" style="display:none">🪐</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
+      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bChal" title="Grands défis">🏆</button><button class="mb" id="bMana" title="Mana et sorts" style="display:none">✨</button><button class="mb" id="bOrb" title="La station en orbite" style="display:none">🛰</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
       <div id="proj"></div>
       <div id="hint"></div>
       <div id="toasts"></div>
@@ -83,6 +86,7 @@ export class Ui {
       if (sto) { if (this.sim.storeTrain(b)) { sfx.click(); this.toast('Le train est rangé : sa locomotive et ses wagons retournent au camp.'); } else sfx.deny(); this.renderInfo(true); return; }
       const ru = q('button[data-ru]'), ra = q('button[data-ruall]');
       if (ru) { const r = (ru.dataset.ru || null) as RuneId | null; if (this.sim.setRune(b, r)) { this.sim.s.hints.rune = true; sfx.upgrade(); this.toast(r ? `Rune gravée : ${RUNES[r].desc}` : 'Rune effacée : elle retourne au camp.'); } else { sfx.deny(); this.toast('Aucune rune de cette sorte au camp (Scriptorium).'); } this.renderInfo(true); return; }
+      if (q('button[data-dys]')) { this.openSky('dys'); return; }
       if (q('button[data-orb]')) { this.openOrb(); return; }
       const lg = q('button[data-lg]');
       if (lg) {
@@ -103,7 +107,7 @@ export class Ui {
       const lv = q('button[data-lv]'); if (lv) { b.lv = +lv.dataset.lv!; sfx.click(); this.renderInfo(true); return; }
       if (ri) { if (this.sim.setRecipe(b, +ri.dataset.ri!)) { sfx.click(); this.toast('Nouveau modèle : ce qui attendait pour l\'ancien retourne au camp.'); } this.renderInfo(true); return; }
     });
-    $('bChal').onclick = () => this.openChal(); $('bMana').onclick = () => this.openMana(); $('bOrb').onclick = () => this.openOrb(); $('bCol').onclick = () => { sfx.click(); openColonies(this.orbHost()); };
+    $('bChal').onclick = () => this.openChal(); $('bMana').onclick = () => this.openMana(); $('bOrb').onclick = () => this.openSky(); 
     this.sim.onChal = id => { const c = CHALLENGES.find(x => x.id === id)!; sfx.stage(); const n = (this.sim.s.chal || []).length, mon = BUILD_ORDER.filter(t => BUILDINGS[t].chal === n); if ($('modal').style.display === 'flex') { this.toast(`${c.icon} Grand défi accompli : ${c.name} !`); return; } this.modal(`<h2>${c.icon} Grand défi accompli !</h2><p><b>${c.name}</b> — ${c.desc}</p><p class="unl">Tous tes ateliers vont 2 % plus vite, pour toujours (${n} défi${n > 1 ? 's' : ''} : +${n * 2} %).</p>${mon.map(t => `<p class="unl">Nouveau monument à poser : <b>${BUILDINGS[t].name}</b> (Clan → Embellir).</p>`).join('')}`, [['Continuer', () => {}, true]]); };
     $('bStock').onclick = () => { this.stockOpen = !this.stockOpen; try { localStorage.setItem('ages-stock', this.stockOpen ? '1' : '0'); } catch { /* rien */ } this.renderStock(); };
     this.renderTools(); this.renderCats(); this.renderBuilds(); this.refresh();
@@ -269,6 +273,8 @@ export class Ui {
       else if (t === 'arcologie') c = arcologieSprite(8);
       else if (t === 'ascenseur') c = ascenseurSprite(8);
       else if (t === 'terraformeur') c = terraSiteSprite(8);
+      else if (t === 'dyson') c = dysonSprite(8);
+      else if (t === 'porteetoiles') c = porteSprite(8);
       else if (modernSprite(t, 0)) c = modernSprite(t, 0)!;
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
       else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot' || d.kind === 'boiler' || d.kind === 'station')) c = bigSprite(t, 1);
@@ -377,12 +383,22 @@ export class Ui {
   }
   /** Mana : la réserve sur le bouton ✨. */
   private renderMana() {
-    $('bCol').style.display = this.sim.has('navires') ? '' : 'none'; $('bOrb').style.display = this.sim.has('fusees') ? '' : 'none';
+    { const T = this.skyTabs(); if (T.length) $('bOrb').textContent = T[T.length - 1][1]; }
+    $('bOrb').style.display = this.sim.has('fusees') ? '' : 'none';
     const el = $('bMana'), on = this.sim.arcane; el.style.display = on ? '' : 'none'; if (!on) return;
     const m = this.sim.s.mana || 0, fx = Object.keys(this.sim.s.fx || {}).length; setHtml(el, `✨<span class="mv">${fmt(Math.floor(m))}</span>`); el.classList.toggle('low', this.sim.manaK < 1); el.classList.toggle('on', fx > 0);
   }
   /** La station en orbite. */
-  private openOrb() { sfx.click(); openOrbit(this.orbHost()); }
+  private openOrb() { this.openSky('orb'); }
+  /** Tout ce qui se passe au-delà du ciel, sous un seul bouton : station, colonies, essaim, galaxie (onglets). */
+  private sky = '';
+  private skyTabs(): [string, string, string, (h: OrbitHost) => void][] { const s = this.sim, T: [string, string, string, (h: OrbitHost) => void, TechId][] = [['orb', '🛰', 'Station', openOrbit, 'fusees'], ['col', '🪐', 'Colonies', openColonies, 'navires'], ['dys', '☀', 'Essaim', openDyson, 'canons'], ['gal', '🌌', 'Galaxie', openGalaxy, 'clefs']]; return T.filter(t => s.has(t[4])).map(t => [t[0], t[1], t[2], t[3]]); }
+  openSky(k?: string) {
+    const T = this.skyTabs(); if (!T.length) return; const t = T.find(x => x[0] === (k || this.sky)) || T[T.length - 1]; this.sky = t[0]; sfx.click(); t[3](this.orbHost());
+    const h2 = $('modal').querySelector('h2'); if (!h2 || T.length < 2) return; const n = h2.firstChild; if (n?.nodeType === 3) n.remove();
+    const sp = document.createElement('span'); sp.className = 'sky'; sp.innerHTML = T.map(x => `<button data-sky="${x[0]}" class="${x === t ? 'on' : ''}" title="${x[2]}">${x[1]}${x === t ? ` ${x[2]}` : ''}</button>`).join(''); h2.prepend(sp);
+    sp.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.onclick = () => this.openSky(b.dataset.sky));
+  }
   private orbHost() { return { sim: this.sim, toast: t => this.toast(t), close: () => this.closeModal(), icons: el => fillIcons(el), fmt, tick: fn => { this.modalTick = fn; const iv = setInterval(() => { if (this.modalTick !== fn) { clearInterval(iv); return; } fn(); }, 400); } } as OrbitHost; }
   /** Le mana de la vallée et les sorts du chef. */
   private openMana() {
@@ -520,6 +536,8 @@ export class Ui {
     else if (s.project === 10 && !this.sim.arcane && !s.dev && !s.research) h = 'Âge des arcanes : ouvre ✦ Savoir → 🪓 Récolte et découvre « Les lignes telluriques » : des lignes de lumière apparaîtront au sol.';
     else if (this.sim.arcane && !placed('harpe') && !s.dev) h = 'Suis les lignes de lumière au sol : pose une Harpe tellurique (💧 Eau, force → Mana) dessus. Là où deux lignes se croisent, elle donne bien plus.';
     else if (this.sim.has('runes') && !s.hints.rune && RUNE_IDS.some(r => (s.stock[RUNES[r].item] || 0) >= 1)) h = 'Tu as des runes ! Touche n\'importe quel atelier ou récolteur et grave-lui une rune : hâte, abondance ou sobriété.';
+    else if (this.sim.has('clefs') && !Object.keys(s.gal?.open || {}).length && (s.stock.cle || 0) >= 1 && !s.dev) h = 'Tu as une clé stellaire : ouvre 🌌, touche un système voisin du Foyer, et ouvre ton premier trou de ver.';
+    else if (this.sim.has('canons') && !placed('canonvoile') && !s.dev) h = 'Pose un Canon à voiles (👣 Transport → Orbite) et nourris-le de voiles solaires, puis ouvre ☀ pour choisir leur orbite.';
     else if (this.sim.has('cendre') && !s.cols2 && (s.stock.cargo || 0) >= 1 && !s.dev) h = 'Tu as un cargo : ouvre 🪐 et fonde ta première colonie, sur Cendre. Lis bien la règle de ce monde avant de poser tes modules.';
     else if (this.sim.has('fusees') && !placed('pasdetir') && !s.dev) h = 'Pose un Pas de tir (👣 Transport → Orbite) : amène-lui de l\'ergol et ce que demande la station, puis ouvre 🛰 pour choisir les modules.';
     else if (this.sim.has('fusees') && s.orb && !s.orb.seen && s.orb.m[0].w <= 0 && !s.dev) h = 'Le cœur de la station est en place ! Ouvre 🛰 et accroche-lui des panneaux solaires : ils donnent plus quand le vide les entoure.';
@@ -763,6 +781,8 @@ export class Ui {
         <p class="muted">Barres : ${b.buf.combustible || 0} <i data-ic="combustible"></i> ${b.buf.plutonium || 0} <i data-ic="plutonium"></i>${b.prog > 0 ? ` · celle qui brûle : encore ${dur(b.prog / Math.max(0.25, i.p))}` : ' — <b>amène-lui des barres de combustible par sentier</b>'} · déchets à sortir : ${this.sim.waiting(b)}</p>
         <p class="muted">Eau ${ws} % · ${i.towers} tour${i.towers > 1 ? 's' : ''} de refroidissement collée${i.towers > 1 ? 's' : ''}. ${e.linked ? `Réseau : ${dec(e.supply)} ⚡ pour ${dec(e.demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>${b.why === 'full' ? '<p class="warn">Les déchets s\'entassent : relie sa flèche à une casemate, une usine de retraitement ou au camp.</p>' : ''}`;
     }
+    if (d.kind === 'launcher') { const i = this.sim.sailRing(), o = this.sim.dyson(); return `<p>${b.buf.voile || 0} / ${d.cap} <i data-ic="voile"></i> prêtes · ${dec(60 / d.period! * (this.sim.has('salve') ? 4 : 1) * this.sim.elecK(b))} / min</p><p class="muted">${i < 0 ? 'Toutes les orbites sont pleines.' : `Vise l'orbite <b>${RINGS[i].name}</b> : ${o!.r[i]} / ${RINGS[i].cap}.`}</p>${this.elecHtml(b)}<button data-dys="1">☀ Voir l'essaim</button>${this.logicHtml(b)}`; }
+    if (d.kind === 'gen' && d.lum) return `<p>Donne <b>${fmt(Math.round(this.sim.genOut(b)))}</b> / ${fmt(d.elecOut!)} ⚡</p><p class="${this.sim.lumUse(0) ? 'muted' : 'warn'}">${this.sim.lumUse(0) ? 'Selon la lumière envoyée vers le sol.' : 'Aucune lumière vers le sol : lance des voiles et partage-la.'}</p><button data-dys="1">☀ Partager la lumière</button><p class="muted">${this.sim.elecInfo(b).linked ? `Réseau : ${dec(this.sim.elecInfo(b).supply)} ⚡ pour ${dec(this.sim.elecInfo(b).demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>`;
     if (d.kind === 'pad') {
       const r = b.rk, n = this.sim.padLoad(b), L = this.sim.rocketCap(), E = this.sim.rocketFuel(), o = this.sim.orbit(), ord = o ? orbOrder(o).filter(k => this.sim.orbNeed(k) > 0) : [], list = (c?: Cost) => (Object.entries(c || {}) as [ItemId, number][]).filter(([k, v]) => v > 0 && k !== 'ergol').map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ');
       return `<p>${!r || r.ph === 'sol' ? `La fusée attend : <b>${n}</b> / ${L} à bord ${list(b.buf)}` : r.ph === 'monte' ? `Elle monte vers la station avec ${list(r.load) || 'une soute vide'} (${Math.ceil(12 - r.t)} s)` : `Elle redescend avec ${list(r.load) || 'une soute vide'} (${Math.ceil(12 - r.t)} s)`}</p>

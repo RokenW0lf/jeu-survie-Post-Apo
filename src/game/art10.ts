@@ -3,6 +3,7 @@ import { BuildingId } from './data';
 import { hex, shadeHex, sideWall, Spr } from './art';
 import { door, tank } from './art2';
 import { crystal } from './art4';
+import { draw11 } from './art11';
 import { fbm, hash2 } from './rng';
 import { pCell, PH, PlanetId, PLANETS, PMId, PW } from './planets';
 
@@ -30,7 +31,7 @@ export function draw10(t: BuildingId, f: number, _dir: number): HTMLCanvasElemen
     case 'batterie2': { const g = two(70), by = 67; g.box(3, by - 8, 38, 8, '#3a3a5a', 'h'); g.box(3, by - 10, 38, 3, '#c8a040', 'h'); g.box(8, by - 48, 28, 38, '#2a2a48', 'cyl'); g.box(11, by - 46, 22, 34, '#16162c'); zig(g, f ? 24 : 20, by - 29, f ? 2.6 : 2.2); if (f) zig(g, 17, by - 32, 1.3, '#ffffff'); g.ell(22, by - 48, 14, 4.4, '#c8a040', true); g.ell(22, by - 52, 8, 4, '#e0c060', true); g.line(22, by - 55, 22, by - 61, 1.6, '#e0c060'); g.dot(22, by - 62, f ? '#ffffff' : EC, 2); for (const y of [20, 38]) g.box(7, by - y, 30, 2, '#c8a040', 'cyl'); return g.canvas(); }
     case 'jardinmonde': { const g = two(58), by = 55; g.ell(22, by - 7, 20, 8, '#c8c0ac', true); g.ell(22, by - 9, 17.4, 6.4, '#5a4a34'); g.line(12, by - 9, 12, by - 20, 1.6, '#5a2a20'); for (let k = 0; k < 6; k++) { const a = k * 1.047; g.ell(12 + Math.cos(a) * 3.4, by - 22 + Math.sin(a) * 2.6, 2, 1.7, '#ff7a30'); } g.dot(12, by - 22, '#ffe080', 1.9); for (let k = 0; k < 5; k++) g.line(20, by - 7, 14 + k * 3, by - 20 + Math.abs(k - 2) * 2.4, 1.2, k % 2 ? HE : '#c8f8ff'); crystal(g, 20, by - 7, 2, 9, HE); for (let k = 0; k < 7; k++) g.ell(29 + Math.sin(k * 1.4) * 2.6, by - 8 - k * 3, 2, 1.5, k % 2 ? '#7a6ac0' : '#a898e8', false, 0.3); g.dot(30, by - 29, f ? '#ffffff' : EC, 2); g.line(36, by - 9, 36, by - 28, 2, '#7a5a3a'); g.ell(36, by - 32, 6.4 + f * 0.6, 6 + f * 0.6, BG, false, 0.4); g.ell(34, by - 34, 2.6, 2, '#ffe0f2'); return g.canvas(); }
   }
-  return null;
+  return draw11(t, f, _dir);
 }
 /** Le Terraformeur (7 × 7 cases) : p = 0 à 8 ; achevé, il fait pleuvoir la vie. */
 export function terraSiteSprite(p: number, fr = 0): HTMLCanvasElement {

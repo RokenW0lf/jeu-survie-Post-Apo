@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.24.2 — L'âge des planètes**
+Version en ligne : **1.26.0 — L'âge galactique**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -284,3 +284,14 @@ Version en ligne : **1.24.2 — L'âge des planètes**
 - [x] Hors ligne, l'usine tourne au ralenti : 15 % de sa production (avant : 100 %)
 - [ ] Âge des étoiles (la Sphère de Dyson), galaxie, impossible, Genèse
 - [ ] Vérifier l'équilibre des âges 11 à 15 avec de vraies parties
+
+## 1.25 — L'âge des étoiles
+- [x] Voiles solaires tirées par des canons sur cinq orbites : près de l'étoile elles donnent plus mais se gênent ; lumière partagée entre le sol, les collisionneurs et la vallée (panneau ☀).
+- [x] Antimatière, neutronium, cœurs d'étoile ; grand projet la Sphère de Dyson.
+
+## 1.26 — L'âge galactique
+- [x] Carte de la galaxie (30 systèmes, une par graine) : trous de ver à ouvrir et à renforcer, chaque lien a un débit, les ressources des systèmes arrivent toutes seules (panneau 🌌).
+- [x] Cinq peuples à rencontrer, un pacte et un don chacun.
+- [x] Un seul bouton pour tout ce qui est au-delà du ciel (station, colonies, essaim, galaxie en onglets) : la barre du haut tient sur téléphone.
+- [x] Grand clan : les naissances suivent la population ; il garde dix minutes de vivres d'avance avant de grandir.
+- [x] Grand projet : la Porte des étoiles.

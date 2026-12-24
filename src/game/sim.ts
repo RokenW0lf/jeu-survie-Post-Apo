@@ -10,6 +10,8 @@ import {
 import { canRise, FLOOR_NANO } from './data';
 import { CHALLENGES } from './challenges';
 import { nightAt } from './night';
+import { boostCost, Flow, flows, Galaxy, openCost, PeopleId, PEOPLES, starMap } from './galaxy';
+import { ardor, Dyson, lightOf, newDyson, RINGS, sails } from './dyson';
 import { canSettle, Colony, pAt, pCell, PLANET_IDS, PlanetId, PLANETS, PMId, PMod, PMODS, pRoom, pWants, tickCol } from './planets';
 import { beamOut, canDock, MODS, ModId, OCX, OCY, OMod, ORB_OUT, Orbit, orbOrder, orbRoom, orbWants, tickOrb } from './orbit';
 import { leyAround, leyAt, RUNE_MANA, RuneId, RUNES, SpellId, SPELLS } from './arcane';
@@ -86,6 +88,8 @@ export interface GameState {
   mana?: number;                             // réserve commune de mana (arcanes)
   fx?: Partial<Record<SpellId, number>>;     // sorts en cours : secondes restantes
   cols2?: Partial<Record<PlanetId, Colony>>; // les colonies sur d'autres mondes
+  dy?: Dyson;                                // l'essaim de voiles autour du soleil
+  gal?: Galaxy;                              // trous de ver ouverts, peuples rencontrés
   orb?: Orbit;                               // la station en orbite
   fl?: Flight[];                             // drones en vol
   chal?: string[];                           // grands défis accomplis
@@ -277,6 +281,8 @@ export class Sim {
     let v = 1;
     for (const p of this.s.restored) { const x = PLACES[p].mult; if (x && x[0] === m) v += x[1]; }
     if (m === 'extract' && (this.s.project > 14 || (this.s.project === 14 && this.siteProgress('terraformeur') >= 1))) v += 0.3; // le Terraformeur réveille la terre
+    if ((m === 'extract' || m === 'craft') && this.s.dy) v += ardor(this.lumUse(2));
+    for (const p of this.s.gal?.met || []) { const x = PEOPLES[p].mult; if (x && x[0] === m) v += x[1]; }
     if (m === 'craft') v += 0.02 * (this.s.chal || []).length; // grands défis accomplis
     return v;
   }
@@ -454,7 +460,7 @@ export class Sim {
     }
   }
   /** Courant que donne une centrale en ce moment. */
-  genOut(b: Building) { const d = BUILDINGS[b.type]; if (!d.elecOut) return 0; const sun = 1 + this.cityBonus('elec'); if (d.kind === 'reactor') return this.active(b) ? d.elecOut * (b.pw || 0) * sun : 0; return d.elecOut && this.active(b) ? sun * d.elecOut * (d.wind ? this.wind() : 1) * (d.sun ? this.sunK() : 1) * (d.beam ? Math.min(1, beamOut(this.s.orb) / Math.max(1, this.beams()) / d.elecOut) : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
+  genOut(b: Building) { const d = BUILDINGS[b.type]; if (!d.elecOut) return 0; const sun = 1 + this.cityBonus('elec'); if (d.kind === 'reactor') return this.active(b) ? d.elecOut * (b.pw || 0) * sun : 0; return d.elecOut && this.active(b) ? sun * d.elecOut * (d.wind ? this.wind() : 1) * (d.sun ? this.sunK() : 1) * (d.lum ? Math.min(1, this.lumUse(0) * 200 / Math.max(1, this.lumN.phare) / d.elecOut) : 1) * (d.beam ? Math.min(1, beamOut(this.s.orb) / Math.max(1, this.beams()) / d.elecOut) : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
   /** Soleil : 1 en plein jour, 5 % la nuit ; sa moyenne pendant un long rattrapage. */
   sunAvg = false;
   sunK() { return this.sunAvg ? 0.7 : 1 - 0.95 * nightAt(this.s.playTime); }
@@ -562,7 +568,7 @@ export class Sim {
   /** Bâtiments qu'on peut programmer (ce qui travaille, ce qui brûle, ce qui sort du camp). */
   canProgram(b: Building) { const d = BUILDINGS[b.type]; return this.has('logique') && this.active(b) && (d.kind === 'extractor' || d.kind === 'machine' || d.kind === 'unloader' || (d.kind === 'gen' && !!d.fuel) || (d.kind === 'harp' && !!d.elec)); }
   /** Bâtiments que des drones peuvent servir : ce qui consomme ou produit des objets. */
-  canServe(b: Building) { const d = BUILDINGS[b.type]; return this.has('drones') && this.active(b) && (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor' || d.kind === 'boiler' || d.kind === 'pad' || ((d.kind === 'gen' || d.kind === 'mill') && !!d.fuel)); }
+  canServe(b: Building) { const d = BUILDINGS[b.type]; return this.has('drones') && this.active(b) && (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor' || d.kind === 'boiler' || d.kind === 'pad' || d.kind === 'launcher' || ((d.kind === 'gen' || d.kind === 'mill') && !!d.fuel)); }
   setRule(b: Building, r: Rule | null): string {
     if (r && !b.lg && this.calcFree() < 1) return 'Plus de calcul libre : pose une Salle des serveurs (💧 Énergie → Calcul).';
     if (r) b.lg = r; else { delete b.lg; delete b.off; } this.logicT = 1; this.tickLogic(0); return '';
@@ -577,6 +583,7 @@ export class Sim {
     this.logicT += dt; if (this.logicT < 0.5) return; this.autoT += this.logicT; this.logicT = 0; const auto = this.autoT >= 4; if (auto) this.autoT = 0;
     let inn = this.s.project > 11 || this.siteProgress('calculateur') >= 1 ? 400 : 0, out = 0; const cap = this.cap(), st = this.s.stock;
     for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (d.calcOut) inn += this.calcOf(b); if (d.calc) out += d.calc; if (b.lg) out++; if (b.dr) out++; }
+    for (const p of this.s.gal?.met || []) inn += PEOPLES[p].calc || 0;
     this.calcIn = inn; this.calcOut = out;
     for (const b of this.s.buildings) {
       if (b.lg) { const k = (st[b.lg.i] || 0) / cap * 100, slack = b.off ? 3 : 0, go = b.lg.w === '<' ? k < b.lg.p - slack : k > b.lg.p + slack; if (go || this.calcK < 0.5) delete b.off; else b.off = true; } // un peu de marge : elle ne clignote pas
@@ -655,6 +662,7 @@ export class Sim {
         if (d.kind === 'offer') { for (const [k, v] of entries(b.buf)) take(b, b.buf, k, Math.floor(v)); continue; }
         if (d.kind === 'machine' && !b.off) { const m = 2 + 2 * floors(b); for (const [k, v] of entries(this.rec(b).inputs)) bring(b, k, v * m + LOAD - (b.buf[k] || 0), Math.min(LOAD, v)); }
         else if (d.fuel && !b.off) { for (const k of Object.keys(d.fuel) as ItemId[]) { if (!(b.buf[k]! >= 1) && !((st[k] || 0) >= 1)) continue; bring(b, k, 16 - (b.buf[k] || 0), LOAD); break; } }
+        else if (d.kind === 'launcher') { if (this.sailRing() >= 0) bring(b, 'voile', d.cap! - (b.buf.voile || 0), LOAD); }
         else if (d.kind === 'pad') { bring(b, 'ergol', 48 - (b.buf.ergol || 0), LOAD); for (const k of this.s.orb ? orbOrder(this.s.orb) : []) { let coming = 0; for (const f of fl) if (f.to === b.id && !f.ok && f.it !== 'ergol') coming += f.n; const room = this.rocketCap() - this.padLoad(b) - coming, need = this.orbNeed(k); if (room < 1) break; if (need > 0) bring(b, k, Math.min(room, need) + (inc.get(`${b.id}:${k}`) || 0), 1); } }
         else if (d.kind === 'boiler') bring(b, (st.coke || 0) >= 20 ? 'coke' : 'charbon', 8 - (b.buf.charbon || 0) - (b.buf.coke || 0), LOAD);
         if (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor') { const ox = b.ox ||= {}, ks = new Set(Object.keys(ox) as ItemId[]); if (b.out) ks.add(b.out); for (const k of ks) { const n = (ox[k] || 0) + (b.out === k ? 1 : 0); if (n >= Math.min(LOAD, 2) || (b.stall || 0) > 1) take(b, ox, k, n); } if (!Object.keys(ox).length) delete b.ox; }
@@ -665,7 +673,7 @@ export class Sim {
   private wanted(k: ItemId) { const id = this.s.research; return !!id && !this.has(id) && ((this.s.rpaid[id] || {})[k] || 0) < (this.techCost(id)[k] || 0); }
   private landDrone(f: Flight) {
     const b = f.to ? this.byId.get(f.to) : null;
-    if (b) { const d = BUILDINGS[b.type]; if ((d.kind === 'machine' && this.rec(b).inputs[f.it]) || (d.kind === 'ask' && b.f === f.it) || (d.fuel && d.fuel[f.it]) || d.kind === 'boiler' || d.kind === 'pad') { add(b.buf, f.it, f.n); return; } add(this.s.stock, f.it, f.n); return; }
+    if (b) { const d = BUILDINGS[b.type]; if ((d.kind === 'machine' && this.rec(b).inputs[f.it]) || (d.kind === 'ask' && b.f === f.it) || (d.fuel && d.fuel[f.it]) || d.kind === 'boiler' || d.kind === 'pad' || d.kind === 'launcher') { add(b.buf, f.it, f.n); return; } add(this.s.stock, f.it, f.n); return; }
     const got = f.to ? 0 : this.store(f.it, f.n); if (got < f.n) add(this.s.stock, f.it, f.n - got); // rien ne se perd
   }
 
@@ -782,6 +790,45 @@ export class Sim {
     }
   }
 
+  // ------------------------------------------------------------------------------------------ les étoiles (essaim de Dyson)
+  onSail: ((b: Building) => void) | null = null;
+  dyson(): Dyson | null { if (!this.has('canons')) return null; return this.s.dy ||= newDyson(); }
+  get sphere() { return this.s.project > 15 || this.siteProgress('dyson') >= 1; }
+  /** Orbite où partent les voiles : celle qu'on a choisie, ou la suivante qui a de la place. */
+  sailRing() { const o = this.s.dy; if (!o) return -1; for (let k = 0; k < RINGS.length; k++) { const i = (o.tgt + k) % RINGS.length; if (o.r[i] < RINGS[i].cap) return i; } return -1; }
+  private lumC = { at: -1, n: -1, l: 0, a: 0 };
+  /** Toute la lumière recueillie (recalculée quand une voile bouge). */
+  light() { const o = this.s.dy; if (!o) return 0; const n = sails(o), a = o.r[0] + o.r[1] * 1.37 + o.r[2] * 2.11 + o.r[3] * 3.7; const c = this.lumC; if (c.n !== n || c.a !== a || this.s.playTime - c.at > 2 || this.s.playTime < c.at) { c.n = n; c.a = a; c.at = this.s.playTime; c.l = lightOf(o, this.sphere); } return c.l; }
+  /** Lumière donnée à un usage : 0 le sol, 1 les collisionneurs, 2 la vallée. */
+  lumUse(k: 0 | 1 | 2) { return this.s.dy ? this.light() * this.s.dy.part[k] / 10 : 0; }
+  private lumCount = { ver: -1, phare: 0, col: 0 };
+  get lumN() { const c = this.lumCount; if (c.ver !== this.routeVer) { c.ver = this.routeVer; c.phare = c.col = 0; for (const b of this.s.buildings) if (BUILDINGS[b.type].lum && this.active(b)) { if (BUILDINGS[b.type].kind === 'gen') c.phare++; else c.col += floors(b); } } return c; }
+  /** Vitesse des collisionneurs selon la lumière qu'on leur donne (2 au plus). */
+  lumK() { return Math.min(2, this.lumUse(1) / 250 / Math.max(1, this.lumN.col)); }
+
+  // ------------------------------------------------------------------------------------------ la galaxie (trous de ver, peuples)
+  private map_: ReturnType<typeof starMap> | null = null;
+  get stars() { return this.map_ ||= starMap(this.s.seed); }
+  galaxy(): Galaxy | null { if (!this.has('clefs')) return null; return this.s.gal ||= { open: {}, met: [], acc: {} }; }
+  /** Ce qui élargit tous les trous de ver : la Porte des étoiles, la grande route, les Premiers. */
+  galK() { let k = 1; if (this.s.project > 16 || this.siteProgress('porteetoiles') >= 1) k *= 2; if (this.has('granderoute')) k *= 1.5; for (const p of this.s.gal?.met || []) if (PEOPLES[p].flow) k *= 1 + PEOPLES[p].flow!; return k; }
+  private flowC: { key: string; f: Flow } | null = null;
+  galFlow(): Flow { const g = this.galaxy()!, key = JSON.stringify(g.open) + this.galK(); if (this.flowC?.key !== key) this.flowC = { key, f: flows(this.stars, g, this.galK()) }; return this.flowC.f; }
+  /** Ouvrir un trou de ver (d'un système déjà relié), ou le renforcer. */
+  galLink(i: number): string {
+    const g = this.galaxy(); if (!g) return ''; const l = this.stars.links[i], lv = g.open[i] || 0, reach = this.galFlow().reach; if (!lv && !reach.has(l.a) && !reach.has(l.b)) return 'Trop loin : ouvre d\'abord un système voisin.';
+    if (lv >= 5) return 'Ce trou de ver ne peut pas être plus large.'; const c = lv ? boostCost(lv) : openCost(this.stars, l); if (!hasAll(this.s.stock, c)) return 'Pas assez de ressources';
+    pay(this.s.stock, c); g.open[i] = lv + 1; return '';
+  }
+  /** Offrir à un peuple ce qu'il aime : il donne un pacte, et un don pour toujours. */
+  meet(p: PeopleId): string { const g = this.galaxy(); if (!g || g.met.includes(p)) return ''; if (!hasAll(this.s.stock, PEOPLES[p].ask)) return 'Pas assez de ressources'; pay(this.s.stock, PEOPLES[p].ask); g.met.push(p); add(this.s.stock, 'pacte', 1); add(this.s.made, 'pacte', 1); this.logicT = 1; this.invalidateCap(); return ''; }
+  private galT = 0;
+  private tickGal(dt: number) {
+    const g = this.s.gal; if (!g) return; this.galT += dt; if (this.galT < 0.5) return; const t = this.galT; this.galT = 0;
+    for (const [i, r] of this.galFlow().got) { if (r <= 0) continue; const k = this.stars.stars[i].item; add(g.acc, k, r / 60 * t); }
+    for (const [k, v] of entries(g.acc)) { const n = Math.floor(v); if (n < 1) continue; const got = this.store(k, n); g.acc[k] = Math.min(5, v - got); add(this.s.made, k, got); }
+  }
+
   // ------------------------------------------------------------------------------------------ l'atome (réacteurs)
   private reacVer = -1;
   private reacOf = new Map<number, { near: Building[]; cool: [Building, number][] }>();
@@ -862,7 +909,7 @@ export class Sim {
   }
   /** Repas par villageois et par minute, naissances : selon le savoir du clan. */
   eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; k -= this.cityBonus('eat'); return Math.max(0.2, k) / POP.eatEvery; }
-  birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += this.cityBonus('birth'); k += Math.min(3, this.fountains()) * 0.3 + Math.min(10, this.lamps()) * 0.05; return k / POP.birthEvery; }
+  birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += this.cityBonus('birth'); for (const p of this.s.gal?.met || []) k *= 1 + (PEOPLES[p].birth || 0); k += Math.min(3, this.fountains()) * 0.3 + Math.min(10, this.lamps()) * 0.05; return k / POP.birthEvery; }
   /** Vivres du clan, comptés en repas : une baie = un repas, un pain = trois. */
   meals() { return (this.s.stock[POP.food] || 0) + (this.s.stock[POP.bread] || 0) * POP.breadMeals + (this.s.pop.bread || 0); }
   /** Un repas : d'abord le pain entamé, puis un pain, sinon des baies. */
@@ -881,10 +928,11 @@ export class Sim {
     while (p.eat >= 1) { p.eat -= 1; if (this.eatOne()) p.hunger = Math.max(0, p.hunger - 60); else p.hunger += 60 / Math.max(1, p.n); }
     if (this.meals() < 1 && p.n > 0) p.hunger += dt;
     if (p.hunger >= POP.starve) { p.hunger = 0; if (p.n > 1) { p.n--; this.onPop?.('mort'); } }
-    // naissances : un logement libre et de quoi nourrir l'enfant
-    if (p.n < this.housing() && this.meals() >= POP.birthCost + 5) {
-      p.birth += dt * this.birthRate();
-      if (p.birth >= 1) { p.birth = 0; for (let k = 0; k < POP.birthCost; k++) this.eatOne(); p.n++; this.onPop?.('naissance'); }
+    // naissances : un logement libre et de quoi nourrir l'enfant. Passé 120 villageois, plus on est nombreux, plus il en
+    // naît ; mais un grand clan garde dix minutes de vivres d'avance avant de grandir encore : il ne se met pas en famine
+    if (p.n < this.housing() && this.meals() >= POP.birthCost + 5 && (p.n <= 120 || this.meals() >= p.n * this.eatRate() * 600)) {
+      p.birth += dt * this.birthRate() * Math.max(1, p.n / 120);
+      if (p.birth >= 1) { const n = Math.min(Math.floor(p.birth), this.housing() - p.n, 200, Math.max(1, Math.floor(this.meals() / POP.birthCost / 4))); p.birth = Math.min(1, p.birth - n); for (let k = 0; k < POP.birthCost * n; k++) this.eatOne(); p.n += n; this.onPop?.('naissance'); }
     }
   }
   private capCache = -1;
@@ -966,7 +1014,7 @@ export class Sim {
   }
   /** Place dans les réserves du camp, pour chaque ressource. */
   cap() {
-    if (this.capCache < 0) { let v = CAMP_LEVELS[this.campLevel() - 1].base; for (const g of this.linkedGreniers()) v += BUILDINGS[g.type].room || 0; this.capCache = v; }
+    if (this.capCache < 0) { let v = CAMP_LEVELS[this.campLevel() - 1].base; for (const g of this.linkedGreniers()) v += BUILDINGS[g.type].room || 0; for (const p of this.s.gal?.met || []) v = Math.round(v * (1 + (PEOPLES[p].cap || 0))); this.capCache = v; }
     return this.capCache;
   }
   /** Ajoute au camp dans la limite de la place ; renvoie ce qui est entré. */
@@ -1371,7 +1419,7 @@ export class Sim {
     return 0;
   }
   /** Un fourneau froid tourne à 15 %, brûlant à 100 %. */
-  heatK(b: Building) { return BUILDINGS[b.type].heat ? 0.15 + 0.85 * (b.h || 0) : 1; }
+  heatK(b: Building) { const d = BUILDINGS[b.type]; return (d.heat ? 0.15 + 0.85 * (b.h || 0) : 1) * (d.lum ? this.lumK() : 1); }
   /** Vitesse du sentier le plus rapide qui touche une pièce de logistique (quand ce qui l'alimente n'est pas un sentier : machine, camp…). */
   outSpeed(b: Building) {
     let v = 0;
@@ -1439,6 +1487,7 @@ export class Sim {
       case 'portal': // ce qui entre part vers le jumeau (jamais par la flèche de sortie)
         if (t.pl === undefined || (t.dir + 2) % 4 === from) return false; t.q ||= []; if (t.q.length >= 6) return false;
         t.q.push(item); return true;
+      case 'launcher': if (item !== 'voile' || (t.buf.voile || 0) >= d.cap!) return false; add(t.buf, item, 1); return true;
       case 'pad': { // pas de tir : l'ergol, et ce que la station demande
         if (item === 'ergol') { if ((t.buf.ergol || 0) >= 60) return false; add(t.buf, item, 1); return true; }
         if (this.padLoad(t) >= this.rocketCap() || this.orbNeed(item) < 1) return false; add(t.buf, item, 1); return true;
@@ -1592,6 +1641,10 @@ export class Sim {
         this.tickPortal(b, dt);
       } else if (d.kind === 'pad') {
         this.tickPad(b, dt);
+      } else if (d.kind === 'launcher') {
+        const o = this.dyson(), i = o ? this.sailRing() : -1, ok = i >= 0 && (b.buf.voile || 0) >= 1;
+        this.stall(b, dt, i < 0 ? 'full' : ok ? '' : 'need'); if (!o || !ok) continue;
+        b.prog += dt / d.period! * (this.has('salve') ? 4 : 1) * this.elecK(b); while (b.prog >= 1 && (b.buf.voile || 0) >= 1 && o.r[i] < RINGS[i].cap) { b.prog -= 1; b.buf.voile! -= 1; o.r[i]++; add(s.used, 'voile', 1); this.onSail?.(b); } if (!b.buf.voile) delete b.buf.voile; b.prog = Math.min(1, b.prog);
       } else if (d.kind === 'reactor') {
         this.tickReactor(b, d, dt);
       } else if (d.kind === 'silo') {
@@ -1667,7 +1720,7 @@ export class Sim {
         else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.q[0], b.dir, bv)) { b.q.shift(); b.prog = 0; }
       }
     }
-    this.carry = 0; this.tickTrains(dt); this.tickChal(dt); this.tickMana(dt); this.tickLogic(dt); this.tickDrones(dt); this.tickOrbit(dt); this.tickCols(dt);
+    this.carry = 0; this.tickTrains(dt); this.tickChal(dt); this.tickMana(dt); this.tickLogic(dt); this.tickDrones(dt); this.tickOrbit(dt); this.tickCols(dt); this.tickGal(dt);
     this.elecT += dt; if (this.elecT >= 0.5) { this.computeElec(this.elecT); this.elecT = 0; }
     this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; } // la pression des chaudières change
     this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne
