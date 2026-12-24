@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.19.0 — Cités perdues et vieux métiers**
+Version en ligne : **1.20.0 — Équilibre**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -245,3 +245,10 @@ Version en ligne : **1.19.0 — Cités perdues et vieux métiers**
 - [x] Bois, pierre, silex, argile, baies et fibres : machines à vapeur puis électriques qui exploitent tout un gisement autour d'elles
 - [x] Trop-plein (tout droit, sinon sur les côtés), souterrains (12 puis 30 cases, sous l'eau et la montagne)
 - [x] Portée dessinée sur la carte (récolteurs, poteaux, ponts, réacteurs)
+
+## 1.20 — Équilibre
+- [x] Heures de machine demandées par chaque étape et chaque âge calculées (projet 40 à 80, savoir 120 à 230 à partir des empires) ; les arcanes demandaient trois à quatre fois trop, coûts revus
+- [x] Versions modernes des ateliers qui bouchaient tout : tuilerie, papeterie, rotative, four à bassin, cimenterie, scie à pierre, boulangerie industrielle
+- [x] Simulation deux fois plus légère sur une usine de 8 000 bâtiments (logements comptés deux fois par seconde, plus à chaque image)
+- [ ] Vérifier le rythme avec de vraies parties
+- [ ] Âge du numérique : le Grand Calculateur (logique, robots volants)

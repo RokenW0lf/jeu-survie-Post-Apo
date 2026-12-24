@@ -1,6 +1,6 @@
 /** Dessins ajoutés après coup : anciens métiers aux âges modernes, souterrains, trop-plein, terres lointaines, cités perdues. */
-import { BuildingId, ItemId, NodeId } from './data';
-import { B_FOOT, B_H, B_W, gableRoof, shadeHex, sideWall, Spr } from './art';
+import { BuildingId, footprint, ItemId, NodeId } from './data';
+import { B_FOOT, B_H, B_W, gableRoof, shadeHex, shapeBase, sideWall, Spr } from './art';
 import { door, hall, puff, stack, tank } from './art2';
 import { crystal } from './art4';
 import { hash2 } from './rng';
@@ -20,7 +20,16 @@ export function farGround(g: Spr, n: NodeId, rich: number, r: (k: number) => num
   else return false;
   return true;
 }
-export function draw6(t: BuildingId, f: number): HTMLCanvasElement | null {
+function line6(t: BuildingId, f: number, dir: number): HTMLCanvasElement {
+  const fp = footprint(t, dir), { g, C } = shapeBase(fp.cells, fp.w, fp.h), [ox, oy] = C(fp.out[0], fp.out[1]), cs = [...fp.cells].sort((a, b) => Math.hypot(b[0] - fp.out[0], b[1] - fp.out[1]) - Math.hypot(a[0] - fp.out[0], a[1] - fp.out[1])), [sx, sy] = C(cs[0][0], cs[0][1]);
+  g.line(sx, sy + 1, ox, oy + 1, 5, '#2a2a30'); g.line(sx, sy - 0.6, ox, oy - 0.6, 0.8, t === 'imprimerie2' ? '#f4ecd8' : '#6a6a74');
+  cs.forEach(([i, j], n) => { const [x, y] = C(i, j), last = n === 2;
+    if (t === 'briqueterie2') { if (last) { for (let k = 0; k < 6; k++) g.box(x - 6 + (k % 3) * 4, y - 4 - (k > 2 ? 3 : 0), 3.6, 2.8, k % 2 ? '#c06a48' : '#b05a3a', 'h'); } else { g.box(x - 7, y - 11, 15, 12, '#a05a40', 'h'); g.ell(x, y - 11, 7.4, 3, '#b86c50'); g.box(x - 3, y - 6, 6, 6, f ? '#ffa040' : '#2a1a14'); if (f) g.box(x - 2, y - 4, 4, 2, '#ffe8a0'); if (!n) stack(g, x - 2, y - 28, y - 12, 4, '#8a4a36', f ? 2 : 0, true); } }
+    else if (last) { for (let k = 0; k < 3; k++) g.box(x - 6 + k * 4, y - 6 - (k % 2) * 2, 3.6, 6 + (k % 2) * 2, ['#8a3a2a', '#3a5a8a', '#5a7a3a'][k], 'h'); }
+    else { g.box(x - 7, y - 13, 14, 14, '#4a525c', 'h'); for (const [q, w] of [[-3, -9], [3, -9], [-3, -4], [3, -4]] as const) g.ell(x + q, y + w, 2.8, 2.8, (q > 0) === !!f ? '#c8d0d8' : '#98a2ac', true); g.line(x - 6, y - 6.6, x + 6, y - 6.6, 1.1, '#f4ecd8'); if (!n) { g.ell(x - 1, y - 15, 5, 3, '#f4ecd8', true); g.dot(x - 1, y - 15, '#8a8478'); } } });
+  return g.canvas();
+}
+export function draw6(t: BuildingId, f: number, dir = 0): HTMLCanvasElement | null {
   const one = (h = B_H) => { const g = new Spr(B_W, h); g.shadow(18, h - 4, 11, 4, 0.35); return g; }, by1 = B_FOOT;
   switch (t) {
     case 'bucheron3': { const g = one(46), by = 42; logs(g, 3, by - 1, 5); hall(g, 9, 24, by, 15, 5, BR, 'gable', f); g.ell(16, by - 5, 5, 5, '#d0d4d8', true); for (let k = 0; k < 8; k++) { const a = k / 8 * 6.28 + f * 0.4; g.dot(16 + Math.cos(a) * 5, by - 5 + Math.sin(a) * 5, '#5a626c'); } g.dot(16, by - 5, '#3a424c'); stack(g, 21, by - 34, by - 15, 3, '#4a4a50', f ? 2 : 0, true); return g.canvas(); }
@@ -36,6 +45,12 @@ export function draw6(t: BuildingId, f: number): HTMLCanvasElement | null {
     case 'souterrain': case 'souterrain2': { const m = t === 'souterrain2', g = one(), by = by1, c = m ? '#c8c6be' : '#8a8478'; g.box(6, by - 13, 20, 13, c, 'h'); g.poly([6, by - 13, 10, by - 17, 30, by - 17, 26, by - 13], shadeHex(c, 1.2), false); g.box(9, by - 8, 14, 8, '#14121a'); g.ell(16, by - 8, 7, 3.6, '#14121a'); for (let k = 0; k < 3; k++) g.line(10 + k, by - 1 - k * 2.4, 22 - k, by - 1 - k * 2.4, 0.8, '#3a363e'); if (m) { g.box(8, by - 16, 16, 3, '#3a6ab0', 'h'); g.dot(16, by - 14.6, '#ffffff', 1.4); for (const x of [10, 21]) g.dot(x, by - 9, '#fff0a0', f ? 1.6 : 1.3); } else { g.line(8, by - 9, 24, by - 9, 1.2, '#6a4626'); g.line(9, by, 9, by - 9, 1.4, '#6a4626'); g.line(23, by, 23, by - 9, 1.4, '#6a4626'); } return g.canvas(); }
     case 'puitsgaz': { const g = one(52), by = 48; g.box(5, by - 6, 21, 6, ST, 'h'); g.line(10, by - 6, 15, by - 34, 1.6, '#c8d0d8'); g.line(22, by - 6, 17, by - 34, 1.6, '#98a2ac'); for (let k = 0; k < 4; k++) g.line(11 + k * 1.2, by - 11 - k * 6, 21 - k * 1.2, by - 14 - k * 6, 0.8, '#b8c0c8'); tank(g, 24, by - 1, 4.4, 9, '#4a9ab8'); g.line(16, by - 34, 16, by - 40, 1.2, ST); if (f) { g.ell(16, by - 42, 1.8, 3, '#50b0ff'); g.dot(16, by - 42, '#e0f8ff', 1.5); } g.ell(8, by - 1, 3, 1.2, '#f0f6fa'); return g.canvas(); }
     case 'soufriere': { const g = one(), by = by1; g.ell(16, by - 2, 12, 4, '#4a4040', false, 0.3); hall(g, 5, 17, by, 12, 4, '#6a5a58', 'flat', f); crystal(g, 22, by - 1, 3, 11, '#e8d838'); crystal(g, 26, by - 1, 2.2, 7, '#e8d838'); g.poly([18, by, 20, by - 6, 23, by - 5, 24, by], '#2e2638'); g.line(12, by - 12, 21, by - 24, 1.6, YE); g.line(21, by - 24, 23, by - 12 - f * 2, 1, '#3a424c'); if (f) g.ell(23, by - 11, 2, 1.4, '#c8b028', true); return g.canvas(); }
+    case 'verrerie2': { const g = one(46), by = 42; hall(g, 5, 24, by, 14, 5, '#d0d8dc', 'flat', f); g.box(7, by - 9, 14, 7, f ? '#ffb860' : '#5a4a40'); if (f) g.box(8, by - 7, 12, 2.4, '#fff4d0'); for (let k = 0; k < 3; k++) g.poly([22 + k * 2, by, 22 + k * 2, by - 9, 25 + k * 2, by - 11, 25 + k * 2, by - 2], k % 2 ? '#a8dcd8' : '#c8f0ec', false); stack(g, 7, by - 32, by - 15, 3.4, '#b8bcc0', f ? 2 : 0); return g.canvas(); }
+    case 'chaufour2': { const g = one(48), by = 44; g.box(4, by - 7, 24, 7, CO, 'h'); for (let k = 0; k < 9; k++) g.ell(6 + k * 2.3, by - 11 - k * 0.8, 3.4, 4.4, (k + f) % 3 ? '#a89c8c' : '#8a7c6c', false); g.ell(26, by - 18, 3, 4, f ? '#ffb050' : '#5a4a40'); g.box(4, by - 28, 7, 21, '#d0ccc0', 'cyl'); g.ell(7.5, by - 28, 3.5, 1.5, '#e8e4d8'); g.box(20, by - 36, 3.4, 16, CO, 'cyl'); if (f) puff(g, 22, by - 38, 2); return g.canvas(); }
+    case 'taillerie2': { const g = one(), by = by1; g.ell(16, by - 2, 12, 3.4, '#a8a496', false, 0.2); g.box(9, by - 12, 13, 10, '#b8b2a2', 'h'); g.line(15 + f, by - 12, 15 + f, by - 2, 0.9, '#3a424c'); for (const x of [6, 25]) { g.line(x, by - 2, x, by - 22, 1.8, YE); g.ell(x, by - 20, 2.8, 2.8, ST, true); } g.line(6, by - 23, 25, by - 23, 1, '#3a424c'); g.line(6, by - 14 + f, 25, by - 14 + f, 0.8, '#d8dce0'); for (let k = 0; k < 2; k++) g.box(22 + k * 3, by - 4 - k * 3, 5, 4, '#c8c2b2', 'h'); if (f) g.dot(17, by - 13, '#e8f4f8', 1.4); return g.canvas(); }
+    case 'boulangerie2': { const g = new Spr(48, 64), by = 60; g.shadow(30, 61, 22, 6, 0.38); hall(g, 3, 38, by, 20, 7, '#e8dcc0', 'shed', f); g.box(3, by - 9, 35, 2.4, '#c84a3a'); g.box(6, by - 7, 28, 6, '#2a2220'); if (f) g.box(7, by - 6, 8, 4, '#ffb050'); for (let k = 0; k < 4; k++) g.ell(17 + k * 5 + f * 1.4, by - 3, 2.2, 1.5, '#c8843c', true); g.ell(20, by - 16, 4.4, 2.8, '#c8843c', true); g.line(18, by - 17, 19, by - 14.6, 0.6, '#8a5420'); g.line(21, by - 17, 22, by - 14.6, 0.6, '#8a5420'); stack(g, 30, by - 40, by - 24, 4, '#b8bcc0', f ? 2 : 0); return g.canvas(); }
+    case 'moulinpapier2': { const g = new Spr(48, 64), by = 60; g.shadow(30, 61, 22, 6, 0.38); hall(g, 3, 38, by, 20, 7, BR, 'gable', f); g.box(6, by - 10, 28, 10, '#1e1c20'); for (let k = 0; k < 4; k++) g.ell(10 + k * 5, by - 5 - (k % 2) * 2, 2.6, 2.6, ST, true); g.line(9, by - 8, 28, by - 8 + f, 1.4, '#f4ecd8'); g.box(28, by - 8, 7, 7, '#f4ecd8', 'cyl'); logs(g, 38 - 34, by - 0.5, 2); stack(g, 32, by - 46, by - 22, 4, '#4a4a50', f ? 3 : 0, true); return g.canvas(); }
+    case 'briqueterie2': case 'imprimerie2': return line6(t, f, dir);
     case 'geothermie': { const g = new Spr(48, 68), by = 64; g.shadow(30, 65, 22, 6, 0.38); g.box(3, by - 5, 38, 5, '#5a5050', 'h'); hall(g, 4, 22, by - 4, 15, 6, '#c8c0b4', 'flat', f); tank(g, 33, by - 4, 7, 12, ST); for (const x of [28, 37]) { g.box(x, by - 38, 4, 22, '#b8c0c8', 'cyl'); if (f) puff(g, x + 2, by - 41, 4); } g.line(22, by - 10, 27, by - 10, 1.8, '#c84a3a'); g.line(8, by - 22, 8, by - 28, 1, ST); g.line(8, by - 28, 30, by - 28, 1.6, '#c84a3a'); g.ell(33, by - 17, 3.4, 1.4, f ? '#ffb050' : '#5a3a2a'); door(g, 9, by - 4, 6, 7); return g.canvas(); }
   }
   return null;

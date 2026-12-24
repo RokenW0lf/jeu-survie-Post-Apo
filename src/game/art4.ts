@@ -55,7 +55,7 @@ export function draw4(t: BuildingId, f: number, dir: number): HTMLCanvasElement 
       lvl(by - 30 - b, 19, 17, SC); lvl(by - 58 + b, 16, 16, '#d8d0e0'); lvl(by - 85 - b, 12, 14, SC); g.poly([cx - 14, by - 99 - b, cx + 14, by - 99 - b, cx + 4, by - 116 - b, cx + 1, by - 130 - b], '#5a4aa0'); g.poly([cx - 14, by - 99 - b, cx - 2, by - 99 - b, cx + 1, by - 130 - b], '#7a68c8', false); crystal(g, cx + 1, by - 128 - b, 2.4, 9); for (const [x, y] of [[4, 40], [52, 66], [6, 78], [50, 38]] as const) crystal(g, x, by - y + (x % 3) - b, 2.2, 7, x % 4 ? CR : '#c0a0ff'); return g.canvas(); }
     case 'graveur': case 'scriptorium': return line4(t, f, dir);
   }
-  return draw6(t, f);
+  return draw6(t, f, dir);
 }
 function line4(t: BuildingId, f: number, dir: number): HTMLCanvasElement {
   const fp = footprint(t, dir), { g, C } = shapeBase(fp.cells, fp.w, fp.h), [ox, oy] = C(fp.out[0], fp.out[1]);

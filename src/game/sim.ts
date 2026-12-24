@@ -270,12 +270,21 @@ export class Sim {
   golems() { return this.manaK > 0.3 ? this.golemN : 0; }
   private golemN = 0;
   /** Logements : le camp, les huttes et maisons construites, les ruines restaurées. */
-  housing() {
+  /** Logements, lampadaires et fontaines : comptés une fois par demi-seconde (ou quand un bâtiment change), pas à chaque image. */
+  private tally = { ver: -1, at: -1, project: -1, house: 0, lamps: 0, fountains: 0 };
+  private count() {
+    const t = this.tally; if (t.ver === this.routeVer && this.s.playTime - t.at < 0.5 && this.s.playTime >= t.at) return t;
+    t.ver = this.routeVer; t.at = this.s.playTime; t.lamps = this.countLamps(); t.fountains = this.countFountains(); t.house = this.countHousing(t.lamps, t.fountains); return t;
+  }
+  housing() { return this.count().house; }
+  lamps() { return this.count().lamps; }
+  fountains() { return this.count().fountains; }
+  private countHousing(lamps: number, fountains: number) {
     let n = CAMP_LEVELS[this.campLevel() - 1].housing;
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'house' && !(b.job?.k === 'build' && !b.job.to)) n += BUILDINGS[b.type].housing || 0;
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'decor' && this.active(b)) n += BUILDINGS[b.type].housing || 0;
     for (const p of this.s.restored) n += PLACES[p].housing || 0;
-    n += this.fountains() * 8 + this.lamps() * 10;
+    n += fountains * 8 + lamps * 10;
     if (this.s.dev) n += 200; // mode développeur : de la place pour un grand clan
     return n;
   }
@@ -292,9 +301,9 @@ export class Sim {
   /** Le plus grand courant donné dans un réseau. */
   bestNet() { let m = 0; for (const n of this.elecNets) m = Math.max(m, n.supply); return m; }
   /** Lampadaires allumés : ils attirent des familles. */
-  lamps() { let k = 0; for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'lamp' && this.active(b) && this.elecInfo(b).sat >= 0.5) k++; return k; }
+  private countLamps() { let k = 0; for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'lamp' && this.active(b) && this.elecInfo(b).sat >= 0.5) k++; return k; }
   /** Fontaines arrosées (au moins à moitié) : elles attirent des familles. */
-  fountains() { let k = 0; for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'fountain' && this.active(b) && this.waterSat(b) >= 0.5) k++; return k; }
+  private countFountains() { let k = 0; for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'fountain' && this.active(b) && this.waterSat(b) >= 0.5) k++; return k; }
 
   // ------------------------------------------------------------------------------------------ l'eau (réseaux de canaux)
   private waterDirty = true;

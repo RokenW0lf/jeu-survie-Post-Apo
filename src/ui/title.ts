@@ -1,4 +1,4 @@
-/** Bandeau de l'écran titre : la vallée à travers les âges, de la première tente à la Tour Tesla, avec les vrais dessins du jeu. */
+/** Bandeau de l'écran titre : la vallée à travers les âges, de la première tente à l'Arbre-Monde, avec les vrais dessins du jeu. */
 import * as art from '../game/art';
 import { fbm, hash2 } from '../game/rng';
 export function titleBanner(w = 760, h = 190): HTMLCanvasElement {
@@ -15,7 +15,7 @@ export function titleBanner(w = 760, h = 190): HTMLCanvasElement {
   for (let k = 0; k < 9; k++) put(art.nodeSprite('arbre', k), 6 + k * 13 + hash2(k, 4, 2) * 8, gy + 4 + hash2(k, 5, 2) * 8);
   put(art.campSprite(4, 1, 1), 96, h - 2); put(art.grandeForgeSprite(8), 170, h - 8); put(art.houseSprite('maison', 3, 1), 236, h - 6);
   put(art.cathedraleSprite(8), 286, h - 6); put(art.houseSprite('maison', 5, 1), 372, h - 4); put(art.gareSprite(8), 424, h - 4); put(art.modernSprite('derrick', 1)!, 546, h - 12); put(art.modernSprite('tour', 1)!, 574, h - 4);
-  put(art.teslaSprite(8, 1), 634, h - 4); put(art.modernSprite('gratteciel', 1)!, 704, h - 2);
+  put(art.teslaSprite(8, 1), 600, h - 4, 0.8); put(art.arbreSprite(8, 1), 662, h - 2, 0.68);
   const gr = g.createLinearGradient(0, h - 16, 0, h); gr.addColorStop(0, 'rgba(26,29,23,0)'); gr.addColorStop(1, 'rgba(26,29,23,1)'); g.fillStyle = gr; g.fillRect(0, h - 16, w, 16);
   return c;
 }
