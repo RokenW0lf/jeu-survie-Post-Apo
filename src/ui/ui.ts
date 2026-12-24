@@ -170,6 +170,8 @@ export class Ui {
     const subs = SUBCATS.filter(x => x.cat === c).map(x => ({ id: x.id, name: x.name, list: x.list.filter(shown) })).filter(x => x.list.length);
     const ranged = new Set(SUBCATS.flatMap(x => x.list)), rest = BUILD_ORDER.filter(t => shown(t) && !ranged.has(t));
     if (rest.length) subs.push({ id: 'autres', name: 'Autres', list: rest });
+    // en tête : ce que l'âge en cours apporte (à partir de l'âge du fer, quand les familles se multiplient)
+    const pj = this.sim.s.project; if (pj >= 2) { const now = BUILD_ORDER.filter(t => shown(t) && ((BUILDINGS[t].tech && ageOfRank(TECH[BUILDINGS[t].tech!].rank) === pj) || (BUILDINGS[t].kind === 'site' && this.sim.unlocked(t)))); if (now.length) subs.unshift({ id: 'age', name: '★ De cet âge', list: now }); }
     return subs;
   }
   private renderBuilds() {
