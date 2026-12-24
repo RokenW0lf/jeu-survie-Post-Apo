@@ -11,9 +11,9 @@
  * carte de 576 × 576. Une ceinture de montagnes la ferme ; au-delà, six régions, chacune avec son biome et ses
  * ressources. On y passe par des cols, bouchés par des éboulis qu'on dégage quand l'âge de la région est venu.
  */
-import { NodeId, PLACE_IDS, PlaceId } from './data';
+import { CITY_IDS, NodeId, PLACE_IDS, PlaceId, placeSize } from './data';
 import { fbm, hash2, vnoise } from './rng';
-import { bauxiteAt, freeSpot, Nappes, uraniumAt } from './deposits';
+import { bauxiteAt, farDeposit, freeSpot, Nappes, uraniumAt } from './deposits';
 
 import { generateProc } from './procgen';
 
@@ -44,7 +44,7 @@ export function setWorldSize(n: number) { W = H = n; VALLEY_OFF = (n - VW) / 2; 
 export type Ground = number;
 /** Rayon de la vallée de la préhistoire : au-delà, des montagnes qu'on ne franchira qu'aux âges suivants. */
 export const VALLEY_R = 84;
-export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille', 'vzinc', 'nappe', 'vbauxite', 'vuranium'];
+export const NODE_IDS: NodeId[] = ['arbre', 'rocher', 'silex', 'buisson', 'herbes', 'argile', 'vcuivre', 'vetain', 'vfer', 'tourbe', 'vhouille', 'vzinc', 'nappe', 'vbauxite', 'vuranium', 'pgaz', 'solfatare', 'coulee', 'fumerolle'];
 /** Gisements posés au sol (tout sauf l'arbre). */
 export const isDeposit = (n: NodeId | null) => !!n && n !== 'arbre';
 
@@ -55,8 +55,8 @@ export const BIOMES: Record<BiomeId, { name: string; age: number; desc: string; 
   foret: { name: 'la Forêt profonde', age: 3, desc: 'Une forêt immense et sombre : du bois à perte de vue, des baies et des herbes en abondance.', clear: { moellon: 800, outilf: 120, planche: 400 } },
   marais: { name: 'les Marais', age: 4, desc: 'Des marais à perte de vue : la tourbe, une fois séchée, brûle comme du charbon, et la glaise y est riche.', clear: { brique: 1200, mortier: 400, acier: 40 } },
   steppe: { name: 'la Steppe', age: 5, desc: 'Une plaine sèche et des dunes : le zinc affleure au pied de ses rares rochers (pour le laiton de la Renaissance).', clear: { acier: 300, moellon: 2000, verre: 300, planche: 1500 } },
-  toundra: { name: 'la Toundra', age: 6, desc: 'Des terres gelées, que l\'on explorera à l\'âge de la vapeur.', clear: {} },
-  volcan: { name: 'les Terres de feu', age: 7, desc: 'Des volcans endormis, que l\'on explorera à l\'âge du pétrole.', clear: {} },
+  toundra: { name: 'la Toundra', age: 6, desc: 'Des terres gelées : sous la glace, des poches de gaz qui nourrissent les centrales et la chimie (à partir du pétrole).', clear: {} },
+  volcan: { name: 'les Terres de feu', age: 7, desc: 'Des volcans endormis : du soufre, de l\'obsidienne, et des fumerolles où poser une centrale géothermique.', clear: {} },
 };
 export const BIOME_ORDER: BiomeId[] = ['collines', 'foret', 'marais', 'steppe', 'toundra', 'volcan'];
 
@@ -190,8 +190,8 @@ function generateValley(seed: number) {
 }
 
 export function generate(seed: number, kind: WorldKind = 'cercle'): World {
-  if (kind === 'proc') return generateProc(seed);
-  return generateCircle(seed);
+  const w = kind === 'proc' ? generateProc(seed) : generateCircle(seed);
+  w.places = [...w.places]; return addCities(w); // copie : la génération par morceaux garde sa propre liste
 }
 function generateCircle(seed: number): World {
   const ground = new Uint8Array(W * H), node = new Uint8Array(W * H), rich = new Uint8Array(W * H), region = new Uint8Array(W * H), pass = new Uint8Array(W * H);
@@ -428,7 +428,7 @@ function generateCircle(seed: number): World {
     const nap = new Nappes(seed, CX, CY, 90, sure);
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
       const i = y * W + x; if (node[i] || pass[i]) continue;
-      if (!isBlocked(ground[i])) { const n = nap.at(x, y); if (n && !inPlace(x, y)) { node[i] = NID('nappe'); rich[i] = n; } }
+      if (!isBlocked(ground[i])) { const n = nap.at(x, y); if (n && !inPlace(x, y)) { node[i] = NID('nappe'); rich[i] = n; } else if (!n) { const f = farDeposit(x, y, ground[i], seed); if (f && !inPlace(x, y)) { node[i] = NID(f[0]); rich[i] = f[1]; } } }
       else if (ground[i] === 6 && Math.hypot(x - CX, y - CY) > 45) {
         const b0 = bauxiteAt(x, y, seed), b = b0 || uraniumAt(x, y, seed); if (!b) continue;
         let foot = false; for (let j = -2; j <= 2 && !foot; j++) for (let k = -2; k <= 2; k++) if (!isBlocked(ground[(y + j) * W + x + k])) { foot = true; break; }
@@ -452,4 +452,19 @@ export const richAt = (w: World, x: number, y: number) => (x < 0 || y < 0 || x >
 export const groundAt = (w: World, x: number, y: number): Ground => (x < 0 || y < 0 || x >= W || y >= H) ? 7 : w.ground.get(y * W + x);
 export const regionAt = (w: World, x: number, y: number): BiomeId | null => { if (x < 0 || y < 0 || x >= W || y >= H) return null; const r = w.region.get(y * W + x); return r ? BIOME_ORDER[r - 1] : null; };
 /** Lieu à la case (x, y), s'il y en a un. */
-export const placeAt = (w: World, x: number, y: number) => w.places.find(p => x >= p.x && x <= p.x + 2 && y >= p.y && y <= p.y + 2) || null;
+export const placeAt = (w: World, x: number, y: number) => w.places.find(p => { const n = placeSize(p.id); return x >= p.x && x < p.x + n && y >= p.y && y < p.y + n; }) || null;
+/**
+ * Cités perdues : trois par monde (cinq dans un grand monde, six dans l'infini), loin du camp, dans des directions
+ * différentes, sur un terrain libre de 5 × 5 cases. Tirées de la graine, sans rien changer au terrain.
+ */
+export function addCities(w: World) {
+  const n = w.infinite ? 6 : W >= 768 ? 5 : 3, ids = [...CITY_IDS].sort((a, b) => hash2(CITY_IDS.indexOf(a), 3, w.seed + 950) - hash2(CITY_IDS.indexOf(b), 3, w.seed + 950)).slice(0, n), a0 = hash2(1, 1, w.seed + 951) * Math.PI * 2;
+  const far = w.infinite ? 420 : W / 2 - 22, free = (x: number, y: number) => { for (let j = -1; j < 6; j++) for (let i = -1; i < 6; i++) { const X = x + i, Y = y + j; if (X < 3 || Y < 3 || X >= W - 3 || Y >= H - 3) return false; const k = Y * W + X; if (isBlocked(w.ground.get(k)) || w.pass.get(k)) return false; if (i >= 0 && j >= 0 && i < 5 && j < 5 && w.node.get(k) === 1) return false; } return !w.places.some(p => Math.abs(p.x - x) < 9 && Math.abs(p.y - y) < 9); };
+  ids.forEach((id, k) => {
+    for (let t = 0; t < 400; t++) {
+      const a = a0 + (k + hash2(k, t, w.seed + 952) * 0.7) / n * Math.PI * 2, d = 118 + (0.25 + 0.75 * hash2(t, k, w.seed + 953)) * Math.max(20, far - 118), x = Math.round(CX + Math.cos(a) * d), y = Math.round(CY + Math.sin(a) * d);
+      if (free(x, y)) { w.places.push({ id, x, y }); break; }
+    }
+  });
+  return w;
+}

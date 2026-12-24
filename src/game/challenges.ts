@@ -2,14 +2,15 @@
  * Grands défis facultatifs : de vrais objectifs au long cours, sans limite de temps ni ordre imposé. Chacun rend tous les
  * ateliers 2 % plus rapides pour toujours, et leur nombre débloque des monuments à poser où l'on veut (voir `chal` dans data.ts).
  */
-import { BUILDINGS, ITEM_ORDER, PLACE_IDS, PROJECTS, TECHS } from './data';
+import { BUILDINGS, CITY_IDS, FAR_ITEMS, ITEM_ORDER, PLACE_IDS, PROJECTS, TECHS } from './data';
 import type { Sim } from './sim';
 
 export interface Challenge { id: string; name: string; icon: string; desc: string; target: number; val: (s: Sim) => number }
 const count = (sim: Sim, f: (t: string, kind: string) => boolean) => { let n = 0; for (const b of sim.s.buildings) if (b.job?.k !== 'build' && f(b.type, BUILDINGS[b.type].kind)) n++; return n; };
 const PAID = TECHS.filter(t => Object.keys(t.cost).length).length;
 export const CHALLENGES: Challenge[] = [
-  { id: 'vestiges', name: 'Gardien des anciens', icon: '🗿', desc: 'Restaurer tous les vestiges.', target: PLACE_IDS.length, val: s => s.s.restored.length },
+  { id: 'vestiges', name: 'Gardien des anciens', icon: '🗿', desc: 'Restaurer tous les vestiges.', target: PLACE_IDS.length, val: s => s.s.restored.filter(p => PLACE_IDS.includes(p)).length },
+  { id: 'cites', name: 'Le peuple des peuples', icon: '🌟', desc: 'Restaurer une cité perdue, loin au-delà de la vallée.', target: 1, val: s => s.s.restored.filter(p => (CITY_IDS as string[]).includes(p)).length },
   { id: 'loin', name: 'Au bout du monde', icon: '🧭', desc: 'Mener ton chef à 190 cases du camp.', target: 190, val: s => Math.floor(s.s.far || 0) },
   { id: 'pain', name: 'Le grenier du monde', icon: '🍞', desc: 'Cuire 50 000 pains.', target: 50000, val: s => s.s.made.pain || 0 },
   { id: 'acier', name: 'Le peuple de l\'acier', icon: '⚙️', desc: 'Produire 50 000 aciers.', target: 50000, val: s => s.s.made.acier || 0 },
@@ -22,6 +23,6 @@ export const CHALLENGES: Challenge[] = [
   { id: 'lumiere', name: 'La nuit n\'existe plus', icon: '💡', desc: 'Avoir 60 lampadaires allumés.', target: 60, val: s => s.lamps() },
   { id: 'courant', name: 'Fée Électricité', icon: '⚡', desc: 'Donner 1 000 ⚡ dans un même réseau.', target: 1000, val: s => Math.floor(s.bestNet()) },
   { id: 'savoir', name: 'L\'encyclopédie', icon: '🎓', desc: 'Faire toutes les découvertes.', target: PAID, val: s => TECHS.filter(t => Object.keys(t.cost).length && s.has(t.id)).length },
-  { id: 'tout', name: 'Le cabinet de curiosités', icon: '🏺', desc: 'Fabriquer ou récolter au moins une fois chaque ressource.', target: ITEM_ORDER.length, val: s => ITEM_ORDER.filter(k => (s.s.made[k] || 0) > 0).length },
+  { id: 'tout', name: 'Le cabinet de curiosités', icon: '🏺', desc: 'Fabriquer ou récolter au moins une fois chaque ressource (sans compter celles des terres lointaines).', target: ITEM_ORDER.length - FAR_ITEMS.length, val: s => ITEM_ORDER.filter(k => (s.s.made[k] || 0) > 0).length },
   { id: 'merveilles', name: 'Les merveilles du monde', icon: '🏛️', desc: 'Achever tous les grands projets.', target: PROJECTS.length, val: s => s.s.project + (s.projectDone ? 1 : 0) },
 ];

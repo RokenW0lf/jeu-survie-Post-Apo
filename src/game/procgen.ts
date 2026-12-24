@@ -10,7 +10,7 @@
  * Marais à une distance raisonnable du camp, dans une direction tirée au hasard.
  */
 import { NodeId, PLACE_IDS, PlaceId } from './data';
-import { bauxiteAt, freeSpot, Nappes, uraniumAt } from './deposits';
+import { bauxiteAt, farDeposit, freeSpot, Nappes, uraniumAt } from './deposits';
 import { fbm, hash2, vnoise } from './rng';
 import { CX, CY, FlatGrid, Grid, H, INFINITE, isBlocked, isWater, NODE_IDS, W, World, ZERO_GRID } from './world';
 
@@ -197,7 +197,7 @@ class Gen {
     for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
       const k = j * C + i; if (node[k]) continue;
       const x = x0 + i, y = y0 + j, g = ground[k];
-      if (!isBlocked(g)) { if (inPlace(x, y)) continue; const n = this.nappes.at(x, y); if (n) { node[k] = NID('nappe'); rich[k] = n; } }
+      if (!isBlocked(g)) { if (inPlace(x, y)) continue; const n = this.nappes.at(x, y); if (n) { node[k] = NID('nappe'); rich[k] = n; } else { const f = farDeposit(x, y, g, s); if (f) { node[k] = NID(f[0]); rich[k] = f[1]; } } }
       else if (g === 6 && Math.hypot(x - CX, y - CY) > 60) {
         const b0 = bauxiteAt(x, y, s), b = b0 || uraniumAt(x, y, s); if (!b) continue;
         let foot = false; for (let v = -2; v <= 2 && !foot; v++) for (let u = -2; u <= 2; u++) if (!isBlocked(at(x + u, y + v) & 15)) { foot = true; break; }

@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.18.0 — Un monde vivant, une interface neuve**
+Version en ligne : **1.19.0 — Cités perdues et vieux métiers**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -15,7 +15,7 @@ Version en ligne : **1.18.0 — Un monde vivant, une interface neuve**
 - [x] Carrefour (répartit à tour de rôle), fusions par le côté, Réserve tampon
 - [x] Croisement (deux flux se croisent sans se mélanger), Passerelle (passe par-dessus, jusqu'à 4 cases), Trieur (une ressource tout droit, le reste sur les côtés)
 - [x] Sortie du camp : sortir une ressource choisie des réserves pour alimenter les ateliers
-- [ ] Passerelles plus longues / souterrains (âges suivants), sortie du camp plus rapide
+- [x] Passerelles plus longues / souterrains (âges suivants), sortie du camp plus rapide
 - [x] Panneau Production (par minute), pastilles sur les bâtiments à l'arrêt (sortie pleine / il manque quelque chose)
 - [x] Annuler la dernière action (1.9) ; copier-coller de groupes de bâtiments (1.9.1)
 
@@ -201,7 +201,7 @@ Version en ligne : **1.18.0 — Un monde vivant, une interface neuve**
 - [x] Carte qui s'agrandit avec les âges (régions à ouvrir, gisements lointains) — 1.6
 - [x] Monde **infini** (généré par morceaux au fil de l'exploration) — 1.8
 - [ ] Autres mécaniques de découverte : creuser la montagne (âge de la vapeur) et y trouver des filons de temps en temps, sourciers, géologues, épaves après les tempêtes
-- [ ] Ouvrir Steppe, Toundra et Terres de feu avec leurs âges (ressources propres : salpêtre, fourrures/gaz, soufre/obsidienne)
+- [x] Ouvrir Steppe, Toundra et Terres de feu avec leurs âges (ressources propres : salpêtre, fourrures/gaz, soufre/obsidienne)
 - [x] Comptoirs : un dépôt dans une région qui envoie au camp (caravanes) — 1.9 ; plus tard trains
 - [x] Grands défis facultatifs (1.15) : 15 défis sans limite de temps, +2 % de vitesse d'atelier chacun, monuments débloqués
 - [ ] Monuments décoratifs et embellissement du camp
@@ -238,3 +238,10 @@ Version en ligne : **1.18.0 — Un monde vivant, une interface neuve**
 - [x] Écrans d'entrée dans un âge et d'achèvement d'un grand projet
 - [x] Camp dessiné pour chaque âge moderne (vapeur, pétrole, électricité, atome, arcanes), feu sacré toujours au centre
 - [x] Nuages, averses (neige dans la toundra), oiseaux, papillons, lucioles, habitants autour des maisons (coupable dans le menu)
+
+## 1.19 — Cités perdues et vieux métiers
+- [x] Six cités perdues (5 × 5), trois à six par monde, très loin, signalées par une colonne de lumière qui perce le brouillard ; chaque vestige restauré en indique une sur la carte ; dons durables (sentiers, mines, naissances, courant, 24 h d'absence, ateliers)
+- [x] Toundra : gaz ; Terres de feu : soufre, obsidienne, géothermie. Recettes en plus (plastique, caoutchouc, verre, cristal, blé), jamais obligatoires
+- [x] Bois, pierre, silex, argile, baies et fibres : machines à vapeur puis électriques qui exploitent tout un gisement autour d'elles
+- [x] Trop-plein (tout droit, sinon sur les côtés), souterrains (12 puis 30 cases, sous l'eau et la montagne)
+- [x] Portée dessinée sur la carte (récolteurs, poteaux, ponts, réacteurs)

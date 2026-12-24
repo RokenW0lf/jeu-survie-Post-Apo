@@ -8,10 +8,12 @@ import { ITEM_DRAW2, modernDeposit } from './art2';
 import { ITEM_DRAW3 } from './art3';
 import { ITEM_DRAW4 } from './art4';
 import { campModern } from './art5';
+import { farGround, ITEM_DRAW6 } from './art6';
 export * from './art2';
 export * from './art3';
 export * from './art4';
 export * from './art5';
+export * from './art6';
 
 export type C = [number, number, number];
 const HEX = new Map<string, C>();
@@ -128,7 +130,7 @@ export class Spr {
 
 // ---------------------------------------------------------------------------------------------- objets
 const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
-  ...ITEM_DRAW2, ...ITEM_DRAW3, ...ITEM_DRAW4,
+  ...ITEM_DRAW2, ...ITEM_DRAW3, ...ITEM_DRAW4, ...ITEM_DRAW6,
   bois: g => { g.line(3, 17, 19, 11, 6, '#6a4a2c'); g.line(5, 12, 21, 6, 5, '#7a5634'); g.ell(20, 6, 2.5, 3, '#c8a070'); g.dot(20, 6, '#8a6a44'); g.ell(18, 11, 3, 3.5, '#b89060'); g.dot(18, 11, '#7a5a34'); },
   pierre: g => { g.ell(9, 14, 7, 5.5, '#76716a', true); g.ell(16.5, 16, 5, 4, '#88827a'); g.ell(13, 10, 4.5, 3.6, '#9a958c'); g.ell(7, 12, 2.4, 1.4, '#b0aba2'); g.ell(12, 8.6, 1.8, 1, '#bcb7ae'); g.dot(17, 17, '#5a564e'); g.dot(10, 16, '#5a564e'); },
   silex: g => { g.poly([5, 16, 10, 5, 17, 7, 20, 15, 13, 20], '#4a5460'); g.poly([10, 5, 17, 7, 14, 12], '#7a8490'); g.line(9, 15, 15, 9, 1, '#9aa4b0'); },
@@ -233,7 +235,7 @@ export function nodeSprite(n: NodeId, v: number): HTMLCanvasElement {
 export function depositStamp(n: NodeId, rich: number, v: number): Uint8ClampedArray<ArrayBuffer> {
   const g = new Spr(16, 16), r = (k: number) => hash(v, k, 77);
   const cnt = 1 + rich * 2;
-  if (modernDeposit(g, n, rich, r)) return g.pixels();
+  if (modernDeposit(g, n, rich, r) || farGround(g, n, rich, r)) return g.pixels();
   if (n === 'rocher') {
     for (let k = 0; k < cnt; k++) { const x = 3 + r(k) * 10, y = 4 + r(k + 9) * 9, s = 1.8 + r(k + 3) * (1 + rich * 0.4); g.ell(x, y, s * 1.2, s, k % 2 ? '#7a766c' : '#8e8a80', true); }
   } else if (n === 'silex') {
@@ -783,7 +785,7 @@ const GROUND: Record<number, [string, string]> = { 0: ['#55692f', '#66803a'], 1:
 const TUFT: Record<number, string> = { 0: '#66803a', 5: '#4e6a30', 8: '#7e7a3c', 9: '#5e7030', 13: '#40602c', 14: '#b8ae64' };
 /** Roche par palier (du pied au sommet) et neige. */
 const ROCK = ['#8d8473', '#9a907e', '#a69c89', '#b2a894', '#bdb39f'], SNOW = ['#dde3e8', '#e8edf1', '#f1f4f6'];
-const DEPOSIT_TINT: Record<Exclude<NodeId, 'arbre'>, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94', vfer: '#7a4a36', tourbe: '#3a2c1e', vhouille: '#2a2626', vzinc: '#7a8890', nappe: '#1e1a24', vbauxite: '#8a4a2c', vuranium: '#4a6a34' };
+const DEPOSIT_TINT: Record<Exclude<NodeId, 'arbre'>, string> = { rocher: '#7a7462', silex: '#646a66', buisson: '#40582a', herbes: '#7a8a3e', argile: '#8a5a3a', vcuivre: '#4a7a66', vetain: '#8a8e94', vfer: '#7a4a36', tourbe: '#3a2c1e', vhouille: '#2a2626', vzinc: '#7a8890', nappe: '#1e1a24', vbauxite: '#8a4a2c', vuranium: '#4a6a34', pgaz: '#b8d8e4', solfatare: '#7a6c2c', coulee: '#2a2432', fumerolle: '#4a3a34' };
 /**
  * Peint une zone de sol (tuiles x0..x0+n) dans une image de (n·16 + 1) px, bord recopié (pas de ligne entre les morceaux).
  * node(x, y) / rich(x, y) : gisements à peindre au sol.

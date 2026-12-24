@@ -4,7 +4,7 @@
  * Tout avance par pas de temps : la même boucle sert en jeu et pour rattraper le temps passé hors ligne.
  */
 import {
-  BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, PROJECTS, rankOpen,
+  BUILDER_RANGE, POP, BUILDINGS, BuildingId, CAMP_LEVELS, NodeId, footprint, canReplace, Cost, HERO, ITEM_ORDER, ITEMS, ItemId, Mult, NODES, PlaceId, PLACES, placeSize, PROJECTS, rankOpen,
   RESERVE_CAP, Recipe, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP, HIDDEN_BY, LIQUIDS, BuildingDef,
 } from './data';
 import { CHALLENGES } from './challenges';
@@ -417,7 +417,7 @@ export class Sim {
     }
   }
   /** Courant que donne une centrale en ce moment. */
-  genOut(b: Building) { const d = BUILDINGS[b.type]; if (d.kind === 'reactor') return this.active(b) ? d.elecOut! * (b.pw || 0) : 0; return d.elecOut && this.active(b) ? d.elecOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
+  genOut(b: Building) { const d = BUILDINGS[b.type]; if (!d.elecOut) return 0; const sun = 1 + this.cityBonus('elec'); if (d.kind === 'reactor') return this.active(b) ? d.elecOut * (b.pw || 0) * sun : 0; return d.elecOut && this.active(b) ? sun * d.elecOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
   private computeElec(dt: number) {
     if (this.elecTopoVer !== this.routeVer) this.elecTopo();
     for (const n of this.elecNets) {
@@ -591,8 +591,8 @@ export class Sim {
     b.out = null; delete b.ox; b.buf = {}; b.prog = 0; b.ri = ri; return true;
   }
   /** Repas par villageois et par minute, naissances : selon le savoir du clan. */
-  eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; return Math.max(0.3, k) / POP.eatEvery; }
-  birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += Math.min(3, this.fountains()) * 0.3 + Math.min(10, this.lamps()) * 0.05; return k / POP.birthEvery; }
+  eatRate() { let k = 1; for (const t of this.s.tech) k -= TECH[t].eat || 0; k -= this.cityBonus('eat'); return Math.max(0.2, k) / POP.eatEvery; }
+  birthRate() { let k = 1; for (const t of this.s.tech) k += TECH[t].birth || 0; k += this.cityBonus('birth'); k += Math.min(3, this.fountains()) * 0.3 + Math.min(10, this.lamps()) * 0.05; return k / POP.birthEvery; }
   /** Vivres du clan, comptés en repas : une baie = un repas, un pain = trois. */
   meals() { return (this.s.stock[POP.food] || 0) + (this.s.stock[POP.bread] || 0) * POP.breadMeals + (this.s.pop.bread || 0); }
   /** Un repas : d'abord le pain entamé, puis un pain, sinon des baies. */
@@ -728,7 +728,7 @@ export class Sim {
   reveal(cx: number, cy: number, r: number) {
     this.s.reveal.push(Math.round(cx * 10) / 10, Math.round(cy * 10) / 10, r);
     this.paintSeen(cx, cy, r);
-    for (const p of this.w.places) if (!this.s.found.includes(p.id) && this.isSeen(p.x, p.y) && this.isSeen(p.x + 1, p.y + 1)) this.discover(p.id);
+    for (const p of this.w.places) if (!this.s.found.includes(p.id) && this.isSeen(p.x + (placeSize(p.id) >> 1) - 1, p.y + (placeSize(p.id) >> 1) - 1) && this.isSeen(p.x + (placeSize(p.id) >> 1), p.y + (placeSize(p.id) >> 1))) this.discover(p.id);
     this.onReveal?.();
   }
   private discover(id: PlaceId) {
@@ -736,13 +736,18 @@ export class Sim {
     this.addRuin(id);
     this.onFound?.(id);
   }
-  /** Pose la ruine d'un lieu découvert sur la carte (un grand bâtiment 3 × 3 à restaurer). */
+  /** Dons des cités perdues restaurées (repas, naissances, courant, heures d'absence). */
+  cityBonus(k: 'eat' | 'birth' | 'elec' | 'offline') { let v = 0; for (const p of this.s.restored) v += PLACES[p][k] || 0; return v; }
+  /** Rumeurs : chaque vestige restauré indique une cité perdue sur la carte. */
+  rumors() { const n = this.s.restored.filter(p => !PLACES[p].city).length; return this.w.places.filter(p => PLACES[p.id].city).filter((p, k) => k < n && !this.s.found.includes(p.id)); }
+  /** Pose la ruine d'un lieu découvert sur la carte (3 × 3, ou 5 × 5 pour une cité perdue). */
   addRuin(id: PlaceId) {
     const p = this.w.places.find(q => q.id === id); if (!p || this.s.buildings.some(b => b.ruin === id)) return;
-    for (const [tx, ty] of this.tiles('ruine', p.x, p.y)) if (this.at(tx, ty)) return;
-    const b: Building = { id: this.s.nextId++, type: 'ruine', x: p.x, y: p.y, dir: 1, level: 1, prog: 0, out: null, buf: {}, ruin: id };
+    const ty0: BuildingId = PLACES[id].city ? 'cite' : 'ruine';
+    for (const [tx, ty] of this.tiles(ty0, p.x, p.y)) if (this.at(tx, ty)) return;
+    const b: Building = { id: this.s.nextId++, type: ty0, x: p.x, y: p.y, dir: 1, level: 1, prog: 0, out: null, buf: {}, ruin: id };
     this.s.buildings.push(b); this.byId.set(b.id, b);
-    for (const [tx, ty] of this.tiles('ruine', p.x, p.y)) this.gset(ty * W + tx, b);
+    for (const [tx, ty] of this.tiles(ty0, p.x, p.y)) this.gset(ty * W + tx, b);
   }
   /** Avancement (0 à 1) de la restauration d'une ruine. */
   ruinProgress(id: PlaceId) {
@@ -771,7 +776,8 @@ export class Sim {
       return n && ok.includes(n) ? { count: richAt(this.w, x, y), res: NODES[n].gives } : { count: 0, res: null };
     }
     // rayon : on compte les ressources autour (arbres pour le bûcheron, veines pour la mine) ; on garde la plus présente
-    const r = d.radius, n: Record<string, number> = {}; let c = 0;
+    const r = d.radius, n: Record<string, number> = {}; let c = 0; const own = nodeAt(this.w, x, y);
+    if (own && own !== 'arbre' && ok.includes(own)) { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (nodeAt(this.w, x + i, y + j) === own) c++; return { count: Math.min(d.maxN || 4, c), res: NODES[own].gives, k: 1, node: own }; } // posé SUR un gisement : il n'exploite que celui-là
     for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const k = nodeAt(this.w, x + i, y + j); if ((i || j) && k && ok.includes(k)) { n[k] = (n[k] || 0) + 1; c++; } }
     if (!c) return { count: 0, res: null };
     // une mine garde la veine qu'elle creuse le mieux (nombre de veines × vitesse selon la dureté)
@@ -897,10 +903,11 @@ export class Sim {
       if (this.s.buildings.some(b => BUILDINGS[b.type].kind === 'harp' && !BUILDINGS[b.type].elec && Math.max(Math.abs(b.x - x), Math.abs(b.y - y)) < 7)) return { ok: false, why: 'Trop près d\'une autre harpe : elles se voleraient le mana (5 cases d\'écart)' };
     }
     { const aw = this.awayWhy(type, x, y, dir); if (aw) return { ok: false, why: aw }; }
+    if (d.onNode && !this.tiles(type, x, y, dir).some(([tx, ty]) => nodeAt(this.w, tx, ty) === d.onNode)) return { ok: false, why: `À poser sur : ${NODES[d.onNode].name.toLowerCase()} (Terres de feu)` };
     if (d.nearWater && !this.tiles(type, x, y, dir).some(([tx, ty]) => [0, 1, 2, 3].some(k => isWater(groundAt(this.w, tx + DX[k], ty + DY[k]))))) return { ok: false, why: 'À poser contre l\'eau (rivière ou lac)' };
     if (d.kind === 'extractor' && this.nodesAround(type, x, y).hard) return { ok: false, why: 'Veines trop dures pour cette mine : il faut une mine plus forte' };
     if (d.kind === 'extractor' && !this.nodesAround(type, x, y).count)
-      return { ok: false, why: type === 'bucheron' ? 'Il faut des arbres tout autour' : `À poser sur un gisement : ${(d.nodes || []).map(n => NODES[n].name.toLowerCase()).join(' ou ')}` };
+      return { ok: false, why: d.family === 'bucheron' ? 'Il faut des arbres tout autour' : `À poser sur un gisement : ${(d.nodes || []).map(n => NODES[n].name.toLowerCase()).join(' ou ')}` };
     if (!free && !hasAll(this.s.stock, d.cost)) return { ok: false, why: 'Pas assez de ressources' };
     return { ok: true };
   }
@@ -1189,7 +1196,7 @@ export class Sim {
     const r = BUILDINGS[b.type].range || 4;
     for (let k = 1; k <= r; k++) {
       const o = this.at(b.x + DX[b.dir] * k, b.y + DY[b.dir] * k);
-      if (o && BUILDINGS[o.type].kind === 'bridge' && o.dir === b.dir && this.active(o)) return o;
+      if (o && BUILDINGS[o.type].kind === 'bridge' && BUILDINGS[o.type].family === BUILDINGS[b.type].family && o.dir === b.dir && this.active(o)) return o;
     }
     return null;
   }
@@ -1319,6 +1326,9 @@ export class Sim {
           const o = outs[(rr + k) % outs.length];
           if (this.accept(b.x + DX[o], b.y + DY[o], b.item, o, pv)) { b.item = null; b.t = 0; b.rr = (rr + k + 1) % 2; break; }
         }
+      } else if (b.type === 'tropplein') { // tout droit d'abord ; si c'est bouché, sur les côtés (à tour de rôle)
+        const f = b.from ?? 0, rr = b.rr || 0, outs = [f, (f + (rr ? 1 : 3)) % 4, (f + (rr ? 3 : 1)) % 4] as Dir[];
+        for (let k = 0; k < 3; k++) { const o = outs[k]; if (this.accept(b.x + DX[o], b.y + DY[o], b.item, o, pv)) { b.item = null; b.t = 0; if (k) b.rr = rr ? 0 : 1; break; } }
       } else if (b.type === 'carrefour') {
         const f = b.from ?? 0, rr = b.rr || 0;
         let outs = [f, (f + 1) % 4, (f + 3) % 4] as Dir[];
@@ -1865,7 +1875,7 @@ export class Sim {
  * `budgetMs` : temps de calcul accordé ; `onProgress` reçoit l'avancement (0 à 1).
  */
 export function catchUp(sim: Sim, seconds: number, budgetMs = 1500, onProgress?: (f: number) => void): { seconds: number; gained: Cost; exact: number } {
-  const sec = Math.min(Math.floor(seconds), 12 * 3600), before: Cost = { ...sim.s.produced }, s = sim.s;
+  const sec = Math.min(Math.floor(seconds), (12 + sim.cityBonus('offline')) * 3600), before: Cost = { ...sim.s.produced }, s = sim.s;
   const t0 = performance.now(); let i = 0, lastP = 0;
   const prog = (f: number) => { if (onProgress && f - lastP > 0.01) { lastP = f; onProgress(f); } };
   // combien coûte une seconde de simulation ? (sur les 30 premières)

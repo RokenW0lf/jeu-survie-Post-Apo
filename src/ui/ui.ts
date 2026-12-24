@@ -552,7 +552,7 @@ export class Ui {
         cross = `<div class="filt"><span class="muted">Sortie</span>${[3, 0, 1, 2].map(k => `<button data-cd="${k}" class="${sd === k ? 'on' : ''}">${ARW[k]} ${ff[k] ? `<i data-ic="${ff[k]}"></i>` : '<span class="tiny">reste</span>'}</button>`).join('')}</div>
           <div class="filt"><span class="muted">${ARW[sd]} reçoit :</span><button data-cf="" class="${!ff[sd] ? 'on' : ''}">le reste</button>${ITEM_ORDER.filter(k => (s.made[k] || 0) > 0 || (s.stock[k] || 0) > 0 || ff.includes(k)).map(k => `<button data-cf="${k}" class="${ff[sd] === k ? 'on' : ''}" title="${ITEMS[k].name}"><i data-ic="${k}"></i></button>`).join('')}</div>`;
       }
-      el.innerHTML = `<div class="ih"><b>${b.ruin ? `Ruine : ${PLACES[b.ruin].name}` : d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}${cross}<div id="iJob"></div><div id="iDetail"></div>${up}
+      el.innerHTML = `<div class="ih"><b>${b.ruin ? `${PLACES[b.ruin].city ? 'Cité perdue' : 'Ruine'} : ${PLACES[b.ruin].name}` : d.name}</b> ${lvl}<span class="x" id="iClose">✕</span></div><p class="muted">${d.desc}</p>${filt}${cross}<div id="iJob"></div><div id="iDetail"></div>${up}
         ${canDel ? `<div class="row">${b.job?.k === 'del' ? '<button id="iKeep">↺ Garder</button>' : '<button id="iDel">✖ Démolir</button>'}${this.sim.unlocked(b.type) && d.kind !== 'site' ? '<button id="iAgain">＋ Un autre</button>' : ''}</div>` : ''}${d.kind === 'site' ? (this.sim.s.tech.includes('rouleaux') ? '<div class="row"><button id="iMove">✥ Déplacer</button><span class="muted">rien n\'est perdu</span></div>' : '<p class="muted">Pour le déplacer : découverte « Rondins et leviers » (✦ Savoir, Clan).</p>') : ''}`;
       el.style.display = 'block';
       $('iClose').onclick = () => this.scene.select(null);
@@ -627,6 +627,7 @@ export class Ui {
     if (d.manaOut) rows.push(['Mana', d.elec ? `donne ${dec(d.manaOut)} ✨ par seconde` : `donne jusqu'à ${dec(d.manaOut)} ✨ par seconde sur une ligne, bien plus à un croisement`]);
     if (d.manaCap) rows.push(['Mana', `+${fmt(d.manaCap)} ✨ de réserve`]);
     if (d.golems) rows.push(['Bâtisseurs', `+${d.golems}, sans nourriture ni logement`]);
+    if (d.onNode) rows.push(['Se pose', `sur une ${NODES[d.onNode].name.toLowerCase()}, dans les Terres de feu`]);
     if (d.kind === 'cooler') rows.push(['Refroidit', 'les réacteurs collés à elle (partagée s\'il y en a plusieurs)']);
     if (d.away) rows.push(['Distance', `au moins ${d.away} cases des maisons et du camp`]);
     if (d.store) rows.push(['Réserve', `${fmt(d.store)} ⚡ × seconde`]);
@@ -737,7 +738,7 @@ export class Ui {
       const dk = this.sim.digOf(b), pi = d.power ? this.sim.powerInfo(b) : null;
       const dig = d.dig && b.res ? `<p class="${dk < 1 ? 'warn' : 'muted'}">${dk < 1 ? `Veine trop dure pour cette mine : ×${dec(dk)}. Remplace-la par une mine plus forte (elle se pose par-dessus).` : `Vitesse selon la dureté : ×${dec(dk)}`}</p>` : '';
       const pw = pi ? `<p class="${pi.sat < 1 ? 'warn' : 'muted'}">Force : ${Math.round(pi.sat * 100)} %${pi.sat < 1 ? ' — relie-la à un moulin par des arbres de transmission' : ''}</p>` : '';
-      return `<p>${b.type === 'bucheron' ? `${b.n || 0} arbre(s) autour` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${dig}${pw}${this.steamHtml(b)}${this.elecHtml(b)}${this.runeHtml(b)}${why}`;
+      return `<p>${d.family === 'bucheron' ? `${b.n || 0} arbre${(b.n || 0) > 1 ? 's' : ''} autour` : d.radius ? `${b.n || 0} case${(b.n || 0) > 1 ? 's' : ''} de gisement` : `Gisement ${'★'.repeat(b.n || 0)}`} · <b>${dec(this.sim.rate(b) * 60)}</b> <i data-ic="${b.res || 'bois'}"></i> / min</p>${dig}${pw}${this.steamHtml(b)}${this.elecHtml(b)}${this.runeHtml(b)}${why}`;
     }
     if (d.kind === 'machine') {
       const r = this.sim.rec(b), h = Math.round((b.h || 0) * 100);
@@ -755,6 +756,7 @@ export class Ui {
     if (d.kind === 'split') return `<p>Répartit à tour de rôle entre les 3 autres côtés.${b.item ? ` Porte <i data-ic="${b.item}"></i>` : ''}</p>${lv}`;
     if (d.kind === 'unloader') return `<p>${!this.sim.touchesCamp(b) ? '<span class="warn">Pas collée au camp (ni à un grenier relié).</span>' : !b.f ? '<span class="warn">Choisis la ressource à sortir.</span>' : `Sort <i data-ic="${b.f}"></i> au rythme du sentier qu'elle remplit : ${dec(this.sim.outSpeed(b) * 60)} / min au plus.`}</p>${why}`;
     if (d.kind === 'junction') return `<p>Ce qui entre ressort tout droit en face.</p>${lv}`;
+    if (b.type === 'tropplein') return `<p>Tout va tout droit ; si la voie est bouchée, le surplus part sur les côtés.</p>${lv}`;
     if (d.kind === 'sorter') return `<p>${b.f ? `<i data-ic="${b.f}"></i> tout droit, le reste sur les côtés.` : '<span class="warn">Choisis la ressource qui va tout droit (sinon tout part sur les côtés).</span>'}</p>${lv}`;
     if (d.kind === 'bridge') { const o = this.sim.bridgeLink(b); return `<p>${o ? `Reliée à la passerelle ${Math.abs(o.x - b.x) + Math.abs(o.y - b.y)} cases plus loin.` : 'Sortie de passage (ou pose une autre passerelle dans le même sens, jusqu\'à 4 cases devant).'}${b.q?.length ? ` · ${b.q.length} en attente` : ''}</p>${lv}`; }
     if (d.kind === 'grenier') return `<p>${this.sim.linkedGreniers().has(b) ? `Relié au camp : +${d.room} de place.` : '<span class="warn">Pas relié au camp : colle-le au camp ou à un grenier relié.</span>'}</p>`;
@@ -776,7 +778,7 @@ export class Ui {
     if (d.kind === 'house') return `<p>Abrite <b>${d.housing}</b> villageois. Le village : ${s.pop.n} / ${this.sim.housing()} logements.</p>`;
     if (d.kind === 'ruin' && b.ruin) {
       const pl = PLACES[b.ruin], got = s.ruins[b.ruin] || {}, done = s.restored.includes(b.ruin);
-      return `<p><b>${pl.name}</b> — vestige d'${pl.era}.</p><p class="muted">${pl.desc}</p>${done ? `<p class="unl">Restauré : ${pl.done}</p>` : `<p>À restaurer, en amenant par des sentiers :</p>${(Object.entries(pl.need) as [ItemId, number][]).map(([k, v]) => `<div class="req"><i data-ic="${k}"></i><div class="bar"><div style="width:${Math.min(100, (got[k] || 0) / v * 100)}%"></div><span>${fmt(got[k] || 0)} / ${fmt(v)}</span></div><span></span></div>`).join('')}<p class="muted">Une fois restauré : ${pl.done}</p>`}`;
+      return `<p><b>${pl.name}</b> — ${pl.city ? `œuvre d'un autre monde : ${pl.era}` : `vestige d'${pl.era}`}.</p><p class="muted">${pl.desc}</p>${done ? `<p class="unl">Restauré : ${pl.done}</p>` : `<p>À restaurer, en amenant par des sentiers :</p>${(Object.entries(pl.need) as [ItemId, number][]).map(([k, v]) => `<div class="req"><i data-ic="${k}"></i><div class="bar"><div style="width:${Math.min(100, (got[k] || 0) / v * 100)}%"></div><span>${fmt(got[k] || 0)} / ${fmt(v)}</span></div><span></span></div>`).join('')}<p class="muted">Une fois restauré : ${pl.done}</p>`}`;
     }
     if (d.kind === 'hub') {
       const work = s.units.filter(u => u.ph === 'work' || u.ph === 'go').length, p = s.pop, food = this.sim.meals();
@@ -814,7 +816,7 @@ export class Ui {
     if (seconds < 60) return;
     const list = (Object.entries(gained) as [ItemId, number][]), cap = this.sim.cap(), s = this.sim.s;
     const full = ITEM_ORDER.filter(k => (s.stock[k] || 0) >= cap);
-    this.modal(`<h2>Pendant ton absence</h2><p class="muted">Ton clan a travaillé ${dur(seconds)}${seconds >= 12 * 3600 ? ' (au plus 12 h comptées)' : ''}.</p>
+    this.modal(`<h2>Pendant ton absence</h2><p class="muted">Ton clan a travaillé ${dur(seconds)}${seconds >= (12 + this.sim.cityBonus('offline')) * 3600 ? ` (au plus ${12 + this.sim.cityBonus('offline')} h comptées)` : ''}.</p>
       ${list.length ? `<div class="gain">${list.slice(0, 12).map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${fmt(v)}</span>`).join('')}</div>` : '<p>Rien n\'est arrivé au camp : relie tes bâtiments au camp par des sentiers.</p>'}
       ${full.length && !s.devInf ? `<p class="warn">Réserves pleines : ${full.slice(0, 5).map(k => ITEMS[k].name.toLowerCase()).join(', ')}${full.length > 5 ? ` et ${full.length - 5} autres` : ''}. Des greniers collés au camp donnent plus de place.</p>` : ''}
       ${s.research ? `<p>✦ Découverte choisie : <b>${TECH[s.research].name}</b> (${Math.floor(this.sim.techProgress(s.research) * 100)} %) — le surplus du camp lui est allé.</p>` : full.length ? '<p class="muted">Astuce : choisis une découverte dans ✦ Savoir, le surplus du camp ira vers elle au lieu d\'être perdu.</p>' : ''}`,
@@ -825,7 +827,7 @@ export class Ui {
   }
   found(id: PlaceId) {
     const p = PLACES[id];
-    this.modal(`<h2>Ruine découverte : ${p.name}</h2><p class="muted">Vestige d'${p.era}.</p><p>${p.desc}</p><p>Pour la restaurer, amène-lui par des sentiers : ${(Object.entries(p.need) as [ItemId, number][]).map(([k, v]) => `<span class="cost"><i data-ic="${k}"></i>${v}</span>`).join(' ')}</p><p class="unl">Une fois restaurée : ${p.done}</p>`, [['Compris', () => {}, true]]);
+    this.modal(`<h2>${p.city ? '🌟 Cité perdue' : 'Ruine découverte'} : ${p.name}</h2><p class="muted">${p.city ? `Œuvre d'un autre monde : ${p.era}.` : `Vestige d'${p.era}.`}</p><p>${p.desc}</p><p>Pour la restaurer, amène-lui par des sentiers : ${(Object.entries(p.need) as [ItemId, number][]).map(([k, v]) => `<span class="cost"><i data-ic="${k}"></i>${v}</span>`).join(' ')}</p><p class="unl">Une fois restaurée : ${p.done}</p>`, [['Compris', () => {}, true]]);
   }
   /** Bouton de monture : visible dès que le cheval est débloqué ; montre ce qu'on choisirait en le touchant. */
   renderMount() {
@@ -863,6 +865,7 @@ export class Ui {
     // fenêtre : ce qu'on a découvert (et le camp, le chef), avec une marge ; 768 cases au plus, autour du chef
     let x0 = Math.min(camp.x, h.x) - 30, x1 = Math.max(camp.x, h.x) + 30, y0 = Math.min(camp.y, h.y) - 30, y1 = Math.max(camp.y, h.y) + 30; const rv = sim.s.reveal;
     for (let k = 0; k < rv.length; k += 3) { const r = rv[k + 2] + 6; x0 = Math.min(x0, rv[k] - r); x1 = Math.max(x1, rv[k] + r); y0 = Math.min(y0, rv[k + 1] - r); y1 = Math.max(y1, rv[k + 1] + r); }
+    for (const p of sim.rumors()) { x0 = Math.min(x0, p.x - 12); x1 = Math.max(x1, p.x + 17); y0 = Math.min(y0, p.y - 12); y1 = Math.max(y1, p.y + 17); }
     if (w.kind === 'cercle') { x0 = 0; y0 = 0; x1 = MW; y1 = MH; }
     const wide = Math.min(768, MW), cx0 = x1 - x0 > wide ? h.x : (x0 + x1) / 2, cy0 = y1 - y0 > wide ? h.y : (y0 + y1) / 2, nw = Math.floor(Math.min(wide, x1 - x0)), nh = Math.floor(Math.min(wide, y1 - y0));
     const ox = Math.round(Math.max(0, Math.min(MW - nw, cx0 - nw / 2))), oy = Math.round(Math.max(0, Math.min(MH - nh, cy0 - nh / 2)));
@@ -893,7 +896,8 @@ export class Ui {
     const marks = [
       `<span class="mk camp" style="${pct(camp.x + 1.5, camp.y + 1.5)}" title="Camp">🔥</span>`, `<span class="mk hero" style="${pct(h.x, h.y)}" title="Ton chef"></span>`,
       site ? `<span class="mk" style="${pct(site.x + 2, site.y + 2)}" title="Grand chantier">🏗️</span>` : '',
-      ...sim.s.buildings.filter(b => b.ruin && inWin(b.x, b.y)).map(b => `<span class="mk" style="${pct(b.x + 1.5, b.y + 1.5)}" title="${PLACES[b.ruin!].name}">${sim.s.restored.includes(b.ruin!) ? '🏛️' : '🗿'}</span>`),
+      ...sim.s.buildings.filter(b => b.ruin && inWin(b.x, b.y)).map(b => `<span class="mk" style="${pct(b.x + 1.5, b.y + 1.5)}" title="${PLACES[b.ruin!].name}">${sim.s.restored.includes(b.ruin!) ? '🏛️' : PLACES[b.ruin!].city ? '🌟' : '🗿'}</span>`),
+      ...sim.rumors().filter(p => inWin(p.x, p.y)).map(p => `<span class="mk rumor" style="${pct(p.x + 2.5, p.y + 2.5)}" title="Une rumeur : quelque chose d'immense dort ici">❓</span>`),
       ...w.cols.filter(k => inWin(k.x, k.y)).map(k => `<span class="mk col" style="${pct(k.x + 1.5, k.y + 1.5)}" title="Col vers ${BIOMES[k.id].name}">${sim.colOpen(k.id) ? '⛰' : '🔒'}</span>`),
     ];
     // nom de chaque région, au milieu de ce qu'on en a vu (vallée fermée : au milieu de son secteur, même non vue) ; jamais l'un sur l'autre
@@ -931,7 +935,9 @@ export class Ui {
   }
   restored(id: PlaceId) {
     const p = PLACES[id];
-    this.modal(`<h2>${p.name} restauré !</h2><p>${p.done}</p>${p.gift ? `<div class="gain">${(Object.entries(p.gift) as [ItemId, number][]).map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${v}</span>`).join('')}</div>` : ''}`, [['Magnifique', () => {}, true]]);
+    const ru = p.city ? null : this.sim.rumors().pop(), c = this.sim.camp; // chaque vestige restauré met sur la piste d'une cité perdue
+    const dir = ru ? ['l\'est', 'le sud-est', 'le sud', 'le sud-ouest', 'l\'ouest', 'le nord-ouest', 'le nord', 'le nord-est'][((Math.round(Math.atan2(ru.y - c.y, ru.x - c.x) / (Math.PI / 4)) % 8) + 8) % 8] : '';
+    this.modal(`<h2>${p.name} : ${p.city ? 'la cité revit !' : 'restauré !'}</h2><p>${p.done}</p>${ru ? `<p class="warn2">Sur un mur, une carte gravée montre quelque chose d'immense vers <b>${dir}</b>, à ${Math.round(Math.hypot(ru.x - c.x, ru.y - c.y) / 10) * 10} cases du camp. Un ❓ est apparu sur la carte du monde.</p>` : ''}${p.gift ? `<div class="gain">${(Object.entries(p.gift) as [ItemId, number][]).map(([k, v]) => `<span class="chip big"><i data-ic="${k}"></i>+${v}</span>`).join('')}</div>` : ''}`, [['Magnifique', () => {}, true]]);
   }
   tech(id: TechId) {
     const t = TECH[id], b = BUILD_ORDER.find(x => BUILDINGS[x].tech === id);
@@ -1155,7 +1161,7 @@ export class Ui {
   }
   private stallAt = 0;
   private openMenu() {
-    this.modal(`<h2>Menu</h2><p class="muted">La partie se sauvegarde toute seule sur cet appareil. Ton usine continue de produire quand tu ne joues pas (jusqu'à 12 h rattrapées), dans la limite de la place des réserves.</p><p class="muted">Version ${__APP_VERSION__} · graine de ce monde : <b>${this.sim.s.seed}</b></p>`, [
+    this.modal(`<h2>Menu</h2><p class="muted">La partie se sauvegarde toute seule sur cet appareil. Ton usine continue de produire quand tu ne joues pas (jusqu'à ${12 + this.sim.cityBonus('offline')} h rattrapées), dans la limite de la place des réserves.</p><p class="muted">Version ${__APP_VERSION__} · graine de ce monde : <b>${this.sim.s.seed}</b></p>`, [
       [muted ? 'Activer le son' : 'Couper le son', () => { setMuted(!muted); }],
       [musicOn ? 'Couper la musique' : 'Mettre la musique', () => setMusic(!musicOn)],
       [nightOn ? 'Toujours le jour' : 'Jour et nuit', () => setNight(!nightOn)],

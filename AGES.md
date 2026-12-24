@@ -59,6 +59,8 @@ Une seconde lignée, facultative au début puis de plus en plus liée à la tech
 
 ## 3. Les civilisations perdues (âges annexes)
 
+> **Fait en 1.19** (première forme) : six cités 5 × 5 à restaurer (Atlantide, Nains, Sylvains, Soleil, Gardiens du temps, Monolithes), avec un don durable chacune. Reste à faire : leurs petits arbres et leurs monuments.
+
 **Rarissimes et lointaines.** Ce ne sont pas les vestiges de la vallée (Sanctuaire peint, Thermes oubliés…), qui restent de petits bonus assez courants. Une civilisation perdue :
 - ne se trouve jamais dans la vallée de départ, seulement **au-delà des montagnes**, dans les régions qu'ouvrent les âges suivants, et toujours **très loin** du camp ;
 - est **unique** dans le monde, et une région sur deux ou trois seulement en cache une : on ne les trouve pas toutes dans une partie ;

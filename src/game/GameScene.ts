@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import {
   arrowSprite, B_FOOT, B_H, badgeSprite, buildingSprite, CAMP_OX, CAMP_W, CAMP_OY, CERCLE_OX, CERCLE_OY, cercleSprite, Folk, itemMini,
-  arbreSprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
+  arbreSprite, beamSprite, citySprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
-import { BUILDINGS, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
+import { BUILDINGS, PLACES, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
 import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
 import { setFire, sfx, sfxRain, startAmbience } from './sfx';
 import { setMood, startMusic } from './music';
@@ -404,6 +404,7 @@ export class GameScene extends Phaser.Scene {
       case 'arbre': { const m = this.axleMask(b), on = this.sim.powerInfo(b).supply > 0, fr = on ? this.pathFrame % 3 : 0; return this.tex(`ax:${m}:${+on}:${fr}`, () => axleSprite(m, on, fr)); }
       case 'canal': { const m = this.canalMask(b), wet = this.sim.waterInfo(b).supply > 0, fr = wet ? this.pathFrame % 3 : 0; return this.tex(`cn:${m}:${+wet}:${fr}`, () => canalSprite(m, wet, fr)); }
       case 'remparts': { const p = Math.floor(this.sim.siteProgress('remparts') * 8); return this.tex(`remparts:${p}`, () => rempartsSprite(p)); }
+      case 'cite': { const id = b.ruin!, p = Math.floor(this.sim.ruinProgress(id) * 4); return this.tex(`city:${id}:${p}`, () => citySprite(id, p)); }
       case 'ruine': { const id = b.ruin!, p = Math.floor(this.sim.ruinProgress(id) * 4); return this.tex(`ruin:${id}:${p}`, () => ruinSprite(id, p)); }
       case 'reserve': {
         let n = 0; for (const v of Object.values(b.buf)) n += v || 0;
@@ -612,7 +613,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.spanG) {
       this.spanG = this.add.graphics().setDepth(9);
       this.sim.onBridge = (a, b, it) => { // l'objet saute d'une passerelle à l'autre
-        if (!this.near(a.x, a.y)) return;
+        if (!this.near(a.x, a.y) || BUILDINGS[a.type].family === 'souterrain') return;
         const img = this.add.image(a.x * TILE + 8, a.y * TILE - 2, `i:${it}`).setDepth(1300);
         const d = Math.hypot(b.x - a.x, b.y - a.y);
         this.tweens.add({ targets: img, x: b.x * TILE + 8, y: b.y * TILE - 2, duration: d * 220, ease: 'Sine.inOut', onComplete: () => img.destroy() });
@@ -633,7 +634,7 @@ export class GameScene extends Phaser.Scene {
     }
     for (const b of this.sim.s.buildings) {
       if (BUILDINGS[b.type].kind !== 'bridge') continue;
-      const o = this.sim.bridgeLink(b); if (!o) continue;
+      const o = this.sim.bridgeLink(b); if (!o || BUILDINGS[b.type].family === 'souterrain') continue; // sous terre : rien ne se voit
       const x0 = b.x * TILE + 8, y0 = b.y * TILE - 2, x1 = o.x * TILE + 8, y1 = o.y * TILE - 2;
       g.lineStyle(5, 0x4a3020, 0.9).lineBetween(x0, y0 + 1, x1, y1 + 1);
       g.lineStyle(3, 0xa07a48, 1).lineBetween(x0, y0, x1, y1);
@@ -872,7 +873,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.drawItems();
     { const m = this.mode, L = this.leys ||= new LeyLayer(this, this.world.seed, TILE); L.draw(sim.arcane, m.kind === 'build' && BUILDINGS[m.type].kind === 'harp'); }
-    this.drawCaravans(); this.drawTrains(); this.drawWires(); this.drawNight();
+    this.drawCaravans(); this.drawTrains(); this.drawWires(); this.drawNight(); this.drawBeams();
     this.drawPeople(dt);
     this.drawHero(dt);
     this.drawTerritory();
@@ -894,7 +895,7 @@ export class GameScene extends Phaser.Scene {
       if (!b.item) continue;
       let img = this.itemPool[n];
       if (!img) { img = this.add.image(0, 0, `i:${b.item}`).setDepth(6); this.itemPool.push(img); }
-      const hub = b.type === 'carrefour' || b.type === 'trieur';
+      const hub = b.type === 'carrefour' || b.type === 'trieur' || b.type === 'tropplein';
       const t = b.t || 0, sh = hub ? 's' : this.pathShape.get(b.id) || 's', dir = hub ? (b.from ?? 0) : b.dir;
       let px: number, py: number;
       if (sh === 's') { px = b.x * TILE + 8 + DX[dir] * (t - 0.5) * TILE; py = b.y * TILE + 8 + DY[dir] * (t - 0.5) * TILE; }
@@ -965,6 +966,24 @@ export class GameScene extends Phaser.Scene {
     }
     for (const [id, img] of this.trainImgs) if (!used.has(id)) img.setVisible(false);
   }
+  /** Colonnes de lumière des cités perdues pas encore restaurées : elles percent le brouillard, on les voit de loin. */
+  private beams = new Map<string, Phaser.GameObjects.Image>();
+  private drawBeams() {
+    const v = this.cameras.main.worldView;
+    for (const p of this.world.places) {
+      if (!PLACES[p.id].city) continue; const x = (p.x + 2.5) * TILE, y = (p.y + 4) * TILE, on = !this.sim.s.restored.includes(p.id) && x > v.x - 60 && x < v.right + 60 && y > v.y - 20 && y < v.bottom + 420;
+      let im = this.beams.get(p.id); if (!im) { if (!on) continue; im = this.add.image(x, y, this.tex('beam', beamSprite)).setOrigin(0.5, 1).setDepth(9600).setBlendMode(1); this.beams.set(p.id, im); }
+      im.setVisible(on).setDisplaySize(70 + 6 * Math.sin(this.time.now / 700), 430).setAlpha(0.55 + 0.15 * Math.sin(this.time.now / 900 + p.x));
+    }
+  }
+  /** Portée d'un bâtiment, sur la carte : cases récoltées, poteaux branchés, longueur d'un pont, distance à tenir avec les maisons. */
+  private drawReach(g: Phaser.GameObjects.Graphics, t: BuildingId, x: number, y: number, dir: number) {
+    const d = BUILDINGS[t], fp = footprint(t, dir), box = (r: number, col: number) => { const X = (x - r) * TILE, Y = (y - r) * TILE, w = (fp.w + 2 * r) * TILE, h = (fp.h + 2 * r) * TILE; g.fillStyle(col, 0.08).fillRect(X, Y, w, h); g.lineStyle(1, col, 0.6).strokeRect(X, Y, w, h); };
+    if (d.radius && d.kind === 'extractor') box(d.radius, 0x8ad060);
+    if (d.kind === 'pole') { box(d.reach!, 0x70c8ff); g.lineStyle(1, 0xf8e060, 0.35).strokeCircle(x * TILE + 8, y * TILE + 8, d.wire! * TILE); }
+    if (d.away) box(d.away, 0xe07050);
+    if (d.kind === 'bridge' && d.range) { g.lineStyle(1, 0xc8b890, 0.7).lineBetween(x * TILE + 8, y * TILE + 8, (x + DX[dir] * d.range) * TILE + 8, (y + DY[dir] * d.range) * TILE + 8); }
+  }
   /** Runes gravées : une petite marque lumineuse au coin des machines qu'on voit. */
   private runePool: Phaser.GameObjects.Image[] = [];
   private drawRunes() {
@@ -1004,8 +1023,11 @@ export class GameScene extends Phaser.Scene {
     const g = this.selG; g.clear();
     if (this.selected && this.sim.s.buildings.includes(this.selected)) {
       const b = this.selected; g.lineStyle(1, 0xf2b84b, 0.95);
-      for (const [x, y] of this.sim.tiles(b.type, b.x, b.y, b.dir)) g.strokeRect(x * TILE - 0.5, y * TILE - 0.5, TILE + 1, TILE + 1);
+      const ts = this.sim.tiles(b.type, b.x, b.y, b.dir), has = new Set(ts.map(([x, y]) => `${x},${y}`)); // seulement le tour du bâtiment
+      for (const [x, y] of ts) { const X = x * TILE, Y = y * TILE, e = TILE; if (!has.has(`${x},${y - 1}`)) g.lineBetween(X, Y, X + e, Y); if (!has.has(`${x},${y + 1}`)) g.lineBetween(X, Y + e, X + e, Y + e); if (!has.has(`${x - 1},${y}`)) g.lineBetween(X, Y, X, Y + e); if (!has.has(`${x + 1},${y}`)) g.lineBetween(X + e, Y, X + e, Y + e); }
+      this.drawReach(g, b.type, b.x, b.y, b.dir);
     }
+    if (this.mode.kind === 'build' && this.lastHover && this.ghost.visible) this.drawReach(g, this.mode.type, this.lastHover.x, this.lastHover.y, this.dir);
     if (this.mode.kind === 'copy' && this.remRect) {
       const r = this.remRect, x0 = Math.min(r.x0, r.x1), y0 = Math.min(r.y0, r.y1), x1 = Math.max(r.x0, r.x1), y1 = Math.max(r.y0, r.y1);
       g.fillStyle(0x6cb0f0, 0.14).fillRect(x0 * TILE, y0 * TILE, (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE);
