@@ -10,6 +10,7 @@ import {
 import { canRise, FLOOR_NANO } from './data';
 import { CHALLENGES } from './challenges';
 import { nightAt } from './night';
+import { betterThan, jokerOk, newTime, SPEEDS, timeCost, TimeS } from './time';
 import { boostCost, Flow, flows, Galaxy, openCost, PeopleId, PEOPLES, starMap } from './galaxy';
 import { ardor, Dyson, lightOf, newDyson, RINGS, sails } from './dyson';
 import { canSettle, Colony, pAt, pCell, PLANET_IDS, PlanetId, PLANETS, PMId, PMod, PMODS, pRoom, pWants, tickCol } from './planets';
@@ -89,6 +90,7 @@ export interface GameState {
   fx?: Partial<Record<SpellId, number>>;     // sorts en cours : secondes restantes
   cols2?: Partial<Record<PlanetId, Colony>>; // les colonies sur d'autres mondes
   dy?: Dyson;                                // l'essaim de voiles autour du soleil
+  tm?: TimeS;                               // vitesse du temps, matière programmable, germes
   gal?: Galaxy;                              // trous de ver ouverts, peuples rencontrés
   orb?: Orbit;                               // la station en orbite
   fl?: Flight[];                             // drones en vol
@@ -283,6 +285,7 @@ export class Sim {
     if (m === 'extract' && (this.s.project > 14 || (this.s.project === 14 && this.siteProgress('terraformeur') >= 1))) v += 0.3; // le Terraformeur réveille la terre
     if ((m === 'extract' || m === 'craft') && this.s.dy) v += ardor(this.lumUse(2));
     for (const p of this.s.gal?.met || []) { const x = PEOPLES[p].mult; if (x && x[0] === m) v += x[1]; }
+    if (m === 'craft' && this.has('memoiredusable')) v += 0.5;
     if (m === 'craft') v += 0.02 * (this.s.chal || []).length; // grands défis accomplis
     return v;
   }
@@ -1571,6 +1574,37 @@ export class Sim {
   fastest() { if (this.fastVer !== this.routeVer) { this.fastVer = this.routeVer; let v = 1; for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (d.kind === 'path') v = Math.max(v, d.speed || 1); else if (d.kind === 'extractor' && !b.dr) v = Math.max(v, Math.min(30, floors(b) * (b.n || 0) / d.period! * 1.2)); else if (d.kind === 'machine') v = Math.max(v, Math.min(30, floors(b) * this.rec(b).n / this.rec(b).seconds * 1.2)); } this.fastV = v * this.mult('path'); } return this.fastV; }
   /** Avance d'une image : en plusieurs pas si l'image est trop longue pour les sentiers rapides. */
   step(dt: number) { const n = Math.min(4, Math.max(1, Math.ceil(dt * this.fastest() * 1.05))); for (let k = 0; k < n; k++) this.tick(dt / n); }
+  // ------------------------------------------------------------------------------------------ le temps (âge de l'Impossible)
+  time(): TimeS | null { if (!this.has('sabliers')) return null; return this.s.tm ||= newTime(); }
+  get timeForge() { return this.s.project > 17 || this.siteProgress('forgetemps') >= 1; }
+  /** Vitesse du temps en ce moment (1 = l'heure vraie), et ce que l'appareil arrive à suivre. */
+  tk = 1; tkMax = 10; private msAvg = 4;
+  /** Une image du jeu : le temps passe à la vitesse choisie, tant qu'il reste des instants (jamais pendant le rattrapage). */
+  play(dt: number) {
+    const t = this.s.tm; let k = t && this.has('sabliers') ? Math.min(t.k, this.tkMax, this.timeForge ? 10 : 5) : 1;
+    if (k > 1 && t) { t.acc += timeCost(k, this.timeForge) * dt; const n = Math.floor(t.acc); if (n > 0) { if ((this.s.stock.instant || 0) >= n) { this.s.stock.instant! -= n; add(this.s.used, 'instant', n); t.acc -= n; } else { t.k = 1; t.acc = 0; k = 1; this.onTimeOut?.(); } } t.saved = (t.saved || 0) + (k - 1) * dt; }
+    if (k <= 1) { this.tk = 1; this.step(dt); if (this.tkMax < 10 && (!t || t.k <= 1)) this.tkMax = 10; return; }
+    const t0 = performance.now(), D = dt * k, n = Math.min(4 * k, Math.max(1, Math.ceil(D * this.fastest() * 1.05))); this.tk = k; for (let i = 0; i < n; i++) this.tick(D / n); this.tk = 1;
+    // l'appareil ne suit pas : on ralentit le temps plutôt que l'image (et on ne paie que ce qui passe)
+    this.msAvg += (performance.now() - t0 - this.msAvg) * 0.05; if (this.msAvg > 16 && this.tkMax > 2) { const i = SPEEDS.findIndex(x => x >= k); this.tkMax = SPEEDS[Math.max(1, i - 1)]; this.msAvg = 6; }
+  }
+  onTimeOut?: () => void;
+  /** Un ingrédient manque : la matière programmable prend sa place, si le clan le veut bien. */
+  private joker(b: Building, k: ItemId, n: number) { const t = this.s.tm; if (!t || !t.jk || !jokerOk(k) || !this.has('matiere') || (this.s.stock.matprog || 0) < n) return false; this.s.stock.matprog! -= n; add(this.s.used, 'matprog', n); add(b.buf, k, n); t.jn = (t.jn || 0) + n; return true; }
+  private germI = 0;
+  /** Germe d'usine : une machine remplacée par la meilleure connue, ou un étage de plus. Il laisse la moitié des réserves. */
+  private germGrow(): boolean {
+    const t = this.time(); if (!t || (!t.rang && !t.et) || this.pendingJobs() > 40) return false; const B = this.s.buildings, half = (c: Cost) => entries(c).every(([k, v]) => (this.s.stock[k] || 0) >= v * 2); let seen = 0;
+    const last = B.length; while (seen < last) {
+      const b = B[this.germI++ % B.length]; seen++; if (b.job || b.off || b.type === 'camp' || !this.active(b)) continue;
+      if (t.rang) for (const to of betterThan(b.type)) { if (!this.unlocked(to) || !half(BUILDINGS[to].cost) || !this.replaceTarget(to, b.x, b.y)) continue; if (!this.canPlace(to, b.x, b.y, false, b.dir).ok) continue; if (BUILDINGS[b.type].kind === 'extractor' && !this.better(b, to)) continue; if (this.place(to, b.x, b.y, b.dir)) { t.gn = (t.gn || 0) + 1; return true; } }
+      if (t.et && (BUILDINGS[b.type].kind === 'machine' || BUILDINGS[b.type].kind === 'extractor' || BUILDINGS[b.type].kind === 'house') && this.canFloor(b) && floors(b) < this.maxFloors() && half(this.floorCost(b)) && this.addFloor(b) === '') { t.gn = (t.gn || 0) + 1; return true; }
+    }
+    return false;
+  }
+  /** Une mine ne change pas de minerai en s'améliorant. */
+  private better(b: Building, to: BuildingId) { const r = this.nodesAround(to, b.x, b.y); return r.res === b.res && r.count >= (b.n || 0); }
+
   tick(dt: number) {
     const s = this.s, ext = this.mult('extract'), craft = this.mult('craft') * (this.fxOn('temps') ? 2 : 1), pathV = this.mult('path'), harvest = this.fxOn('moisson') ? 3 : 1;
     this.tickN++;
@@ -1637,6 +1671,8 @@ export class Sim {
         if (on) b.prog = Math.max(0, b.prog - dt * load);
         b.h = Math.max(0, Math.min(1, (b.h || 0) + (on ? dt / (d.slow || 6) : -dt / 3)));
         this.stall(b, dt, on || b.off ? '' : 'need');
+      } else if (d.kind === 'germe') {
+        b.prog += dt / this.tk / 5 * this.elecK(b); if (b.prog >= 1) { b.prog = 0; if (this.germGrow()) b.h = 1; } b.h = Math.max(0, (b.h || 0) - dt / 6);
       } else if (d.kind === 'portal') {
         this.tickPortal(b, dt);
       } else if (d.kind === 'pad') {
@@ -1657,9 +1693,9 @@ export class Sim {
         // il attaque la fournée suivante tant qu'il reste moins d'une fournée à sortir
         const batch = batchOf(r), free = this.waiting(b) < batch * floors(b);
         if (free) {
-          for (const k in r.inputs) if ((b.buf[k as ItemId] || 0) < r.inputs[k as ItemId]!) { ready = false; break; }
+          for (const k in r.inputs) { const lack = r.inputs[k as ItemId]! - (b.buf[k as ItemId] || 0); if (lack > 0 && !this.joker(b, k as ItemId, lack)) { ready = false; break; } }
           if (ready) {
-            b.prog += dt * floors(b) * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b);
+            b.prog += (d.real ? dt / this.tk : dt) * floors(b) * craft / r.seconds * this.heatK(b) * this.waterK(b) * this.powerK(b) * this.steamK(b) * this.elecK(b) * this.magicK(b);
             if (b.prog >= 1) {
               b.prog = Math.min(0.95, b.prog - 1); const ru = this.runeBatch(b, r.n), ox = b.ox ||= {};
               if (!ru.free) for (const [k, v] of entries(r.inputs)) { b.buf[k]! -= v; add(s.used, k, v); }

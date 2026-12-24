@@ -109,6 +109,7 @@ function onReady() {
     else ui.stageDone(prev.title, p.stages[sim.s.stage].story, prev.unlocks);
     save(sim.s);
   };
+  sim.onTimeOut = () => ui.toast('Plus d\'instants : le temps reprend son pas normal.', 5000);
   sim.onSail = b => scene.sailShot(b);
   document.getElementById('loading')?.remove();
   console.log(`démarrage : monde ${(T1 - T0) | 0} ms, rattrapage ${(T2 - T1) | 0} ms, scène ${(performance.now() - T2) | 0} ms`);

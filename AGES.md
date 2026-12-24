@@ -30,7 +30,7 @@ Trois façons d'avancer :
 | 15 | Planètes | la Terraformation | *(fait en 1.24)* **les mondes** : de nouvelles planètes, chacune avec sa règle (volcanique : tout chauffe ; glacée : tout gèle ; orageuse : énergie des éclairs ; organique : ce qu'on produit pourrit) |
 | 16 | Étoiles | la Sphère de Dyson | *(fait en 1.25)* **l'énergie d'un soleil** (type II de Kardashev) : panneaux lancés en essaim autour de l'étoile, antimatière |
 | 17 | Galaxie | la Porte des étoiles | *(fait en 1.26)* **les portails** : relier les mondes par des trous de ver, ressources d'autres systèmes |
-| 18 | L'Impossible | la Forge du temps | **le temps** : machines qui produisent « dans le passé » (le rattrapage hors ligne devient une arme), matière programmable, l'usine qui se construit seule |
+| 18 | L'Impossible | la Forge du temps | *(fait en 1.27)* **le temps** : machines qui produisent « dans le passé » (le rattrapage hors ligne devient une arme), matière programmable, l'usine qui se construit seule |
 | 19 | Genèse | le Nouveau Feu | **allumer un nouvel univers** : on ouvre un second monde vierge, sans rien perdre de l'ancien, et la boucle recommence autrement. Le jeu reste ouvert ensuite. |
 
 Le chef change de véhicule au fil du tronc : à pied → radeau → cheval → voile (Moyen Âge) → ballon (vapeur) → avion (pétrole) → dragon (arcanes) → navette (espace) → vaisseau (étoiles) → il passe les portails (galaxie).

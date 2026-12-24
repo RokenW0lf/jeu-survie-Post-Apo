@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.26.0 — L'âge galactique**
+Version en ligne : **1.27.0 — L'âge de l'Impossible**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -295,3 +295,9 @@ Version en ligne : **1.26.0 — L'âge galactique**
 - [x] Un seul bouton pour tout ce qui est au-delà du ciel (station, colonies, essaim, galaxie en onglets) : la barre du haut tient sur téléphone.
 - [x] Grand clan : les naissances suivent la population ; il garde dix minutes de vivres d'avance avant de grandir.
 - [x] Grand projet : la Porte des étoiles.
+
+## 1.27 — L'âge de l'Impossible
+- [x] Le temps se fabrique (Sablier renversé) et se dépense : toute la vallée à × 2, × 3, × 5, puis × 10 avec la Forge du temps (panneau ⏳). Les instants se gagnent en jouant : l'absence reste à 15 %.
+- [x] Si l'appareil ne suit pas, la vitesse baisse toute seule et seul le temps passé est payé.
+- [x] Matière programmable : elle remplace un ingrédient qui manque. Germe d'usine : il remplace les vieilles machines et ajoute des étages, en laissant la moitié des réserves.
+- [x] Grand projet : la Forge du temps.
