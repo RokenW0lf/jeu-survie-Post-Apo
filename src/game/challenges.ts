@@ -31,5 +31,6 @@ export const CHALLENGES: Challenge[] = [
   { id: 'sources', name: 'Celui qui apaise', icon: '🕊️', desc: 'Dompter la source du péril de quatre mondes.', target: 4, val: s => off(s).reduce((n, w) => n + w.restored.filter(p => PLACES[p].source).length, 0) },
   { id: 'nids', name: 'Le forestier', icon: '🌵', desc: 'Abattre 40 nids sur Selve.', target: 40, val: s => s.s.worlds?.selve?.sv?.felled || 0 },
   { id: 'coeur', name: 'La paix de Selve', icon: '🌲', desc: 'Parler au Cœur de Selve.', target: 1, val: s => s.s.worlds?.selve?.restored.includes('coeurselve') ? 1 : 0 },
+  { id: 'ouvrages', name: 'Six mondes apprivoisés', icon: '🌈', desc: 'Achever les trente chapitres des grands ouvrages.', target: 30, val: s => off(s).reduce((n, w) => n + (w.ouv?.lv || 0), 0) },
   { id: 'merveilles', name: 'Les merveilles du monde', icon: '🏛️', desc: 'Achever tous les grands projets.', target: PROJECTS.length, val: s => s.s.project + (s.projectDone ? 1 : 0) },
 ];

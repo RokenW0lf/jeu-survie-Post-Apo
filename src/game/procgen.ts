@@ -21,34 +21,40 @@ let FE = 0, CU = 0, SN = 0, HOU = 0, ZN = 0; // (fixés à la création : world.
 interface Patch { x: number; y: number; r: number; id: number; rich: number; sand?: boolean; ground?: number[] }
 
 /** Tout ce qui ne dépend que de la graine (foyers, taches de départ, ruines). */
+/** Mondes vastes (3.3) : tout est plus loin, selon la taille du monde. */
+export const vast = (g: number) => g < 2 ? 1 : W >= 768 ? 1.4 : W >= 576 ? 1.2 : 1.05;
 class Gen {
+  private k: number; private rich2: { n: number; x: number; y: number }[] = []; // filons garantis
   hot: { k: number; x: number; y: number; r: number }[] = [];
   spawn: Patch[] = [];
   grove: { x: number; y: number };
   places: { id: PlaceId; x: number; y: number }[] = [];
   nappes!: Nappes;
-  constructor(public seed: number) {
+  constructor(public seed: number, public gen = 2) {
+    const K = this.k = vast(gen);
     FE = NID('vfer'); CU = NID('vcuivre'); SN = NID('vetain'); HOU = NID('vhouille'); ZN = NID('vzinc');
     const R = (k: number) => hash2(k, 77, seed + 600);
     // foyers garantis : Collines rouges (fer) vers 115 cases, Forêt profonde vers 95, Marais vers 200
     const a1 = R(1) * Math.PI * 2;
-    const put = (k: number, a: number, d: number, r: number) => this.hot.push({ k, x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, r });
+    const put = (k: number, a: number, d: number, r: number) => { const e = gen < 2 ? d : Math.min(d * K, W / 2 - 42); this.hot.push({ k, x: CX + Math.cos(a) * e, y: CY + Math.sin(a) * e, r: r * K }); };
     put(0, a1, 135 + R(2) * 20, 40); // le fer : jamais à moins d'une centaine de cases
     put(1, a1 + 2 + R(3) * 1.5, 92 + R(4) * 15, 44);
     put(2, a1 + Math.PI + (R(5) - 0.5), 195 + R(6) * 30, 62);
     put(3, a1 - 2 - R(7) * 1.2, 230 + R(8) * 30, 58); // la Steppe et son zinc (Renaissance)
     // taches de départ, comme dans la vallée : de quoi commencer sans marcher loin
-    const sp = (n: NodeId, k: number, dMin: number, dMax: number, r: number) => { const a = R(20 + k) * Math.PI * 2, d = dMin + R(40 + k) * (dMax - dMin); this.spawn.push({ x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, r, id: NID(n), rich: 1 }); };
+    const sp = (n: NodeId, k: number, dMin: number, dMax: number, r: number) => { const a = R(20 + k) * Math.PI * 2, d = dMin + R(40 + k) * (dMax - dMin); let x = CX + Math.cos(a) * d, y = CY + Math.sin(a) * d;
+      if (gen >= 2) { r += 0.6; for (let q = 1; q < 80; q++) { let ok = !this.spawn.some(p => Math.hypot(p.x - x, p.y - y) < p.r + r); for (const [u, v] of [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) if (isBlocked(this.cell(Math.round(x + u), Math.round(y + v)) & 15)) ok = false; if (ok) break; const b = a + (q % 2 ? 1 : -1) * Math.ceil(q / 2) * 0.22, e = d + Math.floor(q / 16) * 3; x = CX + Math.cos(b) * e; y = CY + Math.sin(b) * e; } } // jamais sous l'eau, jamais l'un sur l'autre
+      this.spawn.push({ x, y, r, id: NID(n), rich: 1 }); };
     sp('rocher', 0, 12, 16, 2); sp('rocher', 1, 13, 17, 1.8); sp('buisson', 2, 13, 17, 1.8); sp('herbes', 3, 14, 18, 2); sp('silex', 4, 20, 28, 2); sp('argile', 5, 22, 34, 2.2);
     this.spawn[5].sand = false;
     const ga = R(60) * Math.PI * 2; this.grove = { x: CX + Math.cos(ga) * 14, y: CY + Math.sin(ga) * 14 };
     // pétrole : trois nappes garanties, assez loin du camp pour qu'un oléoduc ou un train vaille la peine
     const sure: { x: number; y: number; r: number }[] = [];
-    for (let k = 0; k < 3; k++) { const a = a1 + 1 + k * 2.1 + R(70 + k) * 0.6, d = 105 + k * 25 + R(74 + k) * 20, p = freeSpot(CX + Math.cos(a) * d, CY + Math.sin(a) * d, (x, y) => !isBlocked(this.cell(x, y) & 15)); if (p) sure.push(p); }
-    this.nappes = new Nappes(seed, CX, CY, 95, sure);
+    for (let k = 0; k < 3; k++) { const a = a1 + 1 + k * 2.1 + R(70 + k) * 0.6, d = 105 + k * 25 + R(74 + k) * 20, p = freeSpot(CX + Math.cos(a) * d * K, CY + Math.sin(a) * d * K, (x, y) => !isBlocked(this.cell(x, y) & 15)); if (p) sure.push(p); }
+    this.nappes = new Nappes(seed, CX, CY, 95 * K, sure, gen < 2 ? 0.34 : 0.15);
     // ruines à découvrir autour du camp
     PLACE_IDS.forEach((id, k) => {
-      const a = (k / PLACE_IDS.length + hash2(k, 5, seed + 90) * 0.12) * Math.PI * 2, d = 36 + hash2(k, 6, seed + 91) * 40;
+      const a = (k / PLACE_IDS.length + hash2(k, 5, seed + 90) * 0.12) * Math.PI * 2, d = (36 + hash2(k, 6, seed + 91) * 40) * K;
       const px = Math.round(CX + Math.cos(a) * d), py = Math.round(CY + Math.sin(a) * d);
       let best: [number, number] | null = null, bd = 1e9;
       for (let y = py - 14; y <= py + 14; y++) for (let x = px - 14; x <= px + 14; x++) {
@@ -60,7 +66,16 @@ class Gen {
       }
       if (best) this.places.push({ id, x: best[0], y: best[1] });
     });
+    if (gen >= 2) { // de la tourbe au cœur du Marais
+      const h = this.hot[2]; for (let q = 0, f = false; q < 900 && !f; q++) { const a = q * 2.4, d = Math.sqrt(q) * 1.6, x = h.x + Math.cos(a) * d, y = h.y + Math.sin(a) * d; let n = 0; for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) if ([9, 5, 2].includes(this.cell(Math.round(x + u), Math.round(y + v)) & 15)) n++; if (n > 17) { this.spawn.push({ x, y, r: 3.6, id: NID('tourbe'), rich: 2, ground: [9, 5, 2] }); f = true; } }
+    }
+    if (gen >= 2) { // un filon garanti de chaque métal, à la bonne distance ; tous les autres sont groupés dans des pays miniers
+      const V: [number, number, number, number, number][] = [[CU, 9, 120, 0.62, 48], [SN, 7, 121, 0.68, 62], [HOU, 10, 123, 0.62, 80], [NID('vbauxite'), 7, 341, 0.58, 110], [NID('vuranium'), 6, 347, 0.615, 130]];
+      for (const [n, sc, o, t, d0] of V) { let f = false; for (let d = d0 * K; d < d0 * K + 260 && !f; d += 2) { const m = Math.ceil(d * 2.2), off = Math.floor(hash2(n, 9, seed + 97) * m); for (let q = 0; q < m; q++) { const a = (q + off) / m * 6.2832, x = Math.round(CX + Math.cos(a) * d), y = Math.round(CY + Math.sin(a) * d); if (x < 8 || y < 8 || x > W - 9 || y > H - 9 || fbm(x / sc, y / sc, seed + o) < t + 0.03) continue; const c = this.cell(x, y), b = c >> 4; if ((c & 15) !== 6 || ((n === CU || n === SN) && b !== 0 && b !== 2) || b === 1 || b === 4) continue; let foot = false; for (let v = -2; v <= 2 && !foot; v++) for (let u = -2; u <= 2; u++) if (!isBlocked(this.cell(x + u, y + v) & 15)) { foot = true; break; } if (foot) { this.rich2.push({ n, x, y }); f = true; break; } } } }
+    }
   }
+  /** Dans les mondes vastes, un métal ne sort que dans ses pays miniers, autour de son filon garanti, ou autour du foyer du fer et du zinc. */
+  private vein(n: number, x: number, y: number) { if (this.gen < 2) return true; for (const p of this.rich2) if (p.n === n && Math.abs(p.x - x) < 9 && Math.abs(p.y - y) < 9) return true; if (n === FE || n === ZN) for (const h of this.hot) if (h.k === (n === FE ? 0 : 3) && Math.hypot(x - h.x, y - h.y) < h.r * 0.6) return true; return Math.hypot(x - CX, y - CY) > (n === CU ? 40 : n === SN ? 52 : n === HOU ? 68 : 100) * this.k && fbm(x / 75, y / 75, this.seed + 800 + n * 7, 2) > 0.6; }
   /** Sol (4 bits bas) et région (4 bits hauts) d'une case. */
   cell(x: number, y: number): number {
     const s = this.seed;
@@ -69,19 +84,20 @@ class Gen {
       if (e < edge) return e < edge - 4 ? 7 : 6;
     }
     const r = Math.hypot(x - CX, y - CY), rr = r + (fbm(x / 70, y / 70, s + 503, 3) - 0.5) * 70;
-    const temp = fbm(x / 280, y / 280, s + 500, 3), wet = fbm(x / 190, y / 190, s + 501, 3), rough = fbm(x / 120, y / 120, s + 502, 3);
+    const K = this.k, KB = this.gen < 2 ? 1 : 1.35;
+    const temp = fbm(x / 280 / KB, y / 280 / KB, s + 500, 3), wet = fbm(x / 190 / KB, y / 190 / KB, s + 501, 3), rough = fbm(x / 120 / KB, y / 120 / KB, s + 502, 3);
     // quel biome ? le pays de départ, ou celui que le climat et la distance favorisent le plus
-    let best = 0, bs = rr < 62 ? 9 : 0.5 + (fbm(x / 90, y / 90, s + 504, 2) - 0.5) * 0.3;
+    let best = 0, bs = rr < 62 * K ? 9 : 0.5 + (fbm(x / 90, y / 90, s + 504, 2) - 0.5) * 0.3;
     const hot = (k: number) => { let v = 0; for (const h of this.hot) if (h.k === k) v = Math.max(v, 0.95 * Math.max(0, 1 - Math.hypot(x - h.x, y - h.y) / h.r)); return v; };
     const cand = (k: number, sc: number) => { if (sc > bs) { bs = sc; best = k + 1; } };
-    if (rr >= 62) {
-      if (rr > 105) cand(0, (1 - wet) * 0.55 + rough * 0.4 - 0.02 + hot(0));
+    if (rr >= 62 * K) {
+      if (rr > 105 * K) cand(0, (1 - wet) * 0.55 + rough * 0.4 - 0.02 + hot(0));
       else cand(0, Math.max(0, hot(0) * 1.4 - 0.15));
-      cand(1, rr > 66 ? 0.12 + wet * 0.75 + hot(1) : hot(1) * 1.4);
-      cand(2, rr > 130 ? wet * 1.15 - 0.12 + hot(2) : hot(2) * 1.2);
-      cand(3, rr > 170 ? temp * (1 - wet) * 1.7 + hot(3) : hot(3) * 1.2);
-      if (rr > 230) cand(4, (1 - temp) * 1.3 - 0.2);
-      if (rr > 260) cand(5, rough * temp * 1.8 - 0.15);
+      cand(1, rr > 66 * K ? 0.12 + wet * 0.75 + hot(1) : hot(1) * 1.4);
+      cand(2, rr > 130 * K ? wet * 1.15 - 0.12 + hot(2) : hot(2) * 1.2);
+      cand(3, rr > 170 * K ? temp * (1 - wet) * 1.7 + hot(3) : hot(3) * 1.2);
+      if (rr > 230 * K) cand(4, (1 - temp) * 1.3 - 0.2);
+      if (rr > 260 * K) cand(5, rough * temp * 1.8 - 0.15);
     }
     // un petit massif au cœur du foyer de la Steppe : ses pieds portent du zinc
     for (const h of this.hot) if (h.k === 3) { const d = Math.hypot(x - h.x, y - h.y) + (vnoise(x / 2, y / 2, s + 351) - 0.5) * 1.5; if (d < 4.2) return (d < 1.5 ? 7 : 6) | 4 << 4; if (d < 7) return 14 | 4 << 4; }
@@ -111,12 +127,13 @@ class Gen {
     }
     return g | best << 4;
   }
-  /** Taches de gisements dont le centre tombe dans la case de grille (gx, gy) de 18 × 18. */
+  /** Taches de gisements dont le centre tombe dans la case de grille (gx, gy) de 18 × 18 (40 × 40 dans les mondes vastes : moins de gisements, mais plus gros). */
+  private get G() { return this.gen < 2 ? 18 : 40; }
   patch(gx: number, gy: number): Patch | null {
-    const s = this.seed, h = hash2(gx, gy, s + 540);
-    if (h > (Math.hypot(gx * 18 - CX, gy * 18 - CY) < 70 ? 0.5 : 0.3)) return null;
-    const x = gx * 18 + 3 + hash2(gx, gy, s + 541) * 12, y = gy * 18 + 3 + hash2(gx, gy, s + 542) * 12, r = Math.hypot(x - CX, y - CY);
-    if (r < 20) return null;
+    const s = this.seed, h = hash2(gx, gy, s + 540), big = this.gen >= 2, G = this.G;
+    if (h > (big ? 0.62 : Math.hypot(gx * 18 - CX, gy * 18 - CY) < 70 ? 0.5 : 0.3)) return null;
+    const x = gx * G + 3 + hash2(gx, gy, s + 541) * (G - 6), y = gy * G + 3 + hash2(gx, gy, s + 542) * (G - 6), r = Math.hypot(x - CX, y - CY);
+    if (r < (big ? 32 : 20)) return null;
     const c = this.cell(Math.round(x), Math.round(y)), g = c & 15, bio = c >> 4;
     if (isBlocked(g)) return null;
     const table: [NodeId, number][] = [
@@ -131,8 +148,8 @@ class Gen {
     let tot = 0; for (const [, w] of table) tot += w;
     let pick = hash2(gx, gy, s + 543) * tot, n: NodeId = table[0][0];
     for (const [k, w] of table) { pick -= w; if (pick <= 0) { n = k; break; } }
-    const rad = 1.6 + hash2(gx, gy, s + 544) * 2.4 + Math.min(1.6, r / 160);
-    const rich = r < 40 ? 1 : r < 80 ? 2 : 3;
+    const rad = big ? 2.4 + hash2(gx, gy, s + 544) * 2.4 + Math.min(2.4, r / 130) : 1.6 + hash2(gx, gy, s + 544) * 2.4 + Math.min(1.6, r / 160);
+    const rich = r < 40 * this.k ? 1 : r < 80 * this.k ? 2 : 3;
     const p: Patch = { x, y, r: rad, id: NID(n), rich };
     if (n === 'argile') p.ground = [2, 9, 0, 5, 1]; // la glaise : partout où c'est meuble
     if (n === 'tourbe') p.ground = [9, 5, 2];
@@ -147,7 +164,7 @@ class Gen {
     const at = (x: number, y: number) => cells[(y - y0 + M) * A + (x - x0 + M)];
     // taches touchant ce morceau
     const patches: Patch[] = [...this.spawn];
-    for (let gy = Math.floor((y0 - 10) / 18); gy <= Math.floor((y0 + C + 10) / 18); gy++) for (let gx = Math.floor((x0 - 10) / 18); gx <= Math.floor((x0 + C + 10) / 18); gx++) { const p = this.patch(gx, gy); if (p) patches.push(p); }
+    const G = this.G; for (let gy = Math.floor((y0 - 10) / G); gy <= Math.floor((y0 + C + 10) / G); gy++) for (let gx = Math.floor((x0 - 10) / G); gx <= Math.floor((x0 + C + 10) / G); gx++) { const p = this.patch(gx, gy); if (p) patches.push(p); }
     const near = patches.filter(p => p.x + p.r + 2 > x0 && p.x - p.r - 2 < x0 + C && p.y + p.r + 2 > y0 && p.y - p.r - 2 < y0 + C);
     const inPlace = (x: number, y: number) => this.places.some(p => x >= p.x && x <= p.x + 2 && y >= p.y && y <= p.y + 2);
     for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
@@ -158,15 +175,15 @@ class Gen {
       if (g === 6) { // pied de montagne : veines
         let foot = false; for (let b = -2; b <= 2 && !foot; b++) for (let a = -2; a <= 2; a++) { const gg = at(x + a, y + b) & 15; if (!isBlocked(gg)) { foot = true; break; } }
         if (!foot) continue;
-        if (bio === 1) { const fe = fbm(x / 6, y / 6, s + 330); if (fe > 0.55) { node[k] = FE; rich[k] = Math.min(3, 1 + Math.floor((fe - 0.55) * 14)); } else if (fe < 0.3) { node[k] = CU; rich[k] = 2; } continue; }
-        if ((bio === 5 || bio === 6) && fbm(x / 7, y / 7, s + 331) > 0.7) { node[k] = FE; rich[k] = 3; continue; }
-        if (bio === 4) { const zn = Math.max(fbm(x / 6, y / 6, s + 332), this.hot.some(h => h.k === 3 && Math.hypot(x - h.x, y - h.y) < 5) ? 0.7 : 0); if (zn > 0.5) { node[k] = ZN; rich[k] = Math.min(3, 1 + Math.floor((zn - 0.5) * 12)); continue; } }
+        if (bio === 1) { const fe = fbm(x / 6, y / 6, s + 330); if (fe > 0.55 && this.vein(FE, x, y)) { node[k] = FE; rich[k] = Math.min(3, 1 + Math.floor((fe - 0.55) * 14)); } else if (fe < 0.3 && this.vein(CU, x, y)) { node[k] = CU; rich[k] = 2; } continue; }
+        if ((bio === 5 || bio === 6) && fbm(x / 7, y / 7, s + 331) > 0.7 && this.vein(FE, x, y)) { node[k] = FE; rich[k] = 3; continue; }
+        if (bio === 4) { const zn = Math.max(fbm(x / 6, y / 6, s + 332), this.hot.some(h => h.k === 3 && Math.hypot(x - h.x, y - h.y) < 5) ? 0.7 : 0); if (zn > 0.5 && this.vein(ZN, x, y)) { node[k] = ZN; rich[k] = Math.min(3, 1 + Math.floor((zn - 0.5) * 12)); continue; } }
         if (r > 22 && (bio === 0 || bio === 2)) {
           const cu = fbm(x / 9, y / 9, s + 120), sn = fbm(x / 7, y / 7, s + 121);
-          if (cu > 0.62) { node[k] = CU; rich[k] = Math.min(3, 1 + Math.floor((cu - 0.62) * 14)); continue; }
-          if (sn > 0.68) { node[k] = SN; rich[k] = Math.min(3, 1 + Math.floor((sn - 0.68) * 16)); continue; }
+          if (cu > 0.62 && this.vein(CU, x, y)) { node[k] = CU; rich[k] = Math.min(3, 1 + Math.floor((cu - 0.62) * 14)); continue; }
+          if (sn > 0.68 && this.vein(SN, x, y)) { node[k] = SN; rich[k] = Math.min(3, 1 + Math.floor((sn - 0.68) * 16)); continue; }
         }
-        const hh = fbm(x / 10, y / 10, s + 123); if (hh > 0.62) { node[k] = HOU; rich[k] = Math.min(3, 1 + Math.floor((hh - 0.62) * 16)); }
+        const hh = fbm(x / 10, y / 10, s + 123); if (hh > 0.62 && this.vein(HOU, x, y)) { node[k] = HOU; rich[k] = Math.min(3, 1 + Math.floor((hh - 0.62) * 16)); }
         continue;
       }
       if (isBlocked(g)) continue;
@@ -197,9 +214,9 @@ class Gen {
     for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
       const k = j * C + i; if (node[k]) continue;
       const x = x0 + i, y = y0 + j, g = ground[k];
-      if (!isBlocked(g)) { if (inPlace(x, y)) continue; const n = this.nappes.at(x, y); if (n) { node[k] = NID('nappe'); rich[k] = n; } else { const f = farDeposit(x, y, g, s); if (f) { node[k] = NID(f[0]); rich[k] = f[1]; } } }
+      if (!isBlocked(g)) { if (inPlace(x, y)) continue; const n = this.nappes.at(x, y); if (n) { node[k] = NID('nappe'); rich[k] = n; } else { const f = this.gen < 2 || fbm(x / 60, y / 60, s + 820, 2) > 0.52 ? farDeposit(x, y, g, s) : null; if (f) { node[k] = NID(f[0]); rich[k] = f[1]; } } }
       else if (g === 6 && Math.hypot(x - CX, y - CY) > 60) {
-        const b0 = bauxiteAt(x, y, s), b = b0 || uraniumAt(x, y, s); if (!b) continue;
+        const b0 = this.vein(NID('vbauxite'), x, y) ? bauxiteAt(x, y, s) : 0, b = b0 || (this.vein(NID('vuranium'), x, y) ? uraniumAt(x, y, s) : 0); if (!b) continue;
         let foot = false; for (let v = -2; v <= 2 && !foot; v++) for (let u = -2; u <= 2; u++) if (!isBlocked(at(x + u, y + v) & 15)) { foot = true; break; }
         if (foot) { node[k] = NID(b0 ? 'vbauxite' : 'vuranium'); rich[k] = b; }
       }
@@ -255,9 +272,9 @@ export class ChunkGrid implements Grid {
 }
 
 /** Monde procédural : fini (tout calculé d'avance) ou infini (morceaux à la demande). */
-export function generateProc(seed: number): World & { src?: ChunkSrc } {
-  const gen = new Gen(seed), camp = { x: Math.round(CX) - 1, y: Math.round(CY) - 1 };
-  const base = { seed, kind: 'proc' as const, camp, places: gen.places, cols: [], hidden: ['vhouille', 'nappe', 'vbauxite', 'vuranium'] as NodeId[], legacyIron: [], pass: ZERO_GRID };
+export function generateProc(seed: number, g = 2): World & { src?: ChunkSrc } {
+  const gen = new Gen(seed, g), camp = { x: Math.round(CX) - 1, y: Math.round(CY) - 1 };
+  const base = { seed, gen: g, kind: 'proc' as const, camp, places: gen.places, cols: [], hidden: ['vhouille', 'nappe', 'vbauxite', 'vuranium'] as NodeId[], legacyIron: [], pass: ZERO_GRID };
   if (W === INFINITE) {
     const src = new ChunkSrc(gen);
     return { ...base, infinite: true, src, ground: new ChunkGrid(src, 0), node: new ChunkGrid(src, 1), rich: new ChunkGrid(src, 2), region: new ChunkGrid(src, 3) };

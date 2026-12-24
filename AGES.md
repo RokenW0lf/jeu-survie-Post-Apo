@@ -98,3 +98,13 @@ Sur un autre monde, le savoir de la Terre n'ouvre presque rien : on y a ses bât
 - **Foudre** : tout est courant (aluminium, éclairs en pot, noyaux), îles reliées par des arcs.
 - **Verdance** : tout est vivant (élixir, fibres, biogel qui se multiplie), cités dans les branches.
 - **Selve** (âge galactique) : la forêt se défend. Spores, nids, bêtes ; murs, tourelles, frelons ; la mère des nids, puis la paix. Donne la sève et l'ambre, qui garde le temps.
+
+## Les grands ouvrages des autres mondes (3.3)
+| Monde | Ouvrage | Chefs-d'œuvre | Ce qui change à la fin |
+|---|---|---|---|
+| La Station | La Couronne | verre de ciel, gyroscope | débris sans effet, tous les mondes + 25 % |
+| Cendre | Le Grand Refroidisseur | fonte noire, cœur de basalte | la lave ne fait plus fondre |
+| Givre | Le Cœur chaud | glace vive, flamme froide | plus rien ne gèle |
+| Foudre | L'Ancre du ciel | tonnerre, voix d'orage | la foudre paie et n'arrête plus rien |
+| Verdance | L'Arbre-mère | soie vive, graine dorée | plus de lianes, tout pousse partout |
+| Selve | Le Sanctuaire | résine dure, lanterne d'âme | plus de spores, les nids abattus ne repoussent plus |

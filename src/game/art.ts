@@ -3,6 +3,7 @@
  * Sert aux icônes d'objets, aux bâtiments, aux ressources et au sol.
  */
 import { ITEM_DRAW16, worldPath } from './art16';
+import { ITEM_DRAW18 } from './art18';
 import { BuildingId, ItemId, NodeId, SOURCE_IDS, SourceId, WONDER_IDS, WonderId } from './data';
 import { hash2, vnoise } from './rng';
 import { ITEM_DRAW2, modernDeposit } from './art2';
@@ -150,7 +151,7 @@ export class Spr {
 
 // ---------------------------------------------------------------------------------------------- objets
 const ITEM_DRAW: Record<ItemId, (g: Spr) => void> = {
-  ...ITEM_DRAW2, ...ITEM_DRAW3, ...ITEM_DRAW4, ...ITEM_DRAW6, ...ITEM_DRAW7, ...ITEM_DRAW8, ...ITEM_DRAW9, ...ITEM_DRAW10, ...ITEM_DRAW11, ...ITEM_DRAW12, ...ITEM_DRAW16, ...ITEM_DRAW13, ...ITEM_DRAW14,
+  ...ITEM_DRAW2, ...ITEM_DRAW3, ...ITEM_DRAW4, ...ITEM_DRAW6, ...ITEM_DRAW7, ...ITEM_DRAW8, ...ITEM_DRAW9, ...ITEM_DRAW10, ...ITEM_DRAW11, ...ITEM_DRAW12, ...ITEM_DRAW16, ...ITEM_DRAW18, ...ITEM_DRAW13, ...ITEM_DRAW14,
   bois: g => { g.line(3, 17, 19, 11, 6, '#6a4a2c'); g.line(5, 12, 21, 6, 5, '#7a5634'); g.ell(20, 6, 2.5, 3, '#c8a070'); g.dot(20, 6, '#8a6a44'); g.ell(18, 11, 3, 3.5, '#b89060'); g.dot(18, 11, '#7a5a34'); },
   pierre: g => { g.ell(9, 14, 7, 5.5, '#76716a', true); g.ell(16.5, 16, 5, 4, '#88827a'); g.ell(13, 10, 4.5, 3.6, '#9a958c'); g.ell(7, 12, 2.4, 1.4, '#b0aba2'); g.ell(12, 8.6, 1.8, 1, '#bcb7ae'); g.dot(17, 17, '#5a564e'); g.dot(10, 16, '#5a564e'); },
   silex: g => { g.poly([5, 16, 10, 5, 17, 7, 20, 15, 13, 20], '#4a5460'); g.poly([10, 5, 17, 7, 14, 12], '#7a8490'); g.line(9, 15, 15, 9, 1, '#9aa4b0'); },
@@ -815,11 +816,23 @@ const THEMES: Record<WorldId, Record<number, [string, string]>> = {
   selve: { 0: ['#3e4c24', '#4c5c2c'], 1: ['#5a5230', '#6a623a'], 2: ['#6a6a34', '#7e7e40'], 3: ['#8a9a20', '#a4b42c'], 4: ['#5a6c14', '#6e821c'], 5: ['#33421e', '#405026'], 13: ['#5a4a30', '#6e5c3a'], 16: ['#7a8070', '#8e9484'] },
 };
 const ROCKS: Record<WorldId, [string, string]> = { selve: ['#5a6248', '#7a8260'], orbite: ['#6a645e', '#8a847c'], cendre: ['#5a4640', '#7a6058'], givre: ['#c0d2e0', '#e8f2f8'], foudre: ['#6a6490', '#8a84b0'], verdance: ['#5a7a6a', '#7a9a84'] };
-let theme: WorldId | undefined;
+/** Couleurs de chaque monde une fois son grand ouvrage achevé : on y va par cinquièmes, un par chapitre. */
+const BLOOM: Record<WorldId, Record<number, [string, string]>> = {
+  orbite: { 0: ['#5a6a5a', '#6e8068'], 1: ['#4a5450', '#62706a'], 16: ['#8a94a8', '#a0acc0'] },
+  cendre: { 0: ['#4a5a30', '#5e7040'], 1: ['#5a4a30', '#6e5c3e'], 2: ['#6a5a44', '#7e6c54'], 3: ['#5a2a22', '#7a3a2a'], 4: ['#6a2a1c', '#8a3a24'], 5: ['#3e4e2a', '#4e6236'], 12: ['#3a3a2c', '#4a4c38'] },
+  givre: { 0: ['#7a9a6a', '#8eac7a'], 1: ['#8a8a6a', '#9c9c7c'], 2: ['#b0b8a0', '#c4ccb4'], 5: ['#6a8a60', '#7c9c70'], 11: ['#c8d8d8', '#dce8e6'] },
+  foudre: { 0: ['#4e6a6e', '#608084'], 1: ['#6a6a88', '#7e7e9c'], 5: ['#44605a', '#56746c'] },
+  verdance: { 0: ['#3a9a6a', '#50b47c'], 1: ['#6a8a50', '#7e9e60'], 5: ['#2e8a64', '#3e9e74'], 13: ['#6a4aa0', '#805cb8'] },
+  selve: { 0: ['#5a7a30', '#6c8e3c'], 1: ['#7a7a40', '#8c8c4e'], 5: ['#4a6e2c', '#5a8038'], 13: ['#6e7a3a', '#828e48'], 3: ['#5a9a7a', '#6cb08c'], 4: ['#2e6a5a', '#3a7a68'] },
+};
+let theme: WorldId | undefined, bloom = 0;
+const mixHex = (a: string, b: string, k: number) => { const p = hex(a), q = hex(b); return '#' + [0, 1, 2].map(i => Math.round(p[i] + (q[i] - p[i]) * k).toString(16).padStart(2, '0')).join(''); };
+/** Couleurs d'un sol du monde courant, à son chapitre. */
+const themed = (g: number): [string, string] | undefined => { if (!theme) return undefined; const a = THEMES[theme][g] || GROUND[g], b = BLOOM[theme][g]; return a && b && bloom ? [mixHex(a[0], b[0], bloom / 5), mixHex(a[1], b[1], bloom / 5)] : THEMES[theme][g]; };
 /** Le monde qu'on peint (absent : la Terre). */
-export function setTheme(w?: WorldId) { theme = w; }
+export function setTheme(w?: WorldId, lv = 0) { theme = w; bloom = lv; }
 /** Couleur moyenne d'un sol, pour la carte. */
-export function groundRgb(g: number): number[] { const G = theme && THEMES[theme][g] || GROUND[g] || GROUND[0], a = hex(G[0]), b = hex(G[1]); if (theme && (g === 6 || g === 7)) return [...hex(ROCKS[theme][g - 6])]; return [0, 1, 2].map(k => (a[k] + b[k]) / 2); }
+export function groundRgb(g: number): number[] { const G = themed(g) || GROUND[g] || GROUND[0], a = hex(G[0]), b = hex(G[1]); if (theme && (g === 6 || g === 7)) return [...hex(ROCKS[theme][g - 6])]; return [0, 1, 2].map(k => (a[k] + b[k]) / 2); }
 /** Couleur des touffes d'herbe selon le sol. */
 const TUFT: Record<number, string> = { 0: '#66803a', 5: '#4e6a30', 8: '#7e7a3c', 9: '#5e7030', 13: '#40602c', 14: '#b8ae64' };
 /** Roche par palier (du pied au sommet) et neige. */
@@ -839,7 +852,7 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
   const inT = (x: number, y: number) => x >= x0 - M && y >= y0 - M && x < x0 - M + S && y < y0 - M + S;
   const ground = (x: number, y: number) => inT(x, y) ? gT[(y - y0 + M) * S + x - x0 + M] : ground0(x, y);
   const node = (x: number, y: number) => inT(x, y) ? nT[(y - y0 + M) * S + x - x0 + M] : node0(x, y);
-  const G: C[][] = []; for (const k in GROUND) { const q = theme && THEMES[theme][+k] || GROUND[+k]; G[+k] = [hex(q[0]), hex(q[1])]; }
+  const G: C[][] = []; for (const k in GROUND) { const q = themed(+k) || GROUND[+k]; G[+k] = [hex(q[0]), hex(q[1])]; }
   const th = theme, dry = th && th !== 'verdance';
   // altitude dans la montagne = distance au bord (en cases), par paliers : la montagne se dessine en terrasses vues
   // du dessus, chaque palier plus clair avec une petite falaise au sud (comme les falaises des jeux en pixel art)
@@ -962,7 +975,7 @@ export function paintGround(ground0: (x: number, y: number) => number, x0: numbe
         const m = vnoise(gx / 30, gy / 30, seed + 54), v = vnoise(gx / 7, gy / 7, seed + 55); let land = 0; for (let q = 0; q < 4; q++) { const w = q === 0 ? 1 - fx : q === 1 ? fx : q === 2 ? 1 - fy : fy; if (!water(ground(tx + N4[q][0], ty + N4[q][1]))) land = Math.max(land, w); }
         if (th === 'orbite') { c = mixC([7, 8, 18], [26, 20, 52], Math.max(0, m - 0.45) * 1.3); const st = hash(gx, gy, seed + 96); if (st > 0.9975) c = st > 0.9993 ? [255, 255, 255] : st > 0.9985 ? [190, 205, 255] : [120, 124, 150]; if (fy < 0.36 && !water(ground(tx, ty - 1))) c = mixC(hex('#2a2624'), c, fy / 0.36); } // l'espace, et la tranche des rochers
         else if (th === 'foudre') { c = mixC([10, 10, 28], [58, 46, 104], Math.max(0, m * 0.7 + v * 0.3 - 0.34) * 1.35); if (fy < 0.6 && !water(ground(tx, ty - 1))) { const s2 = fy / 0.6; c = mixC(mul(hex('#4a4468'), 0.9 - s2 * 0.4 + ((gx >> 1) % 3 ? 0 : 0.1)), c, s2 * s2); } } // l'abîme et ses nuages, sous les îles
-        else if (th === 'cendre') { const crust = Math.abs(vnoise(gx / 10, gy / 10, seed + 97) - 0.5) + (v - 0.5) * 0.12; c = crust > 0.2 ? mixC(c, hex('#5a1e14'), 0.8) : mixC(c, hex('#ffe890'), Math.max(0, 0.16 - crust) * 4); if (land > 0.8) c = mixC(c, hex('#3a1814'), 0.7); } // la lave et ses croûtes
+        else if (th === 'cendre') { const crust = Math.abs(vnoise(gx / 10, gy / 10, seed + 97) - 0.5) + (v - 0.5) * 0.12; c = crust > 0.2 - bloom * 0.045 ? mixC(c, hex(mixHex('#5a1e14', '#3c302e', bloom / 5)), 0.8) : mixC(c, hex('#ffe890'), Math.max(0, 0.16 - bloom * 0.03 - crust) * 4); if (land > 0.8) c = mixC(c, hex('#3a1814'), 0.7); } // la lave et ses croûtes
         else if (th === 'selve') { const sw = vnoise(gx / 11 + v * 1.4, gy / 7, seed + 97), al = vnoise(gx / 5, gy / 5, seed + 99); c = g === 4 ? mixC(hex('#26300e'), hex('#4a5a18'), v * 0.7 + sw * 0.3) : mixC(hex('#6e7a1e'), hex('#a4ae30'), sw * 0.8 + v * 0.2); if (al > 0.7) c = mixC(c, hex(g === 4 ? '#3e5a20' : '#5a8a2c'), 0.75); const bu = hash(gx >> 1, gy >> 1, seed + 96); if (bu > 0.993) c = mixC(c, hex('#e8f090'), (gx + gy) % 2 ? 0.8 : 0.4); if (land > 0.82) c = mixC(c, hex('#3a3a18'), 0.55); } // marais : vase, algues et bulles
         else { if (g === 4) { c = mixC([16, 34, 66], [40, 90, 140], v * 0.6); if (land > 0.72) c = mixC(hex('#9ac8e4'), c, 0.35); } else { if (Math.abs(vnoise(gx / 17, gy / 17, seed + 98) - 0.5) < 0.02) c = hex('#d8f0fc'); else c = mul(c, 0.92 + v * 0.2); if (land > 0.86) c = hex('#e8f4fa'); } } // crevasses bleues, lacs gelés et fendus
         const o = (py * P + px) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; continue;

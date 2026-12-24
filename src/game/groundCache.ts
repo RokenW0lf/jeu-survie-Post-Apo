@@ -6,6 +6,8 @@ const DB = 'ages-sol', STORE = 'morceaux', VERSION = 'sol19'; // changer VERSION
 const ready = new Map<string, ImageBitmap>();
 /** Signature de ce qui change le dessin du sol en cours de partie (gisements cachés puis découverts). */
 let sig = '';
+/** Tout ce qui change le dessin du sol, hors graine : monde, taille, gisements cachés, semis, chapitre du grand ouvrage. */
+export const groundSig = (s: { w: { planet?: string; kind?: string; hidden: string[]; gen?: number }; s: { size?: number }; olv: number }) => `${s.w.planet || s.w.kind}${s.s.size || 576}:${s.w.hidden.join(',')}${(s.w.gen || 1) > 1 ? ':g2' : ''}${s.olv ? `:o${s.olv}` : ''}`;
 export function setGroundSig(s: string) { sig = s; }
 const key = (seed: number, cx: number, cy: number) => `${VERSION}:${seed}:${sig}:${cx},${cy}`;
 let dbp: Promise<IDBDatabase | null> | null = null;

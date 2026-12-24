@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **3.2.0 — Des âges plus pleins**
+Version en ligne : **3.3.0 — L'eau, les grands ouvrages, les mondes vastes**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -343,4 +343,13 @@ Demande du joueur (24/12/2026) : améliorer tous les âges auxquels il manque qu
 - [x] Rythme des âges 14 à 19 relevé (`LATE` dans data.ts).
 - [x] Selve : un mur passe les munitions à toutes les tourelles collées à lui ; force de la forêt au choix (paisible, normale, enragée), en touchant l'avant-poste.
 - [x] Sauvegardes deux fois plus légères.
-- [ ] Encore lents d'après l'outil d'équilibre : pétrochimie, verrerie, laitonnerie après le numérique.
+- [x] Encore lents d'après l'outil d'équilibre : pétrochimie, verrerie, laitonnerie après le numérique (fait en 3.3).
+
+## 3.3 — L'eau, les grands ouvrages, les mondes vastes
+Demandes du joueur (24/12/2026) : faire évoluer aussi l'eau ; donner à chaque planète un développement à elle, long ; moins de ressources, et moins serrées.
+- [x] Eau : quatre générations de puits, quatre de pompes, trois conduites (+ 25, 50, 100 % de débit), siphon et conduite forcée (12 et 26 cases), châteaux d'eau (6, 10 et 18 cases, sans tuyau), puits de rang 2 sur les autres mondes.
+- [x] Grands ouvrages (`ouvrages.ts`) : un par monde, cinq chapitres. Chacun adoucit la règle du monde et fait changer le sol de couleur ; les chapitres 2 et 4 ouvrent des bâtiments.
+- [x] Deux chefs-d'œuvre par monde (12 ressources, 12 ateliers). Les derniers chapitres demandent ceux des autres mondes. Palais des mondes sur Terre, défi « Six mondes apprivoisés ».
+- [x] Machines de relève : pétrochimie, verrerie, laitonnerie, forge d'orichalque, nanoforge, holographe.
+- [x] Mondes vastes (`gen` = 2) : deux fois moins de cases de gisement sur Terre, trois fois moins sur les planètes, plus gros, plus loin, groupés en pays miniers ; au moins un filon garanti de chaque sorte (vérifié sur 98 mondes). Les parties et planètes déjà commencées gardent leur carte (`gen` absent = 1, vérifié identique).
+- [ ] À voir en jouant : quantités des chapitres, distances du fer (130 à 205 cases) et du zinc (180 à 330).

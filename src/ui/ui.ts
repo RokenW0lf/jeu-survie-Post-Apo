@@ -16,6 +16,8 @@ import { openWorlds } from './worlds';
 import { FloraEvent, GRACE, Nest, NEST_HP, NEST_NAME } from '../game/flora';
 import { LTech, treeOf } from '../game/localtech';
 import { openLocalTech } from './localtech';
+import { CHAPTERS, MAX_CH, OUVRAGE } from '../game/ouvrages';
+import { conduitSprite, ouvrageSprite } from '../game/art18';
 import { barrelSprite } from '../game/art16';
 import type { Cosmos } from '../game/cosmos';
 import { PERIL_WARN, perilDur, perilLv, PERILS, WORLDS } from '../game/worlds';
@@ -276,6 +278,8 @@ export class Ui {
       if (d.kind === 'path') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(pathSprite(d.look, 's', 0), 8, 18); }
       else if (d.kind === 'rail') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(railSprite(17 | 34, 0), 4, 14); }
       else if (d.kind === 'terra') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(terraSprite(t === 'remblai'), 8, 12); }
+      else if (d.flow) { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(conduitSprite(d.look, 5, true, 0), 8, 18); }
+      else if (d.kind === 'ouvrage') c = ouvrageSprite(t, 5, 0, 0);
       else if (t === 'canal' || t === 'arbre' || t === 'tuyau') { c = document.createElement('canvas'); c.width = 32; c.height = 40; c.getContext('2d')!.drawImage(t === 'canal' ? canalSprite(5, true, 0) : t === 'tuyau' ? pipeSprite(5, true, 0) : axleSprite(5, false, 0), 8, 18); }
       else if (t === 'grandaqueduc') c = aqueducSiteSprite(8);
       else if (t === 'cathedrale') c = cathedraleSprite(8);
@@ -481,7 +485,19 @@ export class Ui {
   }
   changed() { this.refresh(); }
   private projSig = '';
+  /** Sur un autre monde : son grand ouvrage, à la place du grand projet de la Terre. */
+  private renderOuvrage() {
+    const el = $('proj'), sim = this.sim, w = sim.s.wid!, c = sim.chapter(), o = sim.ouvrage(), t = OUVRAGE[w], lv = sim.olv, sig = `o${w}|${lv}|${this.projOpen}|${!!o}`;
+    if (sig !== this.projSig) {
+      this.projSig = sig; const dots = Array.from({ length: MAX_CH }, (_, i) => `<i class="${i < lv ? 'd' : i === lv ? 'c' : ''}"></i>`).join('');
+      el.innerHTML = `<div class="ph" id="pHead"><span class="age">${WORLDS[w].name} · grand ouvrage</span><b>${BUILDINGS[t].name}</b><span class="dots">${dots}</span><span class="tog">${this.projOpen ? '▾' : '▸'}</span></div>${this.projOpen ? `<div class="pb">${c ? `<div class="stt">${c.name}</div>${(Object.entries(c.need) as [ItemId, number][]).map(([k, v]) => `<div class="req" data-k="${k}" data-v="${v}"><i data-ic="${k}"></i><div class="bar"><div></div><span></span></div><span class="muted have"></span></div>`).join('')}${o ? '<button id="pSee">Voir l\'ouvrage</button><p class="muted tiny">Il se remplit par des sentiers (Sortie du camp). La Terre envoie d\'elle-même ce qui ne se trouve pas ici, si elle en a.</p>' : '<button id="pPlace" class="main">Poser l\'ouvrage</button>'}<div class="unl">Donnera : ${c.gift}</div>` : `<p class="story">${CHAPTERS[w][MAX_CH - 1].story}</p>`}</div>` : `<div class="pmini">${c ? c.name : 'Achevé'}</div>`}`;
+      $('pHead').onclick = () => { this.projOpen = !this.projOpen; this.projSig = ''; this.renderProject(); };
+      const pp = document.getElementById('pPlace'); if (pp) pp.onclick = () => { this.cat = 'clan'; this.setMode({ kind: 'build', type: t }); this.toast('Choisis un endroit dégagé (5 × 5 cases).'); }; const ps = document.getElementById('pSee'); if (ps && o) ps.onclick = () => this.scene.centerOn(o.x + 2, o.y + 2); fillIcons(el);
+    }
+    el.querySelectorAll<HTMLElement>('.req[data-k]').forEach(r => { const k = r.dataset.k as ItemId, v = +r.dataset.v!, got = sim.s.ouv?.got[k] || 0, have = Math.floor(sim.s.stock[k] || 0); r.onclick = () => this.openItem(k); (r.querySelector('.bar > div') as HTMLElement).style.width = `${Math.min(100, got / v * 100)}%`; const tx = `${fmt(got)} / ${fmt(v)}`, sp = r.querySelector('.bar span')!; if (sp.textContent !== tx) sp.textContent = tx; const h = got < v && have ? fmt(have) : '', hv = r.querySelector('.have')!; if (hv.textContent !== h) hv.textContent = h; });
+  }
   private renderProject() {
+    if (this.sim.s.wid) { this.renderOuvrage(); return; }
     const s = this.home.s, p = PROJECTS[s.project], el = $('proj');
     if (!p) { el.innerHTML = ''; return; }
     const done = this.home.projectDone, st = p.stages[s.stage];
@@ -559,6 +575,7 @@ export class Ui {
     if (this.scene.plan.length && !hasAll(s.stock, this.sim.planCost(this.scene.plan))) return 'Il manque de quoi bâtir ce schéma : la Terre l\'envoie par la prochaine route (🌍). Laisse-le en place.';
     if (bad) return `${BUILDINGS[bad.type].name} : ${this.sim.env(bad).why}`;
     if (w === 'selve') { const h = this.selveHint(on); if (h) return h; }
+    if (s.lt!.length >= 4 && !this.sim.ouvrage()) return `Ce monde a son grand ouvrage : ${BUILDINGS[OUVRAGE[w]].name} (en haut à droite). Cinq chapitres, et chacun change la règle d'ici.`;
     if (!s.lt!.length && !s.lr && s.buildings.length > 3) return `Ce monde a son propre savoir : ouvre ✦ et choisis une première découverte. Elle se paie avec ce qu'on trouve ici (${ITEMS[WORLDS[w].gives[0]].name.toLowerCase()}).`;
     if (w === 'orbite' && !on('plateforme') && !(s.dug || []).length) return 'Tu flottes ! Pose des Plateformes (👣 Transport → ★ La Station) pour agrandir la station et rejoindre les astéroïdes : ils sont pleins de métal.';
     if (!s.buildings.some(b => BUILDINGS[b.type].kind === 'gen')) return w === 'cendre' ? 'Commence par un Puits de magma, contre la lave : il donnera tout le courant qu\'il faut.' : w === 'foudre' ? 'Commence par un Paratonnerre : il protège, et il donne le courant.' : w === 'verdance' ? 'Du courant d\'abord : un Arbre-pile, ou une Grande voilure.' : 'Du courant d\'abord : une Grande voilure, et des poteaux.';
@@ -929,9 +946,10 @@ export class Ui {
       const mill = d.kind === 'mill' ? `<p>Fournit <b>${dec(out)}</b> de force${d.wind ? ` (vent : ${Math.round(this.sim.wind() * 100)} %)` : d.water ? ` (eau : ${Math.round(this.sim.waterSat(b) * 100)} %${this.sim.waterSat(b) < 1 ? ' — relie-le à une noria par des canaux' : ''})` : ''}.</p>` : '';
       return `${mill}<p>${pi.supply || pi.demand ? `Réseau de force : les moulins fournissent <b>${dec(pi.supply)}</b>, les machines demandent <b>${dec(pi.demand)}</b>${pi.demand ? ` (${Math.round(pi.sat * 100)} % servi)` : ''}.` : 'Pas encore relié à un réseau de force.'}</p>`;
     }
+    if (d.kind === 'ouvrage') { const c = this.sim.chapter(), lv = this.sim.olv, w = this.sim.s.wid!; return `<p><b>Chapitre ${Math.min(MAX_CH, lv + 1)} / ${MAX_CH}</b>${c ? ` : ${c.name}` : ' : achevé'}</p>${CHAPTERS[w].slice(0, lv).map(q => `<p class="unl tiny">✓ ${q.gift}</p>`).join('')}${c ? `<p class="muted">Il attend : ${(Object.entries(this.sim.ouvLeft()) as [ItemId, number][]).map(([k, v]) => `${fmt(v)} <i data-ic="${k}"></i>`).join(' ')}</p><p class="tiny">Ensuite : ${c.gift}</p>` : ''}`; }
     if (d.kind === 'canal' || d.kind === 'well' || d.kind === 'fountain') {
       const wi = this.sim.waterInfo(b);
-      const link = d.kind === 'canal' && d.range ? ` · ${this.sim.aqueductLinks(b).length} arche(s)` : '';
+      const link = d.kind === 'well' && (d.elec || d.steam || d.power) ? ` · elle donne ${dec(d.waterOut! * this.sim.wellK(b))} / ${d.waterOut}` : d.kind === 'canal' && d.reach ? ` · arrose tout à ${d.reach} cases` : d.kind === 'canal' && d.range ? ` · ${this.sim.aqueductLinks(b).length} arche(s)` : '';
       const net = wi.supply || wi.demand ? `Réseau : les sources donnent <b>${dec(wi.supply)}</b>/s, on demande <b>${dec(wi.demand)}</b>/s${wi.demand ? ` (${Math.round(wi.sat * 100)} % servi)` : ''}.` : 'Pas encore relié à un réseau d\'eau.';
       const fx = d.kind === 'fountain' ? `<p>${wi.sat >= 0.5 ? '<span class="unl">Arrosée : +8 logements, naissances +30 %.</span>' : '<span class="warn">Pas assez d\'eau : elle ne donne rien.</span>'}</p>` : '';
       return `<p>${net}${link}</p>${fx}`;
@@ -1106,6 +1124,8 @@ export class Ui {
   /** Le savoir du monde qu'on regarde (sur Terre : l'arbre du clan). */
   private openLocal() { openLocalTech({ sim: this.sim, sprite: t => this.spriteOf(t), icons: fillIcons, fmt, toast: t => this.toast(t), close: () => this.closeModal(), changed: () => this.changed(), earth: () => { this.closeModal(); this.openTech(true); }, tick: f => { this.modalTick = f; } }); }
   local(t: LTech) { this.toast(`✦ ${t.name}${t.opens ? ` : ${t.opens.map(b => BUILDINGS[b].name).join(', ')}` : ''}`, 5000); if (this.modalTick) this.modalTick(); }
+  /** Un chapitre du grand ouvrage s'achève : le monde a changé. */
+  chapter(lv: number) { const w = this.sim.s.wid!, c = CHAPTERS[w][lv - 1], nx = CHAPTERS[w][lv]; this.projSig = ''; if ($('modal').style.display === 'flex') { this.toast(`${WORLDS[w].icon} ${c.name} : ${c.gift}.`); this.changed(); return; } this.modal(`<h2>${WORLDS[w].icon} ${c.name}</h2><p class="story">${c.story}</p><p class="unl">${c.gift}.</p><p class="muted">${nx ? `Regarde le sol : ce monde n'est déjà plus le même. Chapitre suivant : ${nx.name}.` : `${BUILDINGS[OUVRAGE[w]].name} est achevé. ${WORLDS[w].name} ne sera plus jamais ce que tu as trouvé en arrivant.`}</p>`, [['Continuer', () => {}, true]]); this.changed(); }
   /** Un nid de Selve, touché : l'abattre, y envoyer les frelons. */
   nest(n: Nest) {
     const F = this.sim.flora!, fr = F.ready(), on = F.s.tgt === n.k, c = this.sim.camp; sfx.click();

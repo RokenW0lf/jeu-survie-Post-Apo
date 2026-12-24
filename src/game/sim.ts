@@ -8,6 +8,7 @@ import {
   RESERVE_CAP, Recipe, rankWhen, TECH, TechId, VEIN_AGE, digK, LOCOS, WAGON_CAP, HIDDEN_BY, LIQUIDS, BuildingDef,
 } from './data';
 import { Flora, FloraS } from './flora';
+import { chapterFx, CHAPTERS, MAX_CH, OUVRAGE, OuvState } from './ouvrages';
 import { earthReq, grandfather, inWorld, LFx, LT, LTech, nodeFor, treeOf } from './localtech';
 import { canRise, FLOOR_NANO } from './data';
 import { CHALLENGES } from './challenges';
@@ -100,6 +101,7 @@ export interface GameState {
   routes?: Route[];                          // routes de vaisseaux
   wid?: WorldId;                             // (sur un autre monde) lequel
   lt?: string[]; lr?: string | null; lpaid?: Record<string, Cost>; // savoir de ce monde : su, choisi, déjà payé
+  ouv?: OuvState;                            // grand ouvrage de ce monde : chapitres achevés, ce qui est déjà apporté
   sv?: FloraS;                               // Selve : nids, bêtes, spores
   peril?: PerilState;                        // le péril de ce monde : temps avant, temps restant, combien de fois
   ext?: Ext;                                 // ce que les satellites et les merveilles donnent
@@ -126,6 +128,7 @@ export interface GameState {
   plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
   mount?: 'pied' | 'cheval' | 'ballon' | 'avion' | 'dragon' | 'navette';      // monture choisie par le joueur
   size?: number;
+  gen?: number;                              // façon de semer les gisements (absent : avant la 3.3)
   worldKind?: WorldKind;                     // sorte de monde (absent : vallée fermée, comme avant la 1.8)                             // côté de la carte (448, 576 ou 768)
   cols?: BiomeId[];                          // cols dégagés (régions ouvertes)
   legacyIron?: boolean;                      // partie d'avant la 1.6 : le fer de la vallée reste sous ses mines
@@ -174,7 +177,7 @@ export function applyWorldChanges(s: GameState, w: World) {
 
 export function newState(seed: number, w: World): GameState {
   const s: GameState = {
-    version: SAVE_VERSION, seed, created: Date.now(), lastSeen: Date.now(), playTime: 0,
+    version: SAVE_VERSION, seed, gen: w.gen || 2, created: Date.now(), lastSeen: Date.now(), playTime: 0,
     stock: { baies: 20 }, produced: {}, made: {}, used: {}, buildings: [], nextId: 1, project: 0, stage: 0, delivered: {}, hints: {},
     felled: [], cut: [], tech: [], research: null, rpaid: {}, units: [], hero: { x: w.camp.x + 1.5, y: w.camp.y + 3.5 }, reveal: [w.camp.x + 1.5, w.camp.y + 1.5, 22], found: [], restored: [], ruins: {}, pop: { n: POP.start, eat: 0, hunger: 0, birth: 0 },
   };
@@ -304,12 +307,22 @@ export class Sim {
   // ------------------------------------------------------------------------------------------ savoir de ce monde
   knows(id: string) { return !!this.s.lt?.includes(id); }
   /** Somme d'un effet des découvertes de ce monde (0 sur Terre). */
-  lfx(k: LFx) { const l = this.s.lt; if (!l || !l.length) return 0; if (this.lfxN !== l.length) { this.lfxN = l.length; this.lfxC = {}; for (const id of l) for (const [q, v] of Object.entries(LT[id]?.fx || {})) this.lfxC[q as LFx] = (this.lfxC[q as LFx] || 0) + v; } return this.lfxC[k] || 0; }
+  lfx(k: LFx) { const l = this.s.lt; if (!l) return 0; const lv = this.olv; if (this.lfxN !== l.length + lv * 1000) { this.lfxN = l.length + lv * 1000; this.lfxC = lv ? chapterFx(this.s.wid!, lv) : {}; for (const id of l) for (const [q, v] of Object.entries(LT[id]?.fx || {})) this.lfxC[q as LFx] = (this.lfxC[q as LFx] || 0) + v; } return this.lfxC[k] || 0; }
+  /** Chapitres achevés du grand ouvrage de ce monde. */
+  get olv() { return this.s.ouv?.lv || 0; }
+  chapter() { return this.s.wid ? CHAPTERS[this.s.wid][this.olv] : undefined; }
+  ouvrage() { const w = this.s.wid; return w ? this.s.buildings.find(b => b.type === OUVRAGE[w]) : undefined; }
+  /** Ce qu'il manque au chapitre en cours. */
+  ouvLeft(): Cost { const c = this.chapter(), o: Cost = {}, g = this.s.ouv?.got || {}; if (c) for (const [k, v] of entries(c.need)) if (v > (g[k] || 0)) o[k] = v - (g[k] || 0); return o; }
+  ouvProgress() { const c = this.chapter(); if (!c) return 1; const g = this.s.ouv?.got || {}; let a = 0, t = 0; for (const [k, v] of entries(c.need)) { a += Math.min(1, (g[k] || 0) / v); t++; } return a / t; }
+  private ouvGive(k: ItemId): boolean { const c = this.chapter(); if (!c) return false; const o = this.s.ouv ||= { lv: 0, got: {} }; if ((o.got[k] || 0) >= (c.need[k] || 0)) return false; add(o.got, k, 1); add(this.s.used, k, 1); if (!Object.keys(this.ouvLeft()).length) this.ouvNext(); return true; }
+  private ouvNext() { const o = this.s.ouv!; if (o.lv >= MAX_CH) return; o.lv++; o.got = {}; this.envVer = -1; this.netChanged(); this.onChapter?.(o.lv); }
+  onChapter: ((lv: number) => void) | null = null;
   private lfxN = -1; private lfxC: Partial<Record<LFx, number>> = {};
   localCost(id: string): Cost { const m = this.mult('research'), o: Cost = {}; for (const [k, v] of entries(LT[id].cost)) o[k] = Math.ceil(v / m); return o; }
-  localState(id: string): 'done' | 'run' | 'ok' | 'locked' { if (this.knows(id)) return 'done'; const t = LT[id]; return !t.req.every(r => this.knows(r)) || !earthReq(t).every(r => this.has(r)) ? 'locked' : this.s.lr === id ? 'run' : 'ok'; }
+  localState(id: string): 'done' | 'run' | 'ok' | 'locked' { if (this.knows(id)) return 'done'; const t = LT[id]; return !t.req.every(r => this.knows(r)) || !earthReq(t).every(r => this.has(r)) || (t.lv || 0) > this.olv ? 'locked' : this.s.lr === id ? 'run' : 'ok'; }
   /** Ce qui manque avant de pouvoir chercher (ici, ou sur Terre). */
-  localNeeds(id: string): { text: string; ok: boolean }[] { const t = LT[id]; return [...t.req.map(r => ({ text: LT[r].name, ok: this.knows(r) })), ...earthReq(t).filter(r => !this.has(r)).map(r => ({ text: `Sur Terre : ${TECH[r].name}`, ok: false }))]; }
+  localNeeds(id: string): { text: string; ok: boolean }[] { const t = LT[id]; return [...t.req.map(r => ({ text: LT[r].name, ok: this.knows(r) })), ...(t.lv ? [{ text: `Chapitre ${t.lv} : ${CHAPTERS[t.w][t.lv - 1].name}`, ok: this.olv >= t.lv }] : []), ...earthReq(t).filter(r => !this.has(r)).map(r => ({ text: `Sur Terre : ${TECH[r].name}`, ok: false }))]; }
   localProgress(id: string) { const c = this.localCost(id), p = this.s.lpaid?.[id] || {}; let a = 0, t = 0; for (const [k, v] of entries(c)) { a += Math.min(v, p[k] || 0); t += v; } return t ? a / t : 0; }
   /** Ce qu'il reste à payer. */
   localLeft(id: string): Cost { const p = this.s.lpaid?.[id] || {}, o: Cost = {}; for (const [k, v] of entries(this.localCost(id))) if (v > (p[k] || 0)) o[k] = v - (p[k] || 0); return o; }
@@ -320,7 +333,7 @@ export class Sim {
   private localDone(id: string) { if (Object.keys(this.localLeft(id)).length) return; this.s.lt!.push(id); delete this.s.lpaid![id]; if (this.s.lr === id) this.s.lr = null; this.envVer = -1; this.routeVer++; this.onLocal?.(LT[id]); }
   onLocal: ((t: LTech) => void) | null = null;
   /** Tout le savoir de ce monde (mode développeur). */
-  private localAll() { const w = this.s.wid; if (!w) return; this.s.lt = treeOf(w).map(t => t.id); this.s.lr = null; this.s.lpaid = {}; }
+  private localAll() { const w = this.s.wid; if (!w) return; this.s.lt = treeOf(w).map(t => t.id); this.s.lr = null; this.s.ouv = { lv: MAX_CH, got: {} }; this.s.lpaid = {}; }
 
   // ------------------------------------------------------------------------------------------ bonus
   /** Multiplicateur (découvertes du savoir + lieux trouvés). */
@@ -373,7 +386,7 @@ export class Sim {
     for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'decor' && this.active(b)) n += BUILDINGS[b.type].housing || 0;
     for (const p of this.s.restored) n += PLACES[p].housing || 0;
     if (!this.s.wid && (this.s.project > 12 || this.siteProgress('arcologie') >= 1)) n += 10000;
-    n += fountains * 8 + lamps * 10;
+    n += fountains * 8 + lamps * 10; for (const b of this.s.buildings) { const d = BUILDINGS[b.type]; if (d.kind === 'fountain' && d.housing && this.active(b) && this.waterSat(b) >= 0.5) n += d.housing; }
     if (this.s.dev) n += 200; // mode développeur : de la place pour un grand clan
     return n;
   }
@@ -400,15 +413,17 @@ export class Sim {
   private isWaterNode(b: Building) { const d = BUILDINGS[b.type]; return d.kind === 'canal' || d.kind === 'well' || !!d.water; }
   /** Piles d'aqueduc reliées à celle-ci : la première pile alignée, dans chaque direction, jusqu'à sa portée. */
   aqueductLinks(b: Building): Building[] {
-    const r = BUILDINGS[b.type].range; if (!r || BUILDINGS[b.type].kind !== 'canal') return [];
+    const r = BUILDINGS[b.type].range, fa = BUILDINGS[b.type].family; if (!r || BUILDINGS[b.type].kind !== 'canal') return [];
     const out: Building[] = [];
-    for (let d = 0; d < 4; d++) for (let k = 1; k <= r; k++) { const o = this.at(b.x + DX[d] * k, b.y + DY[d] * k); if (o && o.type === b.type) { if (this.active(o)) out.push(o); break; } }
+    for (let d = 0; d < 4; d++) for (let k = 1; k <= r; k++) { const o = this.at(b.x + DX[d] * k, b.y + DY[d] * k); if (o && BUILDINGS[o.type].family === fa && k <= BUILDINGS[o.type].range!) { if (this.active(o)) out.push(o); break; } }
     return out;
   }
   /** Réseaux d'eau : sources, canaux et bâtiments qui boivent, reliés en se touchant (ou par les arches des aqueducs). */
   private computeWater() {
-    this.waterDirty = false; this.waterNet.clear();
-    const nodes = this.s.buildings.filter(b => this.active(b) && this.isWaterNode(b)), seen = new Set<Building>();
+    this.waterDirty = false; const net = new Map<number, { sat: number; supply: number; demand: number }>(); // l'ancien reste lisible pendant le calcul (moulins à eau)
+    const nodes = this.s.buildings.filter(b => this.active(b) && this.isWaterNode(b)), seen = new Set<Building>(), towers = nodes.filter(b => BUILDINGS[b.type].kind === 'canal' && BUILDINGS[b.type].reach);
+    this.wellsMoved = nodes.some(b => { const d = BUILDINGS[b.type]; return d.waterOut && (d.elec || d.steam || d.power); });
+    const touch = (t: Building, o: Building) => { const r = BUILDINGS[t.type].reach!, n = BUILDINGS[t.type].size || 1, f = footprint(o.type, o.dir); return o.x + f.w > t.x - r && o.x < t.x + n + r && o.y + f.h > t.y - r && o.y < t.y + n + r; };
     for (const start of nodes) {
       if (seen.has(start)) continue;
       const comp: Building[] = [], todo = [start]; seen.add(start);
@@ -420,15 +435,23 @@ export class Sim {
           const ko = BUILDINGS[o.type].kind; // deux bâtiments qui boivent ne se passent pas l'eau : il faut un canal, ou une source contre eux
           if (kb === 'canal' || ko === 'canal' || kb === 'well' || ko === 'well') near.push(o);
         }
+        // châteaux d'eau : ils arrosent tout ce qui boit à leur portée
+        for (const t of towers) if (t !== b && touch(t, b)) near.push(t);
+        if (BUILDINGS[b.type].kind === 'canal' && BUILDINGS[b.type].reach) for (const o of nodes) if (!seen.has(o) && touch(b, o)) near.push(o);
         for (const o of near) if (!seen.has(o)) { seen.add(o); todo.push(o); }
       }
-  let supply = 0, demand = 0; for (const b of comp) { supply += BUILDINGS[b.type].waterOut || 0; demand += (BUILDINGS[b.type].water || 0) * floors(b); }
+  let supply = 0, demand = 0, pipes = 0, flow = 0; for (const b of comp) { const dw = BUILDINGS[b.type]; if (dw.kind === 'canal' && !dw.range && !dw.reach) { pipes++; flow += dw.flow || 0; } supply += dw.waterOut ? dw.waterOut * this.wellK(b) : 0; demand += (BUILDINGS[b.type].water || 0) * floors(b); }
+      if (pipes) supply *= 1 + flow / pipes; // des conduites fermées : moins de pertes
       const sat = demand > 0 ? Math.min(1, supply / demand) : supply > 0 ? 1 : 0;
-      for (const b of comp) this.waterNet.set(b.id, { sat, supply, demand });
+      for (const b of comp) net.set(b.id, { sat, supply, demand });
     }
+    this.waterNet = net;
   }
   /** Réseau d'eau d'un bâtiment : part de sa demande servie, et ce que donne / demande tout le réseau. */
   waterInfo(b: Building) { if (this.waterDirty) this.computeWater(); return this.waterNet.get(b.id) || { sat: 0, supply: 0, demand: 0 }; }
+  /** Ce que rend une pompe : selon son courant, sa vapeur ou sa force (jamais moins de 15 %, pour qu'une centrale puisse démarrer). */
+  wellK(b: Building) { const d = BUILDINGS[b.type]; return (d.elec || d.steam || d.power ? Math.max(0.15, this.elecK(b) * Math.min(1, this.steamK(b)) * this.powerK(b)) : 1) * (1 + this.lfx('well')); }
+  private wellsMoved = false;
   waterSat(b: Building) { return this.waterInfo(b).sat; }
   /** Un bâtiment qui boit tourne à 10 % sans eau, à plein s'il en a assez. */
   waterK(b: Building) { return BUILDINGS[b.type].water ? 0.1 + 0.9 * this.waterSat(b) : 1; }
@@ -516,7 +539,7 @@ export class Sim {
   }
   /** Deux paratonnerres trop proches se volent les éclairs. */
   private rodK(b: Building) { if (b.zap) return 0; if (b.type === 'magma' || b.type === 'coeurmagma') return this.s.wid && this.tamed ? 2 : 1; if (!isRod(b.type)) return 1; let n = 0; for (const o of this.s.buildings) if (o !== b && isRod(o.type) && this.active(o) && Math.max(Math.abs(o.x - b.x), Math.abs(o.y - b.y)) < 8) n++; return Math.max(0.1, 1 - 0.4 * n) * (this.tamed ? 2 : this.storm ? 1.5 : 1); }
-  genOut(b: Building) { const d = BUILDINGS[b.type]; if (!d.elecOut) return 0; const sun = 1 + this.cityBonus('elec'); if (d.kind === 'reactor') return this.active(b) ? d.elecOut * (b.pw || 0) * sun : 0; return d.elecOut && this.active(b) ? sun * this.rodK(b) * d.elecOut * (d.wind ? this.wind() : 1) * (d.sun ? this.sunK() : 1) * (d.lum ? Math.min(1, this.lumUse(0) * 200 / Math.max(1, this.lumN.phare) / d.elecOut) : 1) * (d.beam ? Math.min(1, (this.s.ext?.beam || 0) / Math.max(1, this.beams()) / d.elecOut) : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
+  genOut(b: Building) { const d = BUILDINGS[b.type]; if (!d.elecOut) return 0; const sun = 1 + this.cityBonus('elec'); if (d.kind === 'reactor') return this.active(b) ? d.elecOut * (b.pw || 0) * sun : 0; return d.elecOut && this.active(b) ? sun * (1 + this.lfx('gen')) * this.rodK(b) * d.elecOut * (d.wind ? this.wind() : 1) * (d.sun ? this.sunK() : 1) * (d.lum ? Math.min(1, this.lumUse(0) * 200 / Math.max(1, this.lumN.phare) / d.elecOut) : 1) * (d.beam ? Math.min(1, (this.s.ext?.beam || 0) / Math.max(1, this.beams()) / d.elecOut) : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
   /** Soleil : 1 en plein jour, 5 % la nuit ; sa moyenne pendant un long rattrapage. */
   sunAvg = false;
   sunK() { if (this.s.wid) return this.s.wid === 'cendre' && this.storm ? 0 : WORLDS[this.s.wid].sun * (this.s.wid === 'verdance' || this.s.wid === 'selve' ? 1 - 0.95 * nightAt(this.s.playTime) : 1); return this.law('night') ? 0.05 : this.sunAvg ? 0.7 : 1 - 0.95 * nightAt(this.s.playTime); }
@@ -786,35 +809,38 @@ export class Sim {
   /** Bâtiments à rayon qui touchent celui-ci. */
   private under(b: Building) { this.auraList(); const f = footprint(b.type, b.dir), x = b.x + f.w / 2, y = b.y + f.h / 2, m = Math.max(f.w, f.h) / 2; return this.auras.filter(a => a.b !== b && Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) <= a.r + m); }
   /** À combien de cases la lave fait fondre : 2, plus loin pendant une éruption, au contact une fois le volcan dompté. */
-  get heatR() { return this.tamed ? 1 : 2 + (this.s.wid === 'cendre' ? this.storm : 0); }
+  get heatR() { return Math.max(0, (this.tamed ? 1 : 2 + this.stormHeat) - this.lfx('heat')); }
+  private get stormHeat() { return (this.s.wid === 'cendre' ? this.storm : 0); }
   hotSpot(t: BuildingId, x: number, y: number, dir = 0) { const R = this.heatR; return this.tiles(t, x, y, dir).some(([tx, ty]) => { for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (isWater(groundAt(this.w, tx + i, ty + j))) return true; return false; }); }
   private envOf(b: Building, w: WorldId): { k: number; why: string } {
     const d = BUILDINGS[b.type], u = this.under(b).filter(a => w !== 'orbite' || BUILDINGS[a.b.type].family === 'radiateur').flatMap(a => a.b.type === 'radiateur2' ? [a, a] : [a]);
     if (w === 'selve') return this.tamed ? { k: 2, why: '' } : ENV1;
     if (w === 'orbite' && d.kind === 'extractor') return this.tamed ? { k: 2, why: '' } : ENV1;
-    if (w === 'orbite') return d.hot ? { k: Math.min(2, 0.4 + 0.4 * u.length), why: u.length < 2 ? `Elle chauffe : ${u.length} Radiateur${u.length > 1 ? 's' : ''} à 3 cases. Il en faut 2 pour la vitesse normale, 4 pour le double.` : '' } : ENV1;
+    if (w === 'orbite') return d.hot ? { k: Math.min(2, 0.4 + this.lfx('cool') + 0.4 * u.length), why: u.length < 2 ? `Elle chauffe : ${u.length} Radiateur${u.length > 1 ? 's' : ''} à 3 cases. Il en faut 2 pour la vitesse normale, 4 pour le double.` : '' } : ENV1;
     if (w === 'cendre') { if (!this.hotSpot(b.type, b.x, b.y, b.dir)) return ENV1; return u.length ? { k: d.kind === 'extractor' ? 2 : 1, why: '' } : { k: 0, why: 'Il fond : la lave est à moins de ' + this.heatR + ' cases' + (this.storm ? ' (éruption)' : '') + '. Pose un Bouclier thermique à 7 cases.' }; }
-    if (w === 'givre') { const [cx, cy] = this.campCenter(); return u.length || Math.max(Math.abs(b.x - cx), Math.abs(b.y - cy)) <= 12 - this.storm ? ENV1 : { k: 0, why: 'Il gèle : pose un Foyer de glace allumé à 9 cases.' }; }
+    if (w === 'givre') { const [cx, cy] = this.campCenter(); return u.length || Math.max(Math.abs(b.x - cx), Math.abs(b.y - cy)) <= 12 + this.lfx('warm') - (this.lfx('warm') > 900 ? 0 : this.storm) ? ENV1 : { k: 0, why: 'Il gèle : pose un Foyer de glace allumé à 9 cases.' }; }
     return ENV1;
   }
   envK(b: Building) { return this.s.wid ? this.env(b).k : 1; }
   /** Vaudrait-il mieux ne pas poser `t` ici ? (avertissement, jamais une interdiction) */
   envWarn(t: BuildingId, x: number, y: number, dir = 0): string { const w = this.s.wid, d = BUILDINGS[t]; if (!w || (d.kind !== 'machine' && d.kind !== 'extractor')) return ''; const b = { id: -1, type: t, x, y, dir, level: 1, prog: 0, out: null, buf: {} } as Building; if (w === 'cendre' || w === 'givre') return this.envOf(b, w).why; if (w === 'verdance' || w === 'foudre') return this.under(b).length ? '' : w === 'foudre' ? 'Hors de portée d\'un Paratonnerre' : 'Hors de portée d\'une Jardinerie'; return ''; }
+  /** À l'abri de l'Arbre-mère ? */
+  private nearMother(b: Building) { const r = this.lfx('vine'); if (!r) return false; if (r > 900) return true; const o = this.ouvrage(); return !!o && Math.max(Math.abs(o.x + 2 - b.x), Math.abs(o.y + 2 - b.y)) <= r + 2; }
   onStrike: ((x: number, y: number, rod: boolean) => void) | null = null;
   private strikeT = 4; private vineT = 0;
   private tickEnv(dt: number) {
     const w = this.s.wid; if (!w) return;
     if (w === 'orbite' && this.storm) {
-      this.strikeT -= dt; if (this.strikeT <= 0) { this.strikeT = (4 - this.storm * 0.5) * (0.6 + Math.random() * 0.8); const l = this.s.buildings.filter(b => { const k = BUILDINGS[b.type].kind; return (k === 'machine' || k === 'extractor' || k === 'gen' || k === 'sat') && this.active(b); }), b = l[Math.floor(Math.random() * l.length)]; if (b) { const g = this.under(b).find(a => a.b.type === 'gardien')?.b, f = footprint(b.type, 0); if (!g) b.zap = 30 * (1 - this.lfx('zap')); this.onStrike?.(b.x + f.w / 2, b.y + f.h / 2, !!g); } }
+      this.strikeT -= dt; if (this.strikeT <= 0) { this.strikeT = (4 - this.storm * 0.5) * (0.6 + Math.random() * 0.8); const l = this.s.buildings.filter(b => { const k = BUILDINGS[b.type].kind; return (k === 'machine' || k === 'extractor' || k === 'gen' || k === 'sat') && this.active(b); }), b = l[Math.floor(Math.random() * l.length)]; if (b) { const g = this.under(b).find(a => a.b.type === 'gardien')?.b, f = footprint(b.type, 0); if (!g && !this.lfx('calm')) b.zap = 30; this.onStrike?.(b.x + f.w / 2, b.y + f.h / 2, !!g); } }
     }
     if (w === 'orbite') { for (const b of this.s.buildings) if (b.zap) b.zap = Math.max(0, b.zap - dt); return; }
     if (w === 'foudre') {
       for (const b of this.s.buildings) if (b.zap) b.zap = Math.max(0, b.zap - dt);
       this.strikeT -= dt; if (this.strikeT > 0) return; this.strikeT = this.storm ? 0.7 + Math.random() * 1.3 : 2.5 + Math.random() * 5; const l = this.s.buildings.filter(b => { const k = BUILDINGS[b.type].kind; return (k === 'machine' || k === 'extractor' || isRod(b.type)) && this.active(b); }); if (!l.length) return;
-      const b = l[Math.floor(Math.random() * l.length)], rod = isRod(b.type) ? b : this.under(b).find(a => isRod(a.b.type))?.b; const f = footprint((rod || b).type, 0); if (!rod) b.zap = 25 * (1 - this.lfx('zap')); else if (this.storm && Math.random() < 0.08 + 0.07 * this.storm) { rod.zap = 25; this.envVer = -1; } this.onStrike?.((rod || b).x + f.w / 2, (rod || b).y + f.h / 2, !!rod);
+      const b = l[Math.floor(Math.random() * l.length)], rod = isRod(b.type) ? b : this.under(b).find(a => isRod(a.b.type))?.b; const f = footprint((rod || b).type, 0); if (this.lfx('pay')) this.store('eclair', this.lfx('pay')); if (!rod) b.zap = 25 * Math.max(0, 1 - this.lfx('zap')); else if (this.storm && Math.random() < 0.08 + 0.07 * this.storm) { rod.zap = 25; this.envVer = -1; } this.onStrike?.((rod || b).x + f.w / 2, (rod || b).y + f.h / 2, !!rod);
     } else if (w === 'verdance') {
       this.vineT += dt; if (this.vineT < 1) return; const t = this.vineT; this.vineT = 0;
-      for (const b of this.s.buildings) { const k = BUILDINGS[b.type].kind; if ((k !== 'machine' && k !== 'extractor') || !this.active(b)) continue; const v = b.vg || 0, near = this.under(b).reduce((q, a) => q + (a.b.type === 'grandejardin' ? 2 : 1), 0), goal = this.storm ? (near >= 2 ? 1 : -1) : near ? (this.tamed ? 2 : 1) : -1; b.vg = Math.max(-1, Math.min(2, v + Math.sign(goal - v) * Math.min(Math.abs(goal - v), t / 600 * (goal > 0 && v < 0 ? 6 : this.storm && goal < 0 ? 2 + this.storm : 1)))); }
+      for (const b of this.s.buildings) { const k = BUILDINGS[b.type].kind; if ((k !== 'machine' && k !== 'extractor') || !this.active(b)) continue; const v = b.vg || 0, near = this.under(b).reduce((q, a) => q + (a.b.type === 'grandejardin' ? 2 : 1), 0), safe = this.nearMother(b), g1 = 1 + this.lfx('grow'), goal = this.storm && !safe ? (near >= 2 ? g1 : -1) : near || (safe && this.lfx('vine') > 900) ? g1 + (this.tamed ? 1 : 0) : safe ? 0.5 : -1; b.vg = Math.max(-1, Math.min(4, v + Math.sign(goal - v) * Math.min(Math.abs(goal - v), t / 600 * (goal > 0 && v < 0 ? 6 : this.storm && goal < 0 ? 2 + this.storm : 1)))); }
     }
   }
 
@@ -1244,7 +1270,7 @@ export class Sim {
   canPlace(type: BuildingId, x: number, y: number, free = false, dir = 0): { ok: boolean; why?: string; replace?: Building } {
     const d = BUILDINGS[type];
     if (!this.unlocked(type)) return { ok: false, why: this.lockReason(type) || 'Pas encore disponible' };
-    if (d.kind === 'site' && this.s.buildings.some(b => b.type === type)) return { ok: false, why: 'Le chantier est déjà posé' };
+    if ((d.kind === 'site' || d.kind === 'ouvrage') && this.s.buildings.some(b => b.type === type)) return { ok: false, why: 'Le chantier est déjà posé' };
     const rep = this.replaceTarget(type, x, y);
     if (rep) {
       if (d.kind === 'extractor' && !this.nodesAround(type, x, y).count) return { ok: false, why: this.nodesAround(type, x, y).hard ? 'Veines trop dures pour cette mine' : 'Rien à récolter ici' };
@@ -1330,7 +1356,7 @@ export class Sim {
     }
     this.jobsDirty = true; this.invalidateCap(); this.routeVer++;
   }
-  canRemove(b: Building) { const k = BUILDINGS[b.type].kind; return b.type !== 'camp' && k !== 'site' && k !== 'ruin'; }
+  canRemove(b: Building) { const k = BUILDINGS[b.type].kind; return b.type !== 'camp' && k !== 'site' && k !== 'ouvrage' && k !== 'ruin'; }
   /** Le camp (seul) a un niveau ; les autres bâtiments restent au niveau 1 depuis la 0.7. */
   /** Marquer pour démolition : un chantier pas encore commencé est annulé tout de suite, le reste est démonté par un bâtisseur. */
   markRemove(b: Building) {
@@ -1524,6 +1550,7 @@ export class Sim {
         if (t.pl === undefined || (t.dir + 2) % 4 === from) return false; t.q ||= []; if (t.q.length >= 6) return false;
         t.q.push(item); return true;
       case 'launcher': if (item !== 'voile' || (t.buf.voile || 0) >= d.cap!) return false; add(t.buf, item, 1); return true;
+      case 'ouvrage': return this.ouvGive(item);
       case 'pad': return false;
       case 'wall': return !!this.flora?.feed(t, item);
       case 'barracks': return item === 'obus' && !!this.flora?.feed(t, item);
@@ -1790,7 +1817,7 @@ export class Sim {
     }
     this.carry = 0; this.tickTrains(dt); this.tickChal(dt); this.tickMana(dt); this.tickLogic(dt); this.tickDrones(dt); this.tickEnv(dt); this.tickGal(dt);
     this.elecT += dt; if (this.elecT >= 0.5) { this.computeElec(this.elecT); this.elecT = 0; }
-    this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; } // la pression des chaudières change
+    this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; if (this.wellsMoved) this.waterDirty = true; } // la pression des chaudières change
     this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne
     this.tickPop(dt);
     this.tickUnits(dt);

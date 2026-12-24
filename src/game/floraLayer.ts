@@ -25,7 +25,7 @@ export class FloraLayer {
     // canons, et bâtiments abîmés
     for (const b of vis) {
       const d = BUILDINGS[b.type], fp = footprint(b.type, b.dir), cx = (b.x + fp.w / 2) * T, cy = (b.y + fp.h / 2) * T; if (b.job?.k === 'build') continue;
-      if (d.gun) { const c = this.tex(`canon:${b.type}`, () => barrelSprite(b.type) || document.createElement('canvas')); if (b.type !== 'arcforet') { const a = b.h ?? -0.4 + b.id % 3, up = b.type === 'rayonneur' ? 26 : b.type === 'mortier' ? 14 : 15; this.img(c, cx, cy - up + 7, 10 + (b.y + fp.h) * T / 10000 + 0.00006, 0.45, 0.5).setRotation(a).setFlipY(Math.abs(a) > 1.571).clearTint(); } if (b.br) g.fillStyle(0, 0.2); }
+      if (d.gun) { const c = this.tex(`canon:${b.type}`, () => barrelSprite(b.type) || document.createElement('canvas')); if (b.type !== 'arcforet' && b.type !== 'ronceamie') { const a = b.h ?? -0.4 + b.id % 3, up = b.type === 'rayonneur' ? 26 : b.type === 'mortier' ? 14 : 15; this.img(c, cx, cy - up + 7, 10 + (b.y + fp.h) * T / 10000 + 0.00006, 0.45, 0.5).setRotation(a).setFlipY(Math.abs(a) > 1.571).clearTint(); } if (b.br) g.fillStyle(0, 0.2); }
       if (b.hp !== undefined) { const p = b.hp / F.maxHp(b), w = fp.w * T * 0.8; g.fillStyle(0x14110d, 0.85).fillRect(cx - w / 2, (b.y + fp.h) * T - 3, w, 4); g.fillStyle(b.br ? 0xf06c5c : p < 0.4 ? 0xf0a040 : 0x70d060, 1).fillRect(cx - w / 2 + 1, (b.y + fp.h) * T - 2, Math.max(1, (w - 2) * p), 2); if (b.br) { const q = (t / 900 + b.id * 0.3) % 1; for (let k = 0; k < 3; k++) { const z = (q + k / 3) % 1; g.fillStyle(0x3a3630, 0.5 * (1 - z)).fillCircle(cx + Math.sin(k * 2 + z * 4) * 4, cy - z * 26, 2.5 + z * 5); } } }
     }
     for (const q of F.shots) {

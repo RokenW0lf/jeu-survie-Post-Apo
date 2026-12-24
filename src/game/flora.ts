@@ -82,7 +82,7 @@ export class Flora {
     const s = this.s, have = new Set(s.nests.map(n => n.k)), c = this.sim.w.camp, h = this.sim.s.hero, now = s.t;
     const m = this.mother(); if (m && !have.has('mere') && s.dead.mere === undefined) s.nests.push(m);
     for (const [cx, cy, R] of [[c.x, c.y, 150], [h.x, h.y, 55]]) for (let gy = Math.floor((cy - R) / G); gy <= Math.floor((cy + R) / G); gy++) for (let gx = Math.floor((cx - R) / G); gx <= Math.floor((cx + R) / G); gx++) {
-      const k = `${gx},${gy}`; if (have.has(k)) continue; const d = s.dead[k]; if (d !== undefined && now - d < REGROW) continue; const n = this.nestIn(gx, gy); if (!n || Math.hypot(n.x - cx, n.y - cy) > R) continue;
+      const k = `${gx},${gy}`; if (have.has(k)) continue; const d = s.dead[k]; if (d !== undefined && (now - d < REGROW || this.sim.lfx('still'))) continue; const n = this.nestIn(gx, gy); if (!n || Math.hypot(n.x - cx, n.y - cy) > R) continue;
       if (this.sim.s.buildings.some(b => Math.hypot(b.x - n.x, b.y - n.y) < (b.type === 'balise' && this.sim.auraOn(b) ? BUILDINGS.balise.radius! : 26))) { if (d === undefined) s.dead[k] = now; continue; } // le terrain est tenu
       delete s.dead[k]; have.add(k); s.nests.push(n);
     }
@@ -96,12 +96,12 @@ export class Flora {
   }
   // ------------------------------------------------------------------------------------------ spores
   /** Ce qu'un bâtiment souffle par seconde. */
-  sporeOf(b: Building) { const d = BUILDINGS[b.type]; if (b.off || b.br || b.job?.k === 'build' || (b.stall || 0) > 2) return 0; const e = d.kind === 'extractor' ? (d.tier > 1 ? 4 : 1) : d.kind === 'machine' ? 0.5 + (d.elec || 0) / 400 : b.type === 'bruleseve' && b.prog > 0 ? 5 : d.kind === 'pad' ? 1 : 0; return e * Math.max(1, b.level || 1) * (1 - this.sim.lfx('spore')); }
+  sporeOf(b: Building) { const d = BUILDINGS[b.type], qr = this.sim.lfx('quiet'); if (qr) { if (qr > 900) return 0; const o = this.sim.ouvrage(); if (o && Math.max(Math.abs(o.x + 2 - b.x), Math.abs(o.y + 2 - b.y)) <= qr + 2) return 0; } if (b.off || b.br || b.job?.k === 'build' || (b.stall || 0) > 2) return 0; const e = d.kind === 'extractor' ? (d.tier > 1 ? 4 : 1) : d.kind === 'machine' ? 0.5 + (d.elec || 0) / 400 : b.type === 'bruleseve' && b.prog > 0 ? 5 : d.kind === 'pad' ? 1 : 0; return e * Math.max(1, b.level || 1) * (1 - this.sim.lfx('spore')); }
   sporeAt(x: number, y: number) { return this.s.sp[`${Math.floor(x / SP)},${Math.floor(y / SP)}`] || 0; }
   emitted = 0;
   private drift(dt: number) {
     const sp = this.s.sp, put = (k: string, v: number) => { sp[k] = (sp[k] || 0) + v; }; let tot = 0;
-    for (const b of this.sim.s.buildings) { const e = this.sporeOf(b); if (e > 0) { tot += e; put(`${Math.floor(b.x / SP)},${Math.floor(b.y / SP)}`, e * dt); } } this.emitted = tot; this.s.evo = Math.min(1, this.s.evo + (tot * 3.2e-6 + 4e-6) * this.diff * dt * (1 - this.s.evo));
+    for (const b of this.sim.s.buildings) { const e = this.sporeOf(b); if (e > 0) { tot += e; put(`${Math.floor(b.x / SP)},${Math.floor(b.y / SP)}`, e * dt); } } this.emitted = tot; this.s.evo = Math.min(1, this.s.evo + (tot * 3.2e-6 + 4e-6) * this.diff * (1 - this.sim.lfx('peace')) * dt * (1 - this.s.evo));
     for (const b of this.sim.s.buildings) if (b.type === 'filtre' && this.sim.auraOn(b)) { let q = 6 * dt; const cx = Math.floor(b.x / SP), cy = Math.floor(b.y / SP); for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const k = `${cx + i},${cy + j}`, v = Math.min(q, sp[k] || 0); if (v > 0) { sp[k] -= v; q -= v; } if (q <= 0) break; } }
     const mv = Math.min(0.12, 0.02 * dt), old = Object.entries(sp);
     for (const [k, v] of old) { if (v > 3) { const [x, y] = k.split(',').map(Number), o = v * mv; sp[k] -= 4 * o; put(`${x + 1},${y}`, o); put(`${x - 1},${y}`, o); put(`${x},${y + 1}`, o); put(`${x},${y - 1}`, o); } }

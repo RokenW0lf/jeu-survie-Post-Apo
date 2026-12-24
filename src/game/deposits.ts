@@ -8,11 +8,11 @@ const G = 44; // une nappe de pétrole possible par carré de 44 × 44 cases
 export class Nappes {
   private cells = new Map<string, { x: number; y: number; r: number } | null>();
   /** `sure` : nappes garanties (on ne doit jamais être bloqué) ; `cx, cy, min` : aucune nappe trop près du camp. */
-  constructor(private seed: number, private cx: number, private cy: number, private min: number, public sure: { x: number; y: number; r: number }[]) {}
+  constructor(private seed: number, private cx: number, private cy: number, private min: number, public sure: { x: number; y: number; r: number }[], private odds = 0.34) {}
   private cell(gx: number, gy: number) {
     const k = `${gx},${gy}`; let c = this.cells.get(k); if (c !== undefined) return c;
     const s = this.seed; c = null;
-    if (hash2(gx, gy, s + 700) < 0.34) {
+    if (hash2(gx, gy, s + 700) < this.odds) {
       const x = gx * G + 6 + hash2(gx, gy, s + 701) * (G - 12), y = gy * G + 6 + hash2(gx, gy, s + 702) * (G - 12);
       if (Math.hypot(x - this.cx, y - this.cy) > this.min) c = { x, y, r: 2.4 + hash2(gx, gy, s + 703) * 1.8 };
     }

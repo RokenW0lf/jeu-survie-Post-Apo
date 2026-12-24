@@ -78,6 +78,7 @@ i[data-ic] canvas { width: 18px; height: 18px; image-rendering: pixelated; }
 .bar.fire > div { background: linear-gradient(90deg, #d0501c, #f6a03a); }
 .bar span { position: relative; display: block; text-align: center; font-size: 10.5px; font-weight: 700; line-height: 16px; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .7); font-variant-numeric: tabular-nums; }
 #proj button { width: 100%; margin-top: 8px; }
+#proj button + .tiny { margin-top: 6px; }
 .unl { margin-top: 8px; font-size: 11.5px; color: var(--green); }
 
 /* aide et messages */

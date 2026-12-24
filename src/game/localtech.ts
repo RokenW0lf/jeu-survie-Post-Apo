@@ -6,19 +6,20 @@
 import { BUILDINGS, BuildingId, Cost, TechId } from './data';
 import type { WorldId } from './worlds';
 /** Effets des découvertes locales (elles s'ajoutent). */
-export type LFx = 'extract' | 'craft' | 'path' | 'aura' | 'house' | 'build' | 'zap' | 'fuel' | 'gun' | 'range' | 'hp' | 'unit' | 'spore' | 'chef';
-export interface LTech { id: string; w: WorldId; name: string; desc: string; col: number; req: string[]; cost: Cost; opens?: BuildingId[]; fx?: Partial<Record<LFx, number>>; icon?: string }
-export const COMMON: BuildingId[] = ['plateforme', 'carrefour', 'croisement', 'trieur', 'tropplein', 'porte', 'pont', 'pontpierre', 'souterrain', 'souterrain2', 'reserve', 'canal', 'poteau', 'pylone', 'relaistesla', 'batterie', 'batterie2',
+export type LFx = 'extract' | 'craft' | 'path' | 'aura' | 'house' | 'build' | 'zap' | 'fuel' | 'gun' | 'range' | 'hp' | 'unit' | 'spore' | 'chef'
+  | 'cool' | 'dock' | 'calm' | 'all' | 'heat' | 'gen' | 'well' | 'warm' | 'pay' | 'vine' | 'grow' | 'quiet' | 'peace' | 'still'; // (grands ouvrages)
+export interface LTech { id: string; w: WorldId; name: string; desc: string; col: number; req: string[]; cost: Cost; opens?: BuildingId[]; fx?: Partial<Record<LFx, number>>; icon?: string; lv?: number }
+export const COMMON: BuildingId[] = ['plateforme', 'carrefour', 'croisement', 'trieur', 'tropplein', 'porte', 'pont', 'pontpierre', 'souterrain', 'souterrain2', 'reserve', 'canal', 'tuyauacier', 'tuyaunano', 'conduiteforcee', 'chateaueau2', 'brumisateur', 'poteau', 'pylone', 'relaistesla', 'batterie', 'batterie2',
   'lampadaire', 'pasdetir', 'coffreoffre', 'coffredemande', 'ruche', 'ruche2', 'antenne', 'soute', 'silomonde', 'foreuse'];
 export const BASE: Record<WorldId, BuildingId[]> = {
-  orbite: ['glissiere', 'voilure', 'condenseur', 'gardien', 'laboorb'],
-  cendre: ['chaine', 'magma', 'condenseur', 'bouclier'],
-  givre: ['piste', 'voilure', 'foyerg', 'fondoir'],
-  foudre: ['filporteur', 'paratonnerre', 'condenseur'],
-  verdance: ['liane', 'arbrepile', 'voilure', 'jardinerie', 'gouttiere', 'mainverte'],
-  selve: ['convoi', 'tournesol', 'racinepompe', 'muracier', 'sentinelle', 'reparateur'],
+  orbite: ['glissiere', 'voilure', 'condenseur', 'gardien', 'laboorb', 'couronne'],
+  cendre: ['chaine', 'magma', 'condenseur', 'bouclier', 'refroidisseur'],
+  givre: ['piste', 'voilure', 'foyerg', 'fondoir', 'coeurchaud'],
+  foudre: ['filporteur', 'paratonnerre', 'condenseur', 'ancre'],
+  verdance: ['liane', 'arbrepile', 'voilure', 'jardinerie', 'gouttiere', 'mainverte', 'arbremere'],
+  selve: ['convoi', 'tournesol', 'racinepompe', 'muracier', 'sentinelle', 'reparateur', 'sanctuaire'],
 };
-const N = (w: WorldId, id: string, col: number, name: string, desc: string, req: string[], cost: Cost, opens?: BuildingId[], fx?: LTech['fx'], icon?: string): LTech => ({ id, w, col, name, desc, req, cost, opens, fx, icon });
+const N = (w: WorldId, id: string, col: number, name: string, desc: string, req: string[], cost: Cost, opens?: BuildingId[], fx?: LTech['fx'], icon?: string, lv?: number): LTech => ({ id, w, col, name, desc, req, cost, opens, fx, icon, lv });
 export const LTECHS: LTech[] = [
   // la Station : des satellites, des cristaux, du froid
   N('orbite', 'o_habitat', 0, 'Vivre sans haut ni bas', 'Dormir sanglé, manger ce qui flotte.', [], { donnee: 60, alu: 300 }, ['module', 'aeroponie']),
@@ -103,6 +104,37 @@ export const LTECHS: LTech[] = [
   N('selve', 's_bastion', 3, 'La ville en étoile', 'Vivre ici, pour de bon.', ['s_mur'], { ambre: 600, beton: 4000 }, ['bastion']),
   N('selve', 's_souffle', 3, 'L\'usine qui respire', 'Tes machines soufflent moitié moins de spores.', ['s_filtre', 's_mur'], { ambre: 500, elixir: 400 }, undefined, { spore: 0.5 }, '🍃'),
   N('selve', 's_dard', 4, 'Le dard', 'Tourelles, frelons et vaisseau : dégâts doublés. La mère des nids le sait déjà.', ['s_arc', 's_tir2', 's_essaim'], { ambre: 2500, obus: 6000 }, undefined, { gun: 1, unit: 1, chef: 2 }, '⚔'),
+  // les chaînes propres à chaque monde (3.3) : le dernier nombre est le chapitre du grand ouvrage qu'il faut avoir achevé
+  N('orbite', 'o_eau', 1, 'La pluie des autres', 'L\'air qu\'on expire vaut de l\'or, ici.', ['o_habitat'], { donnee: 300, alliagez: 60 }, ['condenseur2']),
+  N('orbite', 'o_verre', 2, 'Une bulle parfaite', 'Souffler, sans rien pour la faire tomber.', ['o_cristal'], { cristalpur: 120, donnee: 400 }, ['soufflerie']),
+  N('orbite', 'o_gyro', 3, 'Ce qui tourne', 'Une toupie qui ne s\'arrête pas.', ['o_verre', 'o_grappin'], { verreciel: 120, donnee: 1000 }, ['ateliergyro']),
+  N('orbite', 'o_jardin', 4, 'Marcher au plafond', 'Il fallait que la Couronne tourne. Maintenant on peut semer.', ['o_verre'], { verreciel: 300, donnee: 1500 }, ['jardintournant'], undefined, undefined, 2),
+  N('orbite', 'o_avaleur', 5, 'La grande bouche', 'Pourquoi forer, quand on peut mâcher ?', ['o_gyro', 'o_exca'], { gyro: 60, donnee: 5000 }, ['avaleur'], undefined, undefined, 4),
+  N('cendre', 'c_eau', 1, 'Boire l\'air', 'Il n\'y en a pas beaucoup. On en prend beaucoup.', ['c_abri'], { iridium: 220, acier: 800 }, ['condenseur2']),
+  N('cendre', 'c_fonte', 2, 'La fonte noire', 'L\'acier, le volcan, et un secret entre les deux.', ['c_trempe', 'c_verre'], { iridium: 400, obsidienne: 60 }, ['fournoir']),
+  N('cendre', 'c_basalte', 3, 'Un cœur qui bat', 'Posé sur l\'établi, il chauffe la pièce.', ['c_fonte'], { fontenoire: 120, iridium: 1200 }, ['coulecoeur']),
+  N('cendre', 'c_vigne', 4, 'La vigne', 'Le trou dans le ciel a suffi.', ['c_fonte'], { fontenoire: 300, iridium: 1500 }, ['vigne'], undefined, undefined, 2),
+  N('cendre', 'c_planete', 5, 'Le grand marteau', 'La planète forge. On tient la pince.', ['c_basalte', 'c_coeur'], { coeurbasalte: 60, iridium: 6000 }, ['forgeplanete'], undefined, undefined, 4),
+  N('givre', 'g_eau', 1, 'La banquise en marche', 'On la pousse, elle fond, elle nourrit.', ['g_igloo'], { helium3: 220, supra: 60 }, ['fondoir2']),
+  N('givre', 'g_vive', 2, 'La glace vive', 'Elle ne fond pas. Elle a décidé.', ['g_supra'], { helium3: 400, deuterium: 600 }, ['sculpteur']),
+  N('givre', 'g_flamme', 3, 'La flamme froide', 'Une bougie qu\'on peut tenir par le feu.', ['g_vive'], { glacevive: 120, helium3: 1200 }, ['lampefroide']),
+  N('givre', 'g_thermes', 4, 'Les thermes', 'Le ruisseau est arrivé jusqu\'au village.', ['g_vive'], { glacevive: 300, helium3: 1500 }, ['thermes'], undefined, undefined, 2),
+  N('givre', 'g_colonne', 5, 'L\'air du dégel', 'L\'hélium sort tout seul de la glace qui fond. Il suffit d\'être là.', ['g_flamme', 'g_pile'], { flammefroide: 60, helium3: 6000 }, ['extracteurhe'], undefined, undefined, 4),
+  N('foudre', 'f_eau', 1, 'Tordre les nuages', 'Comme un linge.', ['f_cage'], { eclair: 200, orichalque: 200 }, ['condenseur2']),
+  N('foudre', 'f_tonnerre', 2, 'Le tonnerre en barre', 'Le bruit, une fois refroidi, est un métal.', ['f_alu'], { eclair: 500, alu: 2000 }, ['enclume']),
+  N('foudre', 'f_voix', 3, 'La voix', 'Elle dit un mot, toujours le même. On ne sait pas lequel.', ['f_tonnerre'], { tonnerre: 120, eclair: 1200 }, ['orgue']),
+  N('foudre', 'f_capteur', 4, 'Le Capteur', 'L\'orage paie, autant lui tendre un grand chapeau.', ['f_tonnerre'], { tonnerre: 300, orichalque: 3000 }, ['capteur'], undefined, undefined, 2),
+  N('foudre', 'f_alambic', 5, 'Distiller le ciel', 'Première goutte : du bleu. Deuxième goutte : de l\'orichalque.', ['f_voix', 'f_mat'], { voixorage: 60, eclair: 6000 }, ['alambicorage'], undefined, undefined, 4),
+  N('verdance', 'v_eau', 1, 'Le calice', 'Une fleur qui n\'oublie jamais la pluie.', ['v_nid'], { biogel: 200, elixir: 60 }, ['gouttiere2']),
+  N('verdance', 'v_vive', 2, 'La soie vive', 'Elle se raccommode toute seule. Elle préfère qu\'on ne regarde pas.', ['v_soie'], { biogel: 400, fibres: 2000 }, ['metiervivant']),
+  N('verdance', 'v_doree', 3, 'La graine dorée', 'Il y en a eu une, il y a longtemps. On a gardé la coquille.', ['v_vive'], { soievive: 120, elixir: 600 }, ['nidgraine']),
+  N('verdance', 'v_ruche', 4, 'La Ruche-mère', 'Elles sont venues quand la sève est montée.', ['v_vive'], { soievive: 300, biogel: 1500 }, ['ruchevivante'], undefined, undefined, 2),
+  N('verdance', 'v_racine', 5, 'La racine profonde', 'L\'Arbre a goûté le fer, et il a trouvé ça bon.', ['v_doree', 'v_foret'], { grainedoree: 60, biogel: 6000 }, ['racineprofonde'], undefined, undefined, 4),
+  N('selve', 's_eau', 1, 'L\'eau du marais', 'Verte à l\'entrée, claire à la sortie.', ['s_fortin'], { seve: 300, acier: 800 }, ['racinepompe2']),
+  N('selve', 's_resine', 2, 'La résine dure', 'La sève, l\'acier, et du soleil par-dessus.', ['s_ambre'], { seve: 1200, ambre: 40 }, ['sechoir']),
+  N('selve', 's_lanterne', 3, 'Les lanternes d\'âme', 'Elles n\'éclairent pas grand-chose. Elles calment.', ['s_resine'], { resinedure: 120, ambre: 300 }, ['verriereame']),
+  N('selve', 's_amie', 4, 'La ronce amie', 'Elle est venue s\'enrouler au pied du mur. Du bon côté.', ['s_resine', 's_tir1'], { resinedure: 300, ambre: 600 }, ['ronceamie'], undefined, undefined, 2),
+  N('selve', 's_saignee', 5, 'La forêt qui donne', 'On ne prend plus. On tend un seau.', ['s_lanterne', 's_exca'], { lanterneame: 60, ambre: 2000 }, ['seveuse'], undefined, undefined, 4),
 ];
 export const LT: Record<string, LTech> = Object.fromEntries(LTECHS.map(t => [t.id, t]));
 export const treeOf = (w: WorldId) => LTECHS.filter(t => t.w === w);

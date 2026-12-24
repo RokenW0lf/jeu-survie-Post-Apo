@@ -4,11 +4,12 @@ import {
   arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, terraSiteSprite, dysonSprite, outpostSprite, setTheme, forgetempsSprite, nouveaufeuSprite, porteSprite, starshipSprite, rocketSprite, shuttleSprite, stackSprite, droneSprite, progMark, beamSprite, citySprite, coeurSprite, dragonSprite, golemSprite, runeMark, grandeForgeSprite, rempartsSprite, eboulisSprite, caravanSprite, truckSprite, planeSprite, modernSprite, raffgeanteSprite, teslaSprite, balloonSprite, houseSprite, bigSprite, shapeSprite, canalSprite, aqueducSiteSprite, axleSprite, cathedraleSprite, observatoireSprite, gareSprite, pipeSprite, railSprite, railCarSprite, terraSprite, nodeSprite, paintGround, pathSprite, personSprite, ruinSprite, scaffoldSprite,
 } from './art';
 import { BUILDINGS, canRise, PLACES, BuildingId, footprint, ITEM_ORDER, ITEMS, ItemId, PlaceId, PROJECTS, RESERVE_CAP, TechId } from './data';
-import { fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
+import { groundSig, fetchChunk, getChunk, putChunk, setGroundSig } from './groundCache';
 import { setFire, sfx, sfxRain, startAmbience } from './sfx';
 import { setMood, setWorldMood, startMusic } from './music';
 import { Light, NightLayer, nightAt } from './night';
 import { FloraLayer } from './floraLayer';
+import { conduitSprite, ouvrageSprite } from './art18';
 import type { Nest } from './flora';
 import { LeyLayer } from './leyLayer';
 import { Life, lifeOn, rainAt } from './life';
@@ -40,6 +41,7 @@ export interface SceneHost {
   found(id: PlaceId): void;
   col(id: BiomeId): void;
   nest(n: Nest): void;
+  chapter(lv: number): void;
   region(id: BiomeId): void;
   restored(id: PlaceId): void;
   tech(id: TechId): void;
@@ -87,7 +89,7 @@ export class GameScene extends Phaser.Scene {
 
   create() {
     const w = this.world, sim = this.sim;
-    setTheme(w.planet); this.cameras.main.setBackgroundColor(w.planet ? { orbite: '#070812', cendre: '#2a1c1a', givre: '#8ea6bc', foudre: '#0e0e22', verdance: '#1e4a3a', selve: '#2a3416' }[w.planet] : '#2e3a22');
+    setTheme(w.planet, this.sim.olv); this.cameras.main.setBackgroundColor(w.planet ? { orbite: '#070812', cendre: '#2a1c1a', givre: '#8ea6bc', foudre: '#0e0e22', verdance: '#1e4a3a', selve: '#2a3416' }[w.planet] : '#2e3a22');
     this.setupGround();
     this.textures.addCanvas('arrow', arrowSprite());
     for (const it of ITEM_ORDER) this.textures.addCanvas(`i:${it}`, itemMini(it));
@@ -141,6 +143,7 @@ export class GameScene extends Phaser.Scene {
     this.ghostArrow = this.add.image(0, 0, 'arrow').setDepth(1351).setVisible(false);
     this.syncBuildings();
     this.syncGates();
+    sim.onChapter = lv => { sfx.stage(); setTheme(this.world.planet, lv); this.refreshGround(); this.syncBuildings(); const o = sim.ouvrage(); if (o) { this.dust.setParticleTint(0xffe8a0); this.dust.explode(40, (o.x + 2.5) * TILE, (o.y + 2) * TILE); } this.cameras.main.flash(700, 255, 244, 210); this.host.chapter(lv); };
     sim.onReveal2 = () => { this.refreshGround(); this.host.toast('De nouveaux gisements apparaissent sur la carte !'); };
     sim.onForest = () => { this.treeChunks.clear(); for (const [k, img] of this.trees) { img.setVisible(false).clearTint(); this.treePool.push(img); this.trees.delete(k); } this.streamTrees(true); };
     sim.onPortal = (a, b) => { for (const p of [a, b]) if (this.near(p.x, p.y) && Math.random() < 0.3) { this.dust.setParticleTint(p === a ? 0x80e0ff : 0xc0a0ff); this.dust.explode(2, p.x * TILE + 8, p.y * TILE - 2); } };
@@ -190,10 +193,10 @@ export class GameScene extends Phaser.Scene {
   private setupGround() {
     const cores = navigator.hardwareConcurrency || 2, n = Math.max(1, Math.min(3, cores - 2));
     const w = this.world, raw = (g: unknown) => (g as FlatGrid).a;
-    const world = w.infinite ? { infinite: true, planet: w.planet, seed: w.seed, hidden: w.hidden } : { seed: w.seed, kind: w.kind, ground: raw(w.ground), node: raw(w.node), rich: raw(w.rich), camp: w.camp, places: w.places, hidden: w.hidden };
+    const world = w.infinite ? { infinite: true, planet: w.planet, gen: w.gen, seed: w.seed, hidden: w.hidden } : { seed: w.seed, kind: w.kind, ground: raw(w.ground), node: raw(w.node), rich: raw(w.rich), camp: w.camp, places: w.places, hidden: w.hidden };
     for (let k = 0; k < n; k++) try {
       const wk = new Worker(new URL('./groundWorker.ts', import.meta.url), { type: 'module' }), slot = { w: wk, busy: false };
-      wk.postMessage({ size: W, world });
+      wk.postMessage({ size: W, world, bloom: this.sim.olv });
       wk.onmessage = (e: MessageEvent) => {
         const { cx, cy, size, buf, gen } = e.data, im = new ImageData(new Uint8ClampedArray(buf), size, size);
         slot.busy = false; this.chunkWait.delete(cy * 4096 + cx);
@@ -249,8 +252,8 @@ export class GameScene extends Phaser.Scene {
   }
   /** Des gisements cachés viennent d'apparaître : le sol est repeint (l'ancien reste affiché en attendant). */
   refreshGround() {
-    this.groundGen++; setGroundSig(`${this.world.planet || this.world.kind}${W}:${this.world.hidden.join(',')}`);
-    for (const o of this.workers) o.w.postMessage({ hidden: this.world.hidden });
+    this.groundGen++; setGroundSig(groundSig(this.sim));
+    for (const o of this.workers) { o.w.postMessage({ hidden: this.world.hidden }); o.w.postMessage({ bloom: this.sim.olv }); }
     for (const k of [...this.chunkWait]) this.chunkWait.delete(k);
     this.paintQ = []; this.streamGround(false); this.lastGround = 0;
   }
@@ -427,6 +430,8 @@ export class GameScene extends Phaser.Scene {
         return this.tex(`b:reserve:1:${fill}`, () => buildingSprite('reserve', 1, fill));
       }
       default: {
+        if (BUILDINGS[b.type].kind === 'ouvrage') { const lv = this.sim.olv, p = Math.floor(this.sim.ouvProgress() * 4) / 4 % 1, fr = lv ? Math.floor(this.time.now / 420) % 2 : 0; return this.tex(`ouv:${b.type}:${lv}:${p}:${fr}`, () => ouvrageSprite(b.type, lv, p, fr)); }
+        if (BUILDINGS[b.type].flow) { const m = this.canalMask(b), wet = this.sim.waterInfo(b).supply > 0, fr = wet ? this.pathFrame % 3 : 0, l = BUILDINGS[b.type].look; return this.tex(`cd:${l}:${m}:${+wet}:${fr}`, () => conduitSprite(l, m, wet, fr)); }
         if (BUILDINGS[b.type].kind === 'path') { const sh = this.pathShape.get(b.id) || 's', l = BUILDINGS[b.type].look, pf = this.pathFrame; return this.tex(`p:${l}:${sh}:${pf}`, () => pathSprite(l, sh, pf)); }
         const key = this.spriteKey(b.type, f, b.dir), n = canRise(b.type) ? floors(b) : 1;
         return n > 1 ? this.tex(`fl${n}:${key}`, () => stackSprite(this.textures.get(key).getSourceImage() as HTMLCanvasElement, n)) : key;
@@ -437,6 +442,7 @@ export class GameScene extends Phaser.Scene {
   spriteKey(t: BuildingId, f = 0, dir = 0) {
     const d = BUILDINGS[t], base = d.family as BuildingId, look = d.look;
     if (t === 'grandaqueduc') return this.tex('gaq:0', () => aqueducSiteSprite(0));
+    if (d.flow) return this.tex(`cd:${look}:5:0:0`, () => conduitSprite(look, 5, false, 0));
     if (t === 'canal') return this.tex('cn:5:0:0', () => canalSprite(5, false, 0));
     if (t === 'arbre') return this.tex('ax:5:0:0', () => axleSprite(5, false, 0));
     if (t === 'cathedrale') return this.tex('cath:0', () => cathedraleSprite(0));
@@ -567,7 +573,7 @@ export class GameScene extends Phaser.Scene {
       if (b.type === 'camp') e.img.setOrigin(0, 0).setPosition(b.x * TILE - CAMP_OX, b.y * TILE - CAMP_OY - (e.img.frame.height - CAMP_W)).setDepth(10 + (b.y + 3) * TILE / 10000);
       else if (this.multi(b.type, b.dir)) this.placeBig(e.img, b.type, b.x, b.y, b.dir);
       else if (this.isPath(b)) e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(b.dir * 90).setDepth(2);
-      else if (b.type === 'canal' || b.type === 'arbre' || b.type === 'tuyau' || BUILDINGS[b.type].kind === 'rail') e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(0).setDepth(2);
+      else if (b.type === 'canal' || BUILDINGS[b.type].flow || b.type === 'arbre' || b.type === 'tuyau' || BUILDINGS[b.type].kind === 'rail') e.img.setOrigin(0.5).setPosition(b.x * TILE + 8, b.y * TILE + 8).setAngle(0).setDepth(2);
       else e.img.setOrigin(0.5, 1 - (B_H - B_FOOT) / e.img.frame.height).setPosition(b.x * TILE + 8, b.y * TILE + 16).setDepth(10 + (b.y + 1) * TILE / 10000);
       if (e.arrow) { const [ox, oy] = this.sim.outTile(b); e.arrow.setPosition(ox * TILE + 8 - DX[b.dir] * 7, oy * TILE + 8 - DY[b.dir] * 7).setAngle(b.dir * 90).setDepth(3); }
       this.styleJob(b, e);
@@ -898,7 +904,7 @@ export class GameScene extends Phaser.Scene {
       const has = !!b.out; if (has && !e.had && b.x * TILE > v.x - 32 && b.x * TILE < v.right + 32) this.bump(b, e); e.had = has;
       if (this.isPath(b)) continue;
       // la texture ne change que si l'image d'animation change (ou de temps en temps pour camp, cercle, réserve)
-      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'coeuratome' || b.type === 'arbremonde' || b.type === 'calculateur' || b.type === 'arcologie' || b.type === 'ascenseur' || b.type === 'terraformeur' || b.type === 'dyson' || b.type === 'porteetoiles' || b.type === 'forgetemps' || b.type === 'nouveaufeu' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
+      const f = this.working(b) ? wf : 0, dyn = b.type === 'camp' || b.type === 'cercle' || b.type === 'grandeforge' || b.type === 'remparts' || b.type === 'grandaqueduc' || b.type === 'canal' || !!BUILDINGS[b.type].flow || BUILDINGS[b.type].kind === 'ouvrage' || b.type === 'arbre' || b.type === 'cathedrale' || b.type === 'observatoire' || b.type === 'gare' || b.type === 'raffgeante' || b.type === 'tourtesla' || b.type === 'coeuratome' || b.type === 'arbremonde' || b.type === 'calculateur' || b.type === 'arcologie' || b.type === 'ascenseur' || b.type === 'terraformeur' || b.type === 'dyson' || b.type === 'porteetoiles' || b.type === 'forgetemps' || b.type === 'nouveaufeu' || b.type === 'tuyau' || b.type === 'voieferree' || b.type === 'voieunique' || b.type === 'ressortier' || b.type === 'reserve' || b.type === 'ruine';
       if (f !== e.f || (dyn && slow)) { e.f = f; const key = this.keyOf(b, f); if (key !== e.key) { e.img.setTexture(key); e.key = key; } }
     }
     // sentiers animés : les traces de pas avancent
@@ -1025,6 +1031,9 @@ export class GameScene extends Phaser.Scene {
     if (d.radius && (d.kind === 'aura' || t === 'paratonnerre' || t === 'grandmat')) box(this.sim.auraR(t), 0xffc060);
     if (d.gun) { const c = [(x + fp.w / 2) * TILE, (y + fp.h / 2) * TILE] as const, r = (this.sim.flora?.rangeOf(d) || d.gun.range) * TILE; g.fillStyle(0xff7050, 0.07).fillCircle(c[0], c[1], r).lineStyle(1, 0xff7050, 0.6).strokeCircle(c[0], c[1], r); if (d.gun.min) g.lineStyle(1, 0xff7050, 0.35).strokeCircle(c[0], c[1], d.gun.min * TILE); }
     if (d.kind === 'totem') box(d.radius!, 0xf0d060);
+    if (d.kind === 'canal' && d.reach) box(d.reach, 0x50b0f0);
+    if (d.kind === 'canal' && d.range) { g.lineStyle(1, 0x50b0f0, 0.7); for (let k = 0; k < 4; k++) g.lineBetween(x * TILE + 8, y * TILE + 8, (x + DX[k] * d.range) * TILE + 8, (y + DY[k] * d.range) * TILE + 8); }
+    if (d.kind === 'ouvrage') { const r = this.sim.lfx('vine') || this.sim.lfx('quiet'); if (r && r < 900) box(r, 0x90f0a0); }
     if (d.kind === 'hive') box(d.reach!, 0x60f0d0);
     if (d.kind === 'bridge' && d.range) { g.lineStyle(1, 0xc8b890, 0.7).lineBetween(x * TILE + 8, y * TILE + 8, (x + DX[dir] * d.range) * TILE + 8, (y + DY[dir] * d.range) * TILE + 8); }
   }
@@ -1213,7 +1222,7 @@ export class GameScene extends Phaser.Scene {
     const { x, y } = this.lastHover, t = mv ? mv.type : (this.mode as { type: BuildingId }).type, d = BUILDINGS[t];
     const ok = mv ? this.sim.canMove(mv, x, y).ok : this.sim.canPlace(t, x, y, true, this.dir).ok;
     if (this.multi(t, this.dir)) { this.ghost.setTexture(this.spriteKey(t, 0, this.dir)).setAngle(0); this.placeBig(this.ghost, t, x, y, this.dir); }
-    else if (d.kind === 'path' || t === 'canal' || t === 'arbre' || t === 'tuyau' || d.kind === 'rail') this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(d.kind === 'path' ? this.dir * 90 : 0);
+    else if (d.kind === 'path' || t === 'canal' || !!d.flow || t === 'arbre' || t === 'tuyau' || d.kind === 'rail') this.ghost.setTexture(this.spriteKey(t)).setOrigin(0.5).setPosition(x * TILE + 8, y * TILE + 8).setAngle(d.kind === 'path' ? this.dir * 90 : 0);
     else { this.ghost.setTexture(this.spriteKey(t)); this.ghost.setOrigin(0.5, 1 - (B_H - B_FOOT) / this.ghost.frame.height).setPosition(x * TILE + 8, y * TILE + 16).setAngle(0); }
     this.ghost.setVisible(true).setTint(ok && !this.planAt(x, y) ? 0xb0ffb0 : 0xff7070);
     const hasOut = HAS_DIR(d.kind);
@@ -1339,7 +1348,7 @@ export class GameScene extends Phaser.Scene {
         g.lineStyle(1, ok ? 0x8ac8ff : 0xff7070, 0.85).strokeRect(cx * TILE + 0.5, cy * TILE + 0.5, TILE - 1, TILE - 1);
       }
       if (this.multi(p.type, p.dir)) { img.setAngle(0); this.placeBig(img, p.type, p.x, p.y, p.dir); }
-      else if (d.kind === 'path' || p.type === 'canal' || p.type === 'arbre' || p.type === 'tuyau' || d.kind === 'rail') img.setOrigin(0.5).setPosition(p.x * TILE + 8, p.y * TILE + 8).setAngle(d.kind === 'path' ? p.dir * 90 : 0).setDepth(2.5);
+      else if (d.kind === 'path' || p.type === 'canal' || !!d.flow || p.type === 'arbre' || p.type === 'tuyau' || d.kind === 'rail') img.setOrigin(0.5).setPosition(p.x * TILE + 8, p.y * TILE + 8).setAngle(d.kind === 'path' ? p.dir * 90 : 0).setDepth(2.5);
       else img.setOrigin(0.5, 1 - (B_H - B_FOOT) / img.frame.height).setPosition(p.x * TILE + 8, p.y * TILE + 16).setAngle(0).setDepth(10 + (p.y + 1) * TILE / 10000);
       k++;
       if (HAS_DIR(d.kind)) {

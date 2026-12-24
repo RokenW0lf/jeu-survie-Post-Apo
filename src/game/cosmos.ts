@@ -26,7 +26,7 @@ export class Cosmos {
   }
   get s() { return this.home.s; }
   of(p: Place) { return this.sims.get(p); }
-  private open(id: WorldId) { const s = this.s.worlds![id]!, w = planetWorld(id, s.seed); applyWorldChanges(s, w); s.tech = this.s.tech; const sim = new Sim(s, w); sim.onPeril = f => this.onPeril?.(id, f); if (sim.flora) sim.flora.on = (e, x, y, n) => this.onFlora?.(e, x, y, n); this.sims.set(id, sim); return sim; }
+  private open(id: WorldId) { const s = this.s.worlds![id]!, w = planetWorld(id, s.seed, s.gen || 1); applyWorldChanges(s, w); s.tech = this.s.tech; const sim = new Sim(s, w); sim.onPeril = f => this.onPeril?.(id, f); if (sim.flora) sim.flora.on = (e, x, y, n) => this.onFlora?.(e, x, y, n); this.sims.set(id, sim); return sim; }
   /** Savoir, âge et lois sont les mêmes partout : les autres mondes les lisent chez la Terre. */
   link() { for (const [p, sim] of this.sims) { if (p === 'terre') continue; const a = this.s, b = sim.s; b.tech = a.tech; b.laws = a.laws; b.echo = a.echo; b.stage = a.stage; b.research = null; if (b.project !== a.project) { b.project = a.project; sim.recountAll(); } } }
 
@@ -42,7 +42,7 @@ export class Cosmos {
   // ------------------------------------------------------------------------------------------ routes
   get routes(): Route[] { return this.s.routes ||= []; }
   pads(p: Place) { const s = this.of(p); let n = 0; if (s) for (const b of s.s.buildings) if (BUILDINGS[b.type].kind === 'pad' && b.job?.k !== 'build') n++; return n; }
-  docks(p: Place) { return DOCKS0 + DOCKS * this.pads(p); }
+  docks(p: Place) { return DOCKS0 + DOCKS * this.pads(p) + (this.of(p)?.lfx('dock') || 0); }
   usedDocks(p: Place) { return this.routes.reduce((a, r) => a + (r.a === p || r.b === p ? r.ships : 0), 0); }
   shipOf(r: Route): ItemId { return r.a === 'orbite' || r.b === 'orbite' ? 'fusee' : 'cargo'; }
   /** L'Ascenseur porte la route de la Terre à la station. */
@@ -59,7 +59,7 @@ export class Cosmos {
   }
   delRoute(r: Route): string { if (r.cv.length) return 'Des vaisseaux sont encore en route.'; add(this.s.stock, this.shipOf(r), r.ships); this.s.routes = this.routes.filter(q => q !== r); return ''; }
   /** Ce que le schéma d'un monde demande et qu'il n'a pas (avec ce que veulent ses merveilles) : la Terre l'envoie d'elle-même. */
-  orders(p: Place): Cost { const s = this.of(p)!.s, c: Cost = {}; for (const q of s.plan || []) for (const [k, v] of entries(BUILDINGS[q.type].cost)) add(c, k, v); for (const id of s.found) if (!s.restored.includes(id)) for (const [k, v] of entries(PLACES[id].need)) add(c, k, Math.max(0, v - (s.ruins[id]?.[k] || 0))); if (s.lr) for (const [k, v] of entries(this.of(p)!.localLeft(s.lr))) if (!WORLDS[p as WorldId]?.gives.includes(k)) add(c, k, v); return c; }
+  orders(p: Place): Cost { const s = this.of(p)!.s, c: Cost = {}; for (const q of s.plan || []) for (const [k, v] of entries(BUILDINGS[q.type].cost)) add(c, k, v); for (const id of s.found) if (!s.restored.includes(id)) for (const [k, v] of entries(PLACES[id].need)) add(c, k, Math.max(0, v - (s.ruins[id]?.[k] || 0))); if (s.lr) for (const [k, v] of entries(this.of(p)!.localLeft(s.lr))) if (!WORLDS[p as WorldId]?.gives.includes(k)) add(c, k, v); { const q = this.of(p)!; if (q.ouvrage()) for (const [k, v] of entries(q.ouvLeft())) if (!WORLDS[p as WorldId]?.gives.includes(k)) add(c, k, v); } return c; }
   /** Ce qui doit partir de `from` vers `to` sur cette route : niveaux voulus, moins ce qui est là, moins ce qui vole déjà. */
   wants(r: Route, way: 'go' | 'back'): Cost {
     const from = this.of(way === 'go' ? r.a : r.b)!, to = this.of(way === 'go' ? r.b : r.a)!, lv: Cost = { ...(way === 'go' ? r.go : r.back) }, out: Cost = {}; const cap = to.cap();
@@ -68,7 +68,7 @@ export class Cosmos {
     return out;
   }
   /** Un monde garde pour lui ce que son schéma attend. */
-  private keep(s: Sim, k: ItemId) { let n = 0; for (const q of s.s.plan || []) n += BUILDINGS[q.type].cost[k] || 0; if (s.s.lr) n += s.localLeft(s.s.lr)[k] || 0; if (s.s.wid) n += Math.min(s.campCost()[k] || 0, s.cap()); if (k === 'seve') n += 200; return n; }
+  private keep(s: Sim, k: ItemId) { let n = 0; for (const q of s.s.plan || []) n += BUILDINGS[q.type].cost[k] || 0; if (s.s.lr) n += s.localLeft(s.s.lr)[k] || 0; if (s.s.wid) n += Math.min(s.campCost()[k] || 0, s.cap()); if (k === 'seve') n += 200; if (s.s.wid && s.ouvrage()) n += Math.min(s.ouvLeft()[k] || 0, s.cap()); return n; }
   private take(from: Sim, w: Cost, L: number): Cost { const load: Cost = {}; let room = L, tot = 0; for (const k of ['pain', 'baies'] as ItemId[]) if (w[k]) { const n = Math.min(room, w[k]!); load[k] = n; room -= n; } // les vivres d'abord
     for (const [, v] of entries(w)) tot += v; const k0 = Math.min(1, L / Math.max(1, tot)); for (const pass of [k0, 1]) for (const [k, v] of entries(w)) { const n = Math.min(room, Math.ceil(v * pass) - (load[k] || 0)); if (n > 0) { add(load, k, n); room -= n; } } for (const [k, v] of entries(load)) from.s.stock[k]! -= v; return load; }
   onPeril: ((p: WorldId, phase: 'soon' | 'now' | 'end') => void) | null = null;
@@ -103,7 +103,7 @@ export class Cosmos {
   bonus(now = false, dt = 0) {
     this.bonusT += dt; if (!now && this.bonusT < 1) return; this.bonusT = 0; const e: Ext = { extract: 0, craft: 0, path: 0, research: 0, beam: 0, wonders: [] }, o = this.of('orbite'), n = { extract: 0, research: 0, path: 0, beam: 0, eye: 0 };
     if (o) for (const b of o.s.buildings) { const d = BUILDINGS[b.type]; if (d.kind === 'sat' && b.job?.k !== 'build' && (!d.elec || o.elecK(b) > 0.5)) n[d.sat!]++; }
-    e.extract = 0.1 * Math.min(3, n.extract); e.research = 0.111 * Math.min(3, n.research); e.path = 0.1 * Math.min(3, n.path); e.beam = 4000 * n.beam;
+    e.extract = 0.1 * Math.min(3, n.extract); e.research = 0.111 * Math.min(3, n.research); e.path = 0.1 * Math.min(3, n.path); e.beam = 4000 * n.beam; for (const [p, q] of this.sims) if (p !== 'terre') { const a = q.lfx('all'); e.extract += a; e.craft += a; }
     for (const [p, s] of this.sims) if (p !== 'terre') for (const id of s.s.restored) if (PLACES[id].wonder) e.wonders.push(id);
     if (n.eye && !this.s.hints.oeil) { this.s.hints.oeil = true; this.home.skyEye(); }
     for (const [p, s] of this.sims) s.s.ext = { ...e, wonders: p === 'terre' ? e.wonders : e.wonders.filter(w => !s.s.restored.includes(w as never)) };

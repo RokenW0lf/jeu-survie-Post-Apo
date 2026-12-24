@@ -11,13 +11,14 @@ self.onmessage = (e: MessageEvent) => {
     setWorldSize(m.size);
     const o = m.world;
     // monde infini : ce fil recalcule lui-même les morceaux (même graine, même résultat)
-    setTheme(o.planet);
-    if (o.planet) w = planetWorld(o.planet, o.seed);
-    else if (o.infinite) w = generateProc(o.seed);
+    setTheme(o.planet, m.bloom || 0);
+    if (o.planet) w = planetWorld(o.planet, o.seed, o.gen);
+    else if (o.infinite) w = generateProc(o.seed, o.gen);
     else w = { ...o, ground: new FlatGrid(o.ground), node: new FlatGrid(o.node), rich: new FlatGrid(o.rich) };
     w!.hidden = o.hidden;
     return;
   }
+  if (m.bloom !== undefined && w) { setTheme(w.planet, m.bloom); return; }
   if (m.hidden && w) { w.hidden = m.hidden; return; }
   if (m.setGround && w) { w.ground.set(m.setGround[0], m.setGround[1]); return; } // percée, remblai
   if (!w) return;

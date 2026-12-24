@@ -4,7 +4,7 @@ import * as art from './game/art';
 import './ui/style.css';
 import { BUILDINGS, ITEM_ORDER, footprint, PlaceId, PROJECTS, TechId } from './game/data';
 import { GameScene } from './game/GameScene';
-import { clearGroundCache, preloadGround, setGroundSig } from './game/groundCache';
+import { groundSig, clearGroundCache, preloadGround, setGroundSig } from './game/groundCache';
 import { exportSave, importSave, load, save, wipe } from './game/save';
 import { sfx } from './game/sfx';
 import { applyWorldChanges, Building, GameState, newState, Sim } from './game/sim';
@@ -69,7 +69,7 @@ if (!state) {
   { const r = registry(), u = r.list.find(x => x.id === MY)!; state.laws = u.laws; state.echo = echoOf(r, MY); if (u.id) Object.assign(state.stock, { baies: 200, bois: 150, pierre: 150, silex: 40 }); } // la braise n'arrive pas les mains vides
 } else setWorldSize(state.size || 576);
 const T0 = performance.now();
-const world = generate(state.seed, state.worldKind || 'cercle');
+const world = generate(state.seed, state.worldKind || 'cercle', state.gen || 1);
 if (state.hints.migrated02 && !state.hints.migrated02done) { // ancienne carte : le camp prend sa place sur la nouvelle
   const c = state.buildings.find(b => b.type === 'camp'); if (c) { c.x = world.camp.x; c.y = world.camp.y; }
   state.hints.migrated02done = true;
@@ -162,7 +162,7 @@ function onReady() {
   else if (fresh) ui.modal(`<h2>Forge des Âges</h2><p>Ton clan vient de s'installer. Ramasse à la main, puis fais construire des huttes qui travaillent pour toi, relie-les au camp par des sentiers, découvre le savoir et explore la carte.</p><p><b>Premier grand projet : le Feu sacré.</b></p><p class="muted">Ton usine continue de produire quand tu ne joues pas.</p>`, [['Commencer', () => {}, true]]);
 }
 // le sol déjà peint autour du camp est relu avant d'ouvrir la scène (instantané) ; le reste se lit en jouant
-const vs = sim.s, vw = sim.w; setGroundSig(`${vw.planet || vw.kind}${state!.size || 576}:${vw.hidden.join(',')}`);
+const vs = sim.s, vw = sim.w; setGroundSig(groundSig(sim));
 const camp0 = vs.buildings.find(b => b.type === 'camp') || vw.camp, around: [number, number][] = [];
 for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) around.push([Math.floor(camp0.x / 32) + i, Math.floor(camp0.y / 32) + j]);
 preloadGround(vs.seed, around).finally(() => {
@@ -179,7 +179,7 @@ preloadGround(vs.seed, around).finally(() => {
       play: (dt: number) => cosmos.play(dt),
       select: (b: Building | null) => ui?.select(b), toast: (m: string) => ui?.toast(m), changed: () => ui?.changed(), pick: () => ui?.pick(),
       removeSel: (n: number) => ui?.removeSel(n), plan: (n: number) => ui?.plan(n),
-      found: (id: PlaceId) => ui?.found(id), col: (id: BiomeId) => ui?.col(id), nest: (n: Nest) => ui?.nest(n), region: (id: BiomeId) => ui?.region(id), restored: (id: PlaceId) => ui?.restored(id), tech: (id: TechId) => ui?.tech(id),
+      found: (id: PlaceId) => ui?.found(id), col: (id: BiomeId) => ui?.col(id), nest: (n: Nest) => ui?.nest(n), chapter: (lv: number) => ui?.chapter(lv), region: (id: BiomeId) => ui?.region(id), restored: (id: PlaceId) => ui?.restored(id), tech: (id: TechId) => ui?.tech(id),
     },
   });
 });
@@ -192,11 +192,12 @@ addEventListener('visibilitychange', () => {
   const gone = (Date.now() - home.s.lastSeen) / 1000;
   if (gone > 30 && !catching) {
     // le jeu attend pendant le calcul (fait dans un autre fil), avec l'avancement à l'écran
-    catching = true; scene.scene.pause(); ui?.progress('Rattrapage de l\'usine…');
+    catching = true; const lv0 = sim.olv; scene.scene.pause(); ui?.progress('Rattrapage de l\'usine…');
     catchUpAsync(cosmos, gone, f => ui?.progress(`Rattrapage de l'usine… ${Math.round(f * 100)} %`)).then(r => {
       state = home.s;
       home.s.lastSeen = Date.now(); catching = false; scene.scene.resume(); scene.syncBuildings(); scene.refreshWorld();
       ui?.progress(null); ui?.offlineReport(r.seconds, r.gained);
+      if (sim.olv > lv0) sim.onChapter?.(sim.olv); // un chapitre s'est achevé pendant l'absence
     });
   }
 });

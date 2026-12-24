@@ -63,6 +63,7 @@ export const BIOME_ORDER: BiomeId[] = ['collines', 'foret', 'marais', 'steppe', 
 
 export interface Col { id: BiomeId; x: number; y: number } // éboulis 3 × 3 (coin haut-gauche) qui bouche le col
 export interface World {
+  gen?: number;        // façon de semer les gisements : 1 (avant la 3.3) ou 2 (mondes vastes)
   seed: number; kind: WorldKind; infinite: boolean;
   /** Un autre monde que la Terre (station, planète). */
   planet?: WorldId;
@@ -95,7 +96,7 @@ export const heroBlocked = (g: number) => g === 4 || isMountain(g);
  * locales), pour qu'aucune ancienne partie ne voie le sol bouger sous ses bâtiments. Seule différence voulue : le fer
  * n'y est plus (il est au-delà des montagnes) ; ses anciennes veines sont rendues à part (`legacyIron`).
  */
-function generateValley(seed: number) {
+function generateValley(seed: number, gen = 1) {
   const W = VW, H = VW;
   const ground = new Uint8Array(W * H), node = new Uint8Array(W * H), rich = new Uint8Array(W * H), legacyIron: number[] = [];
   const cx = W / 2, cy = H / 2;
@@ -158,18 +159,19 @@ function generateValley(seed: number) {
       patch(n, px, py, rMin + hash2(k, salt, seed + 32) * (rMax - rMin), richMax);
     }
   };
+  const few = (n: number) => gen < 2 ? n : Math.max(1, Math.round(n * 0.45)); // mondes vastes : moins de gisements
   ring('rocher', 2, 12, 16, 1.6, 2.2, 1, 1);
   ring('buisson', 1, 13, 17, 1.5, 2, 1, 2);
   ring('herbes', 1, 14, 18, 1.6, 2.2, 1, 3);
-  ring('silex', 3, 22, 34, 1.6, 2.6, 2, 4);
-  ring('rocher', 5, 22, 40, 2, 3.2, 2, 5);
-  ring('buisson', 4, 22, 40, 1.8, 2.8, 2, 6);
-  ring('herbes', 4, 22, 40, 2, 3, 2, 7);
+  ring('silex', few(3), 22, 34, 1.6, 2.6, 2, 4);
+  ring('rocher', few(5), 22, 40, 2, 3.2, 2, 5);
+  ring('buisson', few(4), 22, 40, 1.8, 2.8, 2, 6);
+  ring('herbes', few(4), 22, 40, 2, 3, 2, 7);
   ring('argile', 4, 20, 50, 1.6, 2.6, 2, 8);
-  ring('silex', 5, 40, 80, 2.4, 3.6, 3, 9);
-  ring('rocher', 7, 40, 85, 2.6, 4, 3, 10);
-  ring('buisson', 5, 40, 85, 2.4, 3.4, 3, 11);
-  ring('herbes', 5, 40, 85, 2.4, 3.4, 3, 12);
+  ring('silex', few(5), 40, 80, 2.4, 3.6, 3, 9);
+  ring('rocher', few(7), 40, 85, 2.6, 4, 3, 10);
+  ring('buisson', few(5), 40, 85, 2.4, 3.4, 3, 11);
+  ring('herbes', few(5), 40, 85, 2.4, 3.4, 3, 12);
   ring('argile', 5, 45, 85, 2.2, 3.4, 3, 13);
   const places: World['places'] = [];
   const reach = new Uint8Array(W * H); { const st = [Math.round(cy) * W + Math.round(cx)]; reach[st[0]] = 1;
@@ -192,11 +194,11 @@ function generateValley(seed: number) {
   return { ground, node, rich, legacyIron, places, camp: { x: Math.round(cx) - 1, y: Math.round(cy) - 1 } };
 }
 
-export function generate(seed: number, kind: WorldKind = 'cercle'): World {
-  const w = kind === 'proc' ? generateProc(seed) : generateCircle(seed);
+export function generate(seed: number, kind: WorldKind = 'cercle', gen = 2): World {
+  const w = kind === 'proc' ? generateProc(seed, gen) : generateCircle(seed, gen);
   w.places = [...w.places]; return addCities(w); // copie : la génération par morceaux garde sa propre liste
 }
-function generateCircle(seed: number): World {
+function generateCircle(seed: number, gen: number): World {
   const ground = new Uint8Array(W * H), node = new Uint8Array(W * H), rich = new Uint8Array(W * H), region = new Uint8Array(W * H), pass = new Uint8Array(W * H);
   const NID = (n: NodeId) => NODE_IDS.indexOf(n) + 1;
   // Chaque monde est différent : ordre des régions, largeur de chacune, ceinture, bout du monde, reliefs et lacs.
@@ -256,7 +258,7 @@ function generateCircle(seed: number): World {
     ground[i] = g;
   }
   // 2) la vallée de départ, recopiée telle quelle au centre
-  const v = generateValley(seed);
+  const v = generateValley(seed, gen);
   // (les coins de l'ancien carré, au-delà de la ceinture, n'étaient que montagne : ils appartiennent aux régions)
   for (let y = 0; y < VW; y++) for (let x = 0; x < VW; x++) {
     const X = x + VALLEY_OFF, Y = y + VALLEY_OFF, i = Y * W + X, j = y * VW + x;
@@ -266,6 +268,7 @@ function generateCircle(seed: number): World {
   }
   const legacyIron = v.legacyIron.map((j, k) => k % 2 ? j : (((j / VW) | 0) + VALLEY_OFF) * W + (j % VW) + VALLEY_OFF);
   // 3) gisements et forêts des régions
+  const land3 = (n: number, x: number, y: number) => gen < 2 || fbm(x / 60, y / 60, seed + 800 + n * 7, 2) > 0.55; // mondes vastes : chaque métal a ses pays miniers
   const isLand = (i: number) => ground[i] !== undefined && !isBlocked(ground[i]);
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
     const i = y * W + x, r = region[i]; if (!r || node[i]) continue;
@@ -273,9 +276,9 @@ function generateCircle(seed: number): World {
     if (g === 6) { // veines au pied des collines
       let foot = false; for (let j = -2; j <= 2 && !foot; j++) for (let k = -2; k <= 2; k++) if (isLand((y + j) * W + x + k)) { foot = true; break; }
       if (!foot) continue;
-      if (bio === 'collines') { const fe = fbm(x / 6, y / 6, seed + 330); if (fe > 0.57) { node[i] = NID('vfer'); rich[i] = Math.min(3, 1 + Math.floor((fe - 0.57) * 14)); } else if (fe < 0.3) { node[i] = NID('vcuivre'); rich[i] = 2; } }
-      else if (bio === 'volcan' || bio === 'toundra') { const fe = fbm(x / 7, y / 7, seed + 331); if (fe > 0.7) { node[i] = NID('vfer'); rich[i] = 3; } }
-      else if (bio === 'steppe') { const zn = fbm(x / 6, y / 6, seed + 332); if (zn > 0.5) { node[i] = NID('vzinc'); rich[i] = Math.min(3, 1 + Math.floor((zn - 0.5) * 12)); } }
+      if (bio === 'collines') { const fe = fbm(x / 6, y / 6, seed + 330); if (fe > 0.57 && land3(1, x, y)) { node[i] = NID('vfer'); rich[i] = Math.min(3, 1 + Math.floor((fe - 0.57) * 14)); } else if (fe < 0.3 && land3(2, x, y)) { node[i] = NID('vcuivre'); rich[i] = 2; } }
+      else if (bio === 'volcan' || bio === 'toundra') { const fe = fbm(x / 7, y / 7, seed + 331); if (fe > 0.7 && land3(1, x, y)) { node[i] = NID('vfer'); rich[i] = 3; } }
+      else if (bio === 'steppe') { const zn = fbm(x / 6, y / 6, seed + 332); if (zn > 0.5 && land3(3, x, y)) { node[i] = NID('vzinc'); rich[i] = Math.min(3, 1 + Math.floor((zn - 0.5) * 12)); } }
       continue;
     }
     if (!isLand(i)) continue;
@@ -287,10 +290,10 @@ function generateCircle(seed: number): World {
   }
   // taches de gisements par région (riches)
   const regionPatch = (n: NodeId, bio: BiomeId, count0: number, rMin: number, rMax: number, salt: number, onGround?: number[]) => {
-    const id = NID(n), k = BIOME_ORDER.indexOf(bio), count = Math.round(count0 * AREA);
+    const id = NID(n), k = BIOME_ORDER.indexOf(bio), count = Math.max(1, Math.round(count0 * AREA * (gen < 2 ? 1 : 0.4)));
     for (let q = 0; q < count; q++) {
       const a = sectorAngle(k) + (hash2(q, salt, seed + 340) - 0.5) * span(order.indexOf(k)) * 0.8, d = beltR + 14 + hash2(q, salt, seed + 341) * (edgeR - beltR - 24);
-      const px = CX + Math.cos(a) * d, py = CY + Math.sin(a) * d, r = rMin + hash2(q, salt, seed + 342) * (rMax - rMin);
+      const px = CX + Math.cos(a) * d, py = CY + Math.sin(a) * d, r = (rMin + hash2(q, salt, seed + 342) * (rMax - rMin)) * (gen < 2 ? 1 : 1.25);
       for (let y = Math.floor(py - r - 2); y <= py + r + 2; y++) for (let x = Math.floor(px - r - 2); x <= px + r + 2; x++) {
         if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) continue;
         const i = y * W + x, dd = Math.hypot(x - px, y - py) / r + (vnoise(x / 2.5, y / 2.5, seed + id * 17 + 5) - 0.5) * 0.7;
@@ -428,12 +431,12 @@ function generateCircle(seed: number): World {
     const inPlace = (x: number, y: number) => v.places.some(p => x >= p.x + VALLEY_OFF && x <= p.x + VALLEY_OFF + 2 && y >= p.y + VALLEY_OFF && y <= p.y + VALLEY_OFF + 2);
     const at = (x: number, y: number) => x < 2 || y < 2 || x >= W - 2 || y >= H - 2 ? -1 : y * W + x, sure: { x: number; y: number; r: number }[] = [];
     for (let k = 0; k < 2; k++) { const a = hash2(k, 71, seed + 700) * Math.PI * 2 + k * Math.PI, p = freeSpot(CX + Math.cos(a) * 60, CY + Math.sin(a) * 60, (x, y) => { const i = at(x, y); return i >= 0 && !region[i] && !isBlocked(ground[i]) && !node[i]; }, 40); if (p) sure.push(p); }
-    const nap = new Nappes(seed, CX, CY, 90, sure);
+    const nap = new Nappes(seed, CX, CY, 90, sure, gen < 2 ? 0.34 : 0.17);
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
       const i = y * W + x; if (node[i] || pass[i]) continue;
-      if (!isBlocked(ground[i])) { const n = nap.at(x, y); if (n && !inPlace(x, y)) { node[i] = NID('nappe'); rich[i] = n; } else if (!n) { const f = farDeposit(x, y, ground[i], seed); if (f && !inPlace(x, y)) { node[i] = NID(f[0]); rich[i] = f[1]; } } }
+      if (!isBlocked(ground[i])) { const n = nap.at(x, y); if (n && !inPlace(x, y)) { node[i] = NID('nappe'); rich[i] = n; } else if (!n) { const f = land3(4, x, y) ? farDeposit(x, y, ground[i], seed) : null; if (f && !inPlace(x, y)) { node[i] = NID(f[0]); rich[i] = f[1]; } } }
       else if (ground[i] === 6 && Math.hypot(x - CX, y - CY) > 45) {
-        const b0 = bauxiteAt(x, y, seed), b = b0 || uraniumAt(x, y, seed); if (!b) continue;
+        const b0 = land3(5, x, y) ? bauxiteAt(x, y, seed) : 0, b = b0 || (land3(6, x, y) ? uraniumAt(x, y, seed) : 0); if (!b) continue;
         let foot = false; for (let j = -2; j <= 2 && !foot; j++) for (let k = -2; k <= 2; k++) if (!isBlocked(ground[(y + j) * W + x + k])) { foot = true; break; }
         if (foot) { node[i] = NID(b0 ? 'vbauxite' : 'vuranium'); rich[i] = b; }
       }
@@ -441,7 +444,7 @@ function generateCircle(seed: number): World {
   }
   // 5) les vestiges de la vallée, décalés au centre
   const places = v.places.map(p => ({ id: p.id, x: p.x + VALLEY_OFF, y: p.y + VALLEY_OFF }));
-  return { seed, kind: 'cercle', infinite: false, ground: new FlatGrid(ground), node: new FlatGrid(node), rich: new FlatGrid(rich), region: new FlatGrid(region), pass: new FlatGrid(pass),
+  return { seed, gen, kind: 'cercle', infinite: false, ground: new FlatGrid(ground), node: new FlatGrid(node), rich: new FlatGrid(rich), region: new FlatGrid(region), pass: new FlatGrid(pass),
     camp: { x: v.camp.x + VALLEY_OFF, y: v.camp.y + VALLEY_OFF }, places, cols, hidden: ['vhouille', 'nappe', 'vbauxite', 'vuranium'], legacyIron };
 }
 

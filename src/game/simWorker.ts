@@ -11,7 +11,7 @@ self.onmessage = (e: MessageEvent<{ state: GameState; seconds: number; budget: n
   const { state, seconds, budget } = e.data;
   try {
     setWorldSize(state.size || 576);
-    const world = state.wid ? planetWorld(state.wid, state.seed) : generate(state.seed, state.worldKind || 'cercle');
+    const world = state.wid ? planetWorld(state.wid, state.seed, state.gen || 1) : generate(state.seed, state.worldKind || 'cercle', state.gen || 1);
     applyWorldChanges(state, world);
     const sim = new Sim(state, world);
     const report = catchUp(sim, seconds, budget, f => (self as unknown as Worker).postMessage({ progress: f }));
