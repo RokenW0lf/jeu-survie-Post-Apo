@@ -10,6 +10,7 @@ import {
 import { canRise, FLOOR_NANO } from './data';
 import { CHALLENGES } from './challenges';
 import { nightAt } from './night';
+import { beamOut, canDock, MODS, ModId, OCX, OCY, OMod, ORB_OUT, Orbit, orbOrder, orbRoom, orbWants, tickOrb } from './orbit';
 import { leyAround, leyAt, RUNE_MANA, RuneId, RUNES, SpellId, SPELLS } from './arcane';
 import { BIOMES, BIOME_ORDER, BiomeId, Col, groundAt, H, heroBlocked, INFINITE, isMountain, isWater, NODE_IDS, nodeAt, placeAt, richAt, W, World, WorldKind } from './world';
 const AW = 256; // fenêtre de recherche du chemin du chef
@@ -49,6 +50,8 @@ export interface Building {
   scram?: number;                      // réacteur : arrêt d'urgence, secondes qui restent
   ri?: number;                         // atelier à plusieurs modèles : le modèle choisi
   o8?: number;                         // voie à sens unique : sens de la flèche (0 = est, sens des aiguilles d'une montre)          // gare de marchandises : chargement (par défaut) ou déchargement
+  /** Pas de tir : la fusée au sol, qui monte ou qui redescend, ce qu'elle porte, et depuis quand elle attend. */
+  rk?: { ph: 'sol' | 'monte' | 'descend'; t: number; load: Cost; w: number };
   lg?: Rule;                           // programme : règle de marche
   dr?: boolean;                        // servi par les drones d'une ruche
   au?: boolean;                        // choisit seul son modèle (servi par drones)
@@ -81,6 +84,7 @@ export interface GameState {
   felled: number[];                          // arbres abattus (index de tuile)
   mana?: number;                             // réserve commune de mana (arcanes)
   fx?: Partial<Record<SpellId, number>>;     // sorts en cours : secondes restantes
+  orb?: Orbit;                               // la station en orbite
   fl?: Flight[];                             // drones en vol
   chal?: string[];                           // grands défis accomplis
   far?: number;                              // plus grande distance du chef au camp
@@ -98,7 +102,7 @@ export interface GameState {
   ruins: Partial<Record<PlaceId, Cost>>;     // ce qui a été apporté à chaque ruine
   pop: { n: number; eat: number; hunger: number; birth: number; bread?: number }; // villageois, repas, famine, naissance, repas restants du pain entamé
   plan?: PlanItem[];                         // schéma en cours (gardé dans la sauvegarde)
-  mount?: 'pied' | 'cheval' | 'ballon' | 'avion' | 'dragon';      // monture choisie par le joueur
+  mount?: 'pied' | 'cheval' | 'ballon' | 'avion' | 'dragon' | 'navette';      // monture choisie par le joueur
   size?: number;
   worldKind?: WorldKind;                     // sorte de monde (absent : vallée fermée, comme avant la 1.8)                             // côté de la carte (448, 576 ou 768)
   cols?: BiomeId[];                          // cols dégagés (régions ouvertes)
@@ -374,7 +378,7 @@ export class Sim {
   /** Force que fournit un moulin en ce moment. */
   millOut(b: Building) {
     const d = BUILDINGS[b.type]; if (!d.powerOut || !this.active(b)) return 0;
-    return d.powerOut * (d.wind ? this.wind() : 1) * (d.sun ? this.sunK() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1);
+    return d.powerOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1);
   }
   private computePower() {
     this.powerDirty = false; this.powerNet.clear();
@@ -446,7 +450,7 @@ export class Sim {
     }
   }
   /** Courant que donne une centrale en ce moment. */
-  genOut(b: Building) { const d = BUILDINGS[b.type]; if (!d.elecOut) return 0; const sun = 1 + this.cityBonus('elec'); if (d.kind === 'reactor') return this.active(b) ? d.elecOut * (b.pw || 0) * sun : 0; return d.elecOut && this.active(b) ? sun * d.elecOut * (d.wind ? this.wind() : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
+  genOut(b: Building) { const d = BUILDINGS[b.type]; if (!d.elecOut) return 0; const sun = 1 + this.cityBonus('elec'); if (d.kind === 'reactor') return this.active(b) ? d.elecOut * (b.pw || 0) * sun : 0; return d.elecOut && this.active(b) ? sun * d.elecOut * (d.wind ? this.wind() : 1) * (d.sun ? this.sunK() : 1) * (d.beam ? Math.min(1, beamOut(this.s.orb) / Math.max(1, this.beams()) / d.elecOut) : 1) * (d.water ? this.waterSat(b) : 1) * (d.fuel ? b.h || 0 : 1) : 0; }
   /** Soleil : 1 en plein jour, 5 % la nuit ; sa moyenne pendant un long rattrapage. */
   sunAvg = false;
   sunK() { return this.sunAvg ? 0.7 : 1 - 0.95 * nightAt(this.s.playTime); }
@@ -554,7 +558,7 @@ export class Sim {
   /** Bâtiments qu'on peut programmer (ce qui travaille, ce qui brûle, ce qui sort du camp). */
   canProgram(b: Building) { const d = BUILDINGS[b.type]; return this.has('logique') && this.active(b) && (d.kind === 'extractor' || d.kind === 'machine' || d.kind === 'unloader' || (d.kind === 'gen' && !!d.fuel) || (d.kind === 'harp' && !!d.elec)); }
   /** Bâtiments que des drones peuvent servir : ce qui consomme ou produit des objets. */
-  canServe(b: Building) { const d = BUILDINGS[b.type]; return this.has('drones') && this.active(b) && (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor' || d.kind === 'boiler' || ((d.kind === 'gen' || d.kind === 'mill') && !!d.fuel)); }
+  canServe(b: Building) { const d = BUILDINGS[b.type]; return this.has('drones') && this.active(b) && (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor' || d.kind === 'boiler' || d.kind === 'pad' || ((d.kind === 'gen' || d.kind === 'mill') && !!d.fuel)); }
   setRule(b: Building, r: Rule | null): string {
     if (r && !b.lg && this.calcFree() < 1) return 'Plus de calcul libre : pose une Salle des serveurs (💧 Énergie → Calcul).';
     if (r) b.lg = r; else { delete b.lg; delete b.off; } this.logicT = 1; this.tickLogic(0); return '';
@@ -647,6 +651,7 @@ export class Sim {
         if (d.kind === 'offer') { for (const [k, v] of entries(b.buf)) take(b, b.buf, k, Math.floor(v)); continue; }
         if (d.kind === 'machine' && !b.off) { const m = 2 + 2 * floors(b); for (const [k, v] of entries(this.rec(b).inputs)) bring(b, k, v * m + LOAD - (b.buf[k] || 0), Math.min(LOAD, v)); }
         else if (d.fuel && !b.off) { for (const k of Object.keys(d.fuel) as ItemId[]) { if (!(b.buf[k]! >= 1) && !((st[k] || 0) >= 1)) continue; bring(b, k, 16 - (b.buf[k] || 0), LOAD); break; } }
+        else if (d.kind === 'pad') { bring(b, 'ergol', 48 - (b.buf.ergol || 0), LOAD); for (const k of this.s.orb ? orbOrder(this.s.orb) : []) { let coming = 0; for (const f of fl) if (f.to === b.id && !f.ok && f.it !== 'ergol') coming += f.n; const room = this.rocketCap() - this.padLoad(b) - coming, need = this.orbNeed(k); if (room < 1) break; if (need > 0) bring(b, k, Math.min(room, need) + (inc.get(`${b.id}:${k}`) || 0), 1); } }
         else if (d.kind === 'boiler') bring(b, (st.coke || 0) >= 20 ? 'coke' : 'charbon', 8 - (b.buf.charbon || 0) - (b.buf.coke || 0), LOAD);
         if (d.kind === 'machine' || d.kind === 'extractor' || d.kind === 'reactor') { const ox = b.ox ||= {}, ks = new Set(Object.keys(ox) as ItemId[]); if (b.out) ks.add(b.out); for (const k of ks) { const n = (ox[k] || 0) + (b.out === k ? 1 : 0); if (n >= Math.min(LOAD, 2) || (b.stall || 0) > 1) take(b, ox, k, n); } if (!Object.keys(ox).length) delete b.ox; }
       }
@@ -656,9 +661,77 @@ export class Sim {
   private wanted(k: ItemId) { const id = this.s.research; return !!id && !this.has(id) && ((this.s.rpaid[id] || {})[k] || 0) < (this.techCost(id)[k] || 0); }
   private landDrone(f: Flight) {
     const b = f.to ? this.byId.get(f.to) : null;
-    if (b) { const d = BUILDINGS[b.type]; if ((d.kind === 'machine' && this.rec(b).inputs[f.it]) || (d.kind === 'ask' && b.f === f.it) || (d.fuel && d.fuel[f.it]) || d.kind === 'boiler') { add(b.buf, f.it, f.n); return; } add(this.s.stock, f.it, f.n); return; }
+    if (b) { const d = BUILDINGS[b.type]; if ((d.kind === 'machine' && this.rec(b).inputs[f.it]) || (d.kind === 'ask' && b.f === f.it) || (d.fuel && d.fuel[f.it]) || d.kind === 'boiler' || d.kind === 'pad') { add(b.buf, f.it, f.n); return; } add(this.s.stock, f.it, f.n); return; }
     const got = f.to ? 0 : this.store(f.it, f.n); if (got < f.n) add(this.s.stock, f.it, f.n - got); // rien ne se perd
   }
+
+  // ------------------------------------------------------------------------------------------ l'espace (pas de tir, station en orbite)
+  onOrbit: ((m: OMod) => void) | null = null;
+  onRocket: ((b: Building, up: boolean) => void) | null = null;
+  private orbT = 0; private beamN = 0; private beamVer = -1;
+  private beams() { if (this.beamVer !== this.routeVer) { this.beamVer = this.routeVer; this.beamN = this.s.buildings.filter(b => BUILDINGS[b.type].beam && this.active(b)).length; } return this.beamN; }
+  rocketCap() { return this.has('cargos') ? 400 : 200; }
+  rocketFuel() { return this.has('cargos') ? 10 : 20; }
+  /** L'ascenseur est-il en marche ? */
+  get elevator() { return this.s.project > 13 || this.siteProgress('ascenseur') >= 1; }
+  /** La station : créée (avec son cœur à monter) dès que les fusées sont connues. */
+  orbit(): Orbit | null { if (!this.has('fusees')) return null; return this.s.orb ||= { m: [{ t: 'coeur', x: OCX, y: OCY, w: MODS.coeur.work }], st: {} }; }
+  /** Ce que porte un pas de tir, ergol à part. */
+  padLoad(b: Building) { let n = 0; for (const k in b.buf) if (k !== 'ergol') n += b.buf[k as ItemId] || 0; return n; }
+  /** Ce que la station attend encore de `k`, une fois compté ce qui est déjà en route. */
+  orbNeed(k: ItemId) {
+    const o = this.orbit(); if (!o) return 0; let n = orbWants(o, k); if (n <= 0) return 0;
+    for (const b of this.s.buildings) if (BUILDINGS[b.type].kind === 'pad') { n -= b.buf[k] || 0; if (b.rk?.ph === 'monte') n -= b.rk.load[k] || 0; }
+    for (const f of this.s.fl || []) if (!f.ok && f.it === k && f.to && BUILDINGS[this.byId.get(f.to)?.type || 'camp'].kind === 'pad') n -= f.n;
+    return n;
+  }
+  /** Produits prêts à redescendre (on garde ce dont un module prévu a besoin). */
+  private orbDown(k: ItemId) { const o = this.s.orb!; let keep = 0; for (const m of o.m) if (!m.paid) keep += MODS[m.t].cost[k] || 0; return Math.max(0, Math.floor((o.st[k] || 0) - keep)); }
+  private tickPad(b: Building, dt: number) {
+    const o = this.orbit(), r = b.rk ||= { ph: 'sol', t: 0, load: {}, w: 0 }; if (!o) return;
+    if (r.ph === 'sol') {
+      if (b.ob) { let left = 0; for (const [k, v] of entries(b.ob)) { const got = this.store(k, v); if (got < v) left += b.ob[k] = v - got; else delete b.ob[k]; } if (!left) delete b.ob; else { this.stall(b, dt, 'full'); return; } } // camp plein : la soute attend
+      const E = this.rocketFuel(), L = this.rocketCap(), n = this.padLoad(b); let down = 0; if (!this.elevator) for (const k of ORB_OUT) down += this.orbDown(k);
+      r.w += dt; const go = (b.buf.ergol || 0) >= E && (n >= L || (r.w > 15 && (n > 0 || down >= 40)));
+      this.stall(b, dt, go || (n === 0 && down < 40) ? '' : (b.buf.ergol || 0) < E ? 'need' : '');
+      if (!go) return;
+      b.buf.ergol! -= E; add(this.s.used, 'ergol', E); if (!b.buf.ergol) delete b.buf.ergol; r.load = {}; for (const k of Object.keys(b.buf) as ItemId[]) if (k !== 'ergol') { r.load[k] = b.buf[k]; delete b.buf[k]; }
+      r.ph = 'monte'; r.t = 0; r.w = 0; this.onRocket?.(b, true); return;
+    }
+    r.t += dt; if (r.t < 12) return; r.t = 0;
+    if (r.ph === 'monte') {
+      for (const [k, v] of entries(r.load)) add(o.st, k, v); r.load = {}; let room = this.rocketCap();
+      for (const k of ORB_OUT) { const n = Math.min(room, this.orbDown(k)); if (n > 0) { o.st[k]! -= n; r.load[k] = n; room -= n; } }
+      r.ph = 'descend'; this.onRocket?.(b, false);
+    } else { r.ph = 'sol'; for (const [k, v] of entries(r.load)) { const got = this.store(k, v); if (got < v) add(b.ob ||= {}, k, v - got); } r.load = {}; }
+  }
+  private liftAcc = 0;
+  private tickOrbit(dt: number) {
+    const o = this.s.orb; if (!o) { if (this.has('fusees')) this.orbit(); return; }
+    this.orbT += dt; if (this.orbT < 0.5) return; const t = this.orbT; this.orbT = 0;
+    for (const m of tickOrb(o, t, (k, n) => add(this.s.made, k, n), (k, n) => add(this.s.used, k, n))) { if (m.t === 'oeil') this.skyEye(); this.onOrbit?.(m); }
+    if (!this.elevator) return; // l'ascenseur : monte ce qu'on lui demande, descend ce qui est prêt
+    this.liftAcc = Math.min(2400, this.liftAcc + 40 * t); let up = Math.floor(this.liftAcc), down = up; this.liftAcc -= up;
+    for (const k of orbOrder(o)) { const n = Math.min(up, this.orbNeed(k), Math.floor(this.s.stock[k] || 0)); if (n > 0) { this.s.stock[k]! -= n; add(o.st, k, n); up -= n; } }
+    for (const k of ORB_OUT) { const n = Math.min(down, this.orbDown(k)); if (n > 0) { const got = this.store(k, n); o.st[k]! -= got; down -= got; } }
+  }
+  /** L'œil du ciel : dévoile les alentours du camp et l'emplacement de toutes les cités perdues. */
+  private skyEye() { const c = this.camp; this.reveal(c.x, c.y, 200); for (const p of this.w.places) if (PLACES[p.id].city) this.reveal(p.x + 2, p.y + 2, 9); }
+  /** Prévoir un module (il se monte quand sa matière arrive). Renvoie pourquoi c'est impossible, ou ''. */
+  addModule(t: ModId, x: number, y: number): string {
+    const o = this.orbit(); if (!o) return 'La station n\'existe pas encore.'; if (!this.has(MODS[t].tech)) return `Découverte nécessaire : ${TECH[MODS[t].tech].name}`;
+    if (t === 'coeur') return 'Un seul cœur suffit.'; if (!canDock(o, x, y)) return 'À accrocher contre un autre module.';
+    o.m.push({ t, x, y, w: MODS[t].work }); return '';
+  }
+  /** Démonter un module : sa matière reste en orbite. Le cœur ne se démonte pas, ni ce qui couperait la station en deux. */
+  delModule(x: number, y: number): string {
+    const o = this.s.orb, m = o?.m.find(q => q.x === x && q.y === y); if (!o || !m) return ''; if (m.t === 'coeur') return 'Tout s\'accroche au cœur : il reste.';
+    const rest = o.m.filter(q => q !== m), seen = new Set<OMod>([rest.find(q => q.t === 'coeur')!]), todo = [...seen];
+    while (todo.length) { const a = todo.pop()!; for (const q of rest) if (!seen.has(q) && Math.abs(q.x - a.x) + Math.abs(q.y - a.y) === 1) { seen.add(q); todo.push(q); } }
+    if (seen.size < rest.length) return 'Un autre module ne tiendrait plus à rien : démonte d\'abord le bout.';
+    if (m.paid) for (const [k, v] of entries(MODS[m.t].cost)) add(o.st, k, v); o.m = rest; return '';
+  }
+  orbRoom() { return this.s.orb ? orbRoom(this.s.orb) : 0; }
 
   // ------------------------------------------------------------------------------------------ l'atome (réacteurs)
   private reacVer = -1;
@@ -1100,6 +1173,7 @@ export class Sim {
     for (const it of b.q || []) add(out, it, 1);
     for (const [k, v] of entries(b.buf)) if (v > 0) add(out, k, v);
     if (b.ru) add(out, RUNES[b.ru].item, 1);
+    if (b.rk) for (const [k, v] of entries(b.rk.load)) if (v > 0) add(out, k, v);
     if (b.car) for (const [k, v] of entries(b.car.load)) if (v > 0) add(out, k, v); // la charge de la caravane ou du train
     if (b.ob) for (const [k, v] of entries(b.ob)) if (v > 0) add(out, k, v);
     if (BUILDINGS[b.type].kind === 'remise') { const t = this.remiseTrain(b); if (t) { add(out, t.loco, 1); if (t.wag) add(out, 'wagon', t.wag); for (const [k, v] of entries(t.load)) if (v > 0) add(out, k, v); } } // le train rangé dans la remise
@@ -1316,6 +1390,10 @@ export class Sim {
       case 'portal': // ce qui entre part vers le jumeau (jamais par la flèche de sortie)
         if (t.pl === undefined || (t.dir + 2) % 4 === from) return false; t.q ||= []; if (t.q.length >= 6) return false;
         t.q.push(item); return true;
+      case 'pad': { // pas de tir : l'ergol, et ce que la station demande
+        if (item === 'ergol') { if ((t.buf.ergol || 0) >= 60) return false; add(t.buf, item, 1); return true; }
+        if (this.padLoad(t) >= this.rocketCap() || this.orbNeed(item) < 1) return false; add(t.buf, item, 1); return true;
+      }
       case 'silo': if (item !== 'dechet' || (t.buf.dechet || 0) >= d.cap!) return false; add(t.buf, item, 1); return true;
       case 'mill': case 'gen': case 'reactor': { // moteur fixe, centrale : leur carburant, jusqu'à 20 en réserve
         if (!d.fuel || !d.fuel[item]) return false;
@@ -1463,6 +1541,8 @@ export class Sim {
         this.stall(b, dt, on || b.off ? '' : 'need');
       } else if (d.kind === 'portal') {
         this.tickPortal(b, dt);
+      } else if (d.kind === 'pad') {
+        this.tickPad(b, dt);
       } else if (d.kind === 'reactor') {
         this.tickReactor(b, d, dt);
       } else if (d.kind === 'silo') {
@@ -1538,7 +1618,7 @@ export class Sim {
         else if (this.accept(b.x + DX[b.dir], b.y + DY[b.dir], b.q[0], b.dir, bv)) { b.q.shift(); b.prog = 0; }
       }
     }
-    this.carry = 0; this.tickTrains(dt); this.tickChal(dt); this.tickMana(dt); this.tickLogic(dt); this.tickDrones(dt);
+    this.carry = 0; this.tickTrains(dt); this.tickChal(dt); this.tickMana(dt); this.tickLogic(dt); this.tickDrones(dt); this.tickOrbit(dt);
     this.elecT += dt; if (this.elecT >= 0.5) { this.computeElec(this.elecT); this.elecT = 0; }
     this.steamT += dt; if (this.steamT > 1) { this.steamT = 0; this.steamDirty = true; } // la pression des chaudières change
     this.powerAcc += dt; this.powerT += dt; if (this.powerT > 2) { this.powerT = 0; this.powerDirty = true; this.computePower(); if (s.devInf) this.devFill(); } // le vent change ; les grands ressorts se remontent même sans machine qui tourne
@@ -1895,14 +1975,14 @@ export class Sim {
   heroWading = false;
   /** Ce que le savoir donne au chef : vitesse, vue, eau profonde (vitesse sur l'eau, 0 = interdit), cheval. */
   heroStats() {
-    let speed = 1, sight = HERO.sight, deep = 0, horse = false, balloon = false, plane = false, dragon = false;
-    for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; balloon ||= !!h.balloon; plane ||= !!h.plane; dragon ||= !!h.dragon; }
+    let speed = 1, sight = HERO.sight, deep = 0, horse = false, balloon = false, plane = false, dragon = false, shuttle = false;
+    for (const t of this.s.tech) { const h = TECH[t].hero; if (!h) continue; speed += h.speed || 0; sight += h.sight || 0; deep += h.deepWater || 0; horse ||= !!h.horse; balloon ||= !!h.balloon; plane ||= !!h.plane; dragon ||= !!h.dragon; shuttle ||= !!h.shuttle; }
     // le cheval (et le ballon) débloqués, le joueur choisit sa monture : une seule à la fois
-    const hasHorse = horse, hasBalloon = balloon, hasPlane = plane, hasDragon = dragon; dragon = dragon && this.s.mount === 'dragon'; plane = plane && !dragon && this.s.mount === 'avion'; balloon = balloon && this.s.mount === 'ballon'; horse = horse && !balloon && !plane && !dragon && this.s.mount !== 'pied';
+    const hasHorse = horse, hasBalloon = balloon, hasPlane = plane, hasDragon = dragon, hasShuttle = shuttle; shuttle = shuttle && this.s.mount === 'navette'; dragon = dragon && this.s.mount === 'dragon'; plane = plane && !dragon && this.s.mount === 'avion'; balloon = balloon && this.s.mount === 'ballon'; horse = horse && !balloon && !plane && !dragon && !shuttle && this.s.mount !== 'pied';
     // mode développeur : le chef vole, passe partout, très vite, et voit très loin
-    if (this.s.dev) return { speed: HERO.speed * speed * 7, sight: 36, deep: 1.25, horse: false, hasHorse: false, hasBalloon: false, balloon: false, hasPlane: false, plane: false, hasDragon: false, dragon: false, fly: true };
+    if (this.s.dev) return { speed: HERO.speed * speed * 7, sight: 36, deep: 1.25, horse: false, hasHorse: false, hasBalloon: false, balloon: false, hasPlane: false, plane: false, hasDragon: false, dragon: false, hasShuttle: false, shuttle: false, fly: true };
     // en ballon : il survole montagnes et eaux, un peu plus vite qu'à cheval, mais les cols fermés l'arrêtent toujours
-    return { speed: HERO.speed * speed * (dragon ? HERO.horse * 3.2 : plane ? HERO.horse * 2.2 : balloon ? HERO.horse * 1.2 : horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, hasBalloon, balloon, hasPlane, plane, hasDragon, dragon, fly: balloon || plane || dragon };
+    return { speed: HERO.speed * speed * (shuttle ? HERO.horse * 4.2 : dragon ? HERO.horse * 3.2 : plane ? HERO.horse * 2.2 : balloon ? HERO.horse * 1.2 : horse ? HERO.horse : 1), sight, deep: Math.min(1.25, deep), horse, hasHorse, hasBalloon, balloon, hasPlane, plane, hasDragon, dragon, hasShuttle, shuttle, fly: balloon || plane || dragon || shuttle };
   }
   heroBoat = false;
   private heroOk(x: number, y: number) {

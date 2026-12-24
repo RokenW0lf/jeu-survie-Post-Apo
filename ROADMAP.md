@@ -1,6 +1,6 @@
 # Feuille de route — Forge des Âges
 
-Version en ligne : **1.22.0 — L'ère néo**
+Version en ligne : **1.23.0 — L'âge de l'espace**
 
 ## 1. Cœur du jeu (prototype)
 - [x] Carte procédurale (graine) : sol, eau, arbres, rochers, silex, baies, hautes herbes, glaise ; ressources de départ près du camp
@@ -268,3 +268,9 @@ Version en ligne : **1.22.0 — L'ère néo**
 - [x] Pendant la construction, les hautes tours deviennent transparentes
 - [x] Au-delà de 300 bâtisseurs, ils travaillent plus vite au lieu d'être suivis un par un
 - [ ] Vérifier la lisibilité d'une ville très haute sur téléphone
+
+## 1.23 — L'âge de l'espace (l'Ascenseur spatial, 7 × 7)
+- [x] Station en orbite (bouton 🛰), grille 11 × 7 : cœur, panneaux (plus forts face au vide), soutes, laboratoires (s'entraident), forges et fours (à coller à des radiateurs), miroirs (courant pour le sol), œil du ciel (dévoile les cités perdues)
+- [x] Pas de tir (4 × 4) : fusées réutilisables qui montent ce que la station demande et redescendent ses produits ; servis par sentiers ou par drones ; l'Ascenseur achevé fait le trajet sans ergol (40 objets/s)
+- [x] Ergol, fusées, données stellaires, alliage d'apesanteur, cristaux parfaits ; rectennas, tour des nuages (5 000 par niveau), navette du chef, camp « Spatioport »
+- [x] CORRIGÉ : le Champ solaire donnait autant la nuit que le jour

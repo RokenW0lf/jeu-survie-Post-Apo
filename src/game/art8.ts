@@ -2,6 +2,7 @@
 import { BuildingId, footprint } from './data';
 import { B_FOOT, B_H, B_W, shadeHex, shapeBase, sideWall, Spr } from './art';
 import { door, puff, tank } from './art2';
+import { draw9 } from './art9';
 
 type Draw = (g: Spr) => void;
 const NI = '#2e3448', NL = '#46506a', PK = '#ff50c0', CY = '#50e0ff', YE = '#f8d070', ST = '#8a949e';
@@ -36,7 +37,7 @@ export function draw8(t: BuildingId, f: number, dir: number): HTMLCanvasElement 
     case 'cryoforge': { const fp = footprint(t, dir), { g, C } = shapeBase(fp.cells, fp.w, fp.h), [ox, oy] = C(fp.out[0], fp.out[1]), cs = [...fp.cells].sort((a, b) => Math.hypot(b[0] - fp.out[0], b[1] - fp.out[1]) - Math.hypot(a[0] - fp.out[0], a[1] - fp.out[1])), [sx, sy] = C(cs[0][0], cs[0][1]); g.line(sx, sy, ox, oy, 6, '#3a424c'); g.line(sx, sy - 1.6, ox, oy - 1.6, 1.2, f ? CY : '#4a7a8a');
       cs.forEach(([i, j], n) => { const [x, y] = C(i, j); if (!n) { g.box(x - 6, y - 22, 13, 23, '#c8d8e4', 'cyl'); g.ell(x + 0.5, y - 22, 6.5, 2.4, '#f0faff'); g.box(x - 6, y - 14, 13, 2, '#4a90f0', 'cyl'); if (f) puff(g, x + 1, y - 25, 2); } else if (n === 1) { g.box(x - 7, y - 11, 14, 11, NL, 'h'); g.ell(x, y - 6, 4.6, 4.4, f ? '#c0f4ff' : '#4a6a80'); g.ell(x, y - 6, 2.4, 2.2, '#ffffff'); for (const q of [-6, 6]) g.dot(x + q, y - 10, '#e8f8ff', 1.4); } else { g.ell(x, y - 2, 6.4, 3, '#4a5664', true); g.ell(x, y - 8 - f, 5.4, 2.6, '#b0e8f8', true); g.ell(x, y - 8.6 - f, 3, 1.2, '#f0ffff'); } }); return g.canvas(); }
   }
-  return null;
+  return draw9(t, f, dir);
 }
 /** L'Arcologie (7 × 7 cases) : p = 0 à 8, une montagne habitée qui monte par anneaux ; fr : les lumières bougent. */
 export function arcologieSprite(p: number, fr = 0): HTMLCanvasElement {

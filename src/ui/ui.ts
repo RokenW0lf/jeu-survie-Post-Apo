@@ -3,7 +3,7 @@
  * barres contextuelles, fiches, savoir du clan, production.
  * Règle d'or : ne jamais recréer un bouton sous le doigt (les mises à jour se font sur place).
  */
-import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, arcologieSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
+import { aqueducSiteSprite, axleSprite, canalSprite, bigSprite, buildingSprite, cathedraleSprite, observatoireSprite, gareSprite, raffgeanteSprite, teslaSprite, coeurSprite, arbreSprite, calculateurSprite, arcologieSprite, ascenseurSprite, modernSprite, pipeSprite, railSprite, terraSprite, itemIcon, pathSprite, personSprite, shapeSprite } from '../game/art';
 import {
   BUILD_ORDER, BUILDINGS, BuildingId, CAMP_LEVELS, canReplace, CATEGORIES, Category, Cost, HERO, ITEM_ORDER, ITEMS, ItemId,
     ageOfRank, AGE_NAMES, NODES, digK, HARD_NAMES, footprint, SUBCATS, PLACES, PlaceId, PROJECTS, rankLabel, rankOpen, RESERVE_CAP, LIQUIDS, TECH, TECH_PARENT, TECHS, TechId,
@@ -11,6 +11,8 @@ import {
 import { GameScene } from '../game/GameScene';
 import { muted, setMuted, sfx } from '../game/sfx';
 import { CHALLENGES } from '../game/challenges';
+import { openOrbit } from './orbit';
+import { orbOrder } from '../game/orbit';
 import { RUNES, RUNE_IDS, RUNE_MANA, RuneId, SPELLS } from '../game/arcane';
 import { musicOn, setMusic } from '../game/music';
 import { nightOn, setNight } from '../game/night';
@@ -41,7 +43,7 @@ export class Ui {
   private cat: Category | null = null;
   constructor(private sim: Sim, private scene: GameScene, private menu: (cmd: 'export' | 'import' | 'reset' | 'dev' | 'devinf' | 'undev') => void) {
     $('hud').innerHTML = `
-      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bChal" title="Grands défis">🏆</button><button class="mb" id="bMana" title="Mana et sorts" style="display:none">✨</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
+      <div id="tl"><div id="mrow"><button class="mb" id="bMenu" title="Menu">≡</button><button class="mb" id="bTech" title="Savoir du clan">✦<span id="techBadge"></span></button><button class="mb" id="bProd" title="Production">▤</button><button class="mb" id="bMap" title="Carte du monde">🗺</button><button class="mb" id="bChal" title="Grands défis">🏆</button><button class="mb" id="bMana" title="Mana et sorts" style="display:none">✨</button><button class="mb" id="bOrb" title="La station en orbite" style="display:none">🛰</button><button class="mb" id="bMount" title="Monture du chef" style="display:none"></button><button class="mb" id="bStock" title="Réserves du camp">📦<span id="stockBadge"></span></button></div><span class="chip popc" id="popChip" title="Villageois / logements"></span><div id="stock"></div></div>
       <div id="proj"></div>
       <div id="hint"></div>
       <div id="toasts"></div>
@@ -56,10 +58,10 @@ export class Ui {
     $('bProd').onclick = () => this.openProd();
     $('bMap').onclick = () => this.openMap();
     $('bMount').onclick = () => {
-      const s = this.sim.s, st = this.sim.heroStats(), cur = st.dragon ? 'dragon' : st.plane ? 'avion' : st.balloon ? 'ballon' : st.horse ? 'cheval' : 'pied';
-      const order = (['pied', 'cheval', 'ballon', 'avion', 'dragon'] as const).filter(m => m === 'pied' || (m === 'dragon' && st.hasDragon) || (m === 'avion' && st.hasPlane) || (m === 'cheval' && st.hasHorse) || (m === 'ballon' && st.hasBalloon));
+      const s = this.sim.s, st = this.sim.heroStats(), cur = st.shuttle ? 'navette' : st.dragon ? 'dragon' : st.plane ? 'avion' : st.balloon ? 'ballon' : st.horse ? 'cheval' : 'pied';
+      const order = (['pied', 'cheval', 'ballon', 'avion', 'dragon', 'navette'] as const).filter(m => m === 'pied' || (m === 'navette' && st.hasShuttle) || (m === 'dragon' && st.hasDragon) || (m === 'avion' && st.hasPlane) || (m === 'cheval' && st.hasHorse) || (m === 'ballon' && st.hasBalloon));
       s.mount = order[(order.indexOf(cur) + 1) % order.length]; sfx.click();
-      this.toast(s.mount === 'pied' ? 'Ton chef va à pied.' : s.mount === 'cheval' ? 'Ton chef monte à cheval.' : s.mount === 'dragon' ? 'Le dragon déploie ses ailes : ton chef s\'accroche !' : s.mount === 'avion' ? 'Ton chef décolle en avion !' : 'Ton chef s\'envole en ballon : il survole montagnes et eaux.'); this.renderMount();
+      this.toast(s.mount === 'pied' ? 'Ton chef va à pied.' : s.mount === 'cheval' ? 'Ton chef monte à cheval.' : s.mount === 'navette' ? 'Ton chef s\'installe aux commandes de sa navette.' : s.mount === 'dragon' ? 'Le dragon déploie ses ailes : ton chef s\'accroche !' : s.mount === 'avion' ? 'Ton chef décolle en avion !' : 'Ton chef s\'envole en ballon : il survole montagnes et eaux.'); this.renderMount();
     };
     // remise : la ligne du train (gare de chargement, gare de déchargement)
     $('info').addEventListener('change', e => {
@@ -80,6 +82,7 @@ export class Ui {
       if (sto) { if (this.sim.storeTrain(b)) { sfx.click(); this.toast('Le train est rangé : sa locomotive et ses wagons retournent au camp.'); } else sfx.deny(); this.renderInfo(true); return; }
       const ru = q('button[data-ru]'), ra = q('button[data-ruall]');
       if (ru) { const r = (ru.dataset.ru || null) as RuneId | null; if (this.sim.setRune(b, r)) { this.sim.s.hints.rune = true; sfx.upgrade(); this.toast(r ? `Rune gravée : ${RUNES[r].desc}` : 'Rune effacée : elle retourne au camp.'); } else { sfx.deny(); this.toast('Aucune rune de cette sorte au camp (Scriptorium).'); } this.renderInfo(true); return; }
+      if (q('button[data-orb]')) { this.openOrb(); return; }
       const lg = q('button[data-lg]');
       if (lg) {
         const v = lg.dataset.lg!, cur = b.lg || this.defRule(b); let why = '';
@@ -99,7 +102,7 @@ export class Ui {
       const lv = q('button[data-lv]'); if (lv) { b.lv = +lv.dataset.lv!; sfx.click(); this.renderInfo(true); return; }
       if (ri) { if (this.sim.setRecipe(b, +ri.dataset.ri!)) { sfx.click(); this.toast('Nouveau modèle : ce qui attendait pour l\'ancien retourne au camp.'); } this.renderInfo(true); return; }
     });
-    $('bChal').onclick = () => this.openChal(); $('bMana').onclick = () => this.openMana();
+    $('bChal').onclick = () => this.openChal(); $('bMana').onclick = () => this.openMana(); $('bOrb').onclick = () => this.openOrb();
     this.sim.onChal = id => { const c = CHALLENGES.find(x => x.id === id)!; sfx.stage(); const n = (this.sim.s.chal || []).length, mon = BUILD_ORDER.filter(t => BUILDINGS[t].chal === n); if ($('modal').style.display === 'flex') { this.toast(`${c.icon} Grand défi accompli : ${c.name} !`); return; } this.modal(`<h2>${c.icon} Grand défi accompli !</h2><p><b>${c.name}</b> — ${c.desc}</p><p class="unl">Tous tes ateliers vont 2 % plus vite, pour toujours (${n} défi${n > 1 ? 's' : ''} : +${n * 2} %).</p>${mon.map(t => `<p class="unl">Nouveau monument à poser : <b>${BUILDINGS[t].name}</b> (Clan → Embellir).</p>`).join('')}`, [['Continuer', () => {}, true]]); };
     $('bStock').onclick = () => { this.stockOpen = !this.stockOpen; try { localStorage.setItem('ages-stock', this.stockOpen ? '1' : '0'); } catch { /* rien */ } this.renderStock(); };
     this.renderTools(); this.renderCats(); this.renderBuilds(); this.refresh();
@@ -261,6 +264,7 @@ export class Ui {
       else if (t === 'arbremonde') c = arbreSprite(8);
       else if (t === 'calculateur') c = calculateurSprite(8);
       else if (t === 'arcologie') c = arcologieSprite(8);
+      else if (t === 'ascenseur') c = ascenseurSprite(8);
       else if (modernSprite(t, 0)) c = modernSprite(t, 0)!;
       else if (d.shape) { const fp = footprint(t, 0); c = shapeSprite(t, fp.cells, fp.w, fp.h, fp.out, 0, 0); }
       else if ((d.size || 1) > 1 && (d.kind === 'machine' || d.kind === 'grenier' || d.kind === 'mill' || d.kind === 'depot' || d.kind === 'boiler' || d.kind === 'station')) c = bigSprite(t, 1);
@@ -369,9 +373,12 @@ export class Ui {
   }
   /** Mana : la réserve sur le bouton ✨. */
   private renderMana() {
+    $('bOrb').style.display = this.sim.has('fusees') ? '' : 'none';
     const el = $('bMana'), on = this.sim.arcane; el.style.display = on ? '' : 'none'; if (!on) return;
     const m = this.sim.s.mana || 0, fx = Object.keys(this.sim.s.fx || {}).length; setHtml(el, `✨<span class="mv">${fmt(Math.floor(m))}</span>`); el.classList.toggle('low', this.sim.manaK < 1); el.classList.toggle('on', fx > 0);
   }
+  /** La station en orbite. */
+  private openOrb() { sfx.click(); openOrbit({ sim: this.sim, toast: t => this.toast(t), close: () => this.closeModal(), icons: el => fillIcons(el), fmt, tick: fn => { this.modalTick = fn; const iv = setInterval(() => { if (this.modalTick !== fn) { clearInterval(iv); return; } fn(); }, 400); } }); }
   /** Le mana de la vallée et les sorts du chef. */
   private openMana() {
     const m = $('modal'), sim = this.sim; sfx.click();
@@ -508,6 +515,8 @@ export class Ui {
     else if (s.project === 10 && !this.sim.arcane && !s.dev && !s.research) h = 'Âge des arcanes : ouvre ✦ Savoir → 🪓 Récolte et découvre « Les lignes telluriques » : des lignes de lumière apparaîtront au sol.';
     else if (this.sim.arcane && !placed('harpe') && !s.dev) h = 'Suis les lignes de lumière au sol : pose une Harpe tellurique (💧 Eau, force → Mana) dessus. Là où deux lignes se croisent, elle donne bien plus.';
     else if (this.sim.has('runes') && !s.hints.rune && RUNE_IDS.some(r => (s.stock[RUNES[r].item] || 0) >= 1)) h = 'Tu as des runes ! Touche n\'importe quel atelier ou récolteur et grave-lui une rune : hâte, abondance ou sobriété.';
+    else if (this.sim.has('fusees') && !placed('pasdetir') && !s.dev) h = 'Pose un Pas de tir (👣 Transport → Orbite) : amène-lui de l\'ergol et ce que demande la station, puis ouvre 🛰 pour choisir les modules.';
+    else if (this.sim.has('fusees') && s.orb && !s.orb.seen && s.orb.m[0].w <= 0 && !s.dev) h = 'Le cœur de la station est en place ! Ouvre 🛰 et accroche-lui des panneaux solaires : ils donnent plus quand le vide les entoure.';
     else if (this.sim.has('ossature') && !s.hints.floor && (s.stock.nanotube || 0) >= 100 && !s.dev) h = 'La ville peut monter : touche un atelier, une maison ou une salle des serveurs, puis « ＋ Un étage ». Il fera deux fois plus, sur les mêmes cases.';
     else if (this.sim.has('logique') && !placed('serveur') && !s.dev) h = 'Pose une Salle des serveurs (💧 Eau, force → Calcul), avec du courant et de l\'eau : elle donne du calcul 🖥, qu\'il faut pour programmer.';
     else if (this.sim.has('logique') && !s.hints.rule && this.sim.calcFree() >= 1 && !s.dev) h = 'Programme une machine : touche-la, puis « ⟨⟩ Programmer ». Elle s\'arrêtera seule quand le camp aura assez de ce qu\'elle donne.';
@@ -748,6 +757,13 @@ export class Ui {
         <p class="muted">Barres : ${b.buf.combustible || 0} <i data-ic="combustible"></i> ${b.buf.plutonium || 0} <i data-ic="plutonium"></i>${b.prog > 0 ? ` · celle qui brûle : encore ${dur(b.prog / Math.max(0.25, i.p))}` : ' — <b>amène-lui des barres de combustible par sentier</b>'} · déchets à sortir : ${this.sim.waiting(b)}</p>
         <p class="muted">Eau ${ws} % · ${i.towers} tour${i.towers > 1 ? 's' : ''} de refroidissement collée${i.towers > 1 ? 's' : ''}. ${e.linked ? `Réseau : ${dec(e.supply)} ⚡ pour ${dec(e.demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>${b.why === 'full' ? '<p class="warn">Les déchets s\'entassent : relie sa flèche à une casemate, une usine de retraitement ou au camp.</p>' : ''}`;
     }
+    if (d.kind === 'pad') {
+      const r = b.rk, n = this.sim.padLoad(b), L = this.sim.rocketCap(), E = this.sim.rocketFuel(), o = this.sim.orbit(), ord = o ? orbOrder(o).filter(k => this.sim.orbNeed(k) > 0) : [], list = (c?: Cost) => (Object.entries(c || {}) as [ItemId, number][]).filter(([k, v]) => v > 0 && k !== 'ergol').map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ');
+      return `<p>${!r || r.ph === 'sol' ? `La fusée attend : <b>${n}</b> / ${L} à bord ${list(b.buf)}` : r.ph === 'monte' ? `Elle monte vers la station avec ${list(r.load) || 'une soute vide'} (${Math.ceil(12 - r.t)} s)` : `Elle redescend avec ${list(r.load) || 'une soute vide'} (${Math.ceil(12 - r.t)} s)`}</p>
+        <p class="${(b.buf.ergol || 0) < E ? 'warn2' : 'muted'}">Ergol : ${b.buf.ergol || 0} <i data-ic="ergol"></i>, il en faut ${E} par voyage.</p>${b.ob ? '<p class="warn">Le camp est plein : la soute attend de la place pour se vider.</p>' : ''}
+        <p class="muted">${ord.length ? `La station demande : ${ord.map(k => `<i data-ic="${k}"></i> ${this.sim.orbNeed(k)}`).join(' ')}` : 'La station n\'attend rien de plus : ouvre 🛰 pour prévoir des modules.'}</p><button data-orb="1">🛰 Ouvrir la station</button>${this.logicHtml(b)}`;
+    }
+    if (d.beam) return `<p>Reçoit <b>${dec(this.sim.genOut(b))}</b> / ${fmt(d.elecOut!)} ⚡ du ciel${this.sim.genOut(b) < 1 ? ' — <span class="warn">aucun Miroir solaire en orbite (🛰)</span>' : ''}</p><p class="muted">${this.sim.elecInfo(b).linked ? `Réseau : ${dec(this.sim.elecInfo(b).supply)} ⚡ pour ${dec(this.sim.elecInfo(b).demand)} ⚡ demandés.` : '<span class="warn">Pas branché : pose un poteau à moins de 3 cases.</span>'}</p>`;
     if (d.kind === 'server') { const w = Math.round(this.sim.waterSat(b) * 100); return `<p>Donne <b>${dec(this.sim.calcOf(b))}</b> / ${d.calcOut} 🖥${w < 100 ? ` · <span class="warn">eau ${w} % : il chauffe, relie-le à une source</span>` : ''}</p>${this.elecHtml(b)}<p class="muted">Toute la vallée : <b>${fmt(Math.floor(this.sim.calcIn))}</b> 🖥 pour ${this.sim.calcOut} demandés (1 par programme, 1 par machine servie, ${BUILDINGS.ruche.calc} par ruche).</p>`; }
     if (d.kind === 'hive') { const h = this.sim.hiveInfo(b); return `${h ? `<p><b>${h.busy}</b> / ${h.total} drones en vol · ${h.served} bâtiment${h.served > 1 ? 's' : ''} servi${h.served > 1 ? 's' : ''}${h.hives > 1 ? ` · ${h.hives} ruches ensemble` : ''}</p><p class="${h.camp ? 'muted' : 'warn2'}">${h.camp ? `Le camp est dans la zone : tout part de ses réserves et y revient. Chaque drone porte ${this.sim.droneLoad()} objets.` : 'Le camp est hors de la zone : les drones vont seulement des coffres d\'offre aux coffres de demande et aux machines. Pose des ruches de proche en proche pour le rejoindre.'}</p>${h.total && h.busy >= h.total ? '<p class="warn2 tiny">Tous les drones sont pris : une ruche de plus irait plus vite.</p>' : ''}` : ''}${this.elecHtml(b)}<p class="muted tiny">Touche une machine de la zone, puis « 🛸 Servie par drones ».</p>`; }
     if (d.kind === 'ask' || d.kind === 'offer') { const n = Object.values(b.buf).reduce((a, v) => a + (v || 0), 0); return `<p>Contient ${n} / ${d.cap} : ${(Object.entries(b.buf) as [ItemId, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} <i data-ic="${k}"></i>`).join(' ') || 'rien'}</p>${!this.sim.netOf(b) ? '<p class="warn">Hors de portée d\'une ruche à drones.</p>' : d.kind === 'ask' && !b.f ? '<p class="warn">Choisis la ressource à demander.</p>' : ''}`; }
@@ -881,7 +897,7 @@ export class Ui {
     const b = $('bMount'), st = this.sim.heroStats();
     b.style.display = st.hasHorse || st.hasBalloon ? '' : 'none';
     // le bouton montre la monture actuelle ; le toucher passe à la suivante
-    const t = st.dragon ? '🐉' : st.plane ? '✈️' : st.balloon ? '🎈' : st.horse ? '🐎' : '🚶'; if (b.textContent !== t) { b.textContent = t; b.title = 'Monture : à pied, à cheval' + (st.hasBalloon ? ', en ballon' : '') + (st.hasPlane ? ', en avion' : '') + (st.hasDragon ? ', à dos de dragon' : '') + ' (touche pour changer)'; }
+    const t = st.shuttle ? '🚀' : st.dragon ? '🐉' : st.plane ? '✈️' : st.balloon ? '🎈' : st.horse ? '🐎' : '🚶'; if (b.textContent !== t) { b.textContent = t; b.title = 'Monture : à pied, à cheval' + (st.hasBalloon ? ', en ballon' : '') + (st.hasPlane ? ', en avion' : '') + (st.hasDragon ? ', à dos de dragon' : '') + (st.hasShuttle ? ', en navette' : '') + ' (touche pour changer)'; }
   }
   /** Un éboulis bouche le col d'une région : le dégager quand l'âge est venu. */
   col(id: BiomeId) {
@@ -1031,7 +1047,7 @@ export class Ui {
       if (n.id === 'root') return buildingSprite('camp', this.sim.campLevel(), 0, 0);
       const b = n.build || BUILD_ORDER.find(t => BUILDINGS[t].tech === n.tech);
       if (b) return this.spriteOf(b);
-      const t = TECH[n.tech!], h = t.hero, e = SPELLS.some(x => x.tech === t.id) ? '✨' : h?.dragon ? '🐉' : h?.plane ? '✈️' : h?.balloon ? '🎈' : h?.horse ? '🐎' : h?.deepWater ? '🛶' : h?.speed ? '👢' : h?.sight ? '👁' : t.build ? '🔨' : t.range ? '🧭' : t.birth ? '👶' : t.eat ? '🍲' : Object.values(HIDDEN_BY).includes(t.id) ? '⛏' : '💡';
+      const t = TECH[n.tech!], h = t.hero, e = SPELLS.some(x => x.tech === t.id) ? '✨' : h?.shuttle ? '🚀' : h?.dragon ? '🐉' : h?.plane ? '✈️' : h?.balloon ? '🎈' : h?.horse ? '🐎' : h?.deepWater ? '🛶' : h?.speed ? '👢' : h?.sight ? '👁' : t.build ? '🔨' : t.range ? '🧭' : t.birth ? '👶' : t.eat ? '🍲' : Object.values(HIDDEN_BY).includes(t.id) ? '⛏' : '💡';
       const c = document.createElement('canvas'); c.width = c.height = 44; const g = c.getContext('2d')!; g.font = '28px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e8dcc0'; g.fillText(e, 22, 26); return c;
     };
     const nameOf = (n: Node) => n.id === 'root' ? CAMP_LEVELS[this.sim.campLevel() - 1].name : n.tech ? TECH[n.tech].name : BUILDINGS[n.build!].name;

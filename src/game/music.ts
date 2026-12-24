@@ -20,6 +20,7 @@ const AGES: { root: number; scale: number[]; pad: OscillatorType; lead: Oscillat
   { root: 110, scale: [0, 2, 3, 7, 8, 11], pad: 'triangle', lead: 'sine', beat: 1.0, drum: 0.15 },    // arcanes (harpe lente)
   { root: 130.8, scale: [0, 2, 4, 7, 9], pad: 'sine', lead: 'square', beat: 0.55, drum: 0.45 },       // numérique (petites notes de puce)
   { root: 92.5, scale: [0, 1, 3, 5, 7, 8, 10], pad: 'sawtooth', lead: 'sawtooth', beat: 0.65, drum: 0.7 }, // ère néo (néons, basses)
+  { root: 73.4, scale: [0, 2, 4, 7, 11], pad: 'sine', lead: 'sine', beat: 1.4, drum: 0 },              // espace (très lent, très vaste)
 ];
 let started = false, age = 0, night = 0, last = 2;
 export function setMood(project: number, n: number) { age = Math.min(AGES.length - 1, project); night = n; }
